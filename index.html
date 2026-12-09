@@ -1122,7 +1122,15 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && mod
 const ctl = {};                 // back, fwd, brake, gas -> {x,y,w,h}
 let uiBtns = [];                // кнопки интерфейса: {x,y,w,h,fn}
 function layoutControls() {
-  const bs = 62 * U, gb = 78 * U, m = 12 * U, gap = 10 * U, bottom = H - (44 * U + SAI.b), ml = Math.max(m, SAI.l + 4 * U), mr = Math.max(m, SAI.r + 4 * U);
+  // v5.1: крупные кнопки (≥76 CSS px, газ крупнее), зазор ≥26 px, пары по краям; на узком экране зазор/размер ужимаются, но зазор ≥16
+  const m = 6, ml = Math.max(m, SAI.l + 6), mr = Math.max(m, SAI.r + 6);
+  let bs = Math.max(76, 76 * U), gb = Math.max(92, 92 * U), gap = 28;
+  const availW = W - ml - mr, MID = 24;          // MID — минимальный промежуток между парами
+  const need = g => 3 * bs + gb + 2 * g + MID;
+  if (need(gap) > availW) gap = 24;
+  if (need(gap) > availW) { const k = (availW - 2 * gap - MID) / (3 * bs + gb); bs = Math.max(72, bs * k); gb = Math.max(84, gb * k); }
+  if (need(gap) > availW) gap = Math.max(12, (availW - MID - 3 * bs - gb) / 2);
+  const bottom = H - (Math.max(16, 14 * U) + Math.max(5, 5 * U) + SAI.b);
   ctl.back = { x: ml, y: bottom - bs, w: bs, h: bs };
   ctl.fwd = { x: ml + bs + gap, y: bottom - bs, w: bs, h: bs };
   ctl.gas = { x: W - mr - gb, y: bottom - gb, w: gb, h: gb };
@@ -1130,8 +1138,15 @@ function layoutControls() {
 }
 const hit = (r, x, y) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
 function ctlAt(x, y) {                                  // по краям кнопки — запас 10 px, чтобы пальцем было легко попасть
-  for (const n in ctl) { const r = ctl[n]; if (x >= r.x - 8 && x <= r.x + r.w + 8 && y >= r.y - 8 && y <= r.y + r.h + 8) return n; }
-  return null;
+  let best = null, bd = 1e9;   // v5.1: запас вокруг кнопки не больше половины зазора до соседа — зоны касания не пересекаются
+  for (const n in ctl) { const r = ctl[n];
+    let pad = 10;
+    for (const o in ctl) { if (o === n) continue; const q = ctl[o];
+      const gx = Math.max(q.x - (r.x + r.w), r.x - (q.x + q.w)), gy = Math.max(q.y - (r.y + r.h), r.y - (q.y + q.h));
+      const g = Math.max(gx, gy); if (g >= 0) pad = Math.min(pad, g / 2 - 1); }
+    pad = Math.max(0, pad);
+    if (x >= r.x - pad && x <= r.x + r.w + pad && y >= r.y - pad && y <= r.y + r.h + pad) { const d = Math.hypot(x - (r.x + r.w / 2), y - (r.y + r.h / 2)); if (d < bd) { bd = d; best = n; } } }
+  return best;
 }
 function ctlActive() { return showTouch && mode === 'play' && !paused; }
 canvas.addEventListener('pointerdown', e => {
@@ -1146,14 +1161,20 @@ canvas.addEventListener('pointerdown', e => {
 });
 canvas.addEventListener('pointermove', e => {
   if (!ptrBtn.has(e.pointerId)) return;
-  const n = ctlAt(e.clientX, e.clientY);
-  if (n) ptrBtn.set(e.pointerId, n); else ptrBtn.delete(e.pointerId);
+  // v5.1: указатель закреплён за кнопкой, нажатой первой; съезд с неё не включает соседнюю. Отпустили кнопку, только если палец ушёл далеко за её край.
+  const own = ptrBtn.get(e.pointerId), r = ctl[own];
+  if (r) { const pad = 28; const inside = e.clientX >= r.x - pad && e.clientX <= r.x + r.w + pad && e.clientY >= r.y - pad && e.clientY <= r.y + r.h + pad;
+    if (!inside) ptrBtn.delete(e.pointerId); }
   syncHeld();
 });
 const releasePointer = e => { ptrBtn.delete(e.pointerId); syncHeld(); };
 canvas.addEventListener('pointerup', releasePointer);
 canvas.addEventListener('pointercancel', releasePointer);
-['touchstart', 'touchmove', 'gesturestart'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
+['touchstart', 'touchmove', 'gesturestart'].forEach(t => document.addEventListener(t, e => {
+  const tg = e.target;   // v5.1: DOM-кнопки (Режимы/Гараж/Призрак, модалки) должны получать click
+  if (tg && tg.closest && tg.closest('#gdf-root')) return;
+  if (e.cancelable) e.preventDefault();
+}, { passive: false }));
 document.addEventListener('contextmenu', e => e.preventDefault());
 
 // ===================== Физика =====================
@@ -1813,12 +1834,21 @@ function gdFeedTricks() {                             // один отсчёт �
   GDTricks.detector.update({ dt: gdSim.params.tick / GD_TIME_SCALE, rear: g[2], front: g[1], angle: Math.atan2(s.y[1] - s.y[2], s.x[1] - s.x[2]),
     groundAngle: gdSim.groundAngle((s.x[1] + s.x[2]) / 2), crashed: gdSim.crashed() });
 }
+let gdEasyAcc = 0;
 function gdStep(inp) {                                // вызывается каждый DT игры
   gdEnsure();
   if (!gdCur) gdReset();
   const tick = gdSim.params.tick;
   gdAcc += DT * GD_TIME_SCALE;
-  while (gdAcc >= tick) { gdPrev = gdCur; gdSim.tick(inp); gdCur = gdSnap(); gdAcc -= tick; if (mode === 'play') gdFeedTricks(); }
+  while (gdAcc >= tick) {
+    gdPrev = gdCur;
+    // v5.1 V5-4: «Лёгкий» — холостая тяга (доля AUTO_K тиков с газом), пока скорость ниже AUTO_SPEED и не нажат тормоз
+    let tinp = inp;
+    if (!CLASSIC && mode === 'play' && inp && !inp.gas && !inp.brake && Math.hypot(bike.vx, bike.vy) < AUTO_SPEED) {
+      gdEasyAcc += AUTO_K; if (gdEasyAcc >= 1) { gdEasyAcc -= 1; tinp = { gas: true, brake: false, lean: inp.lean }; }
+    }
+    gdSim.tick(tinp); gdCur = gdSnap(); gdAcc -= tick; if (mode === 'play') gdFeedTricks();
+  }
   gdApply(gdAcc / tick);
 }
 
@@ -2115,7 +2145,11 @@ function drawHUD() {
   ctx.font = fontOf(19, true); ctx.fillText(`Дистанция: ${Math.floor(distance)} м`, pl, pt);
   ctx.font = fontOf(14); const bt = bestTime(lvl);
   ctx.fillText(`Рекорд: ${bt ? formatTime(bt / 1000) : '—'}`, pl, pt + 25 * U);
-  ctx.fillStyle = '#666'; ctx.font = fontOf(12); ctx.fillText(`Уровень ${lvl + 1} · ${LEVELS[lvl].name} · ${CLASSIC ? 'Классика' : 'Лёгкий'}`, pl, pt + Math.max(47, 45 * U));
+  const nightUI = !!(LEVELS[lvl] && LEVELS[lvl].theme === 'night');   // v5.1: контраст на ночной теме
+  ctx.save();
+  if (nightUI) { ctx.shadowColor = 'rgba(0,0,0,0.9)'; ctx.shadowBlur = 4 * U; ctx.shadowOffsetY = 1 * U; ctx.fillStyle = '#f2f4ff'; } else ctx.fillStyle = '#666';
+  ctx.font = fontOf(12); ctx.fillText(`Уровень ${lvl + 1} · ${LEVELS[lvl].name} · ${CLASSIC ? 'Классика' : 'Лёгкий'}`, pl, pt + Math.max(47, 45 * U));
+  ctx.restore();
   // кнопки справа сверху: пауза, звук, заново
   let bx = W - pr - bw;
   uiButton('↻', bx, pt, bw, bw, restart, { size: 20 }); bx -= bw + 6 * U;
@@ -2126,17 +2160,19 @@ function drawHUD() {
   const barH = Math.max(4, 5 * U), prog = Math.max(0, Math.min(1, (bike.x - startX) / (finishX - startX)));
   ctx.fillStyle = '#d0d0d0'; ctx.fillRect(0, H - barH, W, barH);
   ctx.fillStyle = '#000'; ctx.fillRect(0, H - barH, W * prog, barH);
-  ctx.textAlign = 'right'; ctx.textBaseline = 'bottom'; ctx.fillStyle = '#000';
+  ctx.textAlign = 'right'; ctx.textBaseline = 'bottom'; ctx.fillStyle = (LEVELS[lvl] && LEVELS[lvl].theme === 'night') ? '#f2f4ff' : '#000';
   ctx.font = `${Math.round(24 * U)}px "Courier New", monospace`;
-  ctx.save(); ctx.translate(W - pr, H - barH - 6 * U - pb); ctx.scale(0.72, 1); ctx.fillText(formatTime(raceTime), 0, 0); ctx.restore();
+  const tY = (ctl.gas && ctlActive()) ? Math.min(H - barH - 6 * U - pb, ctl.gas.y - 6 * U) : H - barH - 6 * U - pb;   // v5.1: таймер над большой кнопкой ГАЗ
+  ctx.save(); ctx.translate(W - pr, tY); ctx.scale(0.72, 1); ctx.fillText(formatTime(raceTime), 0, 0); ctx.restore();
 }
 // Экранные кнопки управления: полупрозрачные, нажатые подсвечиваются зелёным
 function drawControls() {
   const defs = { back: ['◀', 'назад'], fwd: ['▶', 'вперёд'], gas: ['ГАЗ', ''], brake: ['■', 'тормоз'] };
   for (const n in defs) {
     const r = ctl[n], on = !!held[n];
-    ctx.fillStyle = on ? 'rgba(0,180,0,0.40)' : 'rgba(255,255,255,0.55)';
-    ctx.strokeStyle = on ? 'rgba(0,110,0,0.9)' : 'rgba(0,0,0,0.55)'; ctx.lineWidth = Math.max(1.5, 2 * U);
+    const nightUI = !!(LEVELS[lvl] && LEVELS[lvl].theme === 'night');   // v5.1: контраст на ночной теме
+    ctx.fillStyle = on ? 'rgba(0,180,0,0.40)' : (nightUI ? 'rgba(225,228,240,0.82)' : 'rgba(255,255,255,0.55)');
+    ctx.strokeStyle = on ? 'rgba(0,110,0,0.9)' : (nightUI ? 'rgba(255,255,255,0.85)' : 'rgba(0,0,0,0.55)'); ctx.lineWidth = Math.max(1.5, 2 * U);
     const rr = Math.min(r.w, r.h) * 0.22;
     ctx.beginPath(); ctx.moveTo(r.x + rr, r.y); ctx.arcTo(r.x + r.w, r.y, r.x + r.w, r.y + r.h, rr); ctx.arcTo(r.x + r.w, r.y + r.h, r.x, r.y + r.h, rr);
     ctx.arcTo(r.x, r.y + r.h, r.x, r.y, rr); ctx.arcTo(r.x, r.y, r.x + r.w, r.y, rr); ctx.closePath(); ctx.fill(); ctx.stroke();
@@ -2172,10 +2208,13 @@ function drawOverlays() {
     const hdr = (compact ? 66 : n > 5 && portrait ? 82 : 100) * U, optH = 44 * U, gap = (compact ? 5 : 8) * U;
     const showHint = !compact && !(portrait && n > 5), hintH = showHint ? (showTouch ? 26 : 44) * U : 0;
     const bw = Math.min(W * 0.9, (cols === 2 ? 640 : 340) * U), cw = (bw - (cols - 1) * gap) / cols;
-    const avail = H - 12 * U - hdr - optH - gap - hintH - 6 * U;
+    const gbar = document.getElementById('gdf-bar');
+    const barH = (gbar && getComputedStyle(gbar).display !== 'none') ? gbar.offsetHeight : 0;   // v5.1: место под панель Режимы/Гараж/Призрак
+    const Hm = H - barH;
+    const avail = Hm - 12 * U - hdr - optH - gap - hintH - 6 * U;
     const bh = Math.max(26 * U, Math.min((portrait ? 62 : 52) * U, avail / rows - gap));
     const contentH = hdr + optH + gap + rows * (bh + gap) + hintH;
-    const cx = W / 2, top = Math.max(6 * U, (H - contentH) * 0.42);
+    const cx = W / 2, top = Math.max(6 * U, (Hm - contentH) * 0.42);
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#000';
     ctx.font = fontOf(Math.min(64, W / U / 6.5) * k, true); ctx.fillText('Gravity', cx, top + 30 * U * k);
     ctx.strokeStyle = NEAR_GREEN; ctx.lineWidth = 3 * U; ctx.beginPath();           // «лента» под заголовком
@@ -2235,7 +2274,7 @@ const R3 = (function () {
   const glCanvas = document.getElementById('gl');
   let renderer;
   try {
-    renderer = new THREE.WebGLRenderer({ canvas: glCanvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+    renderer = new THREE.WebGLRenderer({ canvas: glCanvas, antialias: !(window.matchMedia && matchMedia('(pointer: coarse)').matches), alpha: true, powerPreference: 'high-performance' });
   } catch (e) { console.warn('WebGL недоступен', e); return { render() {}, ok: false }; }
   if (THREE.ColorManagement) THREE.ColorManagement.legacyMode = false;
   renderer.outputEncoding = THREE.sRGBEncoding;
@@ -2389,6 +2428,14 @@ const R3 = (function () {
         const tex = new THREE.Texture(img); tex.encoding = THREE.sRGBEncoding; tex.anisotropy = 4; tex.needsUpdate = true;
         photoMesh = new THREE.Mesh(skyPhotoGeo(430), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, fog: false, depthWrite: false, depthTest: false, toneMapped: false }));
         photoMesh.renderOrder = -1000; photoMesh.frustumCulled = false; scene.add(photoMesh); skyMesh.visible = false; photoMesh.material.color.setRGB(skyTint[0], skyTint[1], skyTint[2]);
+        // v5.1 V5-6: юбка под нижним краем фото-панорамы — закрывает просвет до CSS-фона страницы (светло-голубая полоса в бесконечном режиме)
+        {
+          const rr = 430 * Math.sin(SKY_THETA), rimY = 430 * Math.cos(SKY_THETA), SH = 600;
+          const sk = new THREE.CylinderGeometry(rr, rr, SH, 56, 1, true, 0, Math.PI * 2);
+          const uv = sk.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, 0.002);
+          sk.translate(0, rimY - SH / 2 + 2, 0);
+          const skirt = new THREE.Mesh(sk, photoMesh.material); skirt.renderOrder = -1001; skirt.frustumCulled = false; photoMesh.add(skirt);
+        }
         // окружение для байка: градиентная «студия» + то же фото, тот же поворот
         const es = new THREE.Scene(), sg = new THREE.SphereGeometry(60, 24, 12), cols = [], pa = sg.attributes.position;
         const cTop = new THREE.Color('#7fb2ee'), cHor = new THREE.Color('#dfe9f2'), cBot = new THREE.Color('#6d6a48');
@@ -2822,7 +2869,7 @@ const R3 = (function () {
   // ---------- камера и состояние эффектов ----------
   const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(); let camInit = false, shake = 0;
   let lastT = performance.now(), airT3 = 0, prevMode = mode, dustAcc = 0;
-  let pr = Math.min(window.devicePixelRatio || 1, 2), slowT = 0, frames = 0, fpsT = 0, fps = 60;
+  let pr = Math.min(window.devicePixelRatio || 1, (window.matchMedia && matchMedia('(pointer: coarse)').matches) ? 1.5 : 2), slowT = 0, frames = 0, fpsT = 0, fps = 60;
   let lastW = 0, lastH = 0;
   const ADAPT = !/[?#&]hq/.test(location.href);   // ?hq — без авто-понижения качества (для скриншотов)
   function resize3() {
@@ -3327,7 +3374,7 @@ window.__game = {
     if (ev.type === 'wheelie' || ev.type === 'stoppie') {   // завершаем живой попап «Вилли 2.3 с» этим же элементом
       const lp = pops.find(x => x.key === 'live:' + ev.type); if (lp) { lp.live = false; }
       popup(trickLabel(ev, pts), null, 'live:' + ev.type);
-    } else popup(trickLabel(ev, pts));
+    } else if (pts > 0 || ev.type !== 'landing') popup(trickLabel(ev, pts));   // v5.1: без «Чистое приземление +0»
     // комбо — только в одном бейдже сверху (chip «Очки N xK»), отдельных попапов «Комбо xK» больше нет
     emit('trick', { type: ev.type, value: val, points: pts, combo: r.combo, score: r.score });
   }
@@ -3817,7 +3864,11 @@ if (typeof module === 'object' && module.exports) module.exports = { SOUNDS_BASE
   }
   function unlock() {
     try {
-      if (!ctx) { ctx = new AC(); master = ctx.createGain(); master.connect(ctx.destination); load(); }
+      if (!ctx) {   // v5.1: общий AudioContext с Sound
+        let shared = null;
+        try { if (window.Sound && Sound.init) { Sound.init(); shared = Sound._debug && Sound._debug.getContext && Sound._debug.getContext(); } } catch (e) { shared = null; }
+        ctx = shared || new AC(); master = ctx.createGain(); master.connect(ctx.destination); load();
+      }
       if (ctx.state === 'suspended') ctx.resume();
       if (isIOS && !unlock.done) { const s = ctx.createBufferSource(); s.buffer = ctx.createBuffer(1, 1, 22050); s.connect(master); s.start(0); unlock.done = true; }
     } catch (e) {}
