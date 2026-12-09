@@ -10,7 +10,7 @@
 (function () {
   'use strict';
   var CCW = true;                                                   // направление поворота (одна константа): true = верх игры слева на экране
-  var Q = location.search, FORCE = /[?&]rot=1(&|$)/.test(Q), OFF = /[?&]rot=0(&|$)/.test(Q);
+  var Q = location.search, FORCE = /[?&]rot=1(&|$)/.test(Q), OFF = !FORCE;   // v7.1: CSS-поворот отключён (экран не крутится при автоповороте); только ?rot=1 для тестов
   var dW = Object.getOwnPropertyDescriptor(window, 'innerWidth'), dH = Object.getOwnPropertyDescriptor(window, 'innerHeight');
   var rW = function () { return dW && dW.get ? dW.get.call(window) : document.documentElement.clientWidth; };
   var rH = function () { return dH && dH.get ? dH.get.call(window) : document.documentElement.clientHeight; };
@@ -30,6 +30,7 @@
   css.textContent = 'html.gd-rot body{width:var(--gd-gw);height:var(--gd-gh)}' +
     'html.gd-rot body{position:fixed;inset:auto;left:0;top:0;right:auto;bottom:auto;transform-origin:0 0;transform:' + (CCW ? 'translateY(var(--gd-rh)) rotate(-90deg)' : 'translateX(var(--gd-rw)) rotate(90deg)') + '}' +
     'html.gd-rot canvas{width:100%;height:100%}html.gd-rot{overflow:hidden}';
+  css.textContent += '@media (orientation:portrait) and (pointer:coarse){html:not(.gd-rot)::after{content:"Поверните телефон горизонтально";position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:99999;pointer-events:none;background:rgba(0,0,0,.72);color:#fff;font:600 15px system-ui,sans-serif;padding:9px 16px;border-radius:20px;white-space:nowrap}}';
   (document.head || root).appendChild(css);
   function apply() {
     var rw = rW(), rh = rH(), want = !OFF && G.overridden && touchDev() && rh > rw;
@@ -66,7 +67,7 @@
   // блокировка ориентации там, где поддерживается (iOS игнорирует; настоящее решение — CSS-поворот)
   var locked = false;
   function lock() { try { var o = screen.orientation; if (o && o.lock) { var p = o.lock('landscape'); if (p && p.then) p.then(function () { locked = true; }, function () {}); } } catch (e) {} }
-  lock();
+  lock(); document.addEventListener('fullscreenchange', function () { lock(); }); try { if (matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches) { lock(); setTimeout(lock, 600); } } catch (e) {}
   ['pointerdown', 'touchend', 'click'].forEach(function (ev) { window.addEventListener(ev, function f() { if (!locked) lock(); }, { passive: true }); });
 })();
 </script>
@@ -2535,35 +2536,18 @@ if (typeof module !== 'undefined') module.exports = gdDMath;
     for (let i = 0; i < 6; i++) { s.vx[i] += jx / M - dw * (s.y[i] - cy); s.vy[i] += jy / M + dw * (s.x[i] - cx); }
   }
 
-  // ======================= Pedal bikes (trial bicycle, BMX): rhythm model of vehicles_proto.html =======================
-  // inputs: pedalLeft / pedalRight (rising edges), brake (held), jump (bunny hop, edge), lean axis. Gas is NOT a pedal.
+  // ======================= Pedal bikes (trial bicycle, BMX) — round 16: NO pedalling mechanic =======================
+  // Controls like the motorbike: gas (held) / brake (held) / lean, plus the bunny hop (jump). While gas is held the drive torque is applied continuously and the pedals turn
+  // (pedaling = true, pedalOmega = crank angular speed rad/s real, pedalAngle); gas released = the bike coasts, no drive, the pedals stop.
   function bicycleController(def, env) {
     const D = def.drive, A = def.anchors;
-    let brakeNow = false, leanEma = 0, wgPrev = null, wAge = 99, wheelieT = 0, lastHopT = -1e9, t, lastSide, lastT, cadence, eff, driveUntil, thrust, crank, hopReq, hopCd, strokes, sameSide, hops, status, ev, jumpHeld = false, holdT = 0, hopTimed = false, timedHops = 0;
-    function reset() { leanEma = 0; wgPrev = null; wAge = 99; wheelieT = 0; lastHopT = -1e9; t = 0; lastSide = null; lastT = -1e9; cadence = 0; eff = 0; driveUntil = -1; thrust = 0; crank = 0; hopReq = 0; hopCd = 0; strokes = 0; sameSide = 0; hops = 0; status = ''; ev = []; jumpHeld = false; holdT = 0; hopTimed = false; timedHops = 0; }
-    function effOf(c) {                                   // proto bikeEff(c)
-      if (c < D.cadenceMin) return 0;
-      if (c < D.cadenceGoodLow) { const u = (c - D.cadenceMin) / (D.cadenceGoodLow - D.cadenceMin); return D.effLow + (1 - D.effLow) * u * u * (3 - 2 * u); }
-      if (c <= D.cadenceGoodHigh) return 1;
-      if (c < D.cadenceTooFast) { const u = (c - D.cadenceGoodHigh) / (D.cadenceTooFast - D.cadenceGoodHigh); return 1 + (D.effMash - 1) * u; }
-      return D.effMash;
-    }
-    function say(code) { if (code !== status) { status = code; ev.push({ type: 'status', code, text: D.texts[code] || code }); } }
-    function pedal(side) {
-      const gap = t - lastT; strokes++;
-      if (lastSide === null || gap > D.slowLimit) { cadence = 0; eff = D.startEff; driveUntil = t + 0.8 * D.driveWindow; say('start'); }
-      else if (side === lastSide) { cadence *= D.sameSideCadenceKeep; eff = Math.min(eff, D.sameSideEff); sameSide++; say('same_side'); }
-      else { cadence = cadence + (1 / gap - cadence) * D.cadenceBlend; eff = effOf(cadence); driveUntil = t + D.driveWindow;
-        say(cadence < D.cadenceGoodLow ? 'slow' : cadence > D.cadenceGoodHigh ? 'fast' : 'good'); }
-      lastSide = side; lastT = t;
-    }
-    function cadenceNow() { const gap = t - lastT; if (gap > D.slowLimit || !cadence) return 0; const lim = 1.4 / cadence; return gap > lim ? cadence * lim / gap : cadence; }
+    let brakeNow = false, gasNow = false, leanEma = 0, wgPrev = null, wAge = 99, wheelieT = 0, lastHopT = -1e9, t, thrust, crank, pedalOmega, hopReq, hopCd, hops, ev, jumpHeld = false, holdT = 0, hopTimed = false, timedHops = 0;
+    function reset() { leanEma = 0; wgPrev = null; wAge = 99; wheelieT = 0; lastHopT = -1e9; t = 0; thrust = 0; crank = 0; pedalOmega = 0; hopReq = 0; hopCd = 0; hops = 0; ev = []; jumpHeld = false; holdT = 0; hopTimed = false; timedHops = 0; gasNow = false; }
+    reset();
     return {
       def, reset,
       frameInput(inp, dt) {
         t += dt; const e = (inp && inp.edges) || {};
-        if (e.pedalLeft) pedal('L');
-        if (e.pedalRight) pedal('R');
         // hop timing: hold jump = compress (crouch), release inside [timedMin, timedMax] s = timed pop (hopTimedSpeed, ~1.0 m);
         // a tap (gdV7.jump(), or a release outside the window) = basic hop (hopSpeed, ~0.7 m)
         const held = !!(inp && inp.jump);
@@ -2575,8 +2559,8 @@ if (typeof module !== 'undefined') module.exports = gdDMath;
       tickInput(sim, inp, dtR) {
         const brake = !!(inp && inp.brake); brakeNow = brake;
         leanEma += (Math.abs(inp && inp.lean ? inp.lean : 0) - leanEma) * (1 - Math.exp(-dtR / 0.3));
-        const target = t < driveUntil && !brake ? eff : 0;
-        thrust += (target - thrust) * (1 - Math.exp(-dtR / D.thrustTau));
+        gasNow = !!(inp && inp.gas) && !brake;
+        thrust += ((gasNow ? 1 : 0) - thrust) * (1 - Math.exp(-dtR / D.thrustTau));      // round 16: continuous drive while gas is held
         // round 7 (opt-in climbLoss, BMX): the light frame / short cranks lose drive on climbs: torque x (1 - climbLoss * slope / climbSlope), slope from the ground under the rear wheel (0 downhill)
         let cf = 1; if (D.climbLoss) { const sg = sim.groundAngle(sim.state().x[2]); cf = Math.max(0.25, 1 - D.climbLoss * Math.max(0, Math.min(1, sg / (D.climbSlope || 0.21)))); }
         // round 12 (R10-4, opt-in wheelieGuard {from, to} deg nose-up relative to the ground): a firm pedaller at a high rhythm lifted the front wheel and looped over (head hit at >= 3.5 strokes/s);
@@ -2589,8 +2573,7 @@ if (typeof module !== 'undefined') module.exports = gdDMath;
             cf *= Math.max(0, Math.min(1, (G.to - pp) / (G.to - G.from)));
           }
         }
-        const o = { gas: false, brake, lean: inp && inp.lean ? inp.lean : 0, torqueAdd: -D.strokeTorque * thrust * 0.19 * cf };
-        if (t < driveUntil && !brake) crank += cadenceNow() * Math.PI * dtR;     // half a turn per press at the current cadence; freewheel otherwise
+        const o = { gas: false, brake, lean: inp && inp.lean ? inp.lean : 0, torqueAdd: -D.driveTorque * thrust * 0.19 * cf };
         if (hopCd > 0) hopCd -= dtR;
         if (hopReq > 0) {
           hopReq -= dtR; const g = sim.flags().ground;
@@ -2599,6 +2582,8 @@ if (typeof module !== 'undefined') module.exports = gdDMath;
         return o;
       },
       afterTick(sim, inp, dtS, dtR) {
+        // round 16: the crank turns with the rear wheel (gear ratio D.pedalGear crank rev per wheel rev) only while gas is held; released / braking = the pedals stop
+        { const w = -sim.state().om[2]; if (gasNow && w > 0) { pedalOmega = D.pedalGear * w * dtS / dtR; crank += D.pedalGear * w * dtS; } else pedalOmega = 0; }
         // round 12 (R10-4, opt-in frontSpin): in the air the front wheel spins freely at the rolling speed. In the GD wheel model the free front wheel only builds its spin slowly through ground slip (om1 ~ -2 at 5 m/s,
         // rolling would be ~ -10), so after a wheelie the first touch-down was a huge slip = an emergency front brake: the bike pivoted over the front wheel (head hit at >= 3.5 strokes/s).
         // While the front wheel is airborne the spin is set to the rolling value (vt / r).
@@ -2613,17 +2598,16 @@ if (typeof module !== 'undefined') module.exports = gdDMath;
         s.om[1] = -v / def.masses[1].radius * D.frontSpin;
       },
       takeEvents() { const e = ev; ev = []; return e.length ? e : null; },
-      stats: () => ({ strokes, sameSide, hops, timedHops, compress: jumpHeld ? holdT : 0, cadence, cadenceNow: cadenceNow(), eff, thrust, status }),
+      stats: () => ({ hops, timedHops, compress: jumpHeld ? holdT : 0, thrust, pedaling: pedalOmega > 0, pedalOmega, pedalAngle: crank, gas: gasNow }),
       pose(sim) {
         const s = sim.state(), F = bodyFrame(s), pv = F.at(A.crankPivot[0], A.crankPivot[1]);
         const th = -crank;                                   // y up: forward pedalling turns clockwise
         const R = D.crankLength, ca = F.a + th;
         const pedR = P2(pv.x + R * Math.cos(ca), pv.y + R * Math.sin(ca)), pedL = P2(pv.x - R * Math.cos(ca), pv.y - R * Math.sin(ca));
         const hips = P2(s.x[4], s.y[4]), hands = P2(s.x[3], s.y[3]), head = P2(s.x[5], s.y[5]);
-        const cn = cadenceNow();
         return {
-          crank: { pivot: pv, angle: crank, pedals: [pedL, pedR], length: R, cadence: cn, strokes },
-          hop: { compress: jumpHeld ? Math.min(1, holdT / D.timedMin) : 0, window: jumpHeld && holdT >= D.timedMin && holdT <= D.timedMax }, drive: { quality: thrust, efficiency: eff, zone: !cn ? 'none' : cn < D.cadenceGoodLow ? 'slow' : cn > D.cadenceGoodHigh ? 'fast' : 'green', status, braking: !!s.__brake },
+          crank: { pivot: pv, angle: crank, omega: pedalOmega, pedaling: pedalOmega > 0, pedals: [pedL, pedR], length: R },
+          hop: { compress: jumpHeld ? Math.min(1, holdT / D.timedMin) : 0, window: jumpHeld && holdT >= D.timedMin && holdT <= D.timedMax }, drive: { quality: thrust, throttle: gasNow, braking: !!s.__brake },
           rider: { state: 'riding', hips, head, hands: [hands, hands], feet: [pedL, pedR], knees: [knee(hips, pedL, 2.3, 2.3, 1), knee(hips, pedR, 2.3, 2.3, 1)] },
         };
       },
@@ -3283,7 +3267,7 @@ GDVehicles.register({
   "params": {
     "engineMax": 900,
     "engineStep": 0,
-    "maxOmega": 11.05,
+    "maxOmega": 14,
     "brakeDecay": 0.15,
     "brakeGrip": 0.3,
     "leanImpulse": 0.45,
@@ -3310,65 +3294,45 @@ GDVehicles.register({
   },
   "drive": {
     "type": "pedals",
-    "model": "vehicles_proto.html bicycle rhythm (pedal(side), bikeEff, driveWindow, thrustTau)",
-    "idealCadence": 2.6,
-    "cadenceMin": 0.8,
-    "cadenceGoodLow": 2.1,
-    "cadenceGoodHigh": 3.4,
-    "cadenceTooFast": 5.0,
-    "effMash": 0.5,
-    "effLow": 0.15,
-    "driveWindow": 0.55,
-    "slowLimit": 1.25,
-    "startEff": 0.25,
-    "sameSideEff": 0.06,
-    "sameSideCadenceKeep": 0.5,
-    "cadenceBlend": 0.45,
-    "thrustTau": 0.12,
-    "strokeTorque": 550,
+    "model": "round 16: continuous drive while gas is held (no pedalling rhythm); crank = pedalGear x rear wheel angle while gas is held",
+    "thrustTau": 0.6,
     "crankLength": 0.949,
     "hopSpeed": 14.2,
     "hopFront": 1.08,
     "hopCooldown": 0.55,
-    "texts": {
-      "start": "Старт — теперь другая педаль!",
-      "same_side": "Та же педаль! Чередуй левая–правая",
-      "slow": "Слишком медленно — ускорься",
-      "good": "Отличный темп!",
-      "fast": "Слишком быстро — педали крутятся вхолостую"
-    },
-    "units": "cadence = presses per second (one press = half a crank turn); times REAL s; strokeTorque = GD torque at efficiency 1 (motorbike gas equilibrium ~263); hopSpeed GD/s",
+    "units": "driveTorque = GD torque at full gas (was strokeTorque at efficiency 1); pedalGear = crank revolutions per rear-wheel revolution; times REAL s; hopSpeed GD/s",
     "hopTimedSpeed": 17.0,
     "timedMin": 0.15,
     "timedMax": 0.45,
     "hopNote": "hold jump to compress, release 0.15–0.45 s later = timed pop (bicycle ~1.0 m); a tap or a release outside the window = basic hop (~0.7 m)",
-    "strokeTorque_note": "v7_rc final (user decision 10.12): 550 (sustained ~4.94 m/s). round 9: 260 -> 420 (trial top speed 4.35 -> 5.3 m/s, between BMX 5.18 and scooter 5.45). round 12: 400 with maxOmega 11.05 (params) for the bigger wheels of trial_bike_v2b.glb (r 0.3203 m instead of 0.261 m): top 5.23 (r11 5.32), sustained 4.62 at 2.6 strokes/s (r11 4.58), a1 2.33 (r11 2.04)",
-    "hopQuiet": 2.5,
-    "leanFree": 0.15,
+    "hopQuiet": 0,
+    "leanFree": 99,
     "frontSpin": 1,
     "frontSpinArm": 15,
     "frontSpinHold": 3,
     "wheelieGuard": {
-      "from": 20,
-      "to": 32,
+      "from": 10,
+      "to": 22,
       "look": 0.2
     },
-    "wheelieGuard_note": "round 12 (R10-4, opt-in): {from, to} deg nose-up relative to the ground under the rear wheel: the pedal torque fades linearly from 'from' to 'to' (rear wheel only on the ground, predicted pitch = pitch + look * nose-up rate). Active only without rider lean (leanFree: smoothed |lean| < 0.15) and not within hopQuiet s of a bunny hop, so hops / manuals / autopilot balancing keep the old rules. Stops the loop-over backwards at >= 3.5 strokes/s",
-    "frontSpin_note": "round 12 (R10-4, opt-in): after a real wheelie (nose up > frontSpinArm deg on the rear wheel only for >= 0.2 s, kept for frontSpinHold s) the airborne front wheel spins at the rolling speed (om = -v_t / r * frontSpin). The GD wheel model only builds the front spin from ground slip (about -2 rad/s at 5 m/s instead of -10), so the first touch-down after a wheelie was an emergency front brake: the bike pivoted over the front wheel (head hit). Same leanFree / hopQuiet gating; not while braking"
+    "wheelieGuard_note": "round 16: {from, to} deg nose-up: continuous drive torque fades linearly from from to (always active, look = pitch-rate lookahead s). Prevents wheelie loops under held throttle.",
+    "frontSpin_note": "round 16: after a real wheelie the airborne front wheel spins at the rolling speed (avoids the stoppie on landing); kept from round 12.",
+    "driveTorque": 450,
+    "pedalGear": 0.5,
+    "driveTorque_note": "round 16 continuous drive (throttle = motorbike-style), tuned by models2/power.js to the flat top speed of the rating: BMX 80 %, trial 85 % of 140cc (see power_table.md, Round 16)"
   },
   "controls": {
-    "keyboard": "A/← = left pedal, D/→ = right pedal (alternate; ideal 2.6 presses/s, green zone 2.1–3.4), S/↓ = brake, W/↑/Space = bunny hop (hold to compress, release within 0.15–0.45 s for the high timed pop), Q = lean back, E = lean forward (the prototype defines no bicycle lean keys; Q/E chosen here). Phone tilt also leans.",
-    "touch": "Two large pedal buttons LEFT (left edge) and RIGHT (right edge) -> gdV7.press('pedalLeft'/'pedalRight') on touchstart, release on touchend; a separate BRAKE in the centre -> press/release('brake'); small HOP button -> gdV7.jump(); lean = two small buttons (leanBack/leanFwd) or tilt.",
-    "api": "gdV7.pedalLeft(), gdV7.pedalRight(), gdV7.press/release('brake'|'pedalLeft'|'pedalRight'|'leanBack'|'leanFwd'), gdV7.jump(); physicsStep input fields {pedalLeft, pedalRight, brake, jump, leanBack, leanFwd, leanAxis}"
+    "keyboard": "W/↑ = gas (continuous drive, the pedals turn), S/↓ = brake, A/← = lean back, D/→ = lean forward (like the motorbike), Space = bunny hop (hold to compress, release within 0.15–0.45 s for the high timed pop), Q/E = lean back/forward too. Phone tilt also leans.",
+    "touch": "GAS (right), BRAKE (left), HOP, lean = two small buttons (leanBack/leanFwd) or tilt; gdV7.press/release('gas'|'brake'|'leanBack'|'leanFwd'), gdV7.jump().",
+    "api": "gdV7.press/release('gas'|'brake'|'leanBack'|'leanFwd'), gdV7.jump(); physicsStep input fields {gas, brake, jump, leanBack, leanFwd, leanAxis}. Pedal animation: gdV7.getPose().crank = {angle, omega (rad/s real), pedaling, pedals, length}; gdV7.stats() = {pedaling, pedalOmega, pedalAngle, gas, thrust, hops, timedHops, compress}"
   },
   "channels": [
     "crank.angle",
+    "crank.omega",
+    "crank.pedaling",
     "crank.pedals",
-    "crank.cadence",
     "drive.quality",
-    "drive.efficiency",
-    "drive.zone",
-    "drive.status",
+    "drive.throttle",
     "rider.feet",
     "rider.hands",
     "rider.hips",
@@ -3376,293 +3340,284 @@ GDVehicles.register({
     "hop.window"
   ],
   "keys": {
-    "KeyA": "pedalLeft",
-    "ArrowLeft": "pedalLeft",
-    "KeyD": "pedalRight",
-    "ArrowRight": "pedalRight",
+    "KeyW": "gas",
+    "ArrowUp": "gas",
     "KeyS": "brake",
     "ArrowDown": "brake",
-    "KeyW": "jump",
-    "ArrowUp": "jump",
-    "Space": "jump",
+    "KeyA": "leanBack",
+    "ArrowLeft": "leanBack",
+    "KeyD": "leanFwd",
+    "ArrowRight": "leanFwd",
     "KeyQ": "leanBack",
-    "KeyE": "leanFwd"
+    "KeyE": "leanFwd",
+    "Space": "jump"
   }
 });
 GDVehicles.register({
- "id": "bmx",
- "name": "BMX",
- "status": "prototype v7",
- "units": "physics: GD units (1 GD = 64/7 = 9.14 game units = 0.183 m), y UP, body frame origin = midpoint between the axles at axle height, +x = towards the front wheel. Masses are GD mass units (motorbike total = 24).",
- "masses": [
-  {
-   "i": 0,
-   "name": "frame",
-   "pos": [
-    -0.546,
-    0.492
-   ],
-   "mass": 1.8,
-   "massBack": 1.4,
-   "massFwd": 1.4,
-   "radius": 0.9,
-   "collide": true
-  },
-  {
-   "i": 1,
-   "name": "frontWheel",
-   "pos": [
-    2.698,
-    0.0
-   ],
-   "mass": 1.1,
-   "massBack": 1.1,
-   "massFwd": 1.6,
-   "radius": 1.44,
-   "collide": true
-  },
-  {
-   "i": 2,
-   "name": "rearWheel",
-   "pos": [
-    -2.698,
-    0.0
-   ],
-   "mass": 1.4,
-   "massBack": 2.0,
-   "massFwd": 1.4,
-   "radius": 1.44,
-   "collide": true
-  },
-  {
-   "i": 3,
-   "name": "handlebar",
-   "pos": [
-    1.448,
-    3.803
-   ],
-   "mass": 2.4,
-   "massBack": 2.0,
-   "massFwd": 3.0,
-   "radius": 0.9,
-   "collide": false
-  },
-  {
-   "i": 4,
-   "name": "riderHips",
-   "pos": [
-    -1.301,
-    3.005
-   ],
-   "mass": 2.8,
-   "massBack": 3.4,
-   "massFwd": 2.4,
-   "radius": 0.9,
-   "collide": false
-  },
-  {
-   "i": 5,
-   "name": "head",
-   "pos": [
-    0.383,
-    6.011
-   ],
-   "mass": 3.2,
-   "radius": 0.5,
-   "collide": true,
-   "crashOnTouch": true
-  }
- ],
- "springs": [
-  {
-   "a": "frame",
-   "b": "rearWheel",
-   "k": 1.0,
-   "damp": 1.0,
-   "mult": 1,
-   "breaks": true
-  },
-  {
-   "a": "frame",
-   "b": "frontWheel",
-   "k": 1.0,
-   "damp": 1.0,
-   "mult": 1,
-   "breaks": true
-  },
-  {
-   "a": "rearWheel",
-   "b": "riderHips",
-   "k": 0.12,
-   "damp": 1.0,
-   "mult": 2,
-   "breaks": true
-  },
-  {
-   "a": "frontWheel",
-   "b": "handlebar",
-   "k": 0.12,
-   "damp": 0.7,
-   "mult": 2,
-   "breaks": true
-  },
-  {
-   "a": "frame",
-   "b": "handlebar",
-   "k": 1.0,
-   "damp": 1.0,
-   "mult": 1
-  },
-  {
-   "a": "frame",
-   "b": "riderHips",
-   "k": 1.0,
-   "damp": 1.0,
-   "mult": 1
-  },
-  {
-   "a": "handlebar",
-   "b": "riderHips",
-   "k": 1.0,
-   "damp": 1.0,
-   "mult": 1
-  },
-  {
-   "a": "head",
-   "b": "handlebar",
-   "k": 1.1,
-   "damp": 1.0,
-   "mult": 1
-  },
-  {
-   "a": "head",
-   "b": "riderHips",
-   "k": 1.1,
-   "damp": 1.0,
-   "mult": 1
-  },
-  {
-   "a": "head",
-   "b": "frame",
-   "k": 1.1,
-   "damp": 1.0,
-   "mult": 1
-  }
- ],
- "wheels": [
-  {
-   "name": "rear",
-   "mass": "rearWheel",
-   "radius": 1.44,
-   "drive": 1,
-   "note": "bmx_v2.glb: 20\" BMX, outer radius 0.2636 m (measured), wheelbase 0.9874 m"
-  },
-  {
-   "name": "front",
-   "mass": "frontWheel",
-   "radius": 1.44,
-   "drive": 0,
-   "note": "bmx_v2.glb: 20\" BMX, outer radius 0.2636 m (measured), wheelbase 0.9874 m"
-  }
- ],
- "params": {
-  "engineMax": 900,
-  "engineStep": 0,
-  "maxOmega": 30,
-  "brakeDecay": 0.15,
-  "brakeGrip": 0.3,
-  "leanImpulse": 0.8,
-  "leanLimit": 12,
-  "slideKeep": 0.4,
-  "bounce": 0.3,
-  "breakMin2": 10,
-  "breakMax2": 48
- },
- "anchors": {
-  "crankPivot": [
-   -0.645,
-   0.219
+  "id": "bmx",
+  "name": "BMX",
+  "status": "prototype v7",
+  "units": "physics: GD units (1 GD = 64/7 = 9.14 game units = 0.183 m), y UP, body frame origin = midpoint between the axles at axle height, +x = towards the front wheel. Masses are GD mass units (motorbike total = 24).",
+  "masses": [
+    {
+      "i": 0,
+      "name": "frame",
+      "pos": [
+        -0.546,
+        0.492
+      ],
+      "mass": 1.8,
+      "massBack": 1.4,
+      "massFwd": 1.4,
+      "radius": 0.9,
+      "collide": true
+    },
+    {
+      "i": 1,
+      "name": "frontWheel",
+      "pos": [
+        2.698,
+        0.0
+      ],
+      "mass": 1.1,
+      "massBack": 1.1,
+      "massFwd": 1.6,
+      "radius": 1.44,
+      "collide": true
+    },
+    {
+      "i": 2,
+      "name": "rearWheel",
+      "pos": [
+        -2.698,
+        0.0
+      ],
+      "mass": 1.4,
+      "massBack": 2.0,
+      "massFwd": 1.4,
+      "radius": 1.44,
+      "collide": true
+    },
+    {
+      "i": 3,
+      "name": "handlebar",
+      "pos": [
+        1.448,
+        3.803
+      ],
+      "mass": 2.4,
+      "massBack": 2.0,
+      "massFwd": 3.0,
+      "radius": 0.9,
+      "collide": false
+    },
+    {
+      "i": 4,
+      "name": "riderHips",
+      "pos": [
+        -1.301,
+        3.005
+      ],
+      "mass": 2.8,
+      "massBack": 3.4,
+      "massFwd": 2.4,
+      "radius": 0.9,
+      "collide": false
+    },
+    {
+      "i": 5,
+      "name": "head",
+      "pos": [
+        0.383,
+        6.011
+      ],
+      "mass": 3.2,
+      "radius": 0.5,
+      "collide": true,
+      "crashOnTouch": true
+    }
   ],
-  "seat": [
-   -1.301,
-   2.568
+  "springs": [
+    {
+      "a": "frame",
+      "b": "rearWheel",
+      "k": 1.0,
+      "damp": 1.0,
+      "mult": 1,
+      "breaks": true
+    },
+    {
+      "a": "frame",
+      "b": "frontWheel",
+      "k": 1.0,
+      "damp": 1.0,
+      "mult": 1,
+      "breaks": true
+    },
+    {
+      "a": "rearWheel",
+      "b": "riderHips",
+      "k": 0.12,
+      "damp": 1.0,
+      "mult": 2,
+      "breaks": true
+    },
+    {
+      "a": "frontWheel",
+      "b": "handlebar",
+      "k": 0.12,
+      "damp": 0.7,
+      "mult": 2,
+      "breaks": true
+    },
+    {
+      "a": "frame",
+      "b": "handlebar",
+      "k": 1.0,
+      "damp": 1.0,
+      "mult": 1
+    },
+    {
+      "a": "frame",
+      "b": "riderHips",
+      "k": 1.0,
+      "damp": 1.0,
+      "mult": 1
+    },
+    {
+      "a": "handlebar",
+      "b": "riderHips",
+      "k": 1.0,
+      "damp": 1.0,
+      "mult": 1
+    },
+    {
+      "a": "head",
+      "b": "handlebar",
+      "k": 1.1,
+      "damp": 1.0,
+      "mult": 1
+    },
+    {
+      "a": "head",
+      "b": "riderHips",
+      "k": 1.1,
+      "damp": 1.0,
+      "mult": 1
+    },
+    {
+      "a": "head",
+      "b": "frame",
+      "k": 1.1,
+      "damp": 1.0,
+      "mult": 1
+    }
   ],
-  "handGrip": [
-   1.448,
-   3.803
+  "wheels": [
+    {
+      "name": "rear",
+      "mass": "rearWheel",
+      "radius": 1.44,
+      "drive": 1,
+      "note": "bmx_v2.glb: 20\" BMX, outer radius 0.2636 m (measured), wheelbase 0.9874 m"
+    },
+    {
+      "name": "front",
+      "mass": "frontWheel",
+      "radius": 1.44,
+      "drive": 0,
+      "note": "bmx_v2.glb: 20\" BMX, outer radius 0.2636 m (measured), wheelbase 0.9874 m"
+    }
   ],
-  "note": "round 7: measured from bmx_v2.glb nodes (chainring/crank pivot, seat, hand_L/R)"
- },
- "drive": {
-  "type": "pedals",
-  "model": "vehicles_proto.html bicycle rhythm (pedal(side), bikeEff, driveWindow, thrustTau)",
-  "idealCadence": 2.6,
-  "cadenceMin": 0.8,
-  "cadenceGoodLow": 2.1,
-  "cadenceGoodHigh": 3.4,
-  "cadenceTooFast": 5.0,
-  "effMash": 0.5,
-  "effLow": 0.15,
-  "driveWindow": 0.55,
-  "slowLimit": 1.25,
-  "startEff": 0.25,
-  "sameSideEff": 0.06,
-  "sameSideCadenceKeep": 0.5,
-  "cadenceBlend": 0.45,
-  "thrustTau": 0.12,
-  "strokeTorque": 235.0,
-  "crankLength": 0.95,
-  "hopSpeed": 14.3,
-  "hopFront": 1.08,
-  "hopCooldown": 0.55,
-  "texts": {
-   "start": "Старт — теперь другая педаль!",
-   "same_side": "Та же педаль! Чередуй левая–правая",
-   "slow": "Слишком медленно — ускорься",
-   "good": "Отличный темп!",
-   "fast": "Слишком быстро — педали крутятся вхолостую"
+  "params": {
+    "engineMax": 900,
+    "engineStep": 0,
+    "maxOmega": 30,
+    "brakeDecay": 0.15,
+    "brakeGrip": 0.3,
+    "leanImpulse": 0.8,
+    "leanLimit": 12,
+    "slideKeep": 0.4,
+    "bounce": 0.3,
+    "breakMin2": 10,
+    "breakMax2": 48
   },
-  "units": "cadence = presses per second (one press = half a crank turn); times REAL s; strokeTorque = GD torque at efficiency 1 (motorbike gas equilibrium ~263); hopSpeed GD/s",
-  "hopTimedSpeed": 17.7,
-  "timedMin": 0.15,
-  "timedMax": 0.45,
-  "hopNote": "hold jump to compress, release 0.15–0.45 s later = timed pop (bicycle ~1.0 m); a tap or a release outside the window = basic hop (~0.7 m)",
-  "climbLoss": 0.3,
-  "climbSlope": 0.21,
-  "climbLoss_note": "round 7 (power layout): BMX loses drive on climbs: wheel torque x(1-0.3*slope/12deg) -> -30% speed on a 12 deg climb (min x0.25). 0 = off (bicycle)."
- },
- "controls": {
-  "keyboard": "A/← = left pedal, D/→ = right pedal (alternate; ideal 2.6 presses/s, green zone 2.1–3.4), S/↓ = brake, W/↑/Space = bunny hop (hold to compress, release within 0.15–0.45 s for the high timed pop), Q = lean back, E = lean forward (the prototype defines no bicycle lean keys; Q/E chosen here). Phone tilt also leans. Same keys as the trial bicycle; tricks via gdTricks (flips from lean in the air).",
-  "touch": "Two large pedal buttons LEFT (left edge) and RIGHT (right edge) -> gdV7.press('pedalLeft'/'pedalRight') on touchstart, release on touchend; a separate BRAKE in the centre -> press/release('brake'); small HOP button -> gdV7.jump(); lean = two small buttons (leanBack/leanFwd) or tilt.",
-  "api": "gdV7.pedalLeft(), gdV7.pedalRight(), gdV7.press/release('brake'|'pedalLeft'|'pedalRight'|'leanBack'|'leanFwd'), gdV7.jump(); physicsStep input fields {pedalLeft, pedalRight, brake, jump, leanBack, leanFwd, leanAxis}"
- },
- "channels": [
-  "crank.angle",
-  "crank.pedals",
-  "crank.cadence",
-  "drive.quality",
-  "drive.efficiency",
-  "drive.zone",
-  "drive.status",
-  "rider.feet",
-  "rider.hands",
-  "rider.hips",
-  "hop.compress",
-  "hop.window"
- ],
- "keys": {
-  "KeyA": "pedalLeft",
-  "ArrowLeft": "pedalLeft",
-  "KeyD": "pedalRight",
-  "ArrowRight": "pedalRight",
-  "KeyS": "brake",
-  "ArrowDown": "brake",
-  "KeyW": "jump",
-  "ArrowUp": "jump",
-  "Space": "jump",
-  "KeyQ": "leanBack",
-  "KeyE": "leanFwd"
- }
+  "anchors": {
+    "crankPivot": [
+      -0.645,
+      0.219
+    ],
+    "seat": [
+      -1.301,
+      2.568
+    ],
+    "handGrip": [
+      1.448,
+      3.803
+    ],
+    "note": "round 7: measured from bmx_v2.glb nodes (chainring/crank pivot, seat, hand_L/R)"
+  },
+  "drive": {
+    "type": "pedals",
+    "model": "round 16: continuous drive while gas is held (no pedalling rhythm); crank = pedalGear x rear wheel angle while gas is held",
+    "thrustTau": 0.3,
+    "crankLength": 0.95,
+    "hopSpeed": 14.3,
+    "hopFront": 1.08,
+    "hopCooldown": 0.55,
+    "units": "driveTorque = GD torque at full gas (was strokeTorque at efficiency 1); pedalGear = crank revolutions per rear-wheel revolution; times REAL s; hopSpeed GD/s",
+    "hopTimedSpeed": 17.7,
+    "timedMin": 0.15,
+    "timedMax": 0.45,
+    "hopNote": "hold jump to compress, release 0.15–0.45 s later = timed pop (bicycle ~1.0 m); a tap or a release outside the window = basic hop (~0.7 m)",
+    "climbLoss": 0.3,
+    "climbSlope": 0.21,
+    "climbLoss_note": "round 7 (power layout): BMX loses drive on climbs: wheel torque x(1-0.3*slope/12deg) -> -30% speed on a 12 deg climb (min x0.25). 0 = off (bicycle).",
+    "driveTorque": 295,
+    "pedalGear": 0.5,
+    "driveTorque_note": "round 16 continuous drive (throttle = motorbike-style), tuned by models2/power.js to the flat top speed of the rating: BMX 80 %, trial 85 % of 140cc (see power_table.md, Round 16)",
+    "leanFree": 99,
+    "hopQuiet": 0,
+    "frontSpin": 1,
+    "frontSpinArm": 15,
+    "frontSpinHold": 3,
+    "wheelieGuard": {
+      "from": 10,
+      "to": 22,
+      "look": 0.2
+    }
+  },
+  "controls": {
+    "keyboard": "W/↑ = gas (continuous drive, the pedals turn), S/↓ = brake, A/← = lean back, D/→ = lean forward (like the motorbike), Space = bunny hop (hold to compress, release within 0.15–0.45 s for the high timed pop), Q/E = lean back/forward too. Phone tilt also leans.",
+    "touch": "GAS (right), BRAKE (left), HOP, lean = two small buttons (leanBack/leanFwd) or tilt; gdV7.press/release('gas'|'brake'|'leanBack'|'leanFwd'), gdV7.jump().",
+    "api": "gdV7.press/release('gas'|'brake'|'leanBack'|'leanFwd'), gdV7.jump(); physicsStep input fields {gas, brake, jump, leanBack, leanFwd, leanAxis}. Pedal animation: gdV7.getPose().crank = {angle, omega (rad/s real), pedaling, pedals, length}; gdV7.stats() = {pedaling, pedalOmega, pedalAngle, gas, thrust, hops, timedHops, compress}"
+  },
+  "channels": [
+    "crank.angle",
+    "crank.omega",
+    "crank.pedaling",
+    "crank.pedals",
+    "drive.quality",
+    "drive.throttle",
+    "rider.feet",
+    "rider.hands",
+    "rider.hips",
+    "hop.compress",
+    "hop.window"
+  ],
+  "keys": {
+    "KeyW": "gas",
+    "ArrowUp": "gas",
+    "KeyS": "brake",
+    "ArrowDown": "brake",
+    "KeyA": "leanBack",
+    "ArrowLeft": "leanBack",
+    "KeyD": "leanFwd",
+    "ArrowRight": "leanFwd",
+    "KeyQ": "leanBack",
+    "KeyE": "leanFwd",
+    "Space": "jump"
+  }
 });
 GDVehicles.register({
   "id": "cart",
@@ -5365,9 +5320,9 @@ const gdV7 = window.gdV7 = {
 };
 
 // ---- v7 input layer: explicit fields, keyboard map from the descriptor ("keys"), touch API ----
-// Fields (held booleans): gas, brake, pedalLeft, pedalRight, run, jump, leanBack, leanFwd. Edges = rising edges this frame (+ taps).
+// Fields (held booleans): gas, brake, run, jump, leanBack, leanFwd. Edges = rising edges this frame (+ taps).
 // Vehicles WITH a "keys" scheme (bicycle, bmx, cart, segway, unicycle) ignore the game's gas/lean (its arrows are re-mapped); the others use the game input as the motorbike does.
-const GD_V7_FIELDS = ['gas', 'brake', 'pedalLeft', 'pedalRight', 'run', 'jump', 'leanBack', 'leanFwd'];
+const GD_V7_FIELDS = ['gas', 'brake', 'run', 'jump', 'leanBack', 'leanFwd'];
 const gdV7In = {}, gdV7Prev = {}, gdV7Taps = {}, gdV7Ev = {};
 function gdV7ClearEdges() {                            // drop pending taps and treat currently held fields as already pressed (no rising edge)
   for (const k of GD_V7_FIELDS) { gdV7Taps[k] = false; gdV7Prev[k] = !!gdV7In[k]; }
@@ -5393,9 +5348,8 @@ function gdV7Events() {
 }
 Object.assign(gdV7, {
   press(k) { gdV7In[k] = true; }, release(k) { gdV7In[k] = false; }, tap(k) { gdV7Taps[k] = true; },
-  pedalLeft() { gdV7Taps.pedalLeft = true; }, pedalRight() { gdV7Taps.pedalRight = true; }, runTap() { gdV7Taps.run = true; }, jump() { gdV7Taps.jump = true; },
+  runTap() { gdV7Taps.run = true; }, jump() { gdV7Taps.jump = true; },
   hop() { gdV7Taps.jump = true; },
-  pedal(k) { gdV7Taps[k === 'R' || k === 1 ? 'pedalRight' : 'pedalLeft'] = true; },
   input: () => Object.assign({}, gdV7In),
   on(name, cb) { (gdV7Ev[name] = gdV7Ev[name] || []).push(cb); return () => { gdV7Ev[name] = gdV7Ev[name].filter(f => f !== cb); }; },
   setEasy(v) { gdV7.easy = !!v; return gdV7.easy; }, easy: false,
@@ -5411,7 +5365,7 @@ try {
   // V7-9: a keydown also buffers a tap, so a press shorter than one frame (keydown+keyup before the next physicsStep) is not lost
   const kh = (e, down) => { const d = gdVehDef(); if (!d || !d.keys) return; const f = d.keys[e.code]; if (!f) return; if (e.repeat) return; gdV7In[f] = down; if (down) gdV7Taps[f] = true; if (mode === 'play' && e.preventDefault) e.preventDefault(); };
   addEventListener('keydown', e => kh(e, true)); addEventListener('keyup', e => kh(e, false));
-  // V7-8: losing focus (alt-tab, tab switch) releases every held v7 field (pedals, brake, jump, lean, gas); no stuck keys on return
+  // V7-8: losing focus (alt-tab, tab switch) releases every held v7 field (brake, jump, lean, gas); no stuck keys on return
   const gdV7ReleaseAll = () => { for (const k of GD_V7_FIELDS) gdV7In[k] = false; gdV7ClearEdges(); };
   addEventListener('blur', gdV7ReleaseAll);
   if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('visibilitychange', () => { if (document.hidden) gdV7ReleaseAll(); });
@@ -12948,6 +12902,8 @@ window.GD_RC_VEHICLES = [
   const CH = window.__V7_CHALLENGES || [];
   const CHV = { trial: 'bicycle', escooter: 'escooter', segway: 'segway', monowheel: 'unicycle', atv: 'quad', bmx: 'bmx', trolley: 'cart' };
   const CHN = { trial: 'Триал', escooter: 'Самокат', segway: 'Сегвей', monowheel: 'Моноколесо', atv: 'Квадроцикл', bmx: 'BMX', trolley: 'Тележка' };
+  // v7.1: BMX/триал управляются как мото (физика r16). true = штатные кнопки игры (газ/тормоз/наклон), педальных кнопок нет. С физикой r15 газ на этих двух не работает.
+  const BIKE_MOTO_UI = true;
   const MODEL_DY = { cart_v2: 0.0163, quad_v3_mobile: -0.0177 }; const SPIN_K = { quad_v3_mobile: 1.0587 };                  // м вверх по модели: начало cart_v2.glb на 0.0163 м выше осей (раунд 8)
   const LSg = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } };
   const LSs = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
@@ -13139,14 +13095,16 @@ window.GD_RC_VEHICLES = [
     for (const n of DNAMES) { b[n].getWorldPosition(p0); b[n].getWorldQuaternion(qq); const d = DNEXT[n] ? b[DNEXT[n]].getWorldPosition(p1).sub(p0) : new THREE.Vector3(...DEND[n]);
       len[n] = d.length(); ax[n] = d.normalize().applyQuaternion(qq.clone().invert()); rq[n] = b[n].quaternion.clone(); }
     const H0 = b.hips.getWorldPosition(new THREE.Vector3()); wrap.visible = false;
+    const hd0 = b.head.getWorldPosition(new THREE.Vector3()).sub(H0), t0 = Math.atan2(hd0.y, hd0.x), fm0 = b.foot_L.getWorldPosition(new THREE.Vector3()).add(b.foot_R.getWorldPosition(new THREE.Vector3())).multiplyScalar(0.5);
+    root.traverse(o => { if (o.isSkinnedMesh) { o.frustumCulled = false; o.matrixAutoUpdate = true; o.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5); o.geometry.boundingBox = new THREE.Box3(new THREE.Vector3(-1e5, -1e5, -1e5), new THREE.Vector3(1e5, 1e5, 1e5)); } });   // v7.1: ни при каком боксе отсечения туловище не пропадает
     const torso = b.head.getWorldPosition(new THREE.Vector3()).distanceTo(H0);
-    return { wrap, b, ax, len, rq, H0, torso, id: DRV_ID };
+    return { wrap, b, ax, len, rq, H0, t0, fm0, torso, id: DRV_ID };
   }
   const _a = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), UPV = new THREE.Vector3(0, 1, 0);
   function daim(D, n, dir) { const b = D.b[n]; b.updateWorldMatrix(true, false); b.getWorldQuaternion(_q1); _c.copy(D.ax[n]).applyQuaternion(_q1);
     _q2.setFromUnitVectors(_c, _d.copy(dir).normalize()); _q1.premultiply(_q2); b.parent.getWorldQuaternion(_q2); b.quaternion.copy(_q2.invert().multiply(_q1)); b.updateMatrixWorld(true); }
   function dpos(D, n) { return D.b[n].getWorldPosition(new THREE.Vector3()); }
-  function twoBone(P, T, l1, l2, pole) { const u = T.clone().sub(P), D = Math.min(u.length(), (l1 + l2) * 0.995); u.normalize();
+  function twoBone(P, T, l1, l2, pole) { const u = T.clone().sub(P), D = Math.max(1e-3, Math.min(u.length(), (l1 + l2) * 0.995)); if (u.lengthSq() < 1e-8) u.set(0, -1, 0); u.normalize();
     const a = (l1 * l1 - l2 * l2 + D * D) / (2 * D), h = Math.sqrt(Math.max(l1 * l1 - a * a, 0)); const pv = pole.clone().addScaledVector(u, -pole.dot(u)).normalize();
     return [P.clone().addScaledVector(u, a).addScaledVector(pv, h), P.clone().addScaledVector(u, D)]; }
   // hip, head — Vector3 (мир или локальное пространство родителя wrap); hands/feet — [левая(z−), правая(z+)]; knees — необязательные подсказки
@@ -13164,6 +13122,55 @@ window.GD_RC_VEHICLES = [
     }
     D.wrap.visible = true; D.wrap.updateMatrixWorld(true);
   }
+  // v7.1: фиксированная посадка. Туловище/бёдра/голова жёсткие (поза из утверждённой посадки), от физики берётся только наклон (lean) и положение посадки;
+  // руки/ноги лишь мягко тянутся к рукояти/подножкам (blend), без перекручивания корпуса. hip — точка таза в мире, lean — угол корпуса (рад, против часовой при взгляде с +z), k — масштаб.
+  const _Z = new THREE.Vector3(0, 0, 1), _rot = new THREE.Vector3();
+  function driverOK(D) { for (const n of DNAMES) { const m = D.b[n].matrixWorld.elements; for (let i = 0; i < 16; i++) if (!isFinite(m[i])) return false; } return D.b.chest.getWorldPosition(_rot).distanceTo(D.b.hips.getWorldPosition(_c)) > 0.05 * D.wrap.scale.x; }
+  function restDriver(D) { for (const n of DNAMES) D.b[n].quaternion.copy(D.rq[n]); }
+  function placeRider(D, hip, lean, k, tg) {
+    if (!D) return; const ok = hip && isFinite(hip.x) && isFinite(hip.y) && isFinite(hip.z) && isFinite(lean) && isFinite(k) && k > 0.2;
+    if (!ok) { D.badIn = (D.badIn || 0) + 1; if (D.good) { D.wrap.visible = true; } return; }
+    restDriver(D); const th = Math.max(-1.3, Math.min(1.3, lean));
+    D.wrap.scale.setScalar(k); D.wrap.rotation.set(0, 0, th);
+    if (tg && tg.feetAnchor) D.wrap.position.copy(tg.feetAnchor).sub(_rot.copy(D.fm0).multiplyScalar(k).applyAxisAngle(_Z, th));    // стоя: стопы на площадке
+    else D.wrap.position.copy(hip).sub(_rot.copy(D.H0).multiplyScalar(k).applyAxisAngle(_Z, th));
+    D.wrap.updateMatrixWorld(true);
+    { const a = tg && tg.noLean ? 0 : LEAN_SIGN * LEAN_MAX * leanStep(D); if (Math.abs(a) > 1e-4) { for (const nm of ['spine', 'chest', 'neck', 'head']) bendWorldZ(D, nm, a * LEAN_SPLIT[nm]); D.wrap.updateMatrixWorld(true); } }
+    if (tg) for (let i = 0; i < 2; i++) { const s = DSIDE[i], out = i === 0 ? -1 : 1, f = tg.f == null ? 0.6 : tg.f;
+      const pole = new THREE.Vector3(1, 0.3, out * 0.3).applyAxisAngle(_Z, th);
+      if (tg.feet && tg.feet[i]) { const P = dpos(D, 'thigh_' + s), T0 = dpos(D, 'foot_' + s), T = T0.clone().lerp(tg.feet[i], f); if (isFinite(T.x + T.y + T.z)) { const [K, T2] = twoBone(P, T, D.len['thigh_' + s] * k, D.len['shin_' + s] * k, pole);
+          daim(D, 'thigh_' + s, K.clone().sub(P)); daim(D, 'shin_' + s, T2.clone().sub(K)); daim(D, 'foot_' + s, new THREE.Vector3(1, -0.2, 0)); } }
+      if (tg.hands && tg.hands[i]) { const P = dpos(D, 'upperarm_' + s), T0 = dpos(D, 'hand_' + s), T = T0.clone().lerp(tg.hands[i], f); if (isFinite(T.x + T.y + T.z)) { const [E, T3] = twoBone(P, T, D.len['upperarm_' + s] * k, D.len['forearm_' + s] * k, new THREE.Vector3(-0.3, -0.6, out));
+          daim(D, 'upperarm_' + s, E.clone().sub(P)); daim(D, 'forearm_' + s, T3.clone().sub(E)); daim(D, 'hand_' + s, new THREE.Vector3(...DEND['hand_' + s])); } } }
+    if (tg && tg.seated) { for (let i = 0; i < 2; i++) { const s = DSIDE[i], out = i === 0 ? -1 : 1;
+        const P = dpos(D, 'thigh_' + s), Lt = D.len['thigh_' + s] * k, Ls = D.len['shin_' + s] * k;
+        const thA = new THREE.Vector3(1, -0.12, 0).applyAxisAngle(_Z, th).normalize(); const knee = P.clone().addScaledVector(thA, Lt);
+        let shA = new THREE.Vector3(PK.shinX, PK.shinY, 0).applyAxisAngle(_Z, th).normalize();
+        const ft = dpos(D, 'foot_' + s); const footLow = 0.06 * k;   // низ обуви ниже кости стопы
+        if (tg.floorY != null) { const floor = tg.floorY + 0.015; if (knee.y + shA.y * Ls - footLow < floor) { const need = Math.max(-0.99, Math.min(0.99, (floor + footLow - knee.y) / Ls)); shA.y = need; const l = Math.hypot(shA.x, shA.y); shA.x = Math.sign(shA.x || 1) * Math.sqrt(Math.max(0, 1 - need * need)); shA.normalize(); } }
+        daim(D, 'thigh_' + s, thA); daim(D, 'shin_' + s, shA); daim(D, 'foot_' + s, new THREE.Vector3(1, -0.1, 0)); }
+      D.wrap.updateMatrixWorld(true);
+      if (tg.floorY != null) { const bb = new THREE.Box3().setFromObject(D.wrap); /* only legs measured: via shin/foot bones */ const lo = Math.min(dpos(D, 'foot_L').y, dpos(D, 'foot_R').y, dpos(D, 'shin_L').y, dpos(D, 'shin_R').y) - 0.06 * k; D.legLow = lo; D.floorY = tg.floorY; if (lo < tg.floorY + 0.005) { /* подъём голени/бедра уже ограничен выше */ } } }
+    D.wrap.visible = true; D.wrap.updateMatrixWorld(true);
+    if (!driverOK(D)) { D.badPose = (D.badPose || 0) + 1; restDriver(D); D.wrap.updateMatrixWorld(true); } else D.good = true;   // защита от NaN/схлопывания: откат на фиксированную позу
+  }
+  // v7.1: наклон корпуса по кнопкам равновесия: изгиб в пояснице/спине (бёдра на седле), сглаживание ~0.15 с; ±27° = LEAN_MAX
+  const LEAN_MAX = 0.47, LEAN_SIGN = -1;   // вперёд (lean>0) = вперёд по ходу = по часовой при виде с +z, поэтому знак −
+  const LEAN_SPLIT = { spine: 0.45, chest: 0.35, neck: 0.1, head: 0.1 };
+  function bendWorldZ(D, name, ang) { const b = D.b[name]; b.updateWorldMatrix(true, false); b.getWorldQuaternion(_q1); _q2.setFromAxisAngle(_Z, ang); _q1.premultiply(_q2); b.parent.updateWorldMatrix(true, false); b.parent.getWorldQuaternion(_q2); b.quaternion.copy(_q2.invert().multiply(_q1)); b.updateMatrixWorld(true); }
+  function leanStep(D) { const now = performance.now(), dt = Math.min(0.1, Math.max(0, (now - (D.lt || now)) / 1000)); D.lt = now; const tgt = isFinite(rcLean) ? Math.max(-1, Math.min(1, rcLean)) : 0;
+    D.ls = (D.ls || 0) + (tgt - (D.ls || 0)) * (1 - Math.exp(-dt / 0.15)); return D.ls; }
+  const leanOf = (D, hip, head) => { const d = head.clone().sub(hip); return Math.atan2(d.y, d.x) - D.t0; };
+  // посадка по виду техники: k — масштаб, up — подъём таза над седлом (в метрах × k), stand — стоя на подножках, f — доля подтяжки рук/ног к рукояти/подножкам
+  // v7.1 корзина: PK — пассажир сидит в корзине (ноги согнуты, не ниже пола); RUN_K — бегун: короткий шаг, частота по скорости
+  const PK = { k: 1.0, lift: 0.06, back: -0.08, footX: 0.26, footUp: 0.07, shinX: -0.55, shinY: -0.83 };
+  const RUN_K = { amp: 0.16, lift: 0.07, vRef: 3.5, fMin: 0.6, fMax: 1.7, handX: 0.36, handY: 0.02 }, RUN_LEAN = -0.12;
+  const SEAT = { moto140: { k: 1.2, f: 0.85 }, moto175: { k: 1.2, f: 0.85 }, moto220: { k: 1.2, f: 0.85 }, quad: { k: 1.15, up: 0.06, f: 0.6 }, bicycle: { k: 1.15, up: 0.07, f: 0.55 }, bmx: { k: 1.1, up: 0.07, f: 0.55 },
+    escooter: { k: 1.2, stand: 1, f: 1 }, segway: { k: 1.25, stand: 1, f: 1 }, unicycle: { k: 1.2, up: 0.06, f: 0.6 }, cart: { k: 1.1, up: 0.05, f: 0.5 } };
+  const SQ = z => z * 0.6;   // руки/ноги к оси: техника уже, чем плечи водителя
+  function rideTargets(n, vid, up) { const sp = SEAT[vid] || {}; const sq = o => { const v = wpos(o); return v; };
+    const hl = sq(n.hand_L), hr = sq(n.hand_R), fl = sq(n.foot_L), fr = sq(n.foot_R); [hl, hr, fl, fr].forEach(v => { if (v) v.z = SQ(v.z); }); [fl, fr].forEach(v => { if (v) v.y += 0.06; });
+    return { hands: [hl, hr], feet: [fl, fr], f: sp.f, stand: sp.stand }; }
   // водитель в игре (один экземпляр в сцене игры)
   let gameDrv = null, gameDrvLoading = null;
   function ensureGameDriver(scene) {
@@ -13207,7 +13214,7 @@ window.GD_RC_VEHICLES = [
     css2.textContent = `#v7gar{position:fixed;inset:0;z-index:80;background:#111;display:none;font-family:system-ui,-apple-system,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
 #v7gar canvas{display:block;width:100%;height:100%}#v7gar .u{position:absolute;color:#fff;text-shadow:0 1px 3px #000}
 #v7gar .t{top:12px;left:0;right:0;text-align:center;font-size:26px;font-weight:700;pointer-events:none}#v7gar .s{top:46px;left:12px;right:12px;text-align:center;font-size:13px;opacity:.9;pointer-events:none}
-#v7gar .ar{top:42%;width:54px;height:70px;border:0;border-radius:14px;background:rgba(0,0,0,.4);color:#fff;font-size:38px;line-height:70px;text-align:center;padding:0}
+#v7gar .ar{top:calc(50% - 60px);width:68px;height:120px;z-index:5;border:0;border-radius:16px;background:rgba(0,0,0,.4);color:#fff;font-size:42px;line-height:120px;text-align:center;padding:0;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 #v7gar .b{height:46px;min-width:46px;padding:0 14px;border:0;border-radius:23px;background:rgba(0,0,0,.5);color:#fff;font:bold 14px system-ui;display:flex;align-items:center;justify-content:center}
 #v7gar .go{bottom:62px;left:50%;transform:translateX(-50%);background:#2f9e44;font-size:17px;padding:0 26px;white-space:nowrap}#v7gar .go.off{background:#555}
 #v7gar .cr{bottom:6px;left:6px;right:6px;text-align:center;font-size:11px;opacity:.85;pointer-events:auto}#v7gar .cr a{color:#cfe3ff}#v7gar .ld{top:50%;left:0;right:0;text-align:center;font-size:18px}`;
@@ -13268,9 +13275,13 @@ window.GD_RC_VEHICLES = [
     function bind() {
       const $ = id => document.getElementById(id); let down = null, moved = false; const cv = el.querySelector('canvas');
       cv.addEventListener('pointerdown', e => { down = { x: e.offsetX, y: e.offsetY, t: performance.now() }; moved = false; });
-      cv.addEventListener('pointermove', e => { if (!down) return; const dx = e.offsetX - down.x, dy = e.offsetY - down.y; if (Math.abs(dx) + Math.abs(dy) > 6) moved = true; st.orbit.theta -= dx * 0.008; st.orbit.phi = Math.min(1.5, Math.max(0.35, st.orbit.phi - dy * 0.006)); down.x = e.offsetX; down.y = e.offsetY; });
-      cv.addEventListener('pointerup', e => { if (down && !moved && performance.now() - down.t < 350) { const W = cv.clientWidth; if (e.offsetX < W * 0.25) pick(sel - 1); else if (e.offsetX > W * 0.75) pick(sel + 1); } down = null; });
-      $('v7gp').onclick = () => pick(sel - 1); $('v7gn').onclick = () => pick(sel + 1); $('v7gx').onclick = () => api.close();
+      cv.addEventListener('pointerdown', e => { down.x0 = e.offsetX; down.y0 = e.offsetY; });
+      cv.addEventListener('pointermove', e => { if (!down) return; const dy = e.offsetY - down.y; if (Math.abs(e.offsetX - down.x) + Math.abs(dy) > 6) moved = true; st.orbit.phi = Math.min(1.5, Math.max(0.35, st.orbit.phi - dy * 0.006)); down.x = e.offsetX; down.y = e.offsetY; });   // v7.1: по горизонтали — смена техники (свайп), не вращение
+      const endDrag = e => { if (down) { const dx = e.offsetX - down.x0, dy = e.offsetY - down.y0; if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.3) pick(dx < 0 ? sel + 1 : sel - 1); } down = null; };
+      cv.addEventListener('pointerup', endDrag); cv.addEventListener('pointercancel', () => { down = null; });
+      // стрелки: срабатывают по pointerdown (touch/mouse), click/touchend — запасные; защита от двойного срабатывания 350 мс
+      const arrow = (id, d) => { let last = 0; const h = e => { e.preventDefault(); e.stopPropagation(); const t = performance.now(); if (t - last < 350) return; last = t; pick(sel + d); }; const b = $(id); ['pointerdown', 'touchend', 'click'].forEach(ev => b.addEventListener(ev, h)); };
+      arrow('v7gp', -1); arrow('v7gn', 1); $('v7gx').onclick = () => api.close();
       $('v7gd').onclick = async () => { DRV_ID = DRV_ID === 'A' ? 'B' : 'A'; LSs('gdv7:driver', DRV_ID); label(); await seatDrivers(); };
       $('v7gu').onclick = () => { api.close(); skipOld = true; safe(() => gdFeatures.openGarage()); setTimeout(() => { skipOld = false; }, 600); };
       $('v7gg').onclick = () => { const f = GAR_FLEET[sel]; if (!unlocked(f.gid)) { if (price(f.gid) && buy(f.gid)) { select(f.gid); label(); } else if (!price(f.gid)) pop(lockText(f.gid), '#ff6b6b'); label(); return; } select(f.gid); label(); setTimeout(() => api.close(), 250); };
@@ -13290,14 +13301,16 @@ window.GD_RC_VEHICLES = [
     };
     return api;
   })();
-  window.__GAR = GAR; window.__gdrv = () => gameDrv;
+  window.__GAR = GAR; window.__gdrv = () => gameDrv; window.__gdrv2 = () => gameDrv2;
   // «Гараж» из HUD открывает 3D-гараж вместо старого окна (кнопка «Цвета» в 3D-гараже открывает старое окно с цветами/классами)
   (function hookGarage() { const m = document.getElementById('gdf-garage'); if (!m) return setTimeout(hookGarage, 300);
     new MutationObserver(() => { if (m.classList.contains('open') && !GAR.skipOld && window.gdFeatures) { safe(() => gdFeatures.closeAll()); GAR.open(); } }).observe(m, { attributes: true, attributeFilter: ['class'] }); })();
 
+  // газ зажат? (для педалей BMX/триала). Хук r16: если физика отдаёт P.throttle / P.gas — берём его
+  let rcGas = false, rcLean = 0; try { const f0 = window.gdV7Frame; if (typeof f0 === 'function') window.gdV7Frame = function (inp) { const h = f0.apply(this, arguments); try { rcGas = !!(h && h.gas); const il = arguments[0] && typeof arguments[0].lean === 'number' ? arguments[0].lean : 0; rcLean = (h && typeof h.lean === 'number' && h.lean) || il; } catch (e) {} return h; }; } catch (e) {}
   // ---------- вид ----------
   const view = (() => {
-    let cur = null, stick = null, psg = null, MW = null, pads = [], m140 = null, drv140 = null, chainMat = null, g140 = null, drv220 = null, chain220 = null, g220 = null, drv175 = null, chain175 = null, g175 = null;
+    let crankA = 0, crankPrev = null; const CRANK_RATIO = 0.55; let cur = null, stick = null, psg = null, MW = null, pads = [], m140 = null, drv140 = null, chainMat = null, g140 = null, drv220 = null, chain220 = null, g220 = null, drv175 = null, chain175 = null, g175 = null;
     const want = id => { const v = byId(id); return v && v.model; };
     function switchTo(id) {
       cur = id; for (const k in M3) M3[k].root.visible = false; if (MW && MW !== (M3.monowheel_v2 && M3.monowheel_v2)) MW.root.visible = false;
@@ -13368,8 +13381,8 @@ window.GD_RC_VEHICLES = [
         if (P && (P.rider || P.masses) && gameDrv && !heroFactory) { const o = M3[want(id)], M = c.M; if (o && o.root.visible !== false) { o.root.updateMatrixWorld(true); const n = o.nodes;
           const RH = P.rider ? P.rider.hips : P.masses[4], RHd = P.rider ? P.rider.head : P.masses[5]; let hip = V(RH, M), head = V(RHd, M); const ph = hip.clone();
           if (n.hips && use140 | use175 | use220) { hip = wpos(n.hips); head = hip.clone().add(V(RHd, M).sub(ph)); }
-          const hands = [wpos(n.hand_L) || hip.clone(), wpos(n.hand_R) || hip.clone()], feet = [wpos(n.foot_L) || hip.clone(), wpos(n.foot_R) || hip.clone()];
-          try { poseDriver(gameDrv, hip, head, hands, feet, null, gameK(gameDrv, hip, head, id)); } catch (e) { window.__drvErr = String(e.stack || e); } } }
+          const tg = rideTargets(n, id);
+          try { placeRider(gameDrv, hip, leanOf(gameDrv, hip, head), SEAT[id].k, tg); } catch (e) { window.__drvErr = String(e.stack || e); } } }
         if (P) { const s = P.masses[4]; lastMount = { x: s.x * c.M, y: -s.y * c.M, z: 0, angle: -P.body.angle }; }
         return heroCall(c, P);
       }
@@ -13384,7 +13397,7 @@ window.GD_RC_VEHICLES = [
         const r = P.rider, zz = [-0.12, 0.12];
         stick.g.visible = !heroFactory;
         if (gameDrv && !heroFactory) { stick.g.visible = false; if (o && o.root) o.root.updateMatrixWorld(true); const n = (o && o.nodes) || {};
-          safe(() => poseDriver(gameDrv, V(r.hips, M), V(r.head, M), [wpos(n.hand_L) || V(r.hands[0], M, -0.22), wpos(n.hand_R) || V(r.hands[1], M, 0.22)], [wpos(n.foot_L) || V(r.feet[0], M, zz[0]), wpos(n.foot_R) || V(r.feet[1], M, zz[1])], null, gameK(gameDrv, V(r.hips, M), V(r.head, M), 'unicycle'))); }
+          safe(() => { const hp = V(r.hips, M), tg = rideTargets(n, 'unicycle'); tg.noLean = true; placeRider(gameDrv, o && n.seat ? wpos(n.seat).add(new THREE.Vector3(0, SEAT.unicycle.up * SEAT.unicycle.k, 0)) : hp, q.cockpit.swing || 0, SEAT.unicycle.k, tg); }); }   // моноколесо: водитель жёстко в позе, без наклона корпуса, едет вместе с кабиной
         else stick.draw(V(r.hips, M), V(r.head, M), [V(r.hands[0], M, -0.22), V(r.hands[1], M, 0.22)], [V(r.feet[0], M, zz[0]), V(r.feet[1], M, zz[1])], [V(r.knees[0], M, zz[0]), V(r.knees[1], M, zz[1])]);
 
         lastMount = { x: r.hips.x * M, y: -r.hips.y * M, z: 0, angle: q.cockpit.swing };
@@ -13399,15 +13412,28 @@ window.GD_RC_VEHICLES = [
         spin('wheel_front', front.angle); spin('wheel_rear', rear.angle); spin('wheel', front.angle); spin('wheel_L', front.angle); spin('wheel_R', front.angle);
         for (const k of ['FL', 'FR']) spin('wheel_' + k, front.angle); for (const k of ['RL', 'RR']) spin('wheel_' + k, rear.angle);
         if (bal && P.balance && n.body) n.body.rotation.z = -P.balance.pitch;
-        if (P.crank && o.acts.pedal) clipTime(o, 'pedal', P.crank.angle / (2 * Math.PI));
+        if (o.acts.pedal && P.crank && typeof P.crank.angle === 'number' && isFinite(P.crank.angle)) clipTime(o, 'pedal', P.crank.angle / (2 * Math.PI));   // r16: педали крутит физика (только при газе)
       }
       if (id === 'cart') {
-        if (P.runner) { const r = P.runner, zr = [-0.11, 0.11];
-          if (gameDrv && !heroFactory && r.state !== 'lost') { const h = V(r.hip, M), hd = V(r.head, M);
-            safe(() => poseDriver(gameDrv, h, hd, [V(r.hands[0], M, -0.2), V(r.hands[1], M, 0.2)], [V(r.feet[0], M, zr[0]), V(r.feet[1], M, zr[1])], r.knees ? [V(r.knees[0], M, zr[0]), V(r.knees[1], M, zr[1])] : null, gameK(gameDrv, h, hd, 'cart'))); }
+        if (P.runner) { const r = P.runner;
+          if (gameDrv && !heroFactory && r.state !== 'lost') { const h = V(r.hip, M), hd = V(r.head, M), ground = Math.max(r.feet[0].y, r.feet[1].y) * M;   // y игры вниз
+            safe(() => { const now = performance.now();               const RK = RUN_K, spd = Math.min(1, Math.abs(typeof r.speed === "number" ? r.speed : 0) / 9.14 / RK.vRef), amp = RK.amp * spd;
+              if (gameDrv.runPh == null) gameDrv.runPh = 0; const dtR = Math.min(0.1, (now - (gameDrv.runT || now)) / 1000); gameDrv.runT = now;
+              if (typeof r.phase === 'number' && isFinite(r.phase)) gameDrv.runPh = r.phase;
+              const ph = gameDrv.runPh, fx = i => h.x + 0.06 + amp * Math.cos(ph + i * Math.PI), fy = i => -ground - RK.lift * Math.max(0, Math.sin(ph + i * Math.PI)) * spd;
+              const feet = [0, 1].map(i => new THREE.Vector3(fx(i), fy(i), i ? 0.11 : -0.11));
+              const tg = { noLean: true, f: 1, feet, hands: [0, 1].map(i => new THREE.Vector3(h.x + RK.handX, h.y + RK.handY + 0.02 * Math.sin(ph + i * Math.PI), i ? 0.2 : -0.2)) };
+              if (o && o.nodes && o.nodes.handle) { o.root.updateMatrixWorld(true); const hn = wpos(o.nodes.handle); if (hn && r.attached !== false) tg.hands = [hn.clone().add(new THREE.Vector3(0, 0, -0.2)), hn.clone().add(new THREE.Vector3(0, 0, 0.2))]; }
+              placeRider(gameDrv, h, RUN_LEAN, SEAT.cart.k, tg); }); }
           else if (gameDrv) gameDrv.wrap.visible = false; }
         if (P.passenger) { if (!psg) { psg = makeStick(0xe07a1f); c.scene.add(psg.g); } psg.g.visible = !heroFactory; const q = P.passenger, zz = [-0.11, 0.11];
-          const D2 = ensureGameDriver2(c.scene); if (D2 && !heroFactory) { psg.g.visible = false; try { const qh = V(q.hips, M), qd = V(q.head, M); poseDriver(D2, qh, qd, [V(q.hands[0], M, -0.2), V(q.hands[1], M, 0.2)], [V(q.feet[0], M, zz[0]), V(q.feet[1], M, zz[1])], [V(q.knees[0], M, zz[0]), V(q.knees[1], M, zz[1])], gameK(D2, qh, qd, 'cart')); } catch (e) { window.__drvErr = String(e.stack || e); } }
+          const D2 = ensureGameDriver2(c.scene); if (D2 && !heroFactory) { psg.g.visible = false; try { o.root.updateMatrixWorld(true); const n = o.nodes, seatN = n.seat_anchor, flN = n.feet_anchor_L, frN = n.feet_anchor_R;
+            const seat = seatN ? wpos(seatN) : V(q.hips, M), flr = flN ? wpos(flN) : seat, fa = flN && frN ? flr.clone().add(wpos(frN)).multiplyScalar(0.5) : flr;
+            const th = -P.body.angle, up = new THREE.Vector3(0, 1, 0).applyAxisAngle(_Z, th), fwd = new THREE.Vector3(1, 0, 0).applyAxisAngle(_Z, th);
+            const k2 = PK.k, hip = seat.clone().addScaledVector(up, PK.lift * k2).addScaledVector(fwd, PK.back * k2);
+            const feet = [0, 1].map(i => seat.clone().addScaledVector(fwd, PK.footX * k2 + (i ? 0.03 : -0.03)).addScaledVector(up, PK.footUp).add(new THREE.Vector3(0, 0, i ? 0.1 : -0.1)));
+            const hands = [0, 1].map(i => { const hn = wpos(i ? n.passenger_hand_R : n.passenger_hand_L); return hn || hip.clone().addScaledVector(fwd, 0.3 * k2).addScaledVector(up, 0.3 * k2); }); hands.forEach(h => { h.z = SQ(h.z); });
+            placeRider(D2, hip, th, k2, { noLean: true, seated: true, floorY: fa.y, feet, hands, f: 0.85 }); } catch (e) { window.__drvErr = String(e.stack || e); } }
           else psg.draw(V(q.hips, M), V(q.head, M), [V(q.hands[0], M, -0.2), V(q.hands[1], M, 0.2)], [V(q.feet[0], M, zz[0]), V(q.feet[1], M, zz[1])], [V(q.knees[0], M, zz[0]), V(q.knees[1], M, zz[1])]);
           lastMount = { x: q.hips.x * M, y: -q.hips.y * M, z: 0, angle: -P.body.angle, runner: P.runner ? { x: P.runner.hip.x * M, y: -P.runner.hip.y * M } : null }; }
         stick.g.visible = false; return heroCall(c, P);
@@ -13418,7 +13444,9 @@ window.GD_RC_VEHICLES = [
       if (o) { o.root.updateMatrixWorld(true); const n = o.nodes; let hip, head, hands, feet;
         if (P.rider) { hip = V(P.rider.hips, M); head = V(P.rider.head, M); hands = [wpos(n.hand_L) || V(P.rider.hands[0], M, -0.3), wpos(n.hand_R) || V(P.rider.hands[1], M, 0.3)]; feet = [V(P.rider.feet[0], M, -0.12), V(P.rider.feet[1], M, 0.12)]; feet[0].y += 0.05; feet[1].y += 0.05; }
         else { hip = V(P.masses[4], M); head = V(P.masses[5], M); hands = [wpos(n.hand_L) || hip.clone(), wpos(n.hand_R) || hip.clone()]; feet = [wpos(n.foot_L) || hip.clone(), wpos(n.foot_R) || hip.clone()]; feet.forEach(f => f.y += 0.08); }
-        if (gameDrv && !heroFactory && !ownRiderBlock(o)) { stick.g.visible = false; const f2 = feet.map(f => f.clone()); safe(() => poseDriver(gameDrv, hip, head, hands, f2, null, gameK(gameDrv, hip, head, id))); }
+        if (gameDrv && !heroFactory && !ownRiderBlock(o)) { stick.g.visible = false; safe(() => { const sp = SEAT[id] || { k: 1.15, up: 0.06, f: 0.6 }, tg = rideTargets(n, id), seatN = n.seat_point || n.seat_anchor || n.seat, lean = leanOf(gameDrv, hip, head);
+          if (sp.stand && tg.feet[0] && tg.feet[1]) { tg.feetAnchor = tg.feet[0].clone().add(tg.feet[1]).multiplyScalar(0.5); tg.feetAnchor.y -= 0.06; placeRider(gameDrv, hip, lean, sp.k, tg); }
+          else placeRider(gameDrv, seatN ? wpos(seatN).add(new THREE.Vector3(0, (sp.up || 0.06) * sp.k, 0)) : hip, lean, sp.k, tg); }); }
         else if (stick.g.visible) stick.draw(hip, head, hands, feet);
         lastMount = { x: hip.x, y: hip.y, z: 0, angle: bal ? 0 : -P.body.angle };
       }
@@ -13430,7 +13458,7 @@ window.GD_RC_VEHICLES = [
     const origDraw = window.drawControls, origAct = window.ctlActive;
     function buildPads(id) {
       pads.forEach(b => b.remove()); pads = []; window.__rcPadTop = null;
-      const def = safe(() => gdV7.defs[id], null), scheme = !!(def && def.keys);
+      const def = safe(() => gdV7.defs[id], null), scheme = !!(def && def.keys) && !(BIKE_MOTO_UI && (id === 'bmx' || id === 'bicycle'));   // v7.1: BMX и триал — управление как у мотоцикла (газ, тормоз, равновесие), без педальных кнопок
       try { if (scheme) { window.drawControls = function () {}; window.ctlActive = function () { return false; }; } else { window.drawControls = origDraw; window.ctlActive = origAct; } } catch (e) {}
       if (!scheme) return;
       // размеры в px от innerWidth/innerHeight игры (в портрете v6.1 поворачивает body — vw/vh там неверны); зазоры ≥10 px, кнопки ≥44 px
@@ -13442,8 +13470,7 @@ window.GD_RC_VEHICLES = [
         document.body.appendChild(b); pads.push(b); return b; };
       const hold = k => [() => gdV7.press(k), () => gdV7.release(k)];
       const right = w => W - R0 - w, mid = w => W / 2 - w / 2;
-      if (id === 'bicycle' || id === 'bmx') { const pw = mx(19 * vw), ph = mx(30 * vh), cw = mx(18 * vw), chh = mx(13 * vh), lw = mx(9 * vw), lh = mx(14 * vh);
-        btn('ЛЕВАЯ', L0, B0, pw, ph, () => gdV7.pedalLeft()); btn('ПРАВАЯ', right(pw), B0, pw, ph, () => gdV7.pedalRight());
+      if (false) { const pw = mx(19 * vw), ph = mx(30 * vh), cw = mx(18 * vw), chh = mx(13 * vh), lw = mx(9 * vw), lh = mx(14 * vh);
         btn('ТОРМ', mid(cw), B0, cw, chh, ...hold('brake')); btn('ПРЫЖОК', mid(cw), B0 + chh + G, cw, chh, ...hold('jump'));
         btn('◀', L0, B0 + ph + G, lw, lh, ...hold('leanBack')); btn('▶', right(lw), B0 + ph + G, lw, lh, ...hold('leanFwd'));
       } else if (id === 'cart') { const rw = mx(24 * vw), rh = mx(34 * vh), jw = mx(20 * vw), jh = mx(24 * vh), cw = mx(18 * vw), chh = mx(13 * vh);
