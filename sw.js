@@ -1,0 +1,64 @@
+// Service worker для PWA «Gravity Bike»: всё берём из кэша, сеть — только если в кэше нет.
+// Имя кэша содержит версию: при новой сборке build_pwa.sh меняет 202612090022-029f9a2b, старые кэши удаляются.
+const VERSION = '202612090022-029f9a2b';
+const CACHE = 'gravity-bike-' + VERSION;
+// Все пути относительные — работает и в подпапке GitHub Pages
+const ASSETS = [
+  './',
+  './index.html',
+  './manifest.webmanifest',
+  './icons/icon-180.png',
+  './icons/icon-192.png',
+  './icons/icon-512.png',
+  './icons/icon-maskable-512.png',
+  './icons/favicon-32.png'
+];
+
+self.addEventListener('install', (e) => {
+  e.waitUntil(
+    caches.open(CACHE)
+      .then((c) => Promise.all(ASSETS.map((u) => c.add(new Request(u, { cache: 'reload' })).catch(() => {}))))
+      .then(() => self.skipWaiting())
+  );
+});
+
+self.addEventListener('activate', (e) => {
+  e.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('gravity-bike-') && k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('fetch', (e) => {
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+
+  e.respondWith(
+    caches.open(CACHE).then(async (cache) => {
+      // Открытые страницы (в т.ч. «./» и «./index.html») — отдаём сохранённую index.html
+      if (req.mode === 'navigate') {
+        const page = (await cache.match('./index.html')) || (await cache.match('./'));
+        if (page) {
+          // Обновление в фоне, пока есть сеть
+          e.waitUntil(fetch(new Request('./index.html', { cache: 'reload' })).then((r) => r && r.ok && cache.put('./index.html', r)).catch(() => {}));
+          return page;
+        }
+        try { const r = await fetch(req); if (r && r.ok) cache.put('./index.html', r.clone()); return r; } catch (err) {
+          return new Response('Нет сети и нет сохранённой копии игры.', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+        }
+      }
+      const hit = await cache.match(req, { ignoreSearch: true });
+      if (hit) return hit;
+      try {
+        const r = await fetch(req);
+        if (r && r.ok && r.type === 'basic') cache.put(req, r.clone());
+        return r;
+      } catch (err) {
+        return new Response('', { status: 504 });
+      }
+    })
+  );
+});

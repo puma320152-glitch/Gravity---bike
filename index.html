@@ -1,0 +1,1634 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Gravity — мотокросс по холмам</title>
+<style>
+  /* Полноэкранный холст: без прокрутки, масштабирования и выделения при касании */
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #ffffff; }
+  body { position: fixed; inset: 0; touch-action: none; -webkit-user-select: none; user-select: none;
+         -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
+  canvas { display: block; width: 100vw; height: 100vh; touch-action: none; }
+</style>
+<!-- PWA: установка на экран «Домой» и работа без сети (добавлено build_pwa.sh) -->
+<link rel="manifest" href="./manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" href="./icons/icon-180.png">
+<meta name="theme-color" content="#ffffff">
+<meta name="apple-mobile-web-app-title" content="Gravity Bike">
+<link rel="icon" type="image/png" href="./icons/favicon-32.png">
+</head>
+<body>
+<canvas id="game"></canvas>
+<script>
+'use strict';
+/*!
+ * sound.js — процедурный звук для HTML5-мотоигры в стиле Gravity Defied.
+ * Всё синтезируется в реальном времени через Web Audio API (осцилляторы, шум, фильтры, огибающие).
+ * Никаких внешних аудиофайлов. Все звуки — оригинальные, можно использовать свободно.
+ *
+ * Подключение: тег script с src=sound.js → глобальный объект window.Sound
+ * (также есть экспорт для CommonJS / ES-модулей).
+ *
+ * API:
+ *   Sound.init()                      — создать/возобновить AudioContext (вызывать из обработчика касания/клика)
+ *   Sound.engine(speed01, throttle01) — непрерывный звук мотора (запускается сам при первом вызове)
+ *   Sound.stopEngine()                — остановить мотор
+ *   Sound.land(force01)               — приземление: удар подвески (+ металлический дребезг при сильном ударе)
+ *   Sound.jump()                      — прыжок/свист (дополнительно)
+ *   Sound.crash()                     — авария: удар + обломки, мотор глохнет
+ *   Sound.finish()                    — короткий победный джингл
+ *   Sound.click()                     — щелчок кнопки интерфейса
+ *   Sound.music(on)                   — фоновая 8-битная мелодия; без аргумента — переключить
+ *   Sound.mute(on)                    — общий mute; без аргумента — переключить
+ *   Sound.setVolume(bus, v)           — громкость шины 'sfx' | 'engine' | 'music' (0..1)
+ *   Sound.getState()                  — текущее состояние (для отладки/демо)
+ *
+ * Все вызовы безопасны до init() и если Web Audio недоступен — просто ничего не делают и не бросают исключений.
+ */
+(function (root, factory) {
+  var api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  root.Sound = api;
+})(typeof globalThis !== 'undefined' ? globalThis : (typeof self !== 'undefined' ? self : this), function () {
+  'use strict';
+
+  // ---------- настройки ----------
+  var LS_MUTE = 'gravity-sound-muted';
+  var LS_MUSIC = 'gravity-sound-music';
+  var ENGINE_F0_IDLE = 36;      // частота вспышек мотора на холостых, Гц
+  var ENGINE_F0_MAX = 125;      // частота вспышек на полной скорости
+  var MUSIC_BPM = 132;
+  var MUSIC_STEP = 60 / MUSIC_BPM / 4;  // длительность 1/16, с
+
+  // ---------- состояние ----------
+  var ctx = null;
+  var buses = null;             // { master, sfx, engine, music, comp }
+  var noiseBuf = null;          // общий буфер белого шума (2 с)
+  var inited = false;
+  var listenersAdded = false;
+  var muted = readBool(LS_MUTE, false);
+  var musicOn = readBool(LS_MUSIC, false);
+  var volumes = { sfx: 1.0, engine: 0.9, music: 0.35 };
+  var hiddenByUs = false;
+
+  var engine = null;            // узлы мотора
+  var engineSpeed = 0, engineThrottle = 0;
+  var engineWanted = false;     // игра хочет, чтобы мотор звучал (был вызов engine() и не было stopEngine())
+  var engineDucked = false;     // после аварии мотор глохнет до следующего «газа»
+  var engineDuckUntil = 0;      // минимальное время «заглохания» после аварии (по часам AudioContext)
+
+  // ---------- утилиты ----------
+  function clamp01(v) {
+    v = +v;
+    if (!isFinite(v)) return 0;
+    return v < 0 ? 0 : (v > 1 ? 1 : v);
+  }
+  function readBool(key, def) {
+    try {
+      if (typeof localStorage === 'undefined') return def;
+      var v = localStorage.getItem(key);
+      return v === null ? def : v === '1';
+    } catch (e) { return def; }
+  }
+  function writeBool(key, val) {
+    try {
+      if (typeof localStorage !== 'undefined') localStorage.setItem(key, val ? '1' : '0');
+    } catch (e) { /* приватный режим и т.п. — игнорируем */ }
+  }
+  function ready() { return !!(ctx && buses); }
+  function now() { return ctx.currentTime; }
+  function midiHz(m) { return 440 * Math.pow(2, (m - 69) / 12); }
+
+  // ---------- создание контекста и шин ----------
+  function buildGraph() {
+    var AC = (typeof window !== 'undefined') && (window.AudioContext || window.webkitAudioContext);
+    if (!AC) return false;
+    try {
+      ctx = new AC({ latencyHint: 'interactive' });
+    } catch (e) {
+      try { ctx = new AC(); } catch (e2) { ctx = null; return false; }
+    }
+    // Лимитер на мастере: не даёт сумме звуков уйти в клиппинг
+    var comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -6;
+    comp.knee.value = 4;
+    comp.ratio.value = 12;
+    comp.attack.value = 0.003;
+    comp.release.value = 0.2;
+    comp.connect(ctx.destination);
+
+    // Лимитер после компрессора: мягкое колено от 0.6, потолок ~0.84 (-1.5 dBFS) с запасом на межсэмпловые пики
+    var limiter = ctx.createWaveShaper();
+    (function () {
+      var N = 4096, curve = new Float32Array(N);
+      var knee = 0.6, ceil = 0.84;
+      for (var i = 0; i < N; i++) {
+        var x = (i / (N - 1)) * 2 - 1, ax = Math.abs(x), y;
+        if (ax <= knee) y = ax;
+        else y = knee + (ceil - knee) * Math.tanh((ax - knee) / (ceil - knee));
+        curve[i] = x < 0 ? -y : y;
+      }
+      limiter.curve = curve;
+      limiter.oversample = '4x';
+    })();
+    comp.disconnect();
+    comp.connect(limiter);
+    limiter.connect(ctx.destination);
+
+    var master = ctx.createGain();
+    master.gain.value = muted ? 0 : 1;
+    master.connect(comp);
+
+    var sfx = ctx.createGain(); sfx.gain.value = volumes.sfx; sfx.connect(master);
+    var eng = ctx.createGain(); eng.gain.value = volumes.engine; eng.connect(master);
+    var mus = ctx.createGain(); mus.gain.value = volumes.music; mus.connect(master);
+    buses = { master: master, sfx: sfx, engine: eng, music: mus, comp: comp, limiter: limiter };
+
+    // Общий буфер белого шума (используется всеми шумовыми звуками)
+    var len = Math.floor(ctx.sampleRate * 2);
+    noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
+    var d = noiseBuf.getChannelData(0);
+    for (var i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    return true;
+  }
+
+  /** Возобновить контекст + «тихий» буфер — классический приём разблокировки iOS Safari. */
+  function resumeAndUnlock() {
+    if (!ctx) return;
+    try {
+      var b = ctx.createBuffer(1, 1, 22050);
+      var s = ctx.createBufferSource();
+      s.buffer = b; s.connect(ctx.destination); s.start(0);
+    } catch (e) { /* ignore */ }
+    try {
+      if (ctx.state !== 'running' && ctx.resume) {
+        var p = ctx.resume();
+        if (p && p.catch) p.catch(function () {});
+      }
+    } catch (e) { /* ignore */ }
+  }
+
+  // Обработчик первого жеста пользователя: разблокирует звук и запускает музыку, если она была включена
+  function gestureHandler() {
+    try {
+      if (!ctx && !buildGraph()) return;
+      inited = true;
+      resumeAndUnlock();
+      if (musicOn) startMusic();
+      if (engineWanted && !engine) { startEngine(); updateEngine(true); }
+    } catch (e) { /* ignore */ }
+  }
+
+  function addGlobalListeners() {
+    if (listenersAdded || typeof document === 'undefined') return;
+    listenersAdded = true;
+    var evs = ['touchstart', 'touchend', 'pointerdown', 'mousedown', 'keydown'];
+    for (var i = 0; i < evs.length; i++) {
+      document.addEventListener(evs[i], gestureHandler, { capture: true, passive: true });
+    }
+    document.addEventListener('visibilitychange', onVisibility);
+    if (typeof window !== 'undefined') {
+      window.addEventListener('pagehide', function () { suspendCtx(); });
+      window.addEventListener('pageshow', function () { if (!document.hidden) resumeCtx(); });
+    }
+  }
+
+  function suspendCtx() {
+    if (!ctx) return;
+    try { if (ctx.state === 'running' && ctx.suspend) { var p = ctx.suspend(); if (p && p.catch) p.catch(function () {}); } } catch (e) {}
+  }
+  function resumeCtx() {
+    if (!ctx) return;
+    try { if (ctx.state !== 'running' && ctx.resume) { var p = ctx.resume(); if (p && p.catch) p.catch(function () {}); } } catch (e) {}
+  }
+  function onVisibility() {
+    if (typeof document === 'undefined') return;
+    if (document.hidden) { hiddenByUs = true; suspendCtx(); }
+    else if (hiddenByUs) { hiddenByUs = false; resumeCtx(); }
+  }
+
+  // Слушатели вешаем сразу при загрузке скрипта, чтобы самое первое касание уже разблокировало звук
+  addGlobalListeners();
+
+  // ---------- вспомогательные генераторы ----------
+  function noiseSource(loop) {
+    var s = ctx.createBufferSource();
+    s.buffer = noiseBuf;
+    s.loop = !!loop;
+    if (loop) return s;
+    return s;
+  }
+
+  function env(param, t0, peak, attack, decay) {
+    // атака → экспоненциальный спад
+    param.setValueAtTime(0.0001, t0);
+    param.linearRampToValueAtTime(peak, t0 + attack);
+    param.exponentialRampToValueAtTime(0.0001, t0 + attack + decay);
+  }
+
+  /** Короткий шумовой удар через фильтр. */
+  function noiseBurst(dest, t0, o) {
+    var s = noiseSource(false);
+    var f = ctx.createBiquadFilter();
+    f.type = o.type || 'bandpass';
+    f.frequency.setValueAtTime(o.f0, t0);
+    if (o.f1) f.frequency.exponentialRampToValueAtTime(o.f1, t0 + (o.attack || 0.002) + o.decay);
+    f.Q.value = o.q || 1;
+    var g = ctx.createGain();
+    env(g.gain, t0, o.gain, o.attack || 0.002, o.decay);
+    s.connect(f); f.connect(g); g.connect(dest);
+    s.start(t0, Math.random() * 1.0);
+    s.stop(t0 + (o.attack || 0.002) + o.decay + 0.05);
+  }
+
+  /** Тональный удар: синус с падающей высотой. */
+  function toneThud(dest, t0, o) {
+    var osc = ctx.createOscillator();
+    osc.type = o.type || 'sine';
+    osc.frequency.setValueAtTime(o.f0, t0);
+    osc.frequency.exponentialRampToValueAtTime(o.f1, t0 + (o.pitchTime || 0.08));
+    var g = ctx.createGain();
+    env(g.gain, t0, o.gain, o.attack || 0.003, o.decay);
+    osc.connect(g); g.connect(dest);
+    osc.start(t0);
+    osc.stop(t0 + (o.attack || 0.003) + o.decay + 0.05);
+  }
+
+  /** Металлический звон: несколько негармонических частичных. */
+  function metalHit(dest, t0, o) {
+    var ratios = [1, 1.47, 2.09, 2.73, 3.76];
+    var g = ctx.createGain();
+    env(g.gain, t0, o.gain, 0.001, o.decay);
+    g.connect(dest);
+    for (var i = 0; i < ratios.length; i++) {
+      var osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.value = o.f * ratios[i] * (1 + (Math.random() - 0.5) * 0.02);
+      var pg = ctx.createGain();
+      pg.gain.value = 1 / (i + 1);
+      osc.connect(pg); pg.connect(g);
+      osc.start(t0);
+      osc.stop(t0 + o.decay + 0.05);
+    }
+  }
+
+  /** Нота мелодии/джинглов. */
+  function note(dest, t0, freq, dur, o) {
+    o = o || {};
+    var osc = ctx.createOscillator();
+    osc.type = o.type || 'square';
+    osc.frequency.setValueAtTime(freq, t0);
+    if (o.slideTo) osc.frequency.exponentialRampToValueAtTime(o.slideTo, t0 + dur);
+    var g = ctx.createGain();
+    var a = o.attack || 0.005, r = o.release || 0.04;
+    var vol = o.gain != null ? o.gain : 0.3;
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.linearRampToValueAtTime(vol, t0 + a);
+    if (o.decay) g.gain.exponentialRampToValueAtTime(Math.max(0.0001, vol * (o.sustain || 0.5)), t0 + a + o.decay);
+    g.gain.setValueAtTime(g.gain.value, t0 + dur);
+    g.gain.linearRampToValueAtTime(0.0001, t0 + dur + r);
+    var node = osc;
+    if (o.lowpass) {
+      var f = ctx.createBiquadFilter();
+      f.type = 'lowpass'; f.frequency.value = o.lowpass;
+      osc.connect(f); node = f;
+    }
+    node.connect(g); g.connect(dest);
+    osc.start(t0);
+    osc.stop(t0 + dur + r + 0.02);
+  }
+
+  // =====================================================================
+  //  МОТОР
+  // =====================================================================
+  function makePulseWave(duty) {
+    // Периодическая волна-импульс через ряд Фурье (резкий «выхлопной» тембр)
+    var n = 48, real = new Float32Array(n), imag = new Float32Array(n);
+    for (var k = 1; k < n; k++) {
+      imag[k] = (2 / (k * Math.PI)) * Math.sin(k * Math.PI * duty);
+    }
+    return ctx.createPeriodicWave(real, imag, { disableNormalization: false });
+  }
+
+  function startEngine() {
+    if (engine || !ready()) return;
+    var t = now();
+    var e = {};
+
+    // Выход мотора (с огибающей громкости) → шина engine
+    e.out = ctx.createGain();
+    e.out.gain.value = 0;
+    e.dc = ctx.createBiquadFilter();   // убираем постоянную составляющую импульсной волны
+    e.dc.type = 'highpass';
+    e.dc.frequency.value = 20;
+    e.dc.Q.value = 0.707;
+    e.out.connect(e.dc);
+    e.dc.connect(buses.engine);
+
+    // «Пыхтение»: LFO амплитудной модуляции с частотой вспышек
+    e.am = ctx.createGain();
+    e.am.gain.value = 0.7;          // базовый уровень
+    e.am.connect(e.out);
+    e.lfo = ctx.createOscillator();
+    e.lfo.type = 'sine';
+    e.lfo.frequency.value = ENGINE_F0_IDLE;
+    e.lfoDepth = ctx.createGain();
+    e.lfoDepth.gain.value = 0.3;    // глубина модуляции
+    e.lfo.connect(e.lfoDepth); e.lfoDepth.connect(e.am.gain);
+    // второй LFO половинной частоты — нерегулярность «putt-putt»
+    e.lfo2 = ctx.createOscillator();
+    e.lfo2.type = 'triangle';
+    e.lfo2.frequency.value = ENGINE_F0_IDLE / 2;
+    e.lfo2Depth = ctx.createGain();
+    e.lfo2Depth.gain.value = 0.12;
+    e.lfo2.connect(e.lfo2Depth); e.lfo2Depth.connect(e.am.gain);
+
+    // Тембр: импульсная волна (основная) + пила на октаву ниже (рокот)
+    e.pulse = ctx.createOscillator();
+    e.pulse.setPeriodicWave(makePulseWave(0.18));
+    e.pulse.frequency.value = ENGINE_F0_IDLE;
+    e.saw = ctx.createOscillator();
+    e.saw.type = 'sawtooth';
+    e.saw.frequency.value = ENGINE_F0_IDLE / 2;
+
+    // Формантный фильтр — «тело» выхлопа
+    e.lp = ctx.createBiquadFilter();
+    e.lp.type = 'lowpass';
+    e.lp.frequency.value = 900;
+    e.lp.Q.value = 1.2;
+    e.formant = ctx.createBiquadFilter();
+    e.formant.type = 'peaking';
+    e.formant.frequency.value = 420;
+    e.formant.Q.value = 1.0;
+    e.formant.gain.value = 6;
+
+    e.toneGain = ctx.createGain(); e.toneGain.gain.value = 0.55;
+    e.sawGain = ctx.createGain(); e.sawGain.gain.value = 0.35;
+
+    e.pulse.connect(e.toneGain); e.toneGain.connect(e.lp);
+    e.saw.connect(e.sawGain); e.sawGain.connect(e.lp);
+    e.lp.connect(e.formant); e.formant.connect(e.am);
+
+    // Механический шум (клапаны/выхлоп), полосовой
+    e.noise = noiseSource(true);
+    e.nbp = ctx.createBiquadFilter();
+    e.nbp.type = 'bandpass';
+    e.nbp.frequency.value = 1400;
+    e.nbp.Q.value = 0.8;
+    e.noiseGain = ctx.createGain(); e.noiseGain.gain.value = 0.12;
+    e.noise.connect(e.nbp); e.nbp.connect(e.noiseGain); e.noiseGain.connect(e.am);
+
+    // Мягкое насыщение — добавляет «рычащих» гармоник
+    e.shaper = ctx.createWaveShaper();
+    var curve = new Float32Array(1024);
+    for (var i = 0; i < 1024; i++) {
+      var x = (i / 1023) * 2 - 1;
+      curve[i] = Math.tanh(2.2 * x) / Math.tanh(2.2);
+    }
+    e.shaper.curve = curve;
+    // перестраиваем: am → shaper → out
+    e.am.disconnect();
+    e.am.connect(e.shaper); e.shaper.connect(e.out);
+
+    e.pulse.start(t); e.saw.start(t); e.lfo.start(t); e.lfo2.start(t); e.noise.start(t, Math.random());
+    engine = e;
+  }
+
+  function updateEngine(immediate) {
+    if (!engine) return;
+    var t = now();
+    var s = engineSpeed, th = engineThrottle;
+    // Обороты: в основном скорость, газ добавляет «подхват»
+    var rpm = clamp01(0.72 * s + 0.28 * th + 0.18 * th * (1 - s));
+    var f0 = ENGINE_F0_IDLE + (ENGINE_F0_MAX - ENGINE_F0_IDLE) * Math.pow(rpm, 0.85);
+    var tc = immediate ? 0.01 : 0.07;
+    engine.pulse.frequency.setTargetAtTime(f0, t, tc);
+    engine.saw.frequency.setTargetAtTime(f0 / 2, t, tc);
+    engine.lfo.frequency.setTargetAtTime(f0, t, tc);
+    engine.lfo2.frequency.setTargetAtTime(f0 / 2, t, tc);
+    // Фильтр открывается с оборотами — мотор «ярче» на скорости
+    engine.lp.frequency.setTargetAtTime(600 + 3200 * rpm + 800 * th, t, tc);
+    engine.nbp.frequency.setTargetAtTime(900 + 2500 * rpm, t, tc);
+    // Глубина пыхтения больше на холостых, меньше на высоких оборотах
+    engine.lfoDepth.gain.setTargetAtTime(0.32 - 0.18 * rpm, t, tc);
+    // Громкость: холостые тихо, газ громче
+    var vol = 0.22 + 0.38 * s + 0.35 * th;
+    if (engineDucked) vol = 0;
+    engine.out.gain.setTargetAtTime(vol * 0.8, t, immediate ? 0.02 : 0.1);
+  }
+
+  // =====================================================================
+  //  МУЗЫКА (секвенсор с упреждающим планированием)
+  // =====================================================================
+  var music = { timer: null, nextTime: 0, step: 0, playing: false, nodes: [] };
+
+  // Прогрессия Am – F – C – G, по 2 такта на аккорд (32 шага-шестнадцатых)
+  var CHORDS = [
+    { bass: 45, tones: [57, 60, 64] },  // Am
+    { bass: 41, tones: [57, 60, 65] },  // F
+    { bass: 48, tones: [55, 60, 64] },  // C
+    { bass: 43, tones: [55, 59, 62] }   // G
+  ];
+  // Мелодия: 128 шестнадцатых (8 тактов), 0 = пауза, MIDI-ноты
+  var MELODY = [
+    69, 0, 72, 0, 76, 0, 72, 0, 74, 0, 72, 0, 69, 0, 0, 0,
+    69, 0, 72, 0, 76, 0, 81, 0, 79, 0, 76, 0, 72, 0, 0, 0,
+    65, 0, 69, 0, 72, 0, 69, 0, 77, 0, 76, 0, 72, 0, 69, 0,
+    65, 0, 69, 0, 72, 0, 77, 0, 76, 0, 0, 0, 72, 0, 0, 0,
+    67, 0, 72, 0, 76, 0, 72, 0, 79, 0, 76, 0, 72, 0, 67, 0,
+    67, 0, 72, 0, 76, 0, 79, 0, 84, 0, 79, 0, 76, 0, 0, 0,
+    67, 0, 71, 0, 74, 0, 71, 0, 79, 0, 74, 0, 71, 0, 67, 0,
+    74, 0, 71, 0, 67, 0, 71, 0, 69, 0, 0, 0, 0, 0, 0, 0
+  ];
+
+  function musicDrum(t, kind) {
+    var dest = buses.music;
+    if (kind === 'kick') {
+      toneThud(dest, t, { f0: 150, f1: 45, pitchTime: 0.06, gain: 0.7, decay: 0.16 });
+    } else if (kind === 'snare') {
+      noiseBurst(dest, t, { type: 'bandpass', f0: 1800, q: 0.7, gain: 0.35, decay: 0.12 });
+      toneThud(dest, t, { type: 'triangle', f0: 200, f1: 160, gain: 0.25, decay: 0.06 });
+    } else if (kind === 'hat') {
+      noiseBurst(dest, t, { type: 'highpass', f0: 7000, gain: 0.14, decay: 0.035 });
+    }
+  }
+
+  function scheduleStep(step, t) {
+    var dest = buses.music;
+    var bar = Math.floor(step / 16);
+    var chord = CHORDS[Math.floor(bar / 2) % CHORDS.length];
+    var s16 = step % 16;
+
+    // Бас: пульсирующие восьмые, корень / октава
+    if (step % 2 === 0) {
+      var bn = chord.bass + ((step / 2) % 2 === 1 ? 12 : 0);
+      note(dest, t, midiHz(bn), MUSIC_STEP * 1.6, { type: 'triangle', gain: 0.55, lowpass: 900, decay: 0.12, sustain: 0.6 });
+    }
+    // Арпеджио аккорда шестнадцатыми (тихо)
+    var arpPattern = [0, 1, 2, 1];
+    var an = chord.tones[arpPattern[step % 4]] + 12;
+    note(dest, t, midiHz(an), MUSIC_STEP * 0.8, { type: 'square', gain: 0.06, decay: 0.05, sustain: 0.3 });
+    // Мелодия
+    var m = MELODY[step % MELODY.length];
+    if (m) {
+      note(dest, t, midiHz(m), MUSIC_STEP * 1.7, { type: 'square', gain: 0.16, attack: 0.008, decay: 0.25, sustain: 0.6 });
+    }
+    // Ударные
+    if (s16 === 0 || s16 === 6 || s16 === 8 || s16 === 14) musicDrum(t, 'kick');
+    if (s16 === 4 || s16 === 12) musicDrum(t, 'snare');
+    if (step % 2 === 1) musicDrum(t, 'hat');
+  }
+
+  function musicTick() {
+    if (!music.playing || !ready()) return;
+    // планируем всё, что попадает в ближайшие 150 мс
+    while (music.nextTime < now() + 0.15) {
+      scheduleStep(music.step, music.nextTime);
+      music.nextTime += MUSIC_STEP;
+      music.step = (music.step + 1) % MELODY.length;
+    }
+  }
+
+  function startMusic() {
+    if (!ready() || music.playing) return;
+    music.playing = true;
+    music.nextTime = now() + 0.05;
+    music.timer = setInterval(musicTick, 30);
+    musicTick();
+    // плавное появление
+    var t = now();
+    buses.music.gain.cancelScheduledValues(t);
+    buses.music.gain.setValueAtTime(0.0001, t);
+    buses.music.gain.linearRampToValueAtTime(volumes.music, t + 0.8);
+  }
+
+  function stopMusic() {
+    if (!music.playing) return;
+    music.playing = false;
+    if (music.timer) { clearInterval(music.timer); music.timer = null; }
+    if (ready()) {
+      var t = now();
+      buses.music.gain.cancelScheduledValues(t);
+      buses.music.gain.setTargetAtTime(0, t, 0.1);
+    }
+  }
+
+  // =====================================================================
+  //  ПУБЛИЧНЫЙ API
+  // =====================================================================
+  var Sound = {
+    /** Создать/возобновить AudioContext. Безопасно вызывать многократно. */
+    init: function () {
+      try {
+        addGlobalListeners();
+        if (!ctx && !buildGraph()) return false;
+        resumeAndUnlock();
+        inited = true;
+        if (musicOn) startMusic();
+        if (engineWanted && !engine) { startEngine(); updateEngine(true); }
+        return true;
+      } catch (e) { return false; }
+    },
+
+    /**
+     * Непрерывный мотор. speed01 — скорость 0..1, throttle01 — газ 0..1.
+     * При первом вызове мотор запускается сам.
+     */
+    engine: function (speed01, throttle01) {
+      try {
+        engineSpeed = clamp01(speed01);
+        engineThrottle = throttle01 == null ? engineSpeed : clamp01(throttle01);
+        if (!ready()) return;
+        engineWanted = true;
+        if (!engine) startEngine();
+        // Мотор оживает, только когда игрок снова даёт газ И прошло ≥1.2 с после аварии
+        // (чтобы покадровые вызовы engine() сразу после аварии не «оживили» мотор мгновенно)
+        if (engineDucked && engineThrottle > 0.05 && now() >= engineDuckUntil) engineDucked = false;
+        updateEngine(false);
+      } catch (e) { /* ignore */ }
+    },
+
+    /** Остановить мотор (плавно). Следующий engine() запустит его снова. */
+    stopEngine: function () {
+      try {
+        engineWanted = false;
+        if (!engine) return;
+        var e = engine; engine = null;
+        var t = now();
+        e.out.gain.setTargetAtTime(0, t, 0.05);
+        var stopAt = t + 0.4;
+        [e.pulse, e.saw, e.lfo, e.lfo2, e.noise].forEach(function (n) { try { n.stop(stopAt); } catch (err) {} });
+      } catch (e) { /* ignore */ }
+    },
+
+    /** Приземление. force01 — сила удара 0..1 (например, |вертикальная скорость| / макс.). */
+    land: function (force01) {
+      try {
+        if (!ready()) return;
+        var f = clamp01(force01 == null ? 0.5 : force01);
+        var t = now() + 0.005;
+        var dest = buses.sfx;
+        // глухой удар подвески: чем сильнее — тем ниже и громче
+        // мягкое приземление — короткий низкий «тук» подвески, жёсткое — громче, ниже и длиннее
+        toneThud(dest, t, { f0: 150 - 40 * f, f1: 55 - 15 * f, pitchTime: 0.06, gain: 0.6 + 0.5 * f, decay: 0.16 + 0.16 * f });
+        // шум амортизатора
+        noiseBurst(dest, t, { type: 'lowpass', f0: 900 + 2500 * f, q: 0.7, gain: 0.3 + 0.4 * f, decay: 0.06 + 0.08 * f });
+        // металлический дребезг при жёстком приземлении
+        if (f > 0.45) {
+          var k = (f - 0.45) / 0.55;
+          var hits = [0.03, 0.08, 0.14, 0.21];
+          for (var i = 0; i < hits.length; i++) {
+            if (i > 1 && k < 0.5) break;
+            metalHit(dest, t + hits[i], { f: 1700 + Math.random() * 1800, gain: 0.22 * k * (1 - i * 0.2), decay: 0.05 + 0.04 * Math.random() });
+          }
+        }
+      } catch (e) { /* ignore */ }
+    },
+
+    /** Прыжок: короткий свист/«вжух» вверх (дополнительно). */
+    jump: function () {
+      try {
+        if (!ready()) return;
+        var t = now() + 0.005;
+        var dest = buses.sfx;
+        // пружинный тон вверх
+        var osc = ctx.createOscillator();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(300, t);
+        osc.frequency.exponentialRampToValueAtTime(900, t + 0.12);
+        osc.frequency.exponentialRampToValueAtTime(600, t + 0.35);
+        var g = ctx.createGain();
+        env(g.gain, t, 0.6, 0.01, 0.32);
+        osc.connect(g); g.connect(dest);
+        osc.start(t); osc.stop(t + 0.4);
+        // свист воздуха
+        noiseBurst(dest, t, { type: 'bandpass', f0: 700, f1: 4000, q: 1.5, gain: 0.55, attack: 0.08, decay: 0.25 });
+      } catch (e) { /* ignore */ }
+    },
+
+    /** Авария: удар + обломки. Мотор глохнет (до следующего газа через engine()). */
+    crash: function () {
+      try {
+        if (!ready()) return;
+        var t = now() + 0.005;
+        var dest = buses.sfx;
+        // глушим мотор
+        engineDucked = true;
+        engineDuckUntil = now() + 1.2;
+        if (engine) engine.out.gain.setTargetAtTime(0, t, 0.08);
+        // мощный низкий удар
+        toneThud(dest, t, { f0: 200, f1: 38, pitchTime: 0.08, gain: 0.95, decay: 0.35 });
+        // хруст
+        noiseBurst(dest, t, { type: 'lowpass', f0: 6000, f1: 600, q: 0.7, gain: 0.7, decay: 0.35 });
+        // обломки: серия мелких ударов с убывающей плотностью
+        var tt = 0.07;
+        while (tt < 1.2) {
+          var onset = t + tt;
+          if (Math.random() < 0.5) {
+            metalHit(dest, onset, { f: 1200 + Math.random() * 3200, gain: 0.25 * Math.exp(-tt / 0.6) * (0.5 + Math.random()), decay: 0.04 + Math.random() * 0.08 });
+          } else {
+            toneThud(dest, onset, { f0: 250 + Math.random() * 450, f1: 200, gain: 0.25 * Math.exp(-tt / 0.6), decay: 0.03 });
+            noiseBurst(dest, onset, { type: 'bandpass', f0: 2500, q: 1, gain: 0.18 * Math.exp(-tt / 0.6), decay: 0.015 });
+          }
+          tt += 0.03 + Math.random() * 0.07 * (1 + tt * 2.5);
+        }
+      } catch (e) { /* ignore */ }
+    },
+
+    /** Короткий победный джингл (финиш). */
+    finish: function () {
+      try {
+        if (!ready()) return;
+        var t = now() + 0.01;
+        var dest = buses.sfx;
+        var seq = [72, 76, 79, 84];          // C5 E5 G5 C6
+        for (var i = 0; i < seq.length; i++) {
+          var dur = i === seq.length - 1 ? 0.45 : 0.11;
+          note(dest, t + i * 0.11, midiHz(seq[i]), dur, { type: 'square', gain: 0.2, attack: 0.005, release: 0.08 });
+          note(dest, t + i * 0.11, midiHz(seq[i] - 12), dur, { type: 'triangle', gain: 0.22, attack: 0.005, release: 0.08 });
+        }
+        // аккорд в конце
+        var tc = t + 0.44;
+        [60, 64, 67, 72].forEach(function (m) {
+          note(dest, tc, midiHz(m), 0.5, { type: 'square', gain: 0.07, attack: 0.01, release: 0.2 });
+        });
+      } catch (e) { /* ignore */ }
+    },
+
+    /** Щелчок кнопки интерфейса. */
+    click: function () {
+      try {
+        if (!ready()) return;
+        var t = now() + 0.002;
+        note(buses.sfx, t, 1800, 0.025, { type: 'square', gain: 0.25, attack: 0.001, release: 0.02, slideTo: 1200 });
+        noiseBurst(buses.sfx, t, { type: 'highpass', f0: 3000, gain: 0.12, attack: 0.001, decay: 0.015 });
+      } catch (e) { /* ignore */ }
+    },
+
+    /**
+     * Фоновая музыка. on = true/false; без аргумента — переключить.
+     * Состояние сохраняется в localStorage. Возвращает новое состояние.
+     */
+    music: function (on) {
+      try {
+        musicOn = (on == null) ? !musicOn : !!on;
+        writeBool(LS_MUSIC, musicOn);
+        if (ready()) {
+          if (musicOn) startMusic(); else stopMusic();
+        }
+      } catch (e) { /* ignore */ }
+      return musicOn;
+    },
+
+    /**
+     * Общий mute. on = true/false; без аргумента — переключить.
+     * Сохраняется в localStorage и восстанавливается при загрузке. Возвращает новое состояние.
+     */
+    mute: function (on) {
+      try {
+        muted = (on == null) ? !muted : !!on;
+        writeBool(LS_MUTE, muted);
+        if (ready()) {
+          var t = now();
+          buses.master.gain.cancelScheduledValues(t);
+          buses.master.gain.setTargetAtTime(muted ? 0 : 1, t, 0.02);
+        }
+      } catch (e) { /* ignore */ }
+      return muted;
+    },
+
+    /** Громкость шины: bus = 'sfx' | 'engine' | 'music', v = 0..1 */
+    setVolume: function (bus, v) {
+      try {
+        if (!(bus in volumes)) return;
+        volumes[bus] = clamp01(v);
+        if (ready() && !(bus === 'music' && !music.playing)) {
+          buses[bus].gain.setTargetAtTime(volumes[bus], now(), 0.03);
+        }
+      } catch (e) { /* ignore */ }
+    },
+
+    /** Состояние для отладки/демо. */
+    getState: function () {
+      return {
+        supported: !!((typeof window !== 'undefined') && (window.AudioContext || window.webkitAudioContext)),
+        initialized: inited && !!ctx,
+        contextState: ctx ? ctx.state : 'none',
+        muted: muted,
+        musicOn: musicOn,
+        musicPlaying: music.playing,
+        engineRunning: !!engine,
+        engineDucked: engineDucked,
+        engineSpeed: engineSpeed,
+        engineThrottle: engineThrottle,
+        volumes: { sfx: volumes.sfx, engine: volumes.engine, music: volumes.music }
+      };
+    }
+  };
+
+  // Для тестов/анализа: доступ к внутренним узлам (не часть основного API)
+  Sound._debug = {
+    getContext: function () { return ctx; },
+    getBuses: function () { return buses; }
+  };
+
+  return Sound;
+});
+// ===================== Авторские уровни (метры, y вверх; от бота «Дизайн уровней») =====================
+const AUTHORED = [{"name":"Разгон","start":3.0,"finish":122.6,"pts":[[0.0,0.0],[15.0,0.0],[30.0,3.0],[34.0,3.0],[38.0,4.0],[40.0,1.5],[43.0,0.75],[46.0,0.0],[50.0,0.0],[52.25,0.4],[54.5,0.8],[56.75,0.4],[59.0,0.0],[61.25,0.4],[63.5,0.8],[65.75,0.4],[68.0,0.0],[70.25,0.4],[72.5,0.8],[74.75,0.4],[77.0,0.0],[81.0,0.0],[93.0,4.85],[95.0,4.85],[107.0,-0.0],[110.0,0.0],[112.0,-1.5],[114.0,-1.5],[116.6,0.0],[122.6,0.0],[134.6,0.0]]},{"name":"Холмы","start":3.0,"finish":179.6,"pts":[[0.0,0.0],[12.0,0.0],[15.0,0.44],[18.0,1.5],[21.0,2.56],[24.0,3.0],[27.0,2.56],[30.0,1.5],[33.0,0.44],[36.0,-0.0],[40.0,0.0],[42.25,0.5],[44.5,1.0],[46.75,0.5],[49.0,0.0],[51.25,0.5],[53.5,1.0],[55.75,0.5],[58.0,0.0],[60.25,0.5],[62.5,1.0],[64.75,0.5],[67.0,0.0],[69.25,0.5],[71.5,1.0],[73.75,0.5],[76.0,0.0],[80.0,0.0],[86.0,1.95],[88.0,-1.5],[92.0,-1.5],[94.6,0.0],[102.6,0.0],[110.6,4.25],[113.1,4.94],[115.6,5.19],[117.6,5.19],[120.1,4.66],[122.6,3.62],[132.6,-2.15],[135.1,-2.89],[137.6,-3.16],[143.6,-3.16],[146.1,-2.51],[148.6,-1.86],[151.1,-2.51],[153.6,-3.16],[156.1,-2.51],[158.6,-1.86],[161.1,-2.51],[163.6,-3.16],[166.1,-2.51],[168.6,-1.86],[171.1,-2.51],[173.6,-3.16],[179.6,-3.16],[191.6,-3.16]]},{"name":"Обрыв","start":3.0,"finish":252.4,"pts":[[0.0,0.0],[12.0,0.0],[14.5,0.6],[17.0,1.2],[19.5,0.6],[22.0,0.0],[24.5,0.6],[27.0,1.2],[29.5,0.6],[32.0,0.0],[34.5,0.6],[37.0,1.2],[39.5,0.6],[42.0,0.0],[46.0,0.0],[53.0,2.55],[55.0,-2.0],[60.0,-2.0],[63.2,0.0],[69.2,0.0],[71.2,1.0],[74.2,1.0],[76.2,2.0],[79.2,2.0],[81.2,3.0],[84.2,3.0],[86.2,3.0],[88.2,-1.0],[90.2,-1.0],[92.7,-1.53],[95.2,-2.57],[103.2,-7.19],[105.7,-7.93],[108.2,-8.19],[113.2,-8.19],[115.45,-7.44],[117.7,-6.69],[119.95,-7.44],[122.2,-8.19],[124.45,-7.44],[126.7,-6.69],[128.95,-7.44],[131.2,-8.19],[133.45,-7.44],[135.7,-6.69],[137.95,-7.44],[140.2,-8.19],[144.2,-8.19],[146.7,-7.6],[149.2,-6.45],[159.2,0.04],[161.7,0.86],[164.2,1.15],[166.2,1.15],[168.7,0.53],[171.2,-0.7],[181.2,-7.71],[183.7,-8.58],[186.2,-8.89],[191.2,-8.89],[199.2,-5.65],[201.2,-10.89],[207.2,-10.89],[210.4,-8.89],[216.4,-8.89],[218.9,-8.09],[221.4,-7.29],[223.9,-8.09],[226.4,-8.89],[228.9,-8.09],[231.4,-7.29],[233.9,-8.09],[236.4,-8.89],[238.9,-8.09],[241.4,-7.29],[243.9,-8.09],[246.4,-8.89],[252.4,-8.89],[264.4,-8.89]]},{"name":"Лестница","start":3.0,"finish":290.4,"pts":[[0.0,0.0],[12.0,0.0],[14.0,1.0],[17.0,1.0],[19.0,2.0],[22.0,2.0],[24.0,3.0],[27.0,3.0],[29.0,4.0],[32.0,4.0],[34.0,5.0],[37.0,5.0],[39.0,6.0],[42.0,6.0],[45.0,6.0],[47.0,4.5],[50.0,4.5],[52.0,3.0],[55.0,3.0],[57.0,1.5],[60.0,1.5],[62.0,0.0],[65.0,0.0],[69.0,0.0],[75.0,2.18],[77.0,-1.5],[81.0,-1.5],[83.6,0.0],[89.6,0.0],[95.6,2.18],[97.6,-1.5],[102.6,-1.5],[105.2,0.0],[111.2,0.0],[117.2,2.8],[119.7,3.48],[122.2,4.83],[130.2,11.08],[132.7,12.04],[135.2,12.37],[138.2,12.37],[140.7,12.94],[143.2,14.05],[149.2,17.8],[151.7,18.6],[154.2,18.88],[156.2,18.88],[158.7,18.16],[161.2,16.72],[173.2,6.65],[175.7,5.64],[178.2,5.29],[183.2,5.29],[185.45,6.19],[187.7,7.09],[189.95,6.19],[192.2,5.29],[194.45,6.19],[196.7,7.09],[198.95,6.19],[201.2,5.29],[203.45,6.19],[205.7,7.09],[207.95,6.19],[210.2,5.29],[212.45,6.19],[214.7,7.09],[216.95,6.19],[219.2,5.29],[223.2,5.29],[225.7,5.96],[228.2,7.32],[238.2,15.13],[240.2,12.63],[242.7,11.96],[245.2,10.6],[255.2,2.79],[257.7,1.83],[260.2,1.5],[266.2,1.5],[273.2,4.61],[275.2,-0.5],[281.2,-0.5],[284.4,1.5],[290.4,1.5],[302.4,1.5]]},{"name":"Американские горки","start":3.0,"finish":331.4,"pts":[[0.0,0.0],[12.0,0.0],[15.33,0.75],[18.67,2.25],[22.0,3.0],[25.33,2.25],[28.66,0.75],[32.0,-0.0],[34.75,0.59],[37.5,2.0],[40.25,3.41],[43.0,4.0],[45.75,3.41],[48.5,2.0],[51.25,0.59],[54.0,0.0],[57.0,0.73],[60.0,2.5],[63.0,4.27],[66.0,5.0],[69.0,4.27],[72.0,2.5],[75.0,0.73],[78.0,-0.0],[81.0,0.88],[84.0,3.0],[87.0,5.12],[90.0,6.0],[93.0,5.12],[96.0,3.0],[99.0,0.88],[102.0,0.0],[105.25,1.02],[108.5,3.5],[111.75,5.97],[115.0,7.0],[118.25,5.97],[121.5,3.5],[124.75,1.02],[128.0,-0.0],[130.8,0.76],[133.6,2.76],[136.4,5.24],[139.2,7.24],[142.0,8.0],[144.8,7.24],[147.6,5.24],[150.4,2.76],[153.2,0.76],[156.0,0.0],[160.0,0.0],[162.66,1.0],[165.33,3.0],[168.0,4.0],[170.5,3.19],[173.0,1.52],[183.0,-8.48],[185.5,-9.63],[188.0,-10.03],[190.0,-12.03],[197.0,-12.03],[200.2,-10.03],[203.2,-10.03],[205.7,-9.35],[208.2,-8.0],[218.2,-0.18],[220.7,0.77],[223.2,1.11],[226.2,1.11],[228.7,2.21],[231.2,3.31],[233.7,2.21],[236.2,1.11],[238.7,2.21],[241.2,3.31],[243.7,2.21],[246.2,1.11],[248.7,2.21],[251.2,3.31],[253.7,2.21],[256.2,1.11],[258.7,2.21],[261.2,3.31],[263.7,2.21],[266.2,1.11],[268.7,2.21],[271.2,3.31],[273.7,2.21],[276.2,1.11],[280.2,1.11],[287.2,4.37],[289.2,-0.89],[296.2,-0.89],[299.4,1.11],[305.4,1.11],[307.4,-1.89],[309.9,-2.42],[312.4,-3.46],[320.4,-8.08],[322.9,-8.82],[325.4,-9.08],[331.4,-9.08],[343.4,-9.08]]},{"name":"Острая кромка","start":3.0,"finish":417.4,"pts":[[0.0,0.0],[14.0,0.0],[16.5,0.53],[19.0,1.57],[24.0,4.45],[26.0,-3.0],[30.0,-3.0],[33.08,-1.0],[41.08,-4.23],[49.08,-4.23],[51.58,-3.68],[54.08,-2.61],[59.08,0.4],[61.08,-7.23],[67.08,-7.23],[70.16,-5.23],[78.16,-8.46],[86.16,-8.46],[88.66,-7.75],[91.16,-6.3],[99.16,0.41],[101.16,-4.59],[103.16,-4.59],[105.66,-5.16],[108.16,-6.27],[118.16,-12.52],[120.66,-13.31],[123.16,-13.59],[129.16,-13.59],[131.66,-13.04],[134.16,-11.97],[139.16,-8.97],[141.16,-16.59],[147.16,-16.59],[150.24,-14.59],[158.24,-17.83],[166.24,-17.83],[168.74,-17.2],[171.24,-15.97],[176.24,-12.47],[178.24,-14.67],[180.74,-15.29],[183.24,-16.52],[188.24,-20.03],[190.74,-19.4],[193.24,-18.17],[198.24,-14.67],[200.24,-16.87],[202.74,-17.49],[205.24,-18.73],[210.24,-22.23],[212.74,-21.6],[215.24,-20.37],[220.24,-16.87],[222.24,-19.07],[224.74,-19.69],[227.24,-20.93],[232.24,-24.43],[236.24,-24.43],[238.49,-23.43],[240.74,-22.43],[242.99,-23.43],[245.24,-24.43],[247.49,-23.43],[249.74,-22.43],[251.99,-23.43],[254.24,-24.43],[256.49,-23.43],[258.74,-22.43],[260.99,-23.43],[263.24,-24.43],[265.49,-23.43],[267.74,-22.43],[269.99,-23.43],[272.24,-24.43],[276.24,-24.43],[278.74,-23.88],[281.24,-22.8],[286.24,-19.8],[288.24,-27.43],[294.24,-27.43],[297.32,-25.43],[305.32,-28.66],[311.32,-28.66],[313.82,-27.9],[316.32,-26.37],[326.32,-17.37],[328.82,-16.3],[331.32,-15.93],[333.32,-15.93],[335.82,-16.8],[338.32,-18.62],[348.32,-29.73],[350.82,-30.97],[353.32,-31.39],[359.32,-31.39],[361.32,-33.39],[364.32,-33.39],[366.32,-35.39],[369.32,-35.39],[371.32,-37.39],[374.32,-37.39],[376.32,-39.39],[379.32,-39.39],[382.32,-39.39],[384.82,-38.84],[387.32,-37.77],[392.32,-34.76],[394.32,-42.39],[400.32,-42.39],[403.4,-40.39],[411.4,-43.62],[417.4,-43.62],[429.4,-43.62]]},{"name":"Иглы","start":3.0,"finish":470.7,"pts":[[0.0,0.0],[14.0,0.0],[16.5,0.76],[19.0,2.29],[24.55,7.29],[26.55,4.79],[29.05,3.99],[31.55,2.37],[37.77,-3.63],[40.27,-4.75],[42.77,-5.14],[44.77,-5.14],[46.77,-6.64],[49.77,-6.64],[52.17,-5.14],[55.17,-5.14],[57.67,-4.39],[60.17,-2.85],[67.94,4.15],[69.94,1.65],[72.44,0.85],[74.94,-0.77],[83.22,-8.77],[85.72,-9.89],[88.22,-10.28],[90.22,-10.28],[92.22,-11.78],[95.22,-11.78],[97.63,-10.28],[100.63,-10.28],[103.13,-9.53],[105.63,-8.0],[115.62,1.0],[117.62,-1.5],[120.12,-2.29],[122.62,-3.91],[132.98,-13.91],[135.48,-15.04],[137.98,-15.42],[139.98,-15.42],[141.98,-16.92],[144.98,-16.92],[147.38,-15.42],[150.38,-15.42],[152.38,-14.42],[154.38,-14.42],[156.38,-13.42],[158.38,-13.42],[160.38,-12.42],[162.38,-12.42],[164.38,-11.42],[166.38,-11.42],[168.38,-10.42],[170.38,-10.42],[172.38,-9.42],[174.38,-9.42],[176.38,-9.42],[178.38,-11.42],[180.38,-11.42],[182.38,-13.42],[184.38,-13.42],[186.38,-15.42],[188.38,-15.42],[191.38,-15.42],[193.88,-14.87],[196.38,-13.8],[201.38,-10.79],[203.38,-18.42],[209.38,-18.42],[212.46,-16.42],[220.46,-19.66],[226.46,-19.66],[228.71,-18.55],[230.96,-17.45],[233.21,-18.55],[235.46,-19.66],[237.71,-18.55],[239.96,-17.45],[242.21,-18.55],[244.46,-19.66],[246.71,-18.55],[248.96,-17.45],[251.21,-18.55],[253.46,-19.66],[255.71,-18.55],[257.96,-17.45],[260.21,-18.55],[262.46,-19.66],[264.71,-18.55],[266.96,-17.45],[269.21,-18.55],[271.46,-19.66],[275.46,-19.66],[277.96,-18.94],[280.46,-17.5],[286.46,-12.46],[288.46,-17.96],[290.46,-17.96],[292.96,-18.58],[295.46,-19.82],[305.46,-26.82],[307.96,-27.69],[310.46,-28.0],[314.46,-28.0],[316.96,-27.45],[319.46,-26.37],[324.46,-23.37],[326.46,-31.0],[332.46,-31.0],[335.54,-29.0],[343.54,-32.23],[349.54,-32.23],[352.04,-31.44],[354.54,-29.81],[364.54,-20.16],[367.04,-19.03],[369.54,-18.64],[371.54,-18.64],[374.04,-19.44],[376.54,-21.06],[386.54,-30.72],[389.04,-31.84],[391.54,-32.23],[397.54,-32.23],[400.04,-31.68],[402.54,-30.61],[407.54,-27.6],[409.54,-35.23],[414.54,-35.23],[417.62,-33.23],[425.62,-36.46],[435.62,-36.46],[438.12,-35.91],[440.62,-34.84],[445.62,-31.83],[447.62,-39.46],[453.62,-39.46],[456.7,-37.46],[464.7,-40.69],[470.7,-40.69],[482.7,-40.69]]},{"name":"Петля","start":3.0,"finish":509.16,"pts":[[0.0,0.0],[14.0,0.0],[20.0,3.19],[24.0,4.26],[27.0,5.86],[30.0,8.2],[34.0,11.33],[39.0,16.15],[41.0,12.15],[43.5,11.62],[46.0,10.59],[56.0,4.81],[58.5,4.07],[61.0,3.81],[65.0,3.81],[67.5,4.53],[70.0,5.97],[78.0,12.68],[82.0,14.81],[84.5,15.5],[87.0,15.74],[89.0,15.74],[91.5,14.83],[94.0,12.91],[106.0,-1.39],[108.5,-2.69],[111.0,-3.13],[116.0,-3.13],[118.5,-2.58],[121.0,-1.5],[126.0,1.5],[128.0,-6.13],[134.0,-6.13],[137.08,-4.13],[145.08,-7.36],[151.08,-7.36],[153.08,-6.36],[155.08,-6.36],[157.08,-5.36],[159.08,-5.36],[161.08,-4.36],[163.08,-4.36],[165.08,-3.36],[167.08,-3.36],[169.08,-2.36],[171.08,-2.36],[173.08,-1.36],[175.08,-1.36],[177.08,-0.36],[179.08,-0.36],[181.08,0.64],[183.08,0.64],[185.08,0.64],[187.08,-4.36],[189.58,-4.89],[192.08,-5.93],[202.08,-11.7],[204.58,-12.44],[207.08,-12.71],[211.08,-12.71],[213.58,-11.51],[216.08,-10.3],[218.58,-11.51],[221.08,-12.71],[223.58,-11.51],[226.08,-10.3],[228.58,-11.51],[231.08,-12.71],[233.58,-11.51],[236.08,-10.3],[238.58,-11.51],[241.08,-12.71],[243.58,-11.51],[246.08,-10.3],[248.58,-11.51],[251.08,-12.71],[255.08,-12.71],[259.08,-11.63],[262.08,-10.04],[265.08,-7.69],[269.08,-4.34],[274.08,0.84],[276.08,-4.16],[278.58,-4.73],[281.08,-5.84],[293.08,-13.34],[295.58,-14.13],[298.08,-14.41],[303.08,-14.41],[305.58,-13.86],[308.08,-12.79],[313.08,-9.78],[315.08,-17.41],[321.08,-17.41],[324.16,-15.41],[332.16,-18.64],[338.16,-18.64],[340.66,-17.93],[343.16,-16.48],[348.16,-12.29],[350.16,-15.29],[352.66,-16.01],[355.16,-17.45],[360.16,-21.64],[362.16,-21.64],[364.66,-20.93],[367.16,-19.48],[372.16,-15.29],[374.16,-18.29],[376.66,-19.01],[379.16,-20.45],[384.16,-24.64],[386.16,-24.64],[388.66,-23.93],[391.16,-22.48],[396.16,-18.29],[398.16,-21.29],[400.66,-22.01],[403.16,-23.45],[408.16,-27.64],[410.16,-27.64],[412.66,-26.93],[415.16,-25.48],[420.16,-21.29],[422.16,-24.29],[424.66,-25.01],[427.16,-26.45],[432.16,-30.64],[434.16,-30.64],[437.16,-30.64],[439.16,-32.64],[442.16,-32.64],[444.16,-34.64],[447.16,-34.64],[449.16,-36.64],[452.16,-36.64],[454.16,-38.64],[457.16,-38.64],[459.16,-38.64],[461.66,-37.83],[464.16,-36.16],[474.16,-26.16],[476.66,-25.01],[479.16,-24.61],[481.16,-24.61],[483.66,-25.45],[486.16,-27.16],[498.16,-39.59],[500.66,-40.77],[503.16,-41.18],[509.16,-41.18],[521.16,-41.18]]},{"name":"Каскад","start":3.0,"finish":573.32,"pts":[[0.0,0.0],[14.0,0.0],[16.0,1.2],[18.0,1.2],[20.0,2.4],[22.0,2.4],[24.0,3.6],[26.0,3.6],[28.0,3.6],[30.5,4.17],[33.0,5.28],[39.0,9.03],[41.0,9.03],[43.0,10.23],[45.0,10.23],[47.0,11.43],[49.0,11.43],[51.0,12.63],[53.0,12.63],[55.0,12.63],[57.5,13.2],[60.0,14.31],[66.0,18.06],[68.0,18.06],[70.0,19.26],[72.0,19.26],[74.0,20.46],[76.0,20.46],[78.0,21.66],[80.0,21.66],[82.0,21.66],[84.5,22.23],[87.0,23.34],[93.0,27.09],[95.0,27.09],[98.0,27.09],[100.0,21.09],[112.0,14.71],[114.5,14.02],[117.0,13.78],[121.0,13.78],[123.5,14.32],[126.0,15.4],[131.0,18.4],[133.0,10.78],[139.0,10.78],[142.08,12.78],[150.08,9.54],[156.08,9.54],[158.58,10.26],[161.08,11.7],[166.08,15.9],[168.08,12.9],[170.58,12.18],[173.08,10.74],[178.08,6.54],[180.08,6.54],[182.58,7.26],[185.08,8.7],[190.08,12.9],[192.08,9.9],[194.58,9.18],[197.08,7.74],[202.08,3.54],[204.08,3.54],[206.58,4.26],[209.08,5.7],[214.08,9.9],[216.08,6.9],[218.58,6.18],[221.08,4.74],[226.08,0.54],[228.08,0.54],[230.58,1.26],[233.08,2.7],[238.08,6.9],[240.08,3.9],[242.58,3.18],[245.08,1.74],[250.08,-2.46],[252.08,-2.46],[255.08,-2.46],[257.33,-1.26],[259.58,-0.06],[261.83,-1.26],[264.08,-2.46],[266.33,-1.26],[268.58,-0.06],[270.83,-1.26],[273.08,-2.46],[275.33,-1.26],[277.58,-0.06],[279.83,-1.26],[282.08,-2.46],[284.33,-1.26],[286.58,-0.06],[288.83,-1.26],[291.08,-2.46],[293.33,-1.26],[295.58,-0.06],[297.83,-1.26],[300.08,-2.46],[302.33,-1.26],[304.58,-0.06],[306.83,-1.26],[309.08,-2.46],[313.08,-2.46],[315.08,-4.46],[318.08,-4.46],[320.08,-6.46],[323.08,-6.46],[325.08,-8.46],[328.08,-8.46],[330.08,-10.46],[333.08,-10.46],[335.08,-12.46],[338.08,-12.46],[340.08,-12.46],[342.58,-11.91],[345.08,-10.83],[350.08,-7.83],[352.08,-15.46],[358.08,-15.46],[361.16,-13.46],[369.16,-16.69],[375.16,-16.69],[379.16,-15.62],[382.16,-14.02],[385.16,-11.68],[389.16,-8.32],[394.16,-3.14],[396.16,-8.14],[398.66,-8.75],[401.16,-9.94],[413.16,-18.04],[415.66,-18.88],[418.16,-19.18],[421.16,-19.18],[423.66,-20.09],[426.16,-22.01],[440.16,-38.69],[442.66,-39.99],[445.16,-40.43],[451.16,-40.43],[453.66,-39.88],[456.16,-38.81],[461.16,-35.81],[463.16,-43.43],[469.16,-43.43],[472.24,-41.43],[480.24,-44.67],[490.24,-44.67],[492.74,-44.12],[495.24,-43.04],[500.24,-40.04],[502.24,-47.67],[508.24,-47.67],[511.32,-45.67],[519.32,-48.9],[523.32,-48.9],[525.82,-48.09],[528.32,-46.42],[538.32,-36.42],[540.82,-35.26],[543.32,-34.87],[545.32,-34.87],[547.82,-35.7],[550.32,-37.42],[562.32,-49.84],[564.82,-51.02],[567.32,-51.43],[573.32,-51.43],[585.32,-51.43]]},{"name":"Гравитация","start":3.0,"finish":700.94,"pts":[[0.0,0.0],[14.0,0.0],[16.5,0.55],[19.0,1.62],[24.0,4.63],[26.0,-3.0],[32.0,-3.0],[35.08,-1.0],[43.08,-4.23],[49.08,-4.23],[51.58,-3.44],[54.08,-1.81],[62.36,6.18],[64.36,3.19],[66.86,2.31],[69.36,0.5],[77.92,-9.0],[80.42,-10.24],[82.92,-10.67],[84.92,-10.67],[86.92,-12.67],[90.92,-12.67],[94.12,-10.67],[97.12,-10.67],[99.62,-9.87],[102.12,-8.25],[113.51,2.75],[115.51,-0.25],[118.01,-1.12],[120.51,-2.94],[131.76,-15.44],[134.26,-16.68],[136.76,-17.1],[138.76,-17.1],[140.76,-19.1],[144.76,-19.1],[147.97,-17.1],[150.97,-17.1],[153.47,-16.31],[155.97,-14.68],[170.46,-0.68],[172.46,-3.68],[174.96,-4.55],[177.46,-6.37],[191.42,-21.87],[193.92,-23.11],[196.42,-23.53],[198.42,-23.53],[200.42,-25.53],[204.42,-25.53],[207.62,-23.53],[210.62,-23.53],[212.62,-22.53],[214.62,-22.53],[216.62,-21.53],[218.62,-21.53],[220.62,-20.53],[222.62,-20.53],[224.62,-19.53],[226.62,-19.53],[228.62,-18.53],[230.62,-18.53],[232.62,-17.53],[234.62,-17.53],[236.62,-16.53],[238.62,-16.53],[240.62,-15.53],[242.62,-15.53],[244.62,-14.53],[246.62,-14.53],[248.62,-13.53],[250.62,-13.53],[253.62,-13.53],[255.62,-20.53],[258.12,-21.07],[260.62,-22.1],[274.62,-30.18],[277.12,-30.93],[279.62,-31.19],[284.62,-31.19],[287.12,-30.64],[289.62,-29.56],[294.62,-26.56],[296.62,-34.19],[302.62,-34.19],[305.7,-32.19],[313.7,-35.42],[319.7,-35.42],[322.2,-34.12],[324.7,-32.82],[327.2,-34.12],[329.7,-35.42],[332.2,-34.12],[334.7,-32.82],[337.2,-34.12],[339.7,-35.42],[342.2,-34.12],[344.7,-32.82],[347.2,-34.12],[349.7,-35.42],[352.2,-34.12],[354.7,-32.82],[357.2,-34.12],[359.7,-35.42],[362.2,-34.12],[364.7,-32.82],[367.2,-34.12],[369.7,-35.42],[372.2,-34.12],[374.7,-32.82],[377.2,-34.12],[379.7,-35.42],[383.7,-35.42],[389.7,-32.23],[393.7,-31.16],[396.7,-29.56],[399.7,-27.22],[403.7,-23.74],[408.7,-18.38],[410.7,-23.38],[413.2,-24.0],[415.7,-25.24],[427.7,-33.64],[430.2,-34.51],[432.7,-34.82],[435.7,-34.82],[439.7,-33.75],[442.7,-32.15],[445.7,-29.81],[449.7,-26.33],[454.7,-20.97],[456.7,-25.97],[459.2,-26.68],[461.7,-28.13],[473.7,-38.2],[476.2,-39.21],[478.7,-39.56],[482.7,-39.56],[484.7,-42.06],[487.7,-42.06],[489.7,-44.56],[492.7,-44.56],[494.7,-47.06],[497.7,-47.06],[499.7,-49.56],[502.7,-49.56],[504.7,-52.06],[507.7,-52.06],[510.7,-52.06],[513.2,-51.51],[515.7,-50.43],[520.7,-47.43],[522.7,-55.06],[528.7,-55.06],[531.78,-53.06],[539.78,-56.29],[545.78,-56.29],[548.28,-55.61],[550.78,-54.25],[555.78,-50.35],[557.78,-52.85],[560.28,-53.53],[562.78,-54.88],[567.78,-58.79],[569.78,-58.79],[572.78,-58.79],[575.28,-57.98],[577.78,-56.31],[589.78,-44.31],[592.28,-43.16],[594.78,-42.76],[596.78,-42.76],[599.28,-43.63],[601.78,-45.45],[615.78,-60.99],[618.28,-62.24],[620.78,-62.66],[626.78,-62.66],[629.28,-62.11],[631.78,-61.03],[636.78,-58.03],[638.78,-65.66],[644.78,-65.66],[647.86,-63.66],[655.86,-66.89],[665.86,-66.89],[668.36,-66.34],[670.86,-65.27],[675.86,-62.26],[677.86,-69.89],[683.86,-69.89],[686.94,-67.89],[694.94,-71.12],[700.94,-71.12],[712.94,-71.12]]}];
+// ===================== Холст и масштаб =====================
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+let W = 0, H = 0, DPR = 1, S = 1, U = 1;   // S — масштаб мира (пикс./ед.), U — масштаб интерфейса
+
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);   // потолок 2: меньше пикселей — выше FPS на слабых телефонах
+  W = window.innerWidth; H = window.innerHeight;
+  canvas.width = Math.round(W * DPR);
+  canvas.height = Math.round(H * DPR);
+  // Ландшафт: ~950 ед. мира в ширину; портрет: ~470 — байк остаётся крупным, а обзор вперёд достаточным
+  S = W > H ? Math.max(0.6, Math.min(1.8, W / 880, H / 440)) : Math.max(0.7, Math.min(1.5, W / 400));
+  U = Math.max(0.8, Math.min(1.5, Math.min(W, H) / 420));
+  layoutControls();
+}
+window.addEventListener('resize', resize);
+window.addEventListener('orientationchange', resize);
+
+// ===================== Константы физики =====================
+const G = 1500;            // гравитация, ед./с² (ось Y вниз)
+const WHEEL_R = 16;        // физический радиус колеса
+const HEAD_R = 11;         // радиус головы райдера (для аварии)
+const HALF_BASE = 32;      // половина колёсной базы
+const SUSP = 16;           // ход подвески
+const KS = 75;             // жёсткость подвески
+const CS = 14;             // демпфирование подвески
+const DRIVE = 1150;        // тяга мотора вдоль склона при полном газе
+const AUTO_K = 0.42;       // доля тяги без нажатия газа («холостой» накат)
+const MAX_SPEED = 640;     // предельная скорость под газом
+const AUTO_SPEED = 330;    // скорость, до которой разгоняет холостая тяга
+const ANG_DAMP_AIR = 0.6;  // сопротивление вращению в воздухе
+const SUSP_TORQUE = 0.35;  // доля момента от подвески
+const ALIGN_K = 45, ALIGN_C = 10;   // выравнивание корпуса по склону на земле
+const LEAN_GROUND_ANGLE = 0.6;      // отклонение корпуса от склона при наклоне, рад
+const LEAN_AIR = 10;       // угловое ускорение наклона в воздухе
+const DT = 1 / 240;        // фиксированный шаг физики
+const PX_PER_M = 50;       // единиц мира в метре
+const INV_I = 1 / 1800;    // обратный момент инерции (масса = 1)
+
+// ===================== Уровни (фиксированные сиды) =====================
+// up/down — предельные углы подъёма/спуска (°), kick — угол трамплина, d0..d1 — рост сложности вдоль трассы,
+// w — веса элементов: roll (волны), hill (холм), valley (впадина), kicker (трамплин), bumps (кочки), drop (обрыв)
+const GEN_LEVELS = [
+  { name: 'Холмы',      len: 450, big: 1.1, seed: 11, up: 12, down: 16, kick: 15, drop: 28, d0: 0.0, d1: 0.5,
+    w: { roll: 4, hill: 3, valley: 2, kicker: 0.6, bumps: 1.2, drop: 0.2 } },
+  { name: 'Трамплины',  len: 600, big: 1.5, seed: 23, up: 20, down: 26, kick: 24, drop: 40, d0: 0.2, d1: 0.8,
+    w: { roll: 2, hill: 2.5, valley: 2, kicker: 3, bumps: 2, drop: 1 } },
+  { name: 'Горы',       len: 750, big: 1.9, seed: 37, up: 27, down: 34, kick: 28, drop: 48, d0: 0.4, d1: 1.0,
+    w: { roll: 1.5, hill: 3.5, valley: 2.5, kicker: 2.5, bumps: 2, drop: 1.5 } },
+  { name: 'Экстрим',    len: 900, big: 2.3, seed: 53, up: 33, down: 42, kick: 33, drop: 56, d0: 0.6, d1: 1.2,
+    w: { roll: 1, hill: 3.5, valley: 2.5, kicker: 3.5, bumps: 2.5, drop: 2 } }
+];
+// Наборы уровней: процедурные с фиксированными сидами и авторские (из AUTHORED)
+const AUTH_LEVELS = AUTHORED.map(a => ({ name: a.name, len: Math.round(a.finish - a.start), start: a.start, finish: a.finish, pts: a.pts }));
+const SETS = [{ name: 'Скоростные', levels: GEN_LEVELS }, { name: 'Авторские', levels: AUTH_LEVELS }];
+let setIdx = 0;               // номер набора
+let LEVELS = GEN_LEVELS;      // уровни текущего набора
+let lvl = 0;                  // текущий уровень
+let TV = [];                  // вершины трассы: {x, y} — ломаная из прямых сегментов
+let startX = 150, finishX = 0;
+
+function mulberry32(a) {      // детерминированный генератор псевдослучайных чисел
+  return function () {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+// Генерация трассы: набор «элементов» из прямых сегментов неправильной длины
+function genTrack(def) {
+  const r = mulberry32(def.seed);
+  const R = (a, b) => a + r() * (b - a);
+  const B = def.big || 1;                                    // масштаб длины холмов/впадин уровня
+  const rad = d => d * Math.PI / 180;
+  const V = [{ x: 0, y: 0 }];
+  let x = 0, y = 0;
+  const add = (dx, dy) => { x += dx; y += dy; V.push({ x, y }); };
+  const seg = (len, deg) => add(len * Math.cos(rad(deg)), -len * Math.sin(rad(deg)));  // deg>0 — вверх
+  const total = def.len * PX_PER_M, endX = startX + total;
+  seg(150, 0); seg(220, 0); seg(180, 0);                      // ровный старт
+  let d = def.d0;
+  // Элементы трассы
+  const F = {
+    roll() { let s = r() < 0.5 ? 1 : -1; for (let i = 0, n = 3 + (r() * 3 | 0); i < n; i++, s = -s) seg(R(90, 160), s * R(4, 6 + def.up * 0.45 * (0.5 + d))); },
+    hill() {
+      const a1 = def.up * R(0.55, 1) * (0.55 + 0.45 * Math.min(1, d));
+      seg(R(110, 190) * B, a1); if (r() < 0.6) seg(R(70, 140) * B, a1 * R(0.5, 1));
+      seg(R(30, 90) * B, R(-6, 6));
+      const a2 = def.down * R(0.5, 1) * (0.55 + 0.45 * Math.min(1, d));
+      seg(R(110, 200) * B, -a2); if (r() < 0.5) seg(R(60, 130) * B, -a2 * R(0.5, 1));
+      seg(R(80, 140) * B, -R(0, 6));
+    },
+    valley() {
+      const a1 = def.down * R(0.5, 1) * (0.55 + 0.45 * Math.min(1, d));
+      seg(R(100, 190) * B, -a1); if (r() < 0.5) seg(R(60, 130) * B, -a1 * R(0.6, 1));
+      seg(R(40, 110) * B, R(-4, 4));
+      const a2 = def.up * R(0.55, 1) * (0.55 + 0.45 * Math.min(1, d));
+      seg(R(110, 190) * B, a2); if (r() < 0.5) seg(R(60, 120) * B, a2 * R(0.5, 1));
+      seg(R(70, 120) * B, R(0, 5));
+    },
+    kicker() {                                  // трамплин: подъём, острая кромка, спуск-приземление
+      seg(R(120, 200), R(-3, 3));
+      seg(R(60, 100), Math.min(def.kick, R(14, 18 + 16 * Math.min(1, d))));
+      if (r() < 0.45) { seg(R(60, 130), R(-4, 3)); }                       // стол
+      seg(R(40, 90), -R(8, 20));                                          // срез после кромки
+      seg(R(150, 250), -R(14, Math.min(def.down, 26)));                    // откос для приземления
+      seg(R(120, 200), -R(0, 6));
+    },
+    bumps() {
+      const h = (0.5 + 0.6 * Math.min(1, d)) * R(18, 30);
+      for (let i = 0, n = 4 + (r() * 5 | 0); i < n; i++) { seg(R(26, 44), Math.min(34, R(20, 34) * (h / 24))); seg(R(26, 44), -Math.min(34, R(20, 34) * (h / 24))); }
+      seg(R(80, 140), 0);
+    },
+    drop() {                                    // обрыв: крутой спуск и ровная площадка
+      seg(R(100, 160), R(-3, 3));
+      seg(R(50, 90), -Math.min(def.drop, R(30, def.drop)));
+      if (r() < 0.5) seg(R(30, 70), -Math.min(def.drop, R(30, def.drop)));
+      seg(R(100, 160), -R(5, 14));
+      seg(R(150, 230), 0);
+    },
+    slope(sign) {                               // длинный ровный уклон — корректирует среднюю высоту
+      seg(R(250, 420), sign * R(8, Math.min(18, def.up)));
+      seg(R(80, 150), 0);
+    }
+  };
+  while (x < endX + 700) {
+    const t = Math.max(0, Math.min(1, (x - startX) / total));
+    d = def.d0 + (def.d1 - def.d0) * t;
+    if (x > endX - 450) { seg(R(150, 220), 0); continue; }                // ровный финиш и выбег
+    if (y < -520) { F.slope(-1); continue; }                              // слишком высоко — спускаемся
+    if (y > 240) { F.slope(1); continue; }                                // слишком низко — поднимаемся
+    let sum = 0; for (const k in def.w) sum += def.w[k];
+    let p = r() * sum, pick = 'roll';
+    for (const k in def.w) { p -= def.w[k]; if (p <= 0) { pick = k; break; } }
+    F[pick]();
+  }
+  return V;
+}
+
+// Трасса уровня: авторская — из точек (метры, y вверх → единицы мира, y вниз), иначе процедурная
+function buildTrack(def) {
+  if (def.pts) return def.pts.map(([x, y]) => ({ x: x * PX_PER_M, y: -y * PX_PER_M }));
+  return genTrack(def);
+}
+
+// ===================== Рельеф: ломаная из прямых сегментов =====================
+let tIdx = 0;
+function segIndex(x) {                                   // индекс сегмента, содержащего x
+  const hi = TV.length - 2;
+  if (x <= TV[0].x) return 0;
+  if (x >= TV[hi + 1].x) return hi;
+  let i = tIdx > hi ? hi : tIdx;
+  if (TV[i].x <= x && x < TV[i + 1].x) return i;
+  let lo = 0, h = hi;
+  while (lo < h) { const m = (lo + h + 1) >> 1; if (TV[m].x <= x) lo = m; else h = m - 1; }
+  tIdx = lo; return lo;
+}
+function terrainY(x) {
+  if (x <= TV[0].x) return TV[0].y;
+  const last = TV[TV.length - 1];
+  if (x >= last.x) return last.y;
+  const i = segIndex(x), a = TV[i], b = TV[i + 1];
+  return a.y + (b.y - a.y) * (x - a.x) / (b.x - a.x);
+}
+function slope(x) {                                     // уклон dy/dx, сглаженный на изломах (окно ±5)
+  const d = 5;
+  return (terrainY(x + d) - terrainY(x - d)) / (2 * d);
+}
+function normalAt(x) {                                   // нормаль вверх (в небо)
+  const s = slope(x), n = Math.hypot(s, 1);
+  return { nx: s / n, ny: -1 / n, n };
+}
+function surfaceDist(x, y) {                             // расстояние до поверхности вдоль нормали (>0 — над землёй)
+  const { n } = normalAt(x);
+  return (terrainY(x) - y) / n;
+}
+
+// ===================== Мотоцикл — твёрдое тело на двух пружинных колёсах =====================
+const bike = { x: 0, y: 0, vx: 0, vy: 0, a: 0, w: 0 };
+const wheelComp = [0, 0];
+let wheelGround = [false, false];
+let mode = 'menu';              // 'menu' | 'play' | 'crash' | 'finish'
+let paused = false;
+let distance = 0, raceTime = 0, crashTimer = 0, finishTimer = 0, newBest = false, newRank = 0, stuckT = 0, maxX = 0, started = false;
+let leanVis = 0;                // сглаженный наклон райдера для рисования
+let gasVis = false;
+
+const wrapAngle = a => Math.atan2(Math.sin(a), Math.cos(a));
+function wheelPos(side) { return { x: bike.x + side * HALF_BASE * Math.cos(bike.a), y: bike.y + side * HALF_BASE * Math.sin(bike.a) }; }
+function wheelDrawPos(side) {                           // видимое положение колеса с учётом хода подвески
+  const m = wheelPos(side), { nx, ny } = normalAt(m.x), d = surfaceDist(m.x, m.y);
+  const ext = Math.max(0, Math.min(SUSP, d - WHEEL_R));
+  return { x: m.x - nx * ext, y: m.y - ny * ext };
+}
+function headPos() {                                    // физическая голова райдера
+  const lx = 0, ly = -52;
+  return { x: bike.x + lx * Math.cos(bike.a) - ly * Math.sin(bike.a), y: bike.y + lx * Math.sin(bike.a) + ly * Math.cos(bike.a) };
+}
+
+// ===================== Сохранения =====================
+const store = {
+  get(k, def) { try { const v = localStorage.getItem(k); return v === null ? def : Number(v); } catch (e) { return def; } },
+  set(k, v) { try { localStorage.setItem(k, String(v)); } catch (e) {} }
+};
+store.getS = (k, def) => { try { const v = localStorage.getItem(k); return v === null ? def : v; } catch (e) { return def; } };
+// Режим управления: «Классика» (без автотяги и автовыравнивания) или «Лёгкий» (с помощниками)
+const DEFAULT_CLASSIC = 1;
+let CLASSIC = store.get('gravity-ctrl', DEFAULT_CLASSIC) === 1;
+setIdx = Math.min(SETS.length - 1, store.get('gravity-set', 0)); LEVELS = SETS[setIdx].levels;
+const recKey = (kind, i) => `gravity-${kind}-${setIdx}-${CLASSIC ? 'c' : 'e'}-${i}`;   // рекорды отдельно для набора и режима
+const topTimes = i => String(store.getS(recKey('top', i), '')).split(',').filter(Boolean).map(Number).slice(0, 3);   // топ-3, мс
+const bestTime = i => topTimes(i)[0] || 0;                  // мс, 0 — нет рекорда
+const bestDist = i => store.get(recKey('dist', i), 0);      // м
+function addTime(i, ms) {                                    // вносит время в топ-3, возвращает место (1..3) или 0
+  const t = topTimes(i).concat(ms).sort((a, b) => a - b).slice(0, 3);
+  try { localStorage.setItem(recKey('top', i), t.join(',')); } catch (e) {}
+  const r = t.indexOf(ms) + 1;
+  return r;
+}
+
+// ===================== Райдер: поза и «тряпичная кукла» =====================
+// Двухзвенная обратная кинематика: сустав между a и b, dir = ±1 — в какую сторону согнуто
+function ik(a, b, l1, l2, dir) {
+  const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 0.01;
+  const d = Math.min(len, l1 + l2 - 0.01);
+  const t = (l1 * l1 - l2 * l2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, l1 * l1 - t * t));
+  const ux = dx / len, uy = dy / len;
+  return { x: a.x + ux * t - uy * h * dir, y: a.y + uy * t + ux * h * dir };
+}
+// Поза в локальных координатах мотоцикла (x вперёд, y вниз): руки на руле, ноги на подножках, наклон по lv
+function riderPose(lv) {
+  const hip = { x: -8 + lv * 3, y: -24.5 }, sh = { x: -1 + lv * 6, y: -43.5 + Math.abs(lv) * 0.8 };
+  const hand = { x: 24, y: -31 }, ft = { x: -2, y: -7.5 };
+  return { hip, sh, hand, ft, el: ik(sh, hand, 13, 16, 1), kn: ik(hip, ft, 12, 12.5, -1),
+           head: { x: sh.x + (sh.x - hip.x) * 0.42, y: sh.y + (sh.y - hip.y) * 0.42 - 1.5 } };
+}
+let rag = null;                 // верле-кукла после аварии: точки и связи
+const RAG_LINKS = [['head', 'sh'], ['sh', 'hip'], ['sh', 'el'], ['el', 'hand'], ['hip', 'kn'], ['kn', 'ft'], ['head', 'hip'], ['sh', 'kn']];
+function startRagdoll() {
+  const P = riderPose(0), ca = Math.cos(bike.a), sa = Math.sin(bike.a);
+  rag = { pts: {}, links: [] };
+  for (const k in P) {
+    const wx = bike.x + P[k].x * ca - P[k].y * sa, wy = bike.y + P[k].x * sa + P[k].y * ca;
+    const rx = wx - bike.x, ry = wy - bike.y;
+    const vx = bike.vx - bike.w * ry + 60, vy = bike.vy + bike.w * rx - 120;       // небольшой «подброс» вперёд-вверх
+    rag.pts[k] = { x: wx, y: wy, px: wx - vx * DT, py: wy - vy * DT, r: k === 'head' ? 6 : 2.5 };
+  }
+  for (const [a, b] of RAG_LINKS) rag.links.push({ a: rag.pts[a], b: rag.pts[b], l: Math.hypot(rag.pts[a].x - rag.pts[b].x, rag.pts[a].y - rag.pts[b].y) });
+}
+function stepRagdoll() {
+  if (!rag) return;
+  for (const k in rag.pts) {
+    const p = rag.pts[k], vx = (p.x - p.px) * 0.9995, vy = (p.y - p.py) * 0.9995;
+    p.px = p.x; p.py = p.y; p.x += vx; p.y += vy + G * DT * DT;
+  }
+  for (let it = 0; it < 5; it++) {
+    for (const c of rag.links) {
+      const dx = c.b.x - c.a.x, dy = c.b.y - c.a.y, d = Math.hypot(dx, dy) || 1e-6, f = (d - c.l) / d * 0.5;
+      c.a.x += dx * f; c.a.y += dy * f; c.b.x -= dx * f; c.b.y -= dy * f;
+    }
+    for (const k in rag.pts) {                      // столкновение с землёй: трение и небольшой отскок
+      const p = rag.pts[k], dist = surfaceDist(p.x, p.y);
+      if (dist < p.r) {
+        const { nx, ny } = normalAt(p.x), push = p.r - dist;
+        p.x += nx * push; p.y += ny * push;
+        let vx = p.x - p.px, vy = p.y - p.py;
+        const vn = vx * nx + vy * ny;
+        if (vn < 0) { vx -= 1.2 * vn * nx; vy -= 1.2 * vn * ny; }
+        const tx = -ny, ty = nx, vt = vx * tx + vy * ty;
+        vx -= vt * 0.12 * tx; vy -= vt * 0.12 * ty;
+        p.px = p.x - vx; p.py = p.y - vy;
+      }
+    }
+  }
+}
+
+// ===================== Старт / рестарт / меню =====================
+function resetBike() {
+  const a = Math.atan(slope(startX));
+  bike.x = startX;
+  const sag = (G / 2) / KS;                              // подвеска сжата под вес — без прыжка на старте
+  bike.y = terrainY(startX) - (WHEEL_R + SUSP - sag) / Math.cos(a);
+  bike.vx = 0; bike.vy = 0; bike.a = a; bike.w = 0;
+  wheelGround = [false, false];
+  distance = 0; raceTime = 0; crashTimer = 0; finishTimer = 0; newBest = false; newRank = 0; stuckT = 0; maxX = startX; started = false;
+  rag = null; leanVis = 0; cam.x = null; paused = false;
+  syncHeld();                                            // удерживаемые экранные кнопки продолжают работать после рестарта
+}
+function saveDist() {                                    // рекорд дистанции сохраняется и при ручном рестарте/выходе
+  if (mode !== 'play') return;
+  const k = recKey('dist', lvl); if (distance > store.get(k, 0)) store.set(k, Math.floor(distance));
+}
+function loadLevel(i) {
+  lvl = Math.max(0, Math.min(LEVELS.length - 1, i));
+  const def = LEVELS[lvl];
+  startX = def.pts ? def.start * PX_PER_M : 150;
+  TV = buildTrack(def); tIdx = 0;
+  finishX = def.pts ? def.finish * PX_PER_M : startX + def.len * PX_PER_M;
+  resetBike();
+}
+function startLevel(i) { loadLevel(i); mode = 'play'; Sound.init(); }
+function restart() { saveDist(); loadLevel(lvl); mode = 'play'; }
+function toMenu() { saveDist(); loadLevel(lvl); mode = 'menu'; paused = false; }
+function setSet(k) { setIdx = (k + SETS.length) % SETS.length; LEVELS = SETS[setIdx].levels; store.set('gravity-set', setIdx); loadLevel(0); }
+function toggleCtrl() { CLASSIC = !CLASSIC; store.set('gravity-ctrl', CLASSIC ? 1 : 0); loadLevel(lvl); }
+
+// ===================== Звук: модуль Sound (sound.js встроен выше) =====================
+function toggleMute() { Sound.init(); Sound.mute(); }
+function toggleMusic() { Sound.init(); Sound.music(); }
+
+// ===================== Управление =====================
+const keys = {};
+const held = {};               // удерживаемые экранные кнопки: name -> true
+const ptrBtn = new Map();      // id указателя -> имя экранной кнопки
+let showTouch = (window.matchMedia && matchMedia('(pointer: coarse)').matches) || 'ontouchstart' in window;
+function readInput() {
+  const H_ = n => !!held[n];
+  let lean = 0;
+  if (keys.ArrowLeft || keys.KeyA || H_('back')) lean -= 1;
+  if (keys.ArrowRight || keys.KeyD || H_('fwd')) lean += 1;
+  return { lean, gas: !!(keys.ArrowUp || keys.KeyW || H_('gas')), brake: !!(keys.ArrowDown || keys.KeyS || H_('brake')) };
+}
+function syncHeld() {                                   // held пересобирается из активных указателей
+  for (const k in held) delete held[k];
+  for (const n of ptrBtn.values()) held[n] = true;
+}
+function togglePause() { if (mode === 'play') { paused = !paused; if (!paused) { last = performance.now(); } } }
+window.addEventListener('keydown', e => {
+  keys[e.code] = true;
+  Sound.init();
+  if (e.code === 'KeyM') { toggleMute(); }
+  else if (e.code === 'KeyT') { toggleMusic(); }
+  else if (mode === 'menu') {
+    const m = /^Digit(\d)$/.exec(e.code);
+    if (m) { const n = +m[1] === 0 ? 10 : +m[1]; if (n <= LEVELS.length) startLevel(n - 1); }
+    else if (e.code === 'KeyC') toggleCtrl();
+    else if (e.code === 'KeyL') setSet(setIdx + 1);
+    else if (e.code === 'Enter' || e.code === 'Space') startLevel(lvl);
+  } else {
+    if (e.code === 'KeyR') restart();
+    if (e.code === 'KeyP' || e.code === 'Escape') { if (mode === 'play' && !paused) togglePause(); else if (mode === 'play' && e.code === 'KeyP') togglePause(); else if (e.code === 'Escape') toMenu(); }
+    if (e.code === 'Enter' || e.code === 'Space') {
+      if (paused) togglePause();
+      else if (mode === 'crash' && crashTimer > 1.2) restart();
+      else if (mode === 'finish' && finishTimer > 0.7) { if (lvl + 1 < LEVELS.length) startLevel(lvl + 1); else toMenu(); }
+    }
+    if (e.code === 'KeyN' && mode === 'finish' && lvl + 1 < LEVELS.length) startLevel(lvl + 1);
+    if (e.code === 'Backspace') toMenu();
+  }
+  if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'].includes(e.code)) e.preventDefault();
+});
+window.addEventListener('keyup', e => { keys[e.code] = false; });
+window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; if (mode === 'play') paused = true; });
+document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'play') paused = true; });
+
+// Экранные кнопки управления (прямоугольники в экранных координатах) и кнопки интерфейса текущего кадра
+const ctl = {};                 // back, fwd, brake, gas -> {x,y,w,h}
+let uiBtns = [];                // кнопки интерфейса: {x,y,w,h,fn}
+function layoutControls() {
+  const bs = 62 * U, gb = 78 * U, m = 12 * U, gap = 10 * U, bottom = H - 44 * U;
+  ctl.back = { x: m, y: bottom - bs, w: bs, h: bs };
+  ctl.fwd = { x: m + bs + gap, y: bottom - bs, w: bs, h: bs };
+  ctl.gas = { x: W - m - gb, y: bottom - gb, w: gb, h: gb };
+  ctl.brake = { x: W - m - gb - gap - bs, y: bottom - bs, w: bs, h: bs };
+}
+const hit = (r, x, y) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+function ctlAt(x, y) {                                  // по краям кнопки — запас 10 px, чтобы пальцем было легко попасть
+  for (const n in ctl) { const r = ctl[n]; if (x >= r.x - 8 && x <= r.x + r.w + 8 && y >= r.y - 8 && y <= r.y + r.h + 8) return n; }
+  return null;
+}
+function ctlActive() { return showTouch && mode === 'play' && !paused; }
+canvas.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  if (e.pointerType === 'touch') showTouch = true;
+  Sound.init();
+  for (let i = uiBtns.length - 1; i >= 0; i--) if (hit(uiBtns[i], e.clientX, e.clientY)) { Sound.click(); uiBtns[i].fn(); return; }
+  if (ctlActive()) {
+    const n = ctlAt(e.clientX, e.clientY);
+    if (n) { try { canvas.setPointerCapture(e.pointerId); } catch (err) {} ptrBtn.set(e.pointerId, n); syncHeld(); }
+  }
+});
+canvas.addEventListener('pointermove', e => {
+  if (!ptrBtn.has(e.pointerId)) return;
+  const n = ctlAt(e.clientX, e.clientY);
+  if (n) ptrBtn.set(e.pointerId, n); else ptrBtn.delete(e.pointerId);
+  syncHeld();
+});
+const releasePointer = e => { ptrBtn.delete(e.pointerId); syncHeld(); };
+canvas.addEventListener('pointerup', releasePointer);
+canvas.addEventListener('pointercancel', releasePointer);
+['touchstart', 'touchmove', 'gesturestart'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
+document.addEventListener('contextmenu', e => e.preventDefault());
+
+// ===================== Физика =====================
+// Параметры режима «Классика» (ближе к оригиналу): без автотяги и автовыравнивания, газ — только на заднее колесо,
+// наклон переносит вес (момент на корпус и на земле, и в воздухе), подвеска передаёт полный момент
+let SUSP_TORQUE_C = 0.7;       // доля момента от подвески (в «Лёгком» режиме — SUSP_TORQUE)
+let C_LEAN_GROUND = 16;        // угловое ускорение наклона на земле, рад/с²
+let C_DRIVE_RXN = 0.009;      // реактивный момент задней оси: газ слегка задирает нос
+const C_BRAKE = 4;               // скорость затухания при торможении
+let wasAir = false, airT = 0, groundT = 0, maxFall = 0;     // для звуков прыжка/приземления
+
+// Подвеска колеса: пружина + демпфер вдоль нормали; жёсткий упор, если колесо дошло до земли
+function suspension(side, idx) {
+  const m = wheelPos(side), { nx, ny } = normalAt(m.x), dist = surfaceDist(m.x, m.y);
+  const comp = (WHEEL_R + SUSP) - dist;
+  if (comp <= 0) { wheelGround[idx] = false; wheelComp[idx] = 0; return; }
+  wheelGround[idx] = true;
+  wheelComp[idx] = Math.min(1, comp / SUSP);
+  const rx = m.x - bike.x, ry = m.y - bike.y;
+  const vn = (bike.vx - bike.w * ry) * nx + (bike.vy + bike.w * rx) * ny;
+  let f = KS * Math.min(comp, SUSP + 6) - CS * vn;
+  if (comp > SUSP) f += 2500 * (comp - SUSP);           // упор в конце хода
+  f = Math.max(0, Math.min(f, 9000));
+  const fx = nx * f * DT, fy = ny * f * DT;
+  bike.vx += fx; bike.vy += fy;
+  bike.w += (rx * fy - ry * fx) * INV_I * (CLASSIC ? SUSP_TORQUE_C : SUSP_TORQUE);
+  if (dist < WHEEL_R) {                                 // колесо в земле: выталкиваем и гасим скорость внутрь
+    bike.x += nx * (WHEEL_R - dist) * 0.5; bike.y += ny * (WHEEL_R - dist) * 0.5;
+    const v2 = bike.vx * nx + bike.vy * ny;
+    if (v2 < 0) { bike.vx -= v2 * nx * 1.05; bike.vy -= v2 * ny * 1.05; }
+  }
+}
+
+function physicsStep(inp) {
+  const grounded0 = wheelGround[0] || wheelGround[1];
+  bike.vy += G * DT;
+  const terrA = Math.atan(slope(bike.x)), tx = Math.cos(terrA), ty = Math.sin(terrA);
+  const racing = mode === 'play' || mode === 'finish';
+  if (racing) {
+    const gas = mode === 'play' && inp.gas, brake = mode === 'finish' || inp.brake, lean = mode === 'play' ? inp.lean : 0;
+    const vt = bike.vx * tx + bike.vy * ty;
+    if (CLASSIC) {
+      // --- Классика: тяга только при газе и только когда заднее колесо на земле ---
+      const rear = wheelGround[0];
+      const ra = Math.atan(slope(wheelPos(-1).x)), rtx = Math.cos(ra), rty = Math.sin(ra);   // касательная под задним колесом
+      if (!brake) {
+        if (gas && vt < MAX_SPEED) {
+          const dr = DRIVE * (rear ? 1 : 0.04) * DT;
+          bike.vx += rtx * dr; bike.vy += rty * dr;
+          if (rear) bike.w -= C_DRIVE_RXN * DRIVE * DT;
+        }
+        if (vt > MAX_SPEED) { bike.vx -= tx * (vt - MAX_SPEED) * 0.1; bike.vy -= ty * (vt - MAX_SPEED) * 0.1; }
+        if (!gas && grounded0) { const dd = vt * 0.1 * DT; bike.vx -= tx * dd; bike.vy -= ty * dd; }   // накат с лёгким сопротивлением
+      } else if (grounded0) {
+        const dd = vt * (1 - Math.exp(-DT * C_BRAKE));
+        bike.vx -= tx * dd; bike.vy -= ty * dd;
+      }
+      bike.w += lean * (grounded0 ? C_LEAN_GROUND : LEAN_AIR) * DT;       // перенос веса: «вперёд» опускает нос, «назад» задирает
+    } else {
+      // --- Лёгкий: холостая тяга и автовыравнивание корпуса по склону ---
+      if (!brake) {
+        const cap = gas ? MAX_SPEED : AUTO_SPEED;
+        if (vt < cap) { const dr = DRIVE * (gas ? 1 : AUTO_K) * (grounded0 ? 1 : 0.15) * DT; bike.vx += tx * dr; bike.vy += ty * dr; }
+        if (vt > MAX_SPEED) { bike.vx -= tx * (vt - MAX_SPEED) * 0.1; bike.vy -= ty * (vt - MAX_SPEED) * 0.1; }
+        if (!gas && grounded0) { const dd = vt * 0.06 * DT; bike.vx -= tx * dd; bike.vy -= ty * dd; }       // лёгкое сопротивление накату
+      } else if (grounded0) {                             // тормоз: гасим скорость вдоль склона
+        const dd = vt * (1 - Math.exp(-DT * 4));
+        bike.vx -= tx * dd; bike.vy -= ty * dd;
+      }
+      if (grounded0) {
+        const target = terrA + lean * LEAN_GROUND_ANGLE;  // на земле: наклон смещает целевой угол корпуса
+        bike.w += (wrapAngle(target - bike.a) * ALIGN_K - bike.w * ALIGN_C) * DT;
+      } else {
+        bike.w += lean * LEAN_AIR * DT;                   // в воздухе: наклон вращает мотоцикл
+      }
+    }
+  }
+  if (!grounded0) bike.w -= bike.w * ANG_DAMP_AIR * DT;
+  if (mode === 'crash') {                               // после аварии мотоцикл тормозит и замирает
+    const fr = Math.exp(-DT * (grounded0 ? 1.5 : 0.2));
+    bike.vx *= fr; if (grounded0) bike.vy *= fr; bike.w *= Math.exp(-DT);
+  }
+  suspension(-1, 0); suspension(1, 1);
+  bike.x += bike.vx * DT; bike.y += bike.vy * DT;
+  bike.a = wrapAngle(bike.a + bike.w * DT);
+  if (bike.x < startX - 80) { bike.x = startX - 80; if (bike.vx < 0) bike.vx = 0; }   // невидимая стенка за стартом
+
+  if (mode === 'play') {
+    // звуки прыжка и приземления
+    const gr = wheelGround[0] || wheelGround[1];
+    if (!gr) {
+      if (!wasAir && groundT > 0.25 && bike.vy < -120) Sound.jump();
+      wasAir = true; airT += DT; groundT = 0; if (bike.vy > maxFall) maxFall = bike.vy;
+    } else {
+      if (wasAir && airT > 0.15) Sound.land(Math.min(1, maxFall / 900));
+      wasAir = false; airT = 0; maxFall = 0; groundT += DT;
+    }
+    // таймер идёт со старта (первый газ или выезд за флаг), возврат за стартовую линию сбрасывает его
+    if (!started && (inp.gas || bike.x > startX + 6)) started = true;
+    if (started && bike.x < startX - 20) { started = false; raceTime = 0; }
+    if (started) raceTime += DT;
+    distance = Math.max(distance, (bike.x - startX) / PX_PER_M);
+    const h = headPos();
+    if (surfaceDist(h.x, h.y) < HEAD_R) crash();         // авария: голова коснулась земли
+    else if (bike.x >= finishX) finish();
+    // «застрял»: нет продвижения вперёд 8 секунд после старта — считаем аварией
+    if (started) {
+      if (bike.x > maxX + 15) { maxX = bike.x; stuckT = 0; } else stuckT += DT;
+      if (stuckT > 8) crash();
+    }
+  } else if (mode === 'crash') { crashTimer += DT; }
+  else if (mode === 'finish') { finishTimer += DT; }
+  stepRagdoll();
+}
+
+function crash() {
+  if (mode !== 'play') return;
+  mode = 'crash'; crashTimer = 0;
+  startRagdoll(); Sound.crash();
+  const k = recKey('dist', lvl), s = store.get(k, 0);
+  if (distance > s) store.set(k, Math.floor(distance));
+}
+function finish() {
+  mode = 'finish'; finishTimer = 0;
+  const ms = Math.round(raceTime * 1000), b = bestTime(lvl);
+  newBest = !b || ms < b;
+  newRank = addTime(lvl, ms);
+  store.set(recKey('dist', lvl), Math.max(bestDist(lvl), LEVELS[lvl].len));
+  Sound.finish();
+}
+
+// ===================== Камера =====================
+const cam = { x: null, y: 0 };
+function updateCamera(dt) {
+  const look = Math.max(-1, Math.min(1, bike.vx / MAX_SPEED));
+  const tx = bike.x + look * 70 - (W / S) * 0.36;           // мотоцикл левее центра, с упреждением по скорости
+  const ty = bike.y + bike.vy * 0.12 - (H / S) * (H > W ? 0.46 : 0.55);
+  if (cam.x === null) { cam.x = tx; cam.y = ty; return; }
+  cam.x += (tx - cam.x) * (1 - Math.exp(-dt * 7));
+  cam.y += (ty - cam.y) * (1 - Math.exp(-dt * 4));
+  const sy_ = (bike.y - cam.y) * S;                         // байк всегда остаётся в пределах экрана
+  if (sy_ < H * 0.25) cam.y = bike.y - H * 0.25 / S;
+  if (sy_ > H * 0.7) cam.y = bike.y - H * 0.7 / S;
+}
+
+// ===================== Отрисовка: белый фон, зелёная «лента» трассы как в Gravity Defied =====================
+const NEAR_GREEN = '#00b400', FAR_GREEN = '#006a00', RIB_GREEN = '#008c00';
+const FAR_DX = 10, FAR_DY = -40;       // смещение дальнего края ленты: чуть вправо и вверх
+const sx = x => (x - cam.x) * S;
+const sy = y => (y - cam.y) * S;
+
+function drawTerrain() {
+  const left = cam.x - 40, right = cam.x + W / S + 60;
+  const i0 = Math.max(0, segIndex(left) - 1);
+  let i1 = i0; while (i1 < TV.length - 1 && TV[i1].x < right) i1++;
+  const lw = Math.max(1.4, 1.7 * S);
+  const path = (dx, dy) => {
+    ctx.beginPath();
+    for (let i = i0; i <= i1; i++) { const px = sx(TV[i].x + dx), py = sy(TV[i].y + dy); i === i0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py); }
+  };
+  // В портрете нижняя часть экрана иначе пустая: слабые «контурные» копии трассы дают ощущение глубины
+  if (H > W * 1.15) {
+    ctx.lineWidth = Math.max(1, S);
+    for (let k = 1; k <= 4; k++) {
+      ctx.strokeStyle = `rgba(0,150,0,${0.22 - k * 0.04})`;
+      path(-k * 14, k * 150); ctx.stroke();
+    }
+  }
+  path(FAR_DX, FAR_DY);                                  // дальний край (тёмно-зелёный)
+  ctx.strokeStyle = FAR_GREEN; ctx.lineWidth = lw; ctx.lineJoin = 'round'; ctx.stroke();
+  ctx.beginPath();                                       // перекладины в вершинах трассы
+  for (let i = i0; i <= i1; i++) {
+    ctx.moveTo(sx(TV[i].x), sy(TV[i].y)); ctx.lineTo(sx(TV[i].x + FAR_DX), sy(TV[i].y + FAR_DY));
+  }
+  ctx.strokeStyle = RIB_GREEN; ctx.lineWidth = Math.max(1, 1.3 * S); ctx.stroke();
+  path(0, 0);                                            // ближний край (яркий)
+  ctx.strokeStyle = NEAR_GREEN; ctx.lineWidth = lw * 1.15; ctx.stroke();
+
+  // Финиш: клетчатая полоса поперёк ленты и надпись
+  if (finishX > left && finishX < right) {
+    const y = terrainY(finishX), N = 6, wdt = 9 * S;
+    for (let i = 0; i < N; i++) {
+      const t0 = i / N, t1 = (i + 1) / N;
+      const ax = sx(finishX + FAR_DX * t0), ay = sy(y + FAR_DY * t0), bx = sx(finishX + FAR_DX * t1), by = sy(y + FAR_DY * t1);
+      ctx.fillStyle = i % 2 ? '#000' : '#fff';
+      ctx.beginPath(); ctx.moveTo(ax - wdt / 2, ay); ctx.lineTo(ax + wdt / 2, ay); ctx.lineTo(bx + wdt / 2, by); ctx.lineTo(bx - wdt / 2, by); ctx.closePath();
+      ctx.fill(); ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.stroke();
+    }
+    ctx.fillStyle = '#000'; ctx.font = `bold ${Math.round(14 * U)}px Arial, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+    ctx.fillText('ФИНИШ', sx(finishX + FAR_DX), sy(y + FAR_DY) - 6 * S);
+  }
+}
+
+// ---------- Мотоцикл и райдер в стиле оригинала ----------
+const VIS_R = 11.5;             // видимый радиус колеса (физический — WHEEL_R): центр опускается к земле
+let wheelSpin = 0, lastBikeX = null;
+
+function drawWheel(c) {        // чёрная шина и 5 тонких спиц-«звезда»
+  const r = VIS_R * S;
+  ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(wheelSpin);
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#000'; ctx.lineWidth = Math.max(1.6, 2.1 * S);
+  ctx.beginPath(); ctx.arc(0, 0, r - ctx.lineWidth / 2, 0, Math.PI * 2); ctx.stroke();
+  ctx.lineWidth = Math.max(1, 1.1 * S);
+  for (let i = 0; i < 5; i++) { ctx.rotate(Math.PI * 2 / 5); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(r * 0.78, 0); ctx.stroke(); }
+  ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(0, 0, 1.6 * S, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+function sline(p, q, col, w) {
+  ctx.strokeStyle = col; ctx.lineWidth = Math.max(1, w * S); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); ctx.stroke();
+}
+// Райдер по точкам в экранных координатах: нога, корпус, рука, перчатка, шлем (жёлтый, чёрный визор)
+function drawRider(P) {
+  const BLUE = '#3f6db8', DARK = '#27407a', LIGHT = '#8fb0e0';
+  sline(P.hip, P.kn, DARK, 4.4); sline(P.kn, P.ft, DARK, 3.8);
+  sline(P.hip, P.kn, BLUE, 2.6); sline(P.kn, P.ft, BLUE, 2.2);
+  sline({ x: P.ft.x - 2 * S, y: P.ft.y + 0.5 * S }, { x: P.ft.x + 3 * S, y: P.ft.y + 0.5 * S }, '#000', 2.4);   // ботинок
+  sline(P.hip, P.sh, DARK, 6.4); sline(P.hip, P.sh, BLUE, 4.6);
+  sline({ x: P.hip.x + (P.sh.x - P.hip.x) * 0.15, y: P.hip.y + (P.sh.y - P.hip.y) * 0.15 },
+        { x: P.hip.x + (P.sh.x - P.hip.x) * 0.8, y: P.hip.y + (P.sh.y - P.hip.y) * 0.8 }, LIGHT, 1.1);
+  sline(P.sh, P.el, DARK, 3.8); sline(P.el, P.hand, DARK, 3.4);
+  sline(P.sh, P.el, BLUE, 2.2); sline(P.el, P.hand, BLUE, 1.9);
+  ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(P.hand.x, P.hand.y, 1.7 * S, 0, 7); ctx.fill();               // перчатка
+  ctx.save(); ctx.translate(P.head.x, P.head.y); ctx.rotate(Math.atan2(P.sh.y - P.hip.y, P.sh.x - P.hip.x) + Math.PI / 2);
+  const hr = 6.6 * S;
+  ctx.fillStyle = '#f2c81e'; ctx.beginPath(); ctx.arc(0, 0, hr, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#6b5a00'; ctx.lineWidth = Math.max(1, S); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(hr * 0.2, hr * 0.1); ctx.lineTo(hr * 1.45, hr * 0.55); ctx.lineTo(hr * 0.5, hr * 0.95); ctx.closePath(); ctx.fill(); ctx.stroke();   // «подбородок»
+  ctx.fillStyle = '#151515';
+  ctx.beginPath(); ctx.moveTo(hr * 0.15, -hr * 0.55); ctx.lineTo(hr * 0.98, -hr * 0.25); ctx.lineTo(hr * 0.9, hr * 0.2); ctx.lineTo(hr * 0.1, hr * 0.15); ctx.closePath(); ctx.fill();      // визор
+  ctx.beginPath(); ctx.arc(0, 0, hr, Math.PI * 1.05, Math.PI * 1.45); ctx.lineTo(0, 0); ctx.fill();                                                                                // чёрная полоса
+  ctx.restore();
+}
+
+function drawBike(riderOn) {
+  const ca = Math.cos(bike.a), sa = Math.sin(bike.a);
+  const L = (lx, ly) => ({ x: (bike.x + lx * ca - ly * sa - cam.x) * S, y: (bike.y + lx * sa + ly * ca - cam.y) * S });
+  const thin = Math.max(1, 1.2 * S);
+  const line = sline;
+  const poly = (pts, fill, stroke) => {
+    ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.closePath();
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = thin; ctx.lineJoin = 'round'; ctx.stroke(); }
+  };
+  const hubOf = side => {                               // центр видимого колеса: от точки подвески вниз по нормали
+    const w = wheelDrawPos(side), n = normalAt(w.x), k = WHEEL_R - VIS_R;
+    return { x: sx(w.x - n.nx * k), y: sy(w.y - n.ny * k) };
+  };
+  const rh = hubOf(-1), fh = hubOf(1);
+  const pivot = L(-9, -6), head = L(21, -27);
+  line(pivot, rh, '#555', 1.8); line(L(-4, -14), rh, '#777', 1);          // маятник и амортизатор
+  line(head, fh, '#444', 2); line(L(19, -23), fh, '#999', 1);             // вилка
+  drawWheel(rh); drawWheel(fh);
+  poly([L(-5, -23), L(-30, -19.5), L(-33, -18), L(-30, -17), L(-5, -18)], '#e03a3a', '#a01818');   // длинное заднее крыло
+  line(L(-31, -18.3), L(-34.5, -17.5), '#f4b4b4', 1.5);
+  ctx.strokeStyle = '#d02020'; ctx.lineWidth = Math.max(1.5, 2 * S); ctx.lineCap = 'round';        // переднее крыло
+  ctx.beginPath(); ctx.arc(fh.x, fh.y, (VIS_R + 2.2) * S, bike.a - 2.6, bike.a - 1.05); ctx.stroke();
+  line(head, L(6, -17), '#d02020', 1.8); line(L(6, -17), L(-9, -20), '#d02020', 1.8); line(L(-9, -20), pivot, '#d02020', 1.4);   // рама
+  poly([L(-8, -16.5), L(7, -17), L(10, -9), L(5, -2.5), L(-7, -3)], '#b8b8b8', '#555');          // двигатель
+  line(L(-5, -13), L(6, -13), '#777', 0.9); line(L(-6, -9.5), L(7, -9.5), '#777', 0.9);
+  line(L(2, -4), L(-26, -12), '#8c8c8c', 1.6);                                                      // выхлоп
+  poly([L(2, -26), L(15, -28.5), L(19, -24), L(8, -19.5)], '#fafafa', '#a01818');                  // бак
+  line(L(4, -24), L(15, -26), '#d02020', 1.6);
+  line(L(-16, -23.5), L(1, -26), '#222', 2.2);                                                      // сиденье
+  line(head, L(24, -31.5), '#111', 1.5);                                                            // руль
+  ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(L(24.5, -31.5).x, L(24.5, -31.5).y, 1.5 * S, 0, 7); ctx.fill();
+  line(L(-5, -6.5), L(1, -6.5), '#222', 1.6);                                                       // подножка
+  if (riderOn) {
+    const p = riderPose(leanVis), P = {};
+    for (const k in p) P[k] = L(p[k].x, p[k].y);
+    drawRider(P);
+  }
+}
+function drawRagdoll() {
+  if (!rag) return;
+  const P = {};
+  for (const k in rag.pts) P[k] = { x: sx(rag.pts[k].x), y: sy(rag.pts[k].y) };
+  drawRider(P);
+}
+
+// ===================== Интерфейс =====================
+function formatTime(t) {                                 // секунды -> «m:ss.cc»
+  const m = Math.floor(t / 60), s = Math.floor(t % 60), cs = Math.floor((t * 100) % 100);
+  return `${m}:${String(s).padStart(2, '0')}.${String(cs).padStart(2, '0')}`;
+}
+const fontOf = (px, bold) => `${bold ? 'bold ' : ''}${Math.round(px * U)}px Arial, sans-serif`;
+// Кнопка интерфейса: белая с тонкой чёрной рамкой, регистрируется для нажатий
+function uiButton(label, x, y, w, h, fn, o = {}) {
+  ctx.fillStyle = o.fill || '#fff'; ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = o.stroke || '#000'; ctx.lineWidth = Math.max(1, 1.5 * U); ctx.strokeRect(x, y, w, h);
+  ctx.fillStyle = o.color || '#000'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = fontOf(o.size || 17, o.bold);
+  if (label) ctx.fillText(label, x + w / 2, y + h / 2 + 1);
+  uiBtns.push({ x, y, w, h, fn });
+}
+function drawSpeaker(x, y, w, h, muted) {              // значок динамика: волны или крест
+  const cx = x + w / 2 - h * 0.1, cy = y + h / 2, u = h * 0.22;
+  ctx.fillStyle = '#000'; ctx.beginPath();
+  ctx.moveTo(cx - u * 1.2, cy - u * 0.5); ctx.lineTo(cx - u * 0.5, cy - u * 0.5); ctx.lineTo(cx + u * 0.3, cy - u * 1.2);
+  ctx.lineTo(cx + u * 0.3, cy + u * 1.2); ctx.lineTo(cx - u * 0.5, cy + u * 0.5); ctx.lineTo(cx - u * 1.2, cy + u * 0.5); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = muted ? '#c01818' : '#000'; ctx.lineWidth = Math.max(1, 1.5 * U); ctx.beginPath();
+  if (muted) { ctx.moveTo(cx + u * 0.8, cy - u * 0.7); ctx.lineTo(cx + u * 1.8, cy + u * 0.7); ctx.moveTo(cx + u * 1.8, cy - u * 0.7); ctx.lineTo(cx + u * 0.8, cy + u * 0.7); }
+  else { ctx.arc(cx + u * 0.3, cy, u * 1.0, -0.9, 0.9); ctx.moveTo(cx + u * 0.3 + u * 1.7, cy); ctx.arc(cx + u * 0.3, cy, u * 1.7, -0.9, 0.9); }
+  ctx.stroke();
+}
+let SS = { muted: false, musicOn: false };             // состояние звука (обновляется раз в кадр)
+function drawNote(x, y, w, h, on) {                    // значок музыки: нота, перечёркнутая при выключении
+  const cx = x + w / 2, cy = y + h / 2, u = h * 0.2;
+  ctx.fillStyle = '#000'; ctx.strokeStyle = '#000'; ctx.lineWidth = Math.max(1.5, 1.8 * U);
+  ctx.beginPath(); ctx.ellipse(cx - u * 0.5, cy + u * 1.1, u * 0.9, u * 0.65, -0.35, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(cx + u * 0.3, cy + u * 0.85); ctx.lineTo(cx + u * 0.3, cy - u * 1.5); ctx.quadraticCurveTo(cx + u * 1.7, cy - u * 1.0, cx + u * 1.3, cy + u * 0.1); ctx.stroke();
+  if (!on) { ctx.strokeStyle = '#c01818'; ctx.beginPath(); ctx.moveTo(cx - u * 1.7, cy + u * 1.7); ctx.lineTo(cx + u * 1.9, cy - u * 1.9); ctx.stroke(); }
+}
+function drawHUD() {
+  const pad = 12 * U, bw = Math.max(44, 36 * U);       // касаемая цель не меньше 44 px
+  ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillStyle = '#000';
+  ctx.font = fontOf(19, true); ctx.fillText(`Дистанция: ${Math.floor(distance)} м`, pad, pad);
+  ctx.font = fontOf(14); const bt = bestTime(lvl);
+  ctx.fillText(`Рекорд: ${bt ? formatTime(bt / 1000) : '—'}`, pad, pad + 25 * U);
+  ctx.fillStyle = '#666'; ctx.font = fontOf(12); ctx.fillText(`Уровень ${lvl + 1} · ${LEVELS[lvl].name} · ${CLASSIC ? 'Классика' : 'Лёгкий'}`, pad, pad + Math.max(47, 45 * U));
+  // кнопки справа сверху: пауза, звук, заново
+  let bx = W - pad - bw;
+  uiButton('↻', bx, pad, bw, bw, restart, { size: 20 }); bx -= bw + 6 * U;
+  uiButton('', bx, pad, bw, bw, toggleMute); drawSpeaker(bx, pad, bw, bw, SS.muted); bx -= bw + 6 * U;
+  uiButton('', bx, pad, bw, bw, toggleMusic); drawNote(bx, pad, bw, bw, SS.musicOn); bx -= bw + 6 * U;
+  uiButton('II', bx, pad, bw, bw, togglePause, { size: 16, bold: true });
+  // тонкая чёрная полоса прогресса до финиша и таймер m:ss.cc
+  const barH = Math.max(4, 5 * U), prog = Math.max(0, Math.min(1, (bike.x - startX) / (finishX - startX)));
+  ctx.fillStyle = '#d0d0d0'; ctx.fillRect(0, H - barH, W, barH);
+  ctx.fillStyle = '#000'; ctx.fillRect(0, H - barH, W * prog, barH);
+  ctx.textAlign = 'right'; ctx.textBaseline = 'bottom'; ctx.fillStyle = '#000';
+  ctx.font = `${Math.round(24 * U)}px "Courier New", monospace`;
+  ctx.save(); ctx.translate(W - pad, H - barH - 6 * U); ctx.scale(0.72, 1); ctx.fillText(formatTime(raceTime), 0, 0); ctx.restore();
+}
+// Экранные кнопки управления: полупрозрачные, нажатые подсвечиваются зелёным
+function drawControls() {
+  const defs = { back: ['◀', 'назад'], fwd: ['▶', 'вперёд'], gas: ['ГАЗ', ''], brake: ['■', 'тормоз'] };
+  for (const n in defs) {
+    const r = ctl[n], on = !!held[n];
+    ctx.fillStyle = on ? 'rgba(0,180,0,0.40)' : 'rgba(255,255,255,0.55)';
+    ctx.strokeStyle = on ? 'rgba(0,110,0,0.9)' : 'rgba(0,0,0,0.55)'; ctx.lineWidth = Math.max(1.5, 2 * U);
+    const rr = Math.min(r.w, r.h) * 0.22;
+    ctx.beginPath(); ctx.moveTo(r.x + rr, r.y); ctx.arcTo(r.x + r.w, r.y, r.x + r.w, r.y + r.h, rr); ctx.arcTo(r.x + r.w, r.y + r.h, r.x, r.y + r.h, rr);
+    ctx.arcTo(r.x, r.y + r.h, r.x, r.y, rr); ctx.arcTo(r.x, r.y, r.x + r.w, r.y, rr); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(0,0,0,0.78)'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = fontOf(n === 'gas' ? 22 : 20, true);
+    ctx.fillText(defs[n][0], r.x + r.w / 2, r.y + r.h / 2 - (defs[n][1] ? 6 * U : 0));
+    if (defs[n][1]) { ctx.font = fontOf(10); ctx.fillText(defs[n][1], r.x + r.w / 2, r.y + r.h - 12 * U); }
+  }
+}
+// Панель-оверлей: заголовок, строки, вертикальный ряд кнопок
+function panel(title, color, lines, buttons) {
+  ctx.fillStyle = 'rgba(255,255,255,0.78)'; ctx.fillRect(0, 0, W, H);
+  const pw = Math.min(W * 0.88, 360 * U), bh = Math.max(46, 44 * U), gap = 9 * U;
+  const ph = 26 * U + 40 * U + lines.length * 28 * U + 12 * U + buttons.length * (bh + gap) + 14 * U;
+  const px = (W - pw) / 2, py = Math.max(10, (H - ph) / 2);
+  ctx.fillStyle = '#fff'; ctx.fillRect(px, py, pw, ph);
+  ctx.strokeStyle = '#000'; ctx.lineWidth = Math.max(1.5, 2 * U); ctx.strokeRect(px, py, pw, ph);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = color; ctx.font = fontOf(32, true); ctx.fillText(title, W / 2, py + 40 * U);
+  let y = py + 26 * U + 40 * U + 10 * U;
+  ctx.fillStyle = '#000';
+  for (const [t, size, col] of lines) { ctx.font = fontOf(size); ctx.fillStyle = col || '#000'; ctx.fillText(t, W / 2, y + 8 * U); y += 28 * U; }
+  y += 6 * U;
+  for (const b of buttons) { uiButton(b[0], px + pw * 0.1, y, pw * 0.8, bh, b[1], { stroke: b[2] || '#000', color: b[3] || '#000', bold: true, size: 19 }); y += bh + gap; }
+}
+function drawOverlays() {
+  const bt = bestTime(lvl);
+  if (mode === 'menu') {
+    ctx.fillStyle = 'rgba(255,255,255,0.72)'; ctx.fillRect(0, 0, W, H);
+    const portrait = H > W * 1.2, compact = H < 500, n = LEVELS.length;
+    const cols = !portrait && n > 5 ? 2 : 1, rows = Math.ceil(n / cols);
+    const k = compact ? 0.62 : (n > 5 && portrait ? 0.8 : 1);                       // масштаб заголовка
+    const hdr = (compact ? 66 : n > 5 && portrait ? 82 : 100) * U, optH = 44 * U, gap = (compact ? 5 : 8) * U;
+    const showHint = !compact && !(portrait && n > 5), hintH = showHint ? (showTouch ? 26 : 44) * U : 0;
+    const bw = Math.min(W * 0.9, (cols === 2 ? 640 : 340) * U), cw = (bw - (cols - 1) * gap) / cols;
+    const avail = H - 12 * U - hdr - optH - gap - hintH - 6 * U;
+    const bh = Math.max(26 * U, Math.min((portrait ? 62 : 52) * U, avail / rows - gap));
+    const contentH = hdr + optH + gap + rows * (bh + gap) + hintH;
+    const cx = W / 2, top = Math.max(6 * U, (H - contentH) * 0.42);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#000';
+    ctx.font = fontOf(Math.min(64, W / U / 6.5) * k, true); ctx.fillText('Gravity', cx, top + 30 * U * k);
+    ctx.strokeStyle = NEAR_GREEN; ctx.lineWidth = 3 * U; ctx.beginPath();           // «лента» под заголовком
+    ctx.moveTo(cx - 110 * U, top + 66 * U * k); ctx.lineTo(cx - 30 * U, top + 70 * U * k); ctx.lineTo(cx + 30 * U, top + 62 * U * k); ctx.lineTo(cx + 110 * U, top + 68 * U * k); ctx.stroke();
+    ctx.fillStyle = '#444'; ctx.font = fontOf(compact ? 13 : 15); ctx.fillText('мотокросс по холмам · выбери уровень', cx, top + (compact ? 80 : 88) * U * k);
+    // ряд настроек: режим управления, набор уровней, музыка, звук
+    let y = top + hdr; const ibw = 44 * U, tw = (bw - 2 * ibw - 3 * gap) / 2, bx0 = cx - bw / 2;
+    const optBtn = (x, w, cap, val, fn) => {
+      uiButton('', x, y, w, optH, fn);
+      ctx.textAlign = 'center'; ctx.fillStyle = '#777'; ctx.font = fontOf(10); ctx.fillText(cap, x + w / 2, y + optH * 0.3);
+      ctx.fillStyle = '#006a00'; ctx.font = fontOf(15, true); ctx.fillText(val, x + w / 2, y + optH * 0.68);
+    };
+    optBtn(bx0, tw, 'управление (C)', CLASSIC ? 'Классика' : 'Лёгкий', toggleCtrl);
+    optBtn(bx0 + tw + gap, tw, 'набор (L)', SETS[setIdx].name, () => setSet(setIdx + 1));
+    uiButton('', bx0 + 2 * (tw + gap), y, ibw, optH, toggleMusic); drawNote(bx0 + 2 * (tw + gap), y, ibw, optH, SS.musicOn);
+    uiButton('', bx0 + 2 * (tw + gap) + ibw + gap, y, ibw, optH, toggleMute); drawSpeaker(bx0 + 2 * (tw + gap) + ibw + gap, y, ibw, optH, SS.muted);
+    y += optH + gap + 2 * U;
+    const y0 = y;
+    LEVELS.forEach((L, i) => {
+      const col = cols === 2 ? (i < rows ? 0 : 1) : 0, row = cols === 2 ? (i < rows ? i : i - rows) : i;
+      const x = bx0 + col * (cw + gap), yy = y0 + row * (bh + gap), t = bestTime(i);
+      uiButton('', x, yy, cw, bh, () => startLevel(i));
+      const fs = bh < 40 * U ? 15 : 19;
+      ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.fillStyle = '#000'; ctx.font = fontOf(fs, true); ctx.fillText(`${i + 1}  ${L.name}`, x + 12 * U, yy + bh * 0.36);
+      ctx.fillStyle = '#666'; ctx.font = fontOf(bh < 40 * U ? 10 : 12); ctx.fillText(`${L.len} м`, x + 12 * U, yy + bh * 0.76);
+      ctx.textAlign = 'right'; ctx.fillStyle = t ? '#006a00' : '#888'; ctx.font = fontOf(bh < 40 * U ? 13 : 15);
+      ctx.fillText(t ? `★ ${formatTime(t / 1000)}` : (cols === 2 ? '—' : 'нет рекорда'), x + cw - 12 * U, yy + bh / 2 + 1);
+    });
+    if (showHint) {
+      y = y0 + rows * (bh + gap) + 4 * U;
+      ctx.textAlign = 'center'; ctx.fillStyle = '#666'; ctx.font = fontOf(12);
+      const hint = showTouch ? ['◀ ▶ наклон · ГАЗ · ■ тормоз — кнопки на экране'] :
+        ['↑/W газ · ↓/S тормоз · ←/→ (A/D) наклон · P пауза · R заново', 'M звук · T музыка · C режим · L набор · Esc меню · 1–9, 0 уровень'];
+      hint.forEach((h, i) => ctx.fillText(h, cx, y + 8 * U + i * 18 * U));
+    }
+    return;
+  }
+  if (paused) {
+    panel('Пауза', '#000', [], [['Продолжить', togglePause, '#008000', '#006a00'], ['Заново', restart], ['В меню', toMenu]]);
+  } else if (mode === 'crash' && crashTimer > 1.4) {
+    panel('Авария!', '#c01818', [[`Дистанция: ${Math.floor(distance)} м`, 20], [`Лучшая: ${Math.floor(bestDist(lvl))} м · Время ${formatTime(raceTime)}`, 14, '#444'],
+      [`Авто-перезапуск через ${Math.max(0, Math.ceil(CRASH_AUTO - crashTimer))} с`, 13, '#888']],
+      [['Заново (R)', restart, '#008000', '#006a00'], ['В меню', toMenu]]);
+  } else if (mode === 'finish' && finishTimer > 0.7) {
+    const btns = [];
+    if (lvl + 1 < LEVELS.length) btns.push(['Следующий уровень', () => startLevel(lvl + 1), '#008000', '#006a00']);
+    btns.push(['Заново (R)', restart], ['В меню', toMenu]);
+    const tops = topTimes(lvl).map(t => formatTime(t / 1000));
+    const rk = newRank === 1 ? '1 место — новый рекорд!' : newRank ? `${newRank} место в топ-3` : `Рекорд уровня: ${formatTime(bt / 1000)}`;
+    panel('Финиш!', '#006a00', [[`Время: ${formatTime(raceTime)}`, 22], [rk, 15, newRank ? '#c01818' : '#444'], [`Топ-3: ${tops.join(' · ')}`, 13, '#444']], btns);
+  }
+}
+
+function draw() {
+  uiBtns.length = 0;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
+  drawTerrain();
+  drawBike(mode !== 'crash');
+  if (mode === 'crash') drawRagdoll();
+  if (mode !== 'menu') {
+    drawHUD();
+    if (ctlActive()) drawControls();
+  }
+  drawOverlays();
+}
+
+// ===================== Главный цикл: фиксированный шаг физики 240 Гц =====================
+let last = performance.now(), acc = 0, engOn = false;
+const CRASH_AUTO = 4.5;          // авто-перезапуск после аварии, с
+function loop(now) {
+  let dt = (now - last) / 1000; last = now;
+  if (dt > 0.1) dt = 0.1;                                 // защита от скачков после сворачивания вкладки
+  const inp = readInput();
+  if (mode !== 'menu' && !paused) {
+    acc += dt;
+    let steps = 0;
+    while (acc >= DT && steps < 40) { physicsStep(inp); acc -= DT; steps++; }
+    leanVis += (inp.lean - leanVis) * (1 - Math.exp(-dt * 8));
+    if (lastBikeX !== null) wheelSpin += (bike.x - lastBikeX) / VIS_R;
+  }
+  lastBikeX = bike.x;
+  gasVis = inp.gas;
+  SS = Sound.getState();
+  if (mode === 'play' && !paused) {                       // мотор: обороты по скорости, газ — по реальному нажатию
+    Sound.engine(Math.min(1, Math.hypot(bike.vx, bike.vy) / MAX_SPEED), inp.gas ? 1 : (CLASSIC ? 0 : 0.4)); engOn = true;
+  } else if (engOn) { Sound.stopEngine(); engOn = false; }
+  if (mode === 'crash' && !paused && crashTimer > CRASH_AUTO) restart();   // как в оригинале: автоперезапуск после аварии
+  updateCamera(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+
+resize();
+loadLevel(0);
+requestAnimationFrame(loop);
+
+// Доступ к состоянию и шагам физики для автотестов
+window.__game = {
+  info: () => ({ mode, paused, lvl, distance: +distance.toFixed(2), raceTime: +raceTime.toFixed(2), x: +bike.x.toFixed(1), y: +bike.y.toFixed(1),
+    vx: +bike.vx.toFixed(1), vy: +bike.vy.toFixed(1), angle: +bike.a.toFixed(3), w: +bike.w.toFixed(2), grounded: wheelGround[0] || wheelGround[1],
+    slope: +slope(bike.x).toFixed(2), finishX, startX, newBest, crashTimer: +crashTimer.toFixed(2), finishTimer: +finishTimer.toFixed(2) }),
+  step: (n, inp) => { for (let i = 0; i < n; i++) physicsStep(inp); },
+  startLevel, restart, toMenu, setSet, toggleCtrl, tune: o => { if ('stq' in o) SUSP_TORQUE_C = o.stq; if ('lean' in o) C_LEAN_GROUND = o.lean; if ('rxn' in o) C_DRIVE_RXN = o.rxn; },
+  setClassic: v => { CLASSIC = !!v; loadLevel(lvl); }, nLevels: () => LEVELS.length
+};
+
+</script>
+<!-- PWA: регистрация service worker (офлайн-режим) -->
+<script>
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('./sw.js').catch(function (e) { console.warn('SW не зарегистрирован:', e); });
+  });
+}
+</script>
+</body>
+</html>
