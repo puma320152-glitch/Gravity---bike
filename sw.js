@@ -1,7 +1,7 @@
 // Service worker для PWA «Gravity Bike»: всё берём из кэша, сеть — только если в кэше нет.
-// Имя кэша содержит версию: при новой сборке build_pwa.sh меняет 3d-202612091251-d4a4ffc7, старые кэши удаляются.
-const VERSION = '3d-202612091251-d4a4ffc7';
-const CACHE = 'gravity-bike-3d-' + VERSION;
+// Имя кэша содержит версию: при новой сборке build_pwa.sh меняет v6-202612091443-e30298c3, старые кэши удаляются.
+const VERSION = 'v6-202612091443-e30298c3';
+const CACHE = 'gravity-bike-3d6-' + VERSION;
 // Все пути относительные — работает и в подпапке GitHub Pages
 const ASSETS = [
   './',
@@ -25,7 +25,7 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('gravity-bike-3d-') && k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('gravity-bike-3d6-') && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
