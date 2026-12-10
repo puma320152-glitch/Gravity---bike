@@ -1,7 +1,8 @@
 // Service worker для PWA «Gravity Bike»: всё берём из кэша, сеть — только если в кэше нет.
 // Имя кэша содержит версию: при новой сборке build_pwa.sh меняет v7_2-202612100508-492b2fe9, старые кэши удаляются.
-const VERSION = 'v7_2-202612100508-492b2fe9';
+const VERSION = 'v7_5-garage-20261211';
 const CACHE = 'gravity-bike-3d7-' + VERSION;
+// v7_5: гараж с прокачкой. v7_3: игра разбита на game.js и models.bin — все файлы в списке, чтобы работали без сети.
 // Все пути относительные — работает и в подпапке GitHub Pages
 const ASSETS = [
   './',
@@ -11,7 +12,9 @@ const ASSETS = [
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',
-  './icons/favicon-32.png'
+  './icons/favicon-32.png',
+  './game.js',
+  './models.bin',
 ];
 
 self.addEventListener('install', (e) => {
