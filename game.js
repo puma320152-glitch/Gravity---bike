@@ -1270,8 +1270,8 @@ function physicsStep(inp) {
     else if (bike.x >= finishX) finish();
     // «застрял»: нет продвижения вперёд 8 секунд после старта — считаем аварией
     if (started) {
-      if (bike.x > maxX + 15) { maxX = bike.x; stuckT = 0; } else stuckT += DT;
-      if (stuckT > 8) crash();
+      if (bike.x > maxX) maxX = bike.x; stuckT = 0;       // v8.4: стоять можно сколько угодно; провал — только откат назад больше 1 м
+      if (bike.x < maxX - PX_PER_M) crash();
     }
   } else if (mode === 'crash') { crashTimer += DT; }
   else if (mode === 'finish') { finishTimer += DT; }
@@ -4962,7 +4962,7 @@ GDVehicles.register({
     },
     "hubKeep": 40,
     "hub_note": "hub net kept level (hubKeep 1/s) and re-shaped (positions) if an impact deforms it > 25 %; break limits effectively off -> landings never break it",
-    "backCrashSpeed": 0.5,
+    "backCrashSpeed": 0,
     "backCrashDist": 0.3,
     "backResetSpeed": 0.2,
     "rollback_note": "round 6c (user): deliberate weakness that balances the reward vehicle — the cockpit loses balance when the ring rolls backward: crash 'rollback' if backward speed > backCrashSpeed (m/s, real) or the accumulated rollback > backCrashDist (m) on the ground; the rollback counter resets once it moves forward faster than backResetSpeed (GD/s sim, ~0.04 m/s). No reverse driving exists (throttle only forward, brake only stops).",
@@ -5370,7 +5370,8 @@ function physicsStep(inp) {
     if (gdSim.crashed()) { GDTricks.detector.reset(); gdHaptics.crash(); crash(); }   // голова коснулась земли или байк «развалился»
     else if (bike.x >= finishX) { gdHaptics.finish(); finish(); }
     if (started) {
-      if (bike.x > maxX + 15) { maxX = bike.x; stuckT = 0; } else stuckT += DT;
+      if (bike.x > maxX) maxX = bike.x; stuckT = 0;       // v8.4: стоять можно сколько угодно; провал — только откат назад больше 1 м
+      if (bike.x < maxX - PX_PER_M && GD_VEHICLE === 'moto') { GDTricks.detector.reset(); gdHaptics.crash(); if (gdSim && !gdSim.crashed()) gdSim.setCrash('rollback'); crash(); }
       if (gdVeh && gdVeh.stats && GD_VEHICLE === 'unicycle' && gdVeh.stats().parked) stuckT = 0;   // round 8: the monowheel parking brake holds in place on purpose (no 'stuck' crash)
       if (stuckT > 8) { GDTricks.detector.reset(); gdHaptics.crash(); if (gdSim && !gdSim.crashed()) gdSim.setCrash('stuck'); crash(); }   // V7-9: no progress for 8 s = crash with reason 'stuck' (was: no reason)
     }
@@ -6409,7 +6410,8 @@ const R3 = (function () {
     const visW = port ? 8 : 13, dist = Math.max(7, Math.min(24, visW / (2 * Math.tan(camera.fov * Math.PI / 360) * camera.aspect)));
     const off = new THREE.Vector3(-0.32, 0.26, 1).normalize().multiplyScalar(dist);
     if (!camInit) { camLook.set(tgtX, tgtY, 0); camInit = true; }
-    camLook.x += (tgtX - camLook.x) * (1 - Math.exp(-dt * 6)); camLook.y += (tgtY - camLook.y) * (1 - Math.exp(-dt * 3.5));
+    window.__camDt = (window.__camDt || dt); window.__camDt += (Math.min(dt, 0.05) - window.__camDt) * 0.1; const cdt = window.__camDt;   // v8.3: сглаженное время кадра — камера без дрожи
+    camLook.x += (tgtX - camLook.x) * (1 - Math.exp(-cdt * 6)); camLook.y += (tgtY - camLook.y) * (1 - Math.exp(-cdt * 3.5));
     if (camLook.y < by - 2.5) camLook.y = by - 2.5; if (camLook.y > by + 2.5) camLook.y = by + 2.5;
     camPos.copy(camLook).add(off);
     shake *= Math.exp(-dt * 6);
@@ -6453,7 +6455,7 @@ function loop(now) {
   if (mode !== 'menu' && !paused) {
     acc += dt;
     let steps = 0;
-    while (acc >= DT && steps < 40) { physicsStep(inp); acc -= DT; steps++; }
+    { let n = Math.floor(acc / DT + 0.5); if (n > 40) n = 40; while (n-- > 0 && steps < 40) { physicsStep(inp); acc -= DT; steps++; } if (acc > DT) acc = DT; if (acc < -DT) acc = -DT; }   // v8.2: ровное число шагов на кадр — без микрорывков
     leanVis += (inp.lean - leanVis) * (1 - Math.exp(-dt * 8));
     if (lastBikeX !== null) wheelSpin += (bike.x - lastBikeX) / VIS_R;
   }
@@ -7790,7 +7792,7 @@ const QUESTS_CAT = {"types":[{"id":"wheelie_count","title":"Вилли","text":"
     if (o.type === 'trampoline') return { type: 'trampoline', x: o.x, y: o.y != null ? o.y : terrM(pts, o.x) + nv(o.lift, 0.05), w: nv(o.width, 3.0), restitution: nv(o.restitution, 1.0), boost: Math.round(nv(o.boost, 70) * nv(o.power, 1)), angle: nv(o.angle, 0) * D };
     if (o.type === 'log') { const d = { type: 'log', x: o.x, r: nv(o.radius, 0.27), mass: o.rolling === false ? 5 : nv(o.mass, 0.3), friction: nv(o.friction, 0.8), restitution: nv(o.restitution, 0.2) }; if (o.y != null) d.y = o.y; return d; }
     if (o.type === 'bridge_collapse' || o.type === 'bridge') { const y = o.deckY != null ? o.deckY : Math.max(nv(o.lipLeft, terrM(pts, o.x1)), nv(o.lipRight, terrM(pts, o.x2)));
-      return { type: 'bridge', x: o.x1, y, w: +(o.x2 - o.x1).toFixed(3), planks: nv(o.segments, 4), breakAfter: nv(o.delay, 0.3), sag: nv(o.sag, 0) }; }
+      return { type: 'bridge', x: o.x1, y, w: +(o.x2 - o.x1).toFixed(3), planks: nv(o.segments, 4), breakAfter: Math.max(0.8, nv(o.delay, 0.3)), sag: nv(o.sag, 0) }; }
     if (o.type === 'seesaw') { const maxA = nv(o.maxAngle, 19.5); let a = nv(o.angle, maxA); if (o.startSide === 'right') a = -Math.abs(a);
       return { type: 'seesaw', x: o.x, y: terrM(pts, o.x) + nv(o.pivotHeight, 0.37), w: nv(o.length, 2.2), angle: a * D, maxAngle: maxA * D, mass: nv(o.mass, 0.6), damping: nv(o.damping, 0.6), spring: nv(o.spring, 0) }; }
     return null;
@@ -8060,7 +8062,7 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
     const hOk = safe(() => gdHaptics.isSupported(), false), hOn = safe(() => gdHaptics.isEnabled(), false);
     row('vibrate', 'Вибрация', hOk ? 'приземления, аварии, финиш' : 'не поддерживается этим браузером (iPhone)', '', hOn && hOk, () => { if (hOn) safe(() => gdHaptics.disable()); else { safe(() => gdHaptics.enable()); safe(() => gdHaptics.finish()); } openSettings(); });
     // v8: качество графики и диагностика
-    c.append(el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · Студия Ворон · v8</small></div>`));
+    c.append(el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · Студия Ворон · v8.6</small></div>`));
     { const cur = safe(() => R3.preset, 'auto'), names = [['auto', 'Авто'], ['high', 'Высокое'], ['med', 'Среднее'], ['low', 'Низкое']];
       c.append(el('div', 'v6-set', `<div class="si">${svg('gauge')}</div><div class="st">Качество графики<small>«Авто» подстраивается само. Если тормозит — выбери ниже</small></div>`));
       const sub = el('div', 'v6-sub'); names.forEach(([k, t]) => sub.append(tap(el('button', 'gdf-btn' + (cur === k ? ' on' : ''), `<span>${t}</span>`), () => { safe(() => R3.setPreset(k)); openSettings(); })));
@@ -12941,7 +12943,7 @@ window.GD_RC_VEHICLES = [
   { id: 'escooter', name: 'Электросамокат', plus: 'резвый на ровном', minus: 'маленькие колёса цепляются за кочки', model: 'escooter_v2', approved: true },
   { id: 'segway', name: 'Сегвей', plus: 'сам держит равновесие', minus: 'слабо тянет в горку, резкий тормоз — падение', model: 'segway_v2c', approved: true },
   { id: 'cart', name: 'Тележка', plus: 'смешная, держит дорогу на ровном', minus: 'опрокидывается на кочках и трамплинах', model: 'cart_v2', approved: true },
-  { id: 'unicycle', name: 'Моноколесо', plus: 'быстрое и очень плавное', minus: 'откат назад — падение, тормозит плохо', model: 'monowheel_v2', approved: true },
+  { id: 'unicycle', name: 'Моноколесо', plus: 'быстрое и очень плавное', minus: 'тормозит плохо', model: 'monowheel_v2', approved: true },
 ];
 // GD_RC_UNLOCKS строится из levels/v7/unlocks.json v2 («Дизайн уровней», встраивается сборкой как window.__V7_UNLOCKS_JSON).
 // Соответствие id: bike140→moto140, bike175→moto175, bike220→moto220, trial→bicycle, trolley→cart, atv→quad, unicycle/monowheel→unicycle.
@@ -13353,7 +13355,7 @@ window.GD_RC_VEHICLES = [
       const $ = id => document.getElementById(id); let down = null, moved = false; const cv = el.querySelector('canvas');
       cv.addEventListener('pointerdown', e => { down = { x: e.offsetX, y: e.offsetY, t: performance.now() }; moved = false; });
       cv.addEventListener('pointerdown', e => { down.x0 = e.offsetX; down.y0 = e.offsetY; });
-      cv.addEventListener('pointermove', e => { if (!down) return; const dy = e.offsetY - down.y; if (Math.abs(e.offsetX - down.x) + Math.abs(dy) > 6) moved = true; st.orbit.phi = Math.min(1.5, Math.max(0.35, st.orbit.phi - dy * 0.006)); down.x = e.offsetX; down.y = e.offsetY; });   // v7.1: по горизонтали — смена техники (свайп), не вращение
+      cv.addEventListener('pointermove', e => { if (!down) return; const dy = e.offsetY - down.y; if (Math.abs(e.offsetX - down.x) + Math.abs(dy) > 6) moved = true; st.orbit.phi = Math.min(1.5, Math.max(1.0, st.orbit.phi - dy * 0.006)); down.x = e.offsetX; down.y = e.offsetY; });   // v7.1: по горизонтали — смена техники (свайп), не вращение
       const endDrag = e => { if (down) { const dx = e.offsetX - down.x0, dy = e.offsetY - down.y0; if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.3) pick(dx < 0 ? sel + 1 : sel - 1); } down = null; };
       cv.addEventListener('pointerup', endDrag); cv.addEventListener('pointercancel', () => { down = null; });
       // стрелки: срабатывают по pointerdown (touch/mouse), click/touchend — запасные; защита от двойного срабатывания 350 мс
