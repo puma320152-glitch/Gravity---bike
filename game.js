@@ -1,4 +1,4 @@
-window.__gdModelBuf=(function(){var p=null;return function(name){if(!p)p=fetch('./models.bin').then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.arrayBuffer();}).then(function(buf){var n=new DataView(buf).getUint32(0,true);var idx=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,4,n)));return{buf:buf,base:4+n,idx:idx};}).catch(function(e){p=null;throw e;});return p.then(function(m){var e=m.idx[name];if(!e)throw new Error('нет модели '+name);return m.buf.slice(m.base+e[0],m.base+e[0]+e[1]);});};})();
+window.__gdModelBuf=(function(){var CORE={bike140_mobile:1,driver_A_rigged:1},packs={},warmed=false;function load(url){if(!packs[url])packs[url]=fetch(url).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.arrayBuffer();}).then(function(buf){var n=new DataView(buf).getUint32(0,true);var idx=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,4,n)));return{buf:buf,base:4+n,idx:idx};}).catch(function(e){delete packs[url];throw e;});return packs[url];}function cut(m,name){var e=m.idx[name];if(!e)throw new Error('нет модели '+name);return m.buf.slice(m.base+e[0],m.base+e[0]+e[1]);}function warm(){if(warmed)return;warmed=true;setTimeout(function(){try{if(!(navigator.connection&&navigator.connection.saveData))load('./models.bin').catch(function(){});}catch(e){}},20000);}return function(name){if(CORE[name])return load('./models-core.bin').then(function(m){warm();return cut(m,name);}).catch(function(){return load('./models.bin').then(function(m){return cut(m,name);});});return load('./models.bin').then(function(m){return cut(m,name);});};})();
 
 ;
 /*! three.js r149 | MIT License | https://threejs.org */
@@ -6298,7 +6298,8 @@ const R3 = (function () {
   let lastT = performance.now(), airT3 = 0, prevMode = mode, dustAcc = 0;
   let pr = Math.min(window.devicePixelRatio || 1, (window.matchMedia && matchMedia('(pointer: coarse)').matches) ? 1.5 : 2), slowT = 0, frames = 0, fpsT = 0, fps = 60;
   let lastW = 0, lastH = 0;
-  const ADAPT = !/[?#&]hq/.test(location.href);   // ?hq — без авто-понижения качества (для скриншотов)
+  const ADAPT0 = !/[?#&]hq/.test(location.href);   // ?hq — без авто-понижения качества (для скриншотов)
+  let bootT = performance.now(), playSince = 0, prevAdaptMode = null;
   // v6 (V5-2): цепочка понижения качества при FPS < 50: pr→1, меньше инстансов, без теней, интерфейс 1.5x, 3D 0.75, интерфейс 1x, 3D 0.6.
   // Достигнутый уровень хранится в gd3:qlvl; при следующем запуске стартуем на ступень выше (восстановление).
   let qLvl = 0, qInit = false;
@@ -6314,6 +6315,37 @@ const R3 = (function () {
     if (pr > 0.65) { pr = 0.6; return true; }
     return false;
   }
+  // v8: выбор качества в настройках: 'auto' (подбор по FPS), 'high', 'med', 'low'
+  const QP = { high: { pr: 2, inst: 1, shadow: true, ui: 2 }, med: { pr: 1.5, inst: 1, shadow: true, ui: 2 }, low: { pr: 1, inst: 0.35, shadow: false, ui: 1.5 } };
+  const isCoarse = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches), dprMax = () => window.devicePixelRatio || 1;
+  let qPreset = 'auto'; try { const v = localStorage.getItem('gdv8:quality'); if (v === 'high' || v === 'med' || v === 'low') qPreset = v; } catch (e) {}
+  const adaptOn = () => ADAPT0 && qPreset === 'auto';
+  function applyBase() { pr = Math.min(dprMax(), isCoarse ? 1.5 : 2); setQuality(1); renderer.shadowMap.enabled = true; sun.castShadow = true; uiDpr(2); }   // «Авто»: стартовые настройки как раньше
+  function applyPreset(name) { const p = QP[name] || QP.med; pr = Math.min(dprMax(), p.pr); setQuality(p.inst); renderer.shadowMap.enabled = p.shadow; sun.castShadow = p.shadow; uiDpr(p.ui); }
+  function initQuality() {
+    qLvl = 0;
+    if (qPreset !== 'auto') { applyPreset(qPreset); return; }
+    if (ADAPT0) { let n = 0; try { n = Math.max(0, (+localStorage.getItem('gd3:qlvl') || 0) - 1); } catch (e) {} for (let i = 0; i < n && qDown(); i++) qLvl++; }
+  }
+  function setPreset(name) {
+    qPreset = (name === 'high' || name === 'med' || name === 'low') ? name : 'auto';
+    try { localStorage.setItem('gdv8:quality', qPreset); if (qPreset === 'auto') localStorage.setItem('gd3:qlvl', '0'); } catch (e) {}
+    qLvl = 0; slowT = 0; if (qPreset === 'auto') applyBase(); else applyPreset(qPreset); resize3(); return qPreset;
+  }
+  // v8: диагностика (Настройки → «Показывать FPS»): реальные цифры с телефона одним скриншотом
+  let diagOn = false, diagEl = null, diagBuf = [], diagLast = 0, diagWorst = 0, diagWorstT = 0;
+  try { diagOn = localStorage.getItem('gdv8:diag') === '1'; } catch (e) {}
+  function setDiag(on) { diagOn = !!on; try { localStorage.setItem('gdv8:diag', diagOn ? '1' : '0'); } catch (e) {} if (!diagOn && diagEl) { diagEl.remove(); diagEl = null; } diagBuf.length = 0; }
+  function diagTick(ms) {
+    if (ms > 1000) return;
+    diagBuf.push(ms); if (diagBuf.length > 120) diagBuf.shift();
+    const now = performance.now(); if (ms > diagWorst || now - diagWorstT > 10000) { diagWorst = ms; diagWorstT = now; }
+    if (now - diagLast < 500) return; diagLast = now;
+    if (!diagEl) { diagEl = document.createElement('div'); diagEl.id = 'gdv8-diag'; diagEl.style.cssText = 'position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 6px);z-index:99999;pointer-events:none;font:11px/1.35 ui-monospace,Menlo,monospace;color:#9fffa8;background:rgba(0,0,0,.6);padding:4px 7px;border-radius:7px;white-space:pre'; document.body.appendChild(diagEl); }
+    let sum = 0, bad = 0; for (const v of diagBuf) { sum += v; if (v > 50) bad++; }
+    const avg = sum / diagBuf.length, inf = renderer.info.render;
+    diagEl.textContent = `FPS ${(1000 / avg).toFixed(0)}  кадр ${avg.toFixed(1)} мс  худший(10с) ${diagWorst.toFixed(0)} мс  рывков>50мс ${bad}/${diagBuf.length}\n3D ×${pr}  UI ×${Math.min(dprMax(), window.GD_UI_DPR || 2)}  качество: ${qPreset === 'auto' ? 'авто, ур.' + qLvl : qPreset}${renderer.shadowMap.enabled ? '' : ' (без теней)'}\nвызовов ${inf.calls}  треуг. ${(inf.triangles / 1000).toFixed(1)}к  ${mode}`;
+  }
   function resize3() {
     if (W === lastW && H === lastH && renderer.getPixelRatio() === pr) return;
     lastW = W; lastH = H; renderer.setPixelRatio(pr); renderer.setSize(W, H, false); camera.aspect = W / H;
@@ -6322,11 +6354,15 @@ const R3 = (function () {
   const hubW = side => { const w = wheelDrawPos(side), n = normalAt(w.x), k = WHEEL_R - VR3; return new THREE.Vector3((w.x - n.nx * k) * M, -(w.y - n.ny * k) * M, 0); };
 
   function render() {
-    const now = performance.now(), dt = Math.min(0.1, (now - lastT) / 1000); lastT = now;
-    // адаптивное качество: при стабильно низком FPS — меньше пикселей, затем без теней
-    frames++; fpsT += dt; if (fpsT >= 1) { fps = frames / fpsT; frames = 0; fpsT = 0;
-      if (ADAPT && fps < 50) { slowT++; if (slowT >= 2) { slowT = 0; if (qDown()) { qLvl++; try { localStorage.setItem('gd3:qlvl', String(qLvl)); } catch (e) {} } } } else slowT = 0; }
-    if (!qInit) { qInit = true; if (ADAPT) { let n = 0; try { n = Math.max(0, (+localStorage.getItem('gd3:qlvl') || 0) - 1); } catch (e) {} for (let i = 0; i < n && qDown(); i++) qLvl++; } }
+    const now = performance.now(), rawMs = now - lastT, dt = Math.min(0.1, rawMs / 1000); lastT = now;
+    // v8: честный FPS по реальному времени кадров; автоснижение качества — только в заезде, после прогрева (10 с с запуска и 4 с после старта заезда), 3 секунды подряд ниже 45 к/с
+    if (rawMs > 1000) { frames = 0; fpsT = 0; } else { frames++; fpsT += rawMs / 1000; }
+    if (mode !== prevAdaptMode) { prevAdaptMode = mode; if (mode === 'play') playSince = now; }
+    if (diagOn) diagTick(rawMs);
+    if (fpsT >= 1) { fps = frames / fpsT; frames = 0; fpsT = 0;
+      const warm = now - bootT < 10000 || mode !== 'play' || now - playSince < 4000 || document.hidden;
+      if (adaptOn() && !warm && fps < 45) { slowT++; if (slowT >= 3) { slowT = 0; if (qDown()) { qLvl++; try { localStorage.setItem('gd3:qlvl', String(qLvl)); } catch (e) {} } } } else slowT = 0; }
+    if (!qInit) { qInit = true; initQuality(); }
     resize3();
     if (builtTV !== TV) buildTrack3D();
     const ca = Math.cos(bike.a), sa = Math.sin(bike.a);
@@ -6387,7 +6423,7 @@ const R3 = (function () {
   let closeup = null;
   window.addEventListener('resize', () => { lastW = 0; });
   loadSkyPhoto();
-  return { render, ok: true, setQuality, get drawInfo() { return renderer.info; }, setCloseup(v) { closeup = v; }, get fps() { return fps; }, get pr() { return pr; }, get qLvl() { return qLvl; }, renderer, scene, camera };
+  return { render, ok: true, setQuality, get drawInfo() { return renderer.info; }, setCloseup(v) { closeup = v; }, get fps() { return fps; }, get pr() { return pr; }, get qLvl() { return qLvl; }, setPreset, get preset() { return qPreset; }, setDiag, get diag() { return diagOn; }, renderer, scene, camera };
 })();
 
 function draw() {
@@ -8019,6 +8055,12 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
       c.append(sl); }
     const hOk = safe(() => gdHaptics.isSupported(), false), hOn = safe(() => gdHaptics.isEnabled(), false);
     row('vibrate', 'Вибрация', hOk ? 'приземления, аварии, финиш' : 'не поддерживается этим браузером (iPhone)', '', hOn && hOk, () => { if (hOn) safe(() => gdHaptics.disable()); else { safe(() => gdHaptics.enable()); safe(() => gdHaptics.finish()); } openSettings(); });
+    // v8: качество графики и диагностика
+    { const cur = safe(() => R3.preset, 'auto'), names = [['auto', 'Авто'], ['high', 'Высокое'], ['med', 'Среднее'], ['low', 'Низкое']];
+      c.append(el('div', 'v6-set', `<div class="si">${svg('gauge')}</div><div class="st">Качество графики<small>«Авто» подстраивается само. Если тормозит — выбери ниже</small></div>`));
+      const sub = el('div', 'v6-sub'); names.forEach(([k, t]) => sub.append(tap(el('button', 'gdf-btn' + (cur === k ? ' on' : ''), `<span>${t}</span>`), () => { safe(() => R3.setPreset(k)); openSettings(); })));
+      c.append(sub); }
+    row('circle-gauge', 'Показывать FPS', 'для отладки: кадры в секунду, рывки, нагрузка', '', !!safe(() => R3.diag, false), () => { safe(() => R3.setDiag(!R3.diag)); openSettings(); });
   }
   // наклон был включён в прошлый раз: включаем по первому касанию (на iOS разрешение даётся только из жеста)
   if (LSg('gdv6:tilt', false)) { const once = () => { window.removeEventListener('pointerdown', once, true); safe(() => gdTilt.enable()); }; window.addEventListener('pointerdown', once, true); }
