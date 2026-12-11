@@ -13199,11 +13199,12 @@ window.GD_RC_VEHICLES = [
     if (!D) return; const ok = hip && isFinite(hip.x) && isFinite(hip.y) && isFinite(hip.z) && isFinite(lean) && isFinite(k) && k > 0.2;
     if (!ok) { D.badIn = (D.badIn || 0) + 1; if (D.good) { D.wrap.visible = true; } return; }
     restDriver(D); const th = Math.max(-1.3, Math.min(1.3, lean));
+    if (tg && tg.fwd && tg.sit) { hip = hip.clone().addScaledVector(tg.fwd, (-SIT.hipBack + SIT.hipLean * (D.ls || 0)) * k); }   // v8
     D.wrap.scale.setScalar(k); D.wrap.rotation.set(0, 0, th);
     if (tg && tg.feetAnchor) D.wrap.position.copy(tg.feetAnchor).sub(_rot.copy(D.fm0).multiplyScalar(k).applyAxisAngle(_Z, th));    // стоя: стопы на площадке
     else D.wrap.position.copy(hip).sub(_rot.copy(D.H0).multiplyScalar(k).applyAxisAngle(_Z, th));
     D.wrap.updateMatrixWorld(true);
-    { const a = tg && tg.noLean ? 0 : LEAN_SIGN * LEAN_MAX * leanStep(D); if (Math.abs(a) > 1e-4) { for (const nm of ['spine', 'chest', 'neck', 'head']) bendWorldZ(D, nm, a * LEAN_SPLIT[nm]); D.wrap.updateMatrixWorld(true); } }
+    { const a = tg && tg.noLean ? 0 : LEAN_SIGN * LEAN_MAX * leanStep(D) + (tg && tg.sit ? SIT.back : 0); if (Math.abs(a) > 1e-4) { for (const nm of ['spine', 'chest', 'neck', 'head']) bendWorldZ(D, nm, a * LEAN_SPLIT[nm]); D.wrap.updateMatrixWorld(true); } }
     if (tg) for (let i = 0; i < 2; i++) { const s = DSIDE[i], out = i === 0 ? -1 : 1, f = tg.f == null ? 0.6 : tg.f;
       const pole = new THREE.Vector3(1, 0.3, out * 0.3).applyAxisAngle(_Z, th);
       if (tg.feet && tg.feet[i]) { const P = dpos(D, 'thigh_' + s), T0 = dpos(D, 'foot_' + s), T = T0.clone().lerp(tg.feet[i], tg.ff == null ? f : tg.ff); if (isFinite(T.x + T.y + T.z)) { const [K, T2] = twoBone(P, T, D.len['thigh_' + s] * k, D.len['shin_' + s] * k, pole);
@@ -13223,7 +13224,9 @@ window.GD_RC_VEHICLES = [
     if (!driverOK(D)) { D.badPose = (D.badPose || 0) + 1; restDriver(D); D.wrap.updateMatrixWorld(true); } else D.good = true;   // защита от NaN/схлопывания: откат на фиксированную позу
   }
   // v7.1: наклон корпуса по кнопкам равновесия: изгиб в пояснице/спине (бёдра на седле), сглаживание ~0.15 с; ±27° = LEAN_MAX
-  const LEAN_MAX = 0.47, LEAN_SIGN = -1;   // вперёд (lean>0) = вперёд по ходу = по часовой при виде с +z, поэтому знак −
+  const LEAN_MAX = 0.62, LEAN_SIGN = -1;   // v8: ±35° (было ±27°) — наклон по стрелкам теперь хорошо виден
+  const SIT = { back: 0.26, hipBack: 0.07, hipLean: 0.05 };   // v8: нейтральная посадка: корпус разогнут назад на 15°, таз чуть назад; при наклоне таз сдвигается вместе с весом
+    // вперёд (lean>0) = вперёд по ходу = по часовой при виде с +z, поэтому знак −
   const LEAN_SPLIT = { spine: 0.45, chest: 0.35, neck: 0.1, head: 0.1 };
   function bendWorldZ(D, name, ang) { const b = D.b[name]; b.updateWorldMatrix(true, false); b.getWorldQuaternion(_q1); _q2.setFromAxisAngle(_Z, ang); _q1.premultiply(_q2); b.parent.updateWorldMatrix(true, false); b.parent.getWorldQuaternion(_q2); b.quaternion.copy(_q2.invert().multiply(_q1)); b.updateMatrixWorld(true); }
   function leanStep(D) { const now = performance.now(), dt = Math.min(0.1, Math.max(0, (now - (D.lt || now)) / 1000)); D.lt = now; const tgt = isFinite(rcLean) ? Math.max(-1, Math.min(1, rcLean)) : 0;
@@ -13449,7 +13452,7 @@ window.GD_RC_VEHICLES = [
         if (P && (P.rider || P.masses) && gameDrv && !heroFactory) { const o = M3[want(id)], M = c.M; if (o && o.root.visible !== false) { o.root.updateMatrixWorld(true); const n = o.nodes;
           const RH = P.rider ? P.rider.hips : P.masses[4], RHd = P.rider ? P.rider.head : P.masses[5]; let hip = V(RH, M), head = V(RHd, M); const ph = hip.clone();
           if (n.hips && use140 | use175 | use220) { hip = wpos(n.hips); head = hip.clone().add(V(RHd, M).sub(ph)); }
-          const tg = rideTargets(n, id);
+          const tg = rideTargets(n, id); tg.sit = true; tg.fwd = new THREE.Vector3(1, 0, 0).applyQuaternion(o.root.getWorldQuaternion(new THREE.Quaternion())); tg.fwd.z = 0; tg.fwd.normalize(); window.__gdDrv = gameDrv;
           try { placeRider(gameDrv, hip, leanOf(gameDrv, hip, head), SEAT[id].k, tg); } catch (e) { window.__drvErr = String(e.stack || e); } } }
         if (P) { const s = P.masses[4]; lastMount = { x: s.x * c.M, y: -s.y * c.M, z: 0, angle: -P.body.angle }; }
         return heroCall(c, P);
