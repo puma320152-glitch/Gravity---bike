@@ -5059,7 +5059,10 @@ function gdGripParams(mu) { if (mu === 1) return null; const b = Object.assign({
 // Moto feel for 175/220: 'v7' (round 8: massScale 1.15/1.35, brakeGrip 0.06) or 'v61' (v6.1 physics: brakeGrip 0.4, no extra mass). 140cc is identical in both.
 const GD_RC_MOTO_FEEL = (GD_Q.get('motofeel') || (typeof window !== 'undefined' && window.GD_RC_MOTO_FEEL) || 'v61');
 function gdRcMotoParams0(mu) { const g = gdGripParams(mu); if (GD_RC_MOTO_FEEL === 'v61' || GD_LEAGUE === 0) return Object.assign({}, g || {}, GD_RC_MOTO_FEEL === 'v61' && GD_LEAGUE !== 0 ? { brakeGrip: 0.4, massScale: 1 } : {}, { airLeanScale: null, airLeanLimit: null }); }   // v7_rc: default 'v61' = v6.1 feel, also without the r9 air-lean handicap (null = key present -> r9 noLeagueMass rule keeps it off); 'v7' = r9 feel incl. airLeanScale/Limit
-function gdRcMotoParams(mu) { const b0 = gdRcMotoParams0(mu); let u = null; try { u = window.gdUpg && window.gdUpg.params(GD_LEAGUE); } catch (e) {} return u ? Object.assign({}, b0 || {}, u) : b0; }   // v8: прокачка двигателя и подвески (только мотоцикл; без прокачки результат прежний)
+// v8: усиление мотоциклов (мощность тяги и предельная скорость колеса): 140 / 175 / 220; прокачка двигателя считается уже от усиленной базы
+const GD_CLASS_BOOST = [{ e: 1.10, w: 1.05 }, { e: 1.08, w: 1.07 }, { e: 1.03, w: 1.12 }];
+function gdBoostParams(lg) { const k = GD_CLASS_BOOST[lg]; if (!k || !window.GDPhysics) return null; const B = Object.assign({}, GDPhysics.PARAMS, GDPhysics.LEAGUES[lg]); return { engineMax: B.engineMax * k.e, engineStep: B.engineStep * k.e, maxOmega: B.maxOmega * k.w }; }
+function gdRcMotoParams(mu) { const b0 = Object.assign({}, gdRcMotoParams0(mu) || {}, gdBoostParams(GD_LEAGUE) || {}); let u = null; try { u = window.gdUpg && window.gdUpg.params(GD_LEAGUE); } catch (e) {} return u ? Object.assign({}, b0 || {}, u) : b0; }   // v8: прокачка двигателя и подвески (только мотоцикл; без прокачки результат прежний)
 function gdEnsure() {
   const mu = gdGrip(); if (gdSim && mu !== gdGripCur) { gdSim = null; gdCur = null; }
   if (!gdSim) { gdGripCur = mu; gdSim = GDPhysics.create(gdTrack(), { league: gdVehDef() ? 1 : GD_LEAGUE, params: gdVehDef() ? gdParamsV7(mu) : gdRcMotoParams(mu), noLeagueMass: !!gdVehDef(), motoFeel: GD_MOTO_FEEL }); gdSim.setWorld(gdWorld); gdTV = TV; gdVeh = GDVehicles.createController(gdVehDef(), { chargers: () => gdV7Chargers, easy: () => gdV7.easy }); gdVCur = null; }
@@ -5644,7 +5647,7 @@ function drawOverlays() {
     const contentH = hdr + optH + gap + rows * (bh + gap) + hintH;
     const cx = W / 2, top = Math.max(6 * U, (H - contentH) * 0.42);
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#000';
-    ctx.font = fontOf(Math.min(64, W / U / 6.5) * k, true); ctx.fillText('Gravity', cx, top + 30 * U * k);
+    ctx.font = fontOf(Math.min(64, W / U / 6.5) * k, true); ctx.fillText('Tilt Crest', cx, top + 30 * U * k);
     ctx.strokeStyle = NEAR_GREEN; ctx.lineWidth = 3 * U; ctx.beginPath();           // «лента» под заголовком
     ctx.moveTo(cx - 110 * U, top + 66 * U * k); ctx.lineTo(cx - 30 * U, top + 70 * U * k); ctx.lineTo(cx + 30 * U, top + 62 * U * k); ctx.lineTo(cx + 110 * U, top + 68 * U * k); ctx.stroke();
     ctx.fillStyle = '#444'; ctx.font = fontOf(compact ? 13 : 15); ctx.fillText('мотокросс по холмам · выбери уровень', cx, top + (compact ? 80 : 88) * U * k);
@@ -6718,12 +6721,12 @@ window.__game = {
     const leftW = land ? Math.min(W * 0.34, 300 * U) : 0, ax = land ? pl + leftW + 14 * U : pl, aw = W - pr - ax;
     { const k = Math.round(leftW) + '|' + Math.round(pl); if (k !== drawMenu._lw) { drawMenu._lw = k; const st = document.documentElement.style; st.setProperty('--leftw', Math.round(leftW) + 'px'); st.setProperty('--pl', Math.round(pl) + 'px'); } }
     // --- логотип ---
-    const lcx = land ? pl + leftW / 2 : W / 2, lsz = Math.min(land ? 46 : 58, (land ? leftW : W - pl - pr) / U / 5.3);
+    const lcx = land ? pl + leftW / 2 : W / 2, lsz = Math.min(land ? 46 : 58, (land ? leftW : W - pl - pr) / U / 7.4);
     let y = pt + 2 * U; const lcy = y + lsz * U * 0.52;
     ctx.save(); ctx.font = fD(lsz); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
-    for (let i = 7; i >= 1; i--) { ctx.fillStyle = i > 4 ? '#3a1204' : '#7a2606'; ctx.fillText('GRAVITY', lcx, lcy + i * 0.85 * U); }
-    ctx.lineWidth = 7 * U; ctx.strokeStyle = '#26104a'; ctx.strokeText('GRAVITY', lcx, lcy);
-    ctx.fillStyle = lg(0, lcy - lsz * U * 0.5, 0, lcy + lsz * U * 0.5, [[0, '#fff6b0'], [0.45, '#ffc82e'], [1, '#ff7410']]); ctx.fillText('GRAVITY', lcx, lcy);
+    for (let i = 7; i >= 1; i--) { ctx.fillStyle = i > 4 ? '#3a1204' : '#7a2606'; ctx.fillText('TILT CREST', lcx, lcy + i * 0.85 * U); }
+    ctx.lineWidth = 7 * U; ctx.strokeStyle = '#26104a'; ctx.strokeText('TILT CREST', lcx, lcy);
+    ctx.fillStyle = lg(0, lcy - lsz * U * 0.5, 0, lcy + lsz * U * 0.5, [[0, '#fff6b0'], [0.45, '#ffc82e'], [1, '#ff7410']]); ctx.fillText('TILT CREST', lcx, lcy);
     ctx.restore();
     y = lcy + lsz * U * 0.52 + 12 * U;
     const th = 26 * U, tag = String(safe(() => window.gdV6.coins(), 0)), tgw = tw(tag, 14, true) + 40 * U, tot = safe(() => gf.totalStars(), 0), sTxt = String(tot), sw = tw(sTxt, 14, true) + 40 * U;
@@ -6784,7 +6787,7 @@ window.__game = {
   window.drawSpeaker = (x, y, w, h, muted) => icon(muted ? 'volume-x' : 'volume-2', x + w / 2, y + h / 2, h * 0.5, { fill: true });
   window.drawNote = (x, y, w, h, on) => icon('music', x + w / 2, y + h / 2, h * 0.5, { fill: true, alpha: on ? 1 : 0.5 });
   window.gdUI = { icon, svg, ICONS, THEME, version: '6.0' };
-  try { ['16px GDDisplay', '700 16px GDText', '500 16px GDText'].forEach(f => document.fonts && document.fonts.load(f, 'АБВабв123 GRAVITY')); } catch (e) {}
+  try { ['16px GDDisplay', '700 16px GDText', '500 16px GDText'].forEach(f => document.fonts && document.fonts.load(f, 'АБВабв123 TILT CREST')); } catch (e) {}
   resize();
 })();
 
@@ -8057,7 +8060,7 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
     const hOk = safe(() => gdHaptics.isSupported(), false), hOn = safe(() => gdHaptics.isEnabled(), false);
     row('vibrate', 'Вибрация', hOk ? 'приземления, аварии, финиш' : 'не поддерживается этим браузером (iPhone)', '', hOn && hOk, () => { if (hOn) safe(() => gdHaptics.disable()); else { safe(() => gdHaptics.enable()); safe(() => gdHaptics.finish()); } openSettings(); });
     // v8: качество графики и диагностика
-    c.append(el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>v7.9 · водитель отодвинут от руля</small></div>`));
+    c.append(el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · Студия Ворон · v8</small></div>`));
     { const cur = safe(() => R3.preset, 'auto'), names = [['auto', 'Авто'], ['high', 'Высокое'], ['med', 'Среднее'], ['low', 'Низкое']];
       c.append(el('div', 'v6-set', `<div class="si">${svg('gauge')}</div><div class="st">Качество графики<small>«Авто» подстраивается само. Если тормозит — выбери ниже</small></div>`));
       const sub = el('div', 'v6-sub'); names.forEach(([k, t]) => sub.append(tap(el('button', 'gdf-btn' + (cur === k ? ' on' : ''), `<span>${t}</span>`), () => { safe(() => R3.setPreset(k)); openSettings(); })));
@@ -8312,7 +8315,7 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
   function upgParams(lg) {   // добавка к параметрам физики мотоцикла (null = без прокачки)
     const L = upgLv(); if (!L.engine && !L.susp) return null;
     const GP = window.GDPhysics; if (!GP) return null;
-    const B = Object.assign({}, GP.PARAMS, GP.LEAGUES[lg] || {}), o = {};
+    const B = Object.assign({}, GP.PARAMS, GP.LEAGUES[lg] || {}, (typeof gdBoostParams === 'function' && gdBoostParams(lg)) || {}), o = {};
     if (L.engine) { o.engineMax = B.engineMax * (1 + 0.03 * L.engine); o.engineStep = B.engineStep * (1 + 0.03 * L.engine); o.maxOmega = B.maxOmega * (1 + 0.015 * L.engine); }
     if (L.susp) o.springs = GP.PARAMS.springs.map((q, i) => { q = q.slice(); if (i === 2 || i === 3) q[4] *= 1 + 0.10 * L.susp; return q; });
     return o;
@@ -13201,6 +13204,7 @@ window.GD_RC_VEHICLES = [
     if (!D) return; const ok = hip && isFinite(hip.x) && isFinite(hip.y) && isFinite(hip.z) && isFinite(lean) && isFinite(k) && k > 0.2;
     if (!ok) { D.badIn = (D.badIn || 0) + 1; if (D.good) { D.wrap.visible = true; } return; }
     restDriver(D); const th = Math.max(-1.3, Math.min(1.3, lean));
+    { const hs = SIT.hipScale || 1, ih = 1 / hs; D.b.hips.scale.setScalar(hs); for (const n of ['spine', 'thigh_L', 'thigh_R']) D.b[n].scale.setScalar(ih); }   // v8: таз уже (меш был слишком объёмный), ноги и спина прежнего размера
     if (tg && tg.fwd && tg.sit) { hip = hip.clone().addScaledVector(tg.fwd, (-SIT.hipBack + SIT.hipLean * (D.ls || 0)) * k); }   // v8
     D.wrap.scale.setScalar(k); D.wrap.rotation.set(0, 0, th);
     if (tg && tg.feetAnchor) D.wrap.position.copy(tg.feetAnchor).sub(_rot.copy(D.fm0).multiplyScalar(k).applyAxisAngle(_Z, th));    // стоя: стопы на площадке
@@ -13227,7 +13231,7 @@ window.GD_RC_VEHICLES = [
   }
   // v7.1: наклон корпуса по кнопкам равновесия: изгиб в пояснице/спине (бёдра на седле), сглаживание ~0.15 с; ±27° = LEAN_MAX
   const LEAN_MAX = 0.62, LEAN_SIGN = -1;   // v8: ±35° (было ±27°) — наклон по стрелкам теперь хорошо виден
-  const SIT = { back: 0.62, hipBack: 0.28, hipLean: 0.05 };   window.__SIT = SIT;   // v8: нейтральная посадка: корпус разогнут назад на 15°, таз чуть назад; при наклоне таз сдвигается вместе с весом
+  const SIT = { back: 0.62, hipBack: 0.28, hipLean: 0.05, hipScale: 0.7 };   window.__SIT = SIT;   // v8: нейтральная посадка: корпус разогнут назад на 15°, таз чуть назад; при наклоне таз сдвигается вместе с весом
     // вперёд (lean>0) = вперёд по ходу = по часовой при виде с +z, поэтому знак −
   const LEAN_SPLIT = { spine: 0.45, chest: 0.35, neck: 0.1, head: 0.1 };
   function bendWorldZ(D, name, ang) { const b = D.b[name]; b.updateWorldMatrix(true, false); b.getWorldQuaternion(_q1); _q2.setFromAxisAngle(_Z, ang); _q1.premultiply(_q2); b.parent.updateWorldMatrix(true, false); b.parent.getWorldQuaternion(_q2); b.quaternion.copy(_q2.invert().multiply(_q1)); b.updateMatrixWorld(true); }
@@ -13305,7 +13309,7 @@ window.GD_RC_VEHICLES = [
     async function build() {
       const canvas = el.querySelector('canvas'); const r = new THREE.WebGLRenderer({ canvas, antialias: false }); r.setPixelRatio(Math.min(devicePixelRatio, 2));
       r.outputEncoding = THREE.sRGBEncoding; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 0.85; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
-      const scene = new THREE.Scene(); scene.background = new THREE.Color(0x3a3f45); const camera = new THREE.PerspectiveCamera(50, 1, 0.05, 200);
+      const scene = new THREE.Scene(); scene.background = new THREE.Color(0x3a3f45); const camera = new THREE.PerspectiveCamera(64, 1, 0.05, 200);
       scene.add(new THREE.HemisphereLight(0xdfe8f5, 0x4a4038, 0.55));
       const key = new THREE.DirectionalLight(0xfff1dc, 1.1); key.position.copy(B2T(3.0, -9, 7)); key.target.position.copy(B2T(3, 0, 0)); key.castShadow = true; key.shadow.mapSize.set(1024, 1024);
       Object.assign(key.shadow.camera, { left: -12, right: 12, top: 12, bottom: -12, near: 1, far: 40 }); key.shadow.bias = -0.0008; scene.add(key, key.target);
@@ -13338,7 +13342,7 @@ window.GD_RC_VEHICLES = [
       go.className = 'u b go' + (ok && cur ? ' off' : ''); go.textContent = ok ? (cur ? '✓ Выбрано' : 'ВЫБРАТЬ') : (price(f.gid) ? 'Купить · ' + price(f.gid) : '🔒 Закрыто');
     }
     function pick(i, snap) { sel = (i + GAR_FLEET.length) % GAR_FLEET.length; st.ringGoal = -(sel - 5) * 2 * Math.PI / 10; if (snap) st.ring.rotation.y = st.ringGoal; label(); }
-    function fit() { const por = innerHeight > innerWidth; st.orbit.dist = por ? 3.1 : 2.9; st.r.setSize(innerWidth, innerHeight, false); st.camera.aspect = innerWidth / innerHeight; st.camera.updateProjectionMatrix(); }
+    function fit() { const por = innerHeight > innerWidth; st.orbit.dist = por ? 3.5 : 3.2; st.r.setSize(innerWidth, innerHeight, false); st.camera.aspect = innerWidth / innerHeight; st.camera.updateProjectionMatrix(); }
     function loop() {
       raf = requestAnimationFrame(loop); if (!st || !window.__garReady) return; const { r, scene, camera, ring, orbit, target, goal } = st;
       target.lerp(goal, 0.08); let dr = st.ringGoal - ring.rotation.y; dr = Math.atan2(Math.sin(dr), Math.cos(dr)); ring.rotation.y += dr * 0.08;
