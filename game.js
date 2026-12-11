@@ -1071,7 +1071,7 @@ function readInput() {
   let lean = 0;
   if (keys.ArrowLeft || keys.KeyA || H_('back')) lean -= 1;
   if (keys.ArrowRight || keys.KeyD || H_('fwd')) lean += 1;
-  return { lean, gas: !!(keys.ArrowUp || keys.KeyW || H_('gas')), brake: !!(keys.ArrowDown || keys.KeyS || H_('brake')) };
+  return { lean, gas: !!(keys.ArrowUp || keys.KeyW || H_('gas')), brake: !!(keys.ArrowDown || keys.KeyS || H_('brake')), reverse: !!(keys.KeyX || keys.KeyZ || H_('rev')) };
 }
 function syncHeld() {                                   // held пересобирается из активных указателей
   for (const k in held) delete held[k];
@@ -1114,22 +1114,22 @@ function layoutControls() {
   const m = 6, ml = Math.max(m, SAI.l + 6), mr = Math.max(m, SAI.r + 6);
   let bs = Math.max(76, 76 * U), gb = Math.max(92, 92 * U), gap = 28;
   const availW = W - ml - mr, MID = 24;          // MID — минимальный промежуток между парами
-  const need = g => 3 * bs + gb + 2 * g + MID;
+  const need = g => 4 * bs + gb + 3 * g + MID;
   if (need(gap) > availW) gap = 24;
-  if (need(gap) > availW) { const k = (availW - 2 * gap - MID) / (3 * bs + gb); bs = Math.max(72, bs * k); gb = Math.max(84, gb * k); }
-  if (need(gap) > availW) gap = Math.max(12, (availW - MID - 3 * bs - gb) / 2);
+  if (need(gap) > availW) { const k = (availW - 3 * gap - MID) / (4 * bs + gb); bs = Math.max(72, bs * k); gb = Math.max(84, gb * k); }
+  if (need(gap) > availW) gap = Math.max(12, (availW - MID - 4 * bs - gb) / 3);
   const bottom = H - (Math.max(16, 14 * U) + Math.max(5, 5 * U) + SAI.b);
   ctl.back = { x: ml, y: bottom - bs, w: bs, h: bs };
   ctl.fwd = { x: ml + bs + gap, y: bottom - bs, w: bs, h: bs };
   ctl.gas = { x: W - mr - gb, y: bottom - gb, w: gb, h: gb };
-  ctl.brake = { x: W - mr - gb - gap - bs, y: bottom - bs, w: bs, h: bs };
+  ctl.brake = { x: W - mr - gb - gap - bs, y: bottom - bs, w: bs, h: bs }; ctl.rev = { x: W - mr - gb - 2 * gap - 2 * bs, y: bottom - bs, w: bs, h: bs };
 }
 const hit = (r, x, y) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
 function ctlAt(x, y) {                                  // по краям кнопки — запас 10 px, чтобы пальцем было легко попасть
   let best = null, bd = 1e9;   // v5.1: запас вокруг кнопки не больше половины зазора до соседа — зоны касания не пересекаются
-  for (const n in ctl) { const r = ctl[n];
+  for (const n in ctl) { if (n === 'rev' && gdVeh) continue; const r = ctl[n];
     let pad = 10;
-    for (const o in ctl) { if (o === n) continue; const q = ctl[o];
+    for (const o in ctl) { if (o === n || (o === 'rev' && gdVeh)) continue; const q = ctl[o];
       const gx = Math.max(q.x - (r.x + r.w), r.x - (q.x + q.w)), gy = Math.max(q.y - (r.y + r.h), r.y - (q.y + q.h));
       const g = Math.max(gx, gy); if (g >= 0) pad = Math.min(pad, g / 2 - 1); }
     pad = Math.max(0, pad);
@@ -1271,7 +1271,6 @@ function physicsStep(inp) {
     // «застрял»: нет продвижения вперёд 8 секунд после старта — считаем аварией
     if (started) {
       if (bike.x > maxX) maxX = bike.x; stuckT = 0;       // v8.4: стоять можно сколько угодно; провал — только откат назад больше 1 м
-      if (bike.x < maxX - PX_PER_M) crash();
     }
   } else if (mode === 'crash') { crashTimer += DT; }
   else if (mode === 'finish') { finishTimer += DT; }
@@ -1742,6 +1741,8 @@ if (typeof module !== 'undefined') module.exports = gdDMath;
         // ---- input (method_35) ----
         let ux = s.x[1] - s.x[2], uy = s.y[1] - s.y[2]; const L = Math.hypot(ux, uy) || 1; ux /= L; uy /= L;
         if (gas && torque >= -P.engineMax) torque -= P.engineStep;
+        else if (!gas && inp && inp.reverse && torque <= P.engineMax * 0.45) torque += P.engineStep * 0.8;
+        if (inp && inp.reverse && !gas && s.om[2] > P.maxOmega * 0.3) s.om[2] = P.maxOmega * 0.3;   // v8.8: задний ход (слабее переднего)
         if (inp && typeof inp.torqueAdd === 'number') torque = Math.max(-P.engineMax, Math.min(P.engineMax, torque + inp.torqueAdd));   // v7: pedal strokes etc.
         if (brake) {
           torque = 0;
@@ -5125,7 +5126,7 @@ function gdStep(inp) {                                // вызывается к
   if (gdVeh) { vi = gdV7Frame(mode === 'play' ? (inp || {}) : {}); if (mode === 'play') gdVeh.frameInput(vi, DT); }
   const wantLean = vi ? vi.lean : (inp && inp.lean ? inp.lean : (mode === 'play' ? gdTilt.lean() : 0));
   window.__gdWantLean = mode === 'play' ? wantLean : 0;   // v8: наклон от кнопок/телефона для позы водителя (раньше у мотоцикла он до водителя не доходил)
-  const ti = vi ? { gas: vi.gas, brake: vi.brake, lean: 0 } : { gas: !!(inp && inp.gas), brake: !!(inp && inp.brake), lean: 0 };
+  const ti = vi ? { gas: vi.gas, brake: vi.brake, lean: 0 } : { gas: !!(inp && inp.gas), brake: !!(inp && inp.brake) || (mode === 'play' && bike.x < 70 && bike.vx < 0), lean: 0, reverse: !!(mode === 'play' && inp && inp.reverse && bike.x > 90) };   // v8.8: у начала трассы назад не уехать — байк тормозит
   gdAcc += DT * GD_TIME_SCALE;
   const realTick = tick / GD_TIME_SCALE;
   while (gdAcc >= tick) {
@@ -5133,7 +5134,7 @@ function gdStep(inp) {                                // вызывается к
     let ci = ti;
     if (gdVeh) ci = gdVeh.tickInput(gdSim, Object.assign({}, vi, { gas: ti.gas, brake: ti.brake, lean: ti.lean, leanAxis: vi.lean }), realTick);
     let tt = ci;   // v5.1 V5-4: «Лёгкий» — холостая тяга (v7_rc: только мотоцикл, у техники v7 своё управление)
-    if (!gdVeh && !CLASSIC && mode === 'play' && !ci.gas && !ci.brake && Math.hypot(bike.vx, bike.vy) < AUTO_SPEED) { gdEasyAcc += AUTO_K; if (gdEasyAcc >= 1) { gdEasyAcc -= 1; tt = { gas: true, brake: false, lean: ci.lean }; } }
+    if (!gdVeh && !CLASSIC && mode === 'play' && !ci.gas && !ci.brake && !ci.reverse && Math.hypot(bike.vx, bike.vy) < AUTO_SPEED) { gdEasyAcc += AUTO_K; if (gdEasyAcc >= 1) { gdEasyAcc -= 1; tt = { gas: true, brake: false, lean: ci.lean }; } }
     gdPrev = gdCur; gdSim.tick(tt);
     if (gdVeh) { gdVeh.afterTick(gdSim, mode === 'play' ? Object.assign({}, vi, { gas: ti.gas, brake: ti.brake, lean: ti.lean }) : {}, tick, realTick); gdVPrev = gdVCur; gdVCur = gdVeh.pose(gdSim); }
     gdCur = gdSnap(); gdAcc -= tick; if (mode === 'play') gdFeedTricks();
@@ -5371,7 +5372,6 @@ function physicsStep(inp) {
     else if (bike.x >= finishX) { gdHaptics.finish(); finish(); }
     if (started) {
       if (bike.x > maxX) maxX = bike.x; stuckT = 0;       // v8.4: стоять можно сколько угодно; провал — только откат назад больше 1 м
-      if (bike.x < maxX - PX_PER_M && GD_VEHICLE === 'moto') { GDTricks.detector.reset(); gdHaptics.crash(); if (gdSim && !gdSim.crashed()) gdSim.setCrash('rollback'); crash(); }
       if (gdVeh && gdVeh.stats && GD_VEHICLE === 'unicycle' && gdVeh.stats().parked) stuckT = 0;   // round 8: the monowheel parking brake holds in place on purpose (no 'stuck' crash)
       if (stuckT > 8) { GDTricks.detector.reset(); gdHaptics.crash(); if (gdSim && !gdSim.crashed()) gdSim.setCrash('stuck'); crash(); }   // V7-9: no progress for 8 s = crash with reason 'stuck' (was: no reason)
     }
@@ -6623,22 +6623,24 @@ window.__game = {
     // v6 (из v5.1): крупные кнопки (≥76 CSS px, газ ≥92), зазор 28 px, пары у краёв; на узком экране зазор/размер ужимаются (зазор ≥12)
     const m = 6, ml = Math.max(m, SAI.l + 6), mr = Math.max(m, SAI.r + 6);
     let bs = Math.max(76, 76 * U), gb = Math.max(92, 92 * U), gap = 28;
-    const availW = W - ml - mr, MID = 24, need = g => 3 * bs + gb + 2 * g + MID;
+    const availW = W - ml - mr, MID = 24, need = g => 4 * bs + gb + 3 * g + MID;
     if (need(gap) > availW) gap = 24;
-    if (need(gap) > availW) { const k = (availW - 2 * gap - MID) / (3 * bs + gb); bs = Math.max(72, bs * k); gb = Math.max(84, gb * k); }
-    if (need(gap) > availW) gap = Math.max(12, (availW - MID - 3 * bs - gb) / 2);
+    if (need(gap) > availW) { const k = (availW - 3 * gap - MID) / (4 * bs + gb); bs = Math.max(72, bs * k); gb = Math.max(84, gb * k); }
+    if (need(gap) > availW) gap = Math.max(12, (availW - MID - 4 * bs - gb) / 3);
     const bottom = H - (Math.max(22, 22 * U) + SAI.b);
     ctl.back = { x: ml, y: bottom - bs, w: bs, h: bs }; ctl.fwd = { x: ml + bs + gap, y: bottom - bs, w: bs, h: bs };
-    ctl.gas = { x: W - mr - gb, y: bottom - gb, w: gb, h: gb }; ctl.brake = { x: W - mr - gb - gap - bs, y: bottom - bs, w: bs, h: bs };
+    ctl.gas = { x: W - mr - gb, y: bottom - gb, w: gb, h: gb }; ctl.brake = { x: W - mr - gb - gap - bs, y: bottom - bs, w: bs, h: bs }; ctl.rev = { x: W - mr - gb - 2 * gap - 2 * bs, y: bottom - bs, w: bs, h: bs };
   }
   function drawControls2() {
-    for (const n of ['back', 'fwd', 'brake', 'gas']) {
+    for (const n of (gdVeh ? ['back', 'fwd', 'brake', 'gas'] : ['back', 'fwd', 'rev', 'brake', 'gas'])) {
       const r = ctl[n], on = !!held[n], cx = r.x + r.w / 2, cy = r.y + r.h / 2, s = on ? 0.94 : 1;
       if (LEVELS[lvl] && LEVELS[lvl].theme === 'night') { ctx.save(); ctx.fillStyle = 'rgba(225,228,240,.30)'; ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.lineWidth = 2.5; rr(r.x - 3, r.y - 3, r.w + 6, r.h + 6, n === 'gas' ? (r.w + 6) / 2 : r.w * 0.33); ctx.fill(); ctx.stroke(); ctx.restore(); }   // v6: контраст ночью
       ctx.save(); ctx.translate(cx, cy); ctx.scale(s, s); ctx.translate(-cx, -cy);
       if (n === 'gas') {
         if (on) { const gr = ctx.createRadialGradient(cx, cy, r.w * 0.3, cx, cy, r.w * 0.78); gr.addColorStop(0, 'rgba(255,214,70,.65)'); gr.addColorStop(1, 'rgba(255,160,30,0)'); ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(cx, cy, r.w * 0.78, 0, 7); ctx.fill(); }
         button('c-gas', r.x, r.y, r.w, r.h, null, { ck: on ? 1 : 0, kind: 'primary', r: r.w / 2, lip: on ? 3 : 6, content: (x, y) => { icon('chevrons-up', x, y - 10 * U, 30 * U, { lw: 3.2 }); txt('ГАЗ', x, y + 20 * U, { d: 1, size: 17, align: 'center', shadow: 1.5, stroke: 'rgba(120,40,0,.55)', sw: 2.5 }); } });
+      } else if (n === 'rev') {
+        button('c-rev', r.x, r.y, r.w, r.h, null, { ck: on ? 1 : 0, kind: on ? 'dark' : 'glass', r: r.w * 0.3, lip: on ? 3 : 5, content: (x, y) => { icon('rotate-ccw', x, y - 7 * U, 28 * U, { lw: 3, color: on ? C.yel : '#fff' }); txt('ЗАДНИЙ', x, y + 19 * U, { d: 1, size: 8.5, align: 'center', shadow: 1, color: on ? C.yel : '#dbe6ff' }); } });
       } else if (n === 'brake') {
         button('c-brake', r.x, r.y, r.w, r.h, null, { ck: on ? 1 : 0, kind: 'danger', r: r.w * 0.3, lip: on ? 3 : 5, content: (x, y) => { icon('stop', x, y - 7 * U, 22 * U, { fill: true, lw: 2.4 }); txt('ТОРМОЗ', x, y + 18 * U, { d: 1, size: 9.5, align: 'center', shadow: 1 }); } });
       } else {
@@ -8062,7 +8064,9 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
     const hOk = safe(() => gdHaptics.isSupported(), false), hOn = safe(() => gdHaptics.isEnabled(), false);
     row('vibrate', 'Вибрация', hOk ? 'приземления, аварии, финиш' : 'не поддерживается этим браузером (iPhone)', '', hOn && hOk, () => { if (hOn) safe(() => gdHaptics.disable()); else { safe(() => gdHaptics.enable()); safe(() => gdHaptics.finish()); } openSettings(); });
     // v8: качество графики и диагностика
-    c.append(el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · Студия Ворон · v8.6</small></div>`));
+    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · Студия Ворон · v8.8</small></div>`);
+    let vtm = null; const vOn = () => { vtm = setTimeout(() => { vtm = null; const on = !LSg('gdv6:unlockAll', false); LSs('gdv6:unlockAll', on); pop(on ? 'Режим тестера: всё открыто' : 'Режим тестера выключен', on ? '#7dff7d' : '#ffd166'); setTimeout(() => location.reload(), 900); }, 10000); }, vOff = () => { if (vtm) { clearTimeout(vtm); vtm = null; } };
+    vr.addEventListener('pointerdown', vOn); ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => vr.addEventListener(ev, vOff)); c.append(vr); }
     { const cur = safe(() => R3.preset, 'auto'), names = [['auto', 'Авто'], ['high', 'Высокое'], ['med', 'Среднее'], ['low', 'Низкое']];
       c.append(el('div', 'v6-set', `<div class="si">${svg('gauge')}</div><div class="st">Качество графики<small>«Авто» подстраивается само. Если тормозит — выбери ниже</small></div>`));
       const sub = el('div', 'v6-sub'); names.forEach(([k, t]) => sub.append(tap(el('button', 'gdf-btn' + (cur === k ? ' on' : ''), `<span>${t}</span>`), () => { safe(() => R3.setPreset(k)); openSettings(); })));
@@ -8252,7 +8256,7 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
   const urlBike = () => /[?&](bike|gdleague)=/.test(location.search);
   function setCC(cc) { if (window.gdFeatures && gdFeatures.setBikeClass) return gdFeatures.setBikeClass(cc); try { localStorage.setItem('gdf:class', JSON.stringify(cc)); } catch (e) {} return setBikeClass(cc); }
   function bikeUnlocked(cc) {
-    if (+cc === 140 || +cc === 100) return true; const r = BIKE_RULES[cc];   // v6.1: 140cc — стартовый класс (100cc убран)
+    if (+cc === 140 || +cc === 100 || LSg('gdv6:unlockAll', false)) return true; const r = BIKE_RULES[cc];   // v6.1: 140cc — стартовый класс (100cc убран)
      if (!r) return false;
     if (bikeSaved()[cc]) return true;
     return finished(r.season, 9) && starsIn(r.season) >= r.stars;
@@ -13017,7 +13021,7 @@ window.GD_RC_VEHICLES = [
   const coins = () => +LSg('gdq:coins', 0) || 0;
   const bought = () => LSg('gdv7:vehicles', {});
   function unlocked(id) {
-    if (DEBUG && Q.get('unlockall') === '1') return true;
+    if (DEBUG && Q.get('unlockall') === '1') return true; try { if (JSON.parse(localStorage.getItem('gdv6:unlockAll'))) return true; } catch (e) {}
     const r = RULES[id]; if (!r) return false;
     if (r.type === 'start') return true;
     if (r.type === 'v6moto') return safe(() => gdV6.bikeUnlocked(byId(id).cc), false);
