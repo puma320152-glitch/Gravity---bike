@@ -8056,6 +8056,7 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
     const hOk = safe(() => gdHaptics.isSupported(), false), hOn = safe(() => gdHaptics.isEnabled(), false);
     row('vibrate', 'Вибрация', hOk ? 'приземления, аварии, финиш' : 'не поддерживается этим браузером (iPhone)', '', hOn && hOk, () => { if (hOn) safe(() => gdHaptics.disable()); else { safe(() => gdHaptics.enable()); safe(() => gdHaptics.finish()); } openSettings(); });
     // v8: качество графики и диагностика
+    c.append(el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>v7.7 · посадка водителя + качество графики</small></div>`));
     { const cur = safe(() => R3.preset, 'auto'), names = [['auto', 'Авто'], ['high', 'Высокое'], ['med', 'Среднее'], ['low', 'Низкое']];
       c.append(el('div', 'v6-set', `<div class="si">${svg('gauge')}</div><div class="st">Качество графики<small>«Авто» подстраивается само. Если тормозит — выбери ниже</small></div>`));
       const sub = el('div', 'v6-sub'); names.forEach(([k, t]) => sub.append(tap(el('button', 'gdf-btn' + (cur === k ? ' on' : ''), `<span>${t}</span>`), () => { safe(() => R3.setPreset(k)); openSettings(); })));
