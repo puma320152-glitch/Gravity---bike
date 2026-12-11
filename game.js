@@ -5121,6 +5121,7 @@ function gdStep(inp) {                                // вызывается к
   let vi = null;
   if (gdVeh) { vi = gdV7Frame(mode === 'play' ? (inp || {}) : {}); if (mode === 'play') gdVeh.frameInput(vi, DT); }
   const wantLean = vi ? vi.lean : (inp && inp.lean ? inp.lean : (mode === 'play' ? gdTilt.lean() : 0));
+  window.__gdWantLean = mode === 'play' ? wantLean : 0;   // v8: наклон от кнопок/телефона для позы водителя (раньше у мотоцикла он до водителя не доходил)
   const ti = vi ? { gas: vi.gas, brake: vi.brake, lean: 0 } : { gas: !!(inp && inp.gas), brake: !!(inp && inp.brake), lean: 0 };
   gdAcc += DT * GD_TIME_SCALE;
   const realTick = tick / GD_TIME_SCALE;
@@ -8056,7 +8057,7 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
     const hOk = safe(() => gdHaptics.isSupported(), false), hOn = safe(() => gdHaptics.isEnabled(), false);
     row('vibrate', 'Вибрация', hOk ? 'приземления, аварии, финиш' : 'не поддерживается этим браузером (iPhone)', '', hOn && hOk, () => { if (hOn) safe(() => gdHaptics.disable()); else { safe(() => gdHaptics.enable()); safe(() => gdHaptics.finish()); } openSettings(); });
     // v8: качество графики и диагностика
-    c.append(el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>v7.7 · посадка водителя + качество графики</small></div>`));
+    c.append(el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>v7.8 · посадка водителя + наклон по кнопкам</small></div>`));
     { const cur = safe(() => R3.preset, 'auto'), names = [['auto', 'Авто'], ['high', 'Высокое'], ['med', 'Среднее'], ['low', 'Низкое']];
       c.append(el('div', 'v6-set', `<div class="si">${svg('gauge')}</div><div class="st">Качество графики<small>«Авто» подстраивается само. Если тормозит — выбери ниже</small></div>`));
       const sub = el('div', 'v6-sub'); names.forEach(([k, t]) => sub.append(tap(el('button', 'gdf-btn' + (cur === k ? ' on' : ''), `<span>${t}</span>`), () => { safe(() => R3.setPreset(k)); openSettings(); })));
@@ -13226,12 +13227,12 @@ window.GD_RC_VEHICLES = [
   }
   // v7.1: наклон корпуса по кнопкам равновесия: изгиб в пояснице/спине (бёдра на седле), сглаживание ~0.15 с; ±27° = LEAN_MAX
   const LEAN_MAX = 0.62, LEAN_SIGN = -1;   // v8: ±35° (было ±27°) — наклон по стрелкам теперь хорошо виден
-  const SIT = { back: 0.26, hipBack: 0.07, hipLean: 0.05 };   // v8: нейтральная посадка: корпус разогнут назад на 15°, таз чуть назад; при наклоне таз сдвигается вместе с весом
+  const SIT = { back: 0.62, hipBack: 0.04, hipLean: 0.05 };   // v8: нейтральная посадка: корпус разогнут назад на 15°, таз чуть назад; при наклоне таз сдвигается вместе с весом
     // вперёд (lean>0) = вперёд по ходу = по часовой при виде с +z, поэтому знак −
   const LEAN_SPLIT = { spine: 0.45, chest: 0.35, neck: 0.1, head: 0.1 };
   function bendWorldZ(D, name, ang) { const b = D.b[name]; b.updateWorldMatrix(true, false); b.getWorldQuaternion(_q1); _q2.setFromAxisAngle(_Z, ang); _q1.premultiply(_q2); b.parent.updateWorldMatrix(true, false); b.parent.getWorldQuaternion(_q2); b.quaternion.copy(_q2.invert().multiply(_q1)); b.updateMatrixWorld(true); }
-  function leanStep(D) { const now = performance.now(), dt = Math.min(0.1, Math.max(0, (now - (D.lt || now)) / 1000)); D.lt = now; const tgt = isFinite(rcLean) ? Math.max(-1, Math.min(1, rcLean)) : 0;
-    D.ls = (D.ls || 0) + (tgt - (D.ls || 0)) * (1 - Math.exp(-dt / 0.15)); return D.ls; }
+  function leanStep(D) { const now = performance.now(), dt = Math.min(0.1, Math.max(0, (now - (D.lt || now)) / 1000)); D.lt = now; const wl = window.__gdWantLean, src = typeof wl === 'number' ? wl : rcLean, tgt = isFinite(src) ? Math.max(-1, Math.min(1, src)) : 0;
+    D.ls = (D.ls || 0) + (tgt - (D.ls || 0)) * (1 - Math.exp(-dt / 0.15)); return D.ls < 0 ? D.ls * 0.6 : D.ls; }   // назад — мягче (корпус не запрокидывается)
   const leanOf = (D, hip, head) => { const d = head.clone().sub(hip); return Math.atan2(d.y, d.x) - D.t0; };
   // посадка по виду техники: k — масштаб, up — подъём таза над седлом (в метрах × k), stand — стоя на подножках, f — доля подтяжки рук/ног к рукояти/подножкам
   // v7.1 корзина: PK — пассажир сидит в корзине (ноги согнуты, не ниже пола); RUN_K — бегун: короткий шаг, частота по скорости
