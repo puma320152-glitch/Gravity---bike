@@ -8057,7 +8057,7 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
     const hOk = safe(() => gdHaptics.isSupported(), false), hOn = safe(() => gdHaptics.isEnabled(), false);
     row('vibrate', 'Вибрация', hOk ? 'приземления, аварии, финиш' : 'не поддерживается этим браузером (iPhone)', '', hOn && hOk, () => { if (hOn) safe(() => gdHaptics.disable()); else { safe(() => gdHaptics.enable()); safe(() => gdHaptics.finish()); } openSettings(); });
     // v8: качество графики и диагностика
-    c.append(el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>v7.8 · посадка водителя + наклон по кнопкам</small></div>`));
+    c.append(el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>v7.9 · водитель отодвинут от руля</small></div>`));
     { const cur = safe(() => R3.preset, 'auto'), names = [['auto', 'Авто'], ['high', 'Высокое'], ['med', 'Среднее'], ['low', 'Низкое']];
       c.append(el('div', 'v6-set', `<div class="si">${svg('gauge')}</div><div class="st">Качество графики<small>«Авто» подстраивается само. Если тормозит — выбери ниже</small></div>`));
       const sub = el('div', 'v6-sub'); names.forEach(([k, t]) => sub.append(tap(el('button', 'gdf-btn' + (cur === k ? ' on' : ''), `<span>${t}</span>`), () => { safe(() => R3.setPreset(k)); openSettings(); })));
@@ -13227,7 +13227,7 @@ window.GD_RC_VEHICLES = [
   }
   // v7.1: наклон корпуса по кнопкам равновесия: изгиб в пояснице/спине (бёдра на седле), сглаживание ~0.15 с; ±27° = LEAN_MAX
   const LEAN_MAX = 0.62, LEAN_SIGN = -1;   // v8: ±35° (было ±27°) — наклон по стрелкам теперь хорошо виден
-  const SIT = { back: 0.62, hipBack: 0.04, hipLean: 0.05 };   // v8: нейтральная посадка: корпус разогнут назад на 15°, таз чуть назад; при наклоне таз сдвигается вместе с весом
+  const SIT = { back: 0.62, hipBack: 0.28, hipLean: 0.05 };   window.__SIT = SIT;   // v8: нейтральная посадка: корпус разогнут назад на 15°, таз чуть назад; при наклоне таз сдвигается вместе с весом
     // вперёд (lean>0) = вперёд по ходу = по часовой при виде с +z, поэтому знак −
   const LEAN_SPLIT = { spine: 0.45, chest: 0.35, neck: 0.1, head: 0.1 };
   function bendWorldZ(D, name, ang) { const b = D.b[name]; b.updateWorldMatrix(true, false); b.getWorldQuaternion(_q1); _q2.setFromAxisAngle(_Z, ang); _q1.premultiply(_q2); b.parent.updateWorldMatrix(true, false); b.parent.getWorldQuaternion(_q2); b.quaternion.copy(_q2.invert().multiply(_q1)); b.updateMatrixWorld(true); }
