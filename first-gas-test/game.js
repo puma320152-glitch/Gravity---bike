@@ -14147,7 +14147,7 @@ window.firstGasMaster = (() => {
         const slot = unavailable.has(key) ? null : want(key);
         if (i >= left && i <= right && !slot?.mesh) {
           ready = false;
-          if (!slot || lastUse - slot.start > 1800 || cache.has(lowKey(i))) fallback = true;
+          if (!slot || (!window.firstGasReady && (lastUse - slot.start > 1800 || cache.has(lowKey(i))))) fallback = true;
         }
         // A slow or failed neighbour gets a low-resolution safety copy in advance.
         if (!slot || (!slot.mesh && lastUse - slot.start > 1800)) want(lowKey(i));
@@ -14174,7 +14174,10 @@ window.firstGasMaster = (() => {
     return complete ? bg.mesh : null;
   }
   return ({scene,renderer,camera,camLook,trackG,skyMesh,skyGroup,photoMesh,camPos}) => {
-    if (failed || renderer.capabilities.maxTextureSize < 3024) return false;
+    if (failed || renderer.capabilities.maxTextureSize < 3024) {
+      window.firstGasReady?.();
+      return false;
+    }
     let hidden = [];
     try {
       const a = camera.aspect;
@@ -14188,7 +14191,8 @@ window.firstGasMaster = (() => {
       view.top = height / 2; view.bottom = -height / 2;
       view.updateProjectionMatrix();
       const bg = prepare(cx, width, preferHD && renderer.capabilities.maxTextureSize >= 3040);
-      if (!bg) return false;
+      // During cold start keep the opaque cover until the selected bank is drawn.
+      if (!bg) return !!window.firstGasReady;
       const span = Math.max(1.36 * width, 2.12 * height);
       bg.scale.set(span, span / 2, 1);
       bg.position.set(cx + (.5 - Math.max(0, Math.min(1, cx / 300))) * (span - width) * .95,
@@ -14197,9 +14201,11 @@ window.firstGasMaster = (() => {
       for (const o of hidden) o.visible = false;
       scene.add(group);
       renderer.render(scene, view);
+      window.firstGasReady?.();
       return true;
     } catch (e) {
       failed = true;
+      window.firstGasReady?.();
       console.warn('First Gas: standard scenery restored', e);
       return false;
     } finally {

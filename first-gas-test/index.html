@@ -96,15 +96,44 @@
 <meta name="theme-color" content="#2f8fff">
 <meta name="apple-mobile-web-app-title" content="Tilt Crest">
 <link rel="icon" type="image/png" href="../icons/favicon-32.png">
+<link rel="preload" as="image" crossorigin="anonymous" href="./first-gas/valley.webp">
+<script>
+(() => {
+  const pre = document.createElement('link');
+  pre.rel = 'preload'; pre.as = 'image'; pre.crossOrigin = 'anonymous';
+  pre.href = './first-gas/' + (new URLSearchParams(location.search).get('detail') === '36' ? 'bank0' : 'master72-0') + '.webp';
+  document.head.appendChild(pre);
+})();
+</script>
+<style>
+#master-load{position:fixed;inset:0;display:grid;place-content:center;text-align:center;z-index:1000000;background:linear-gradient(155deg,#183943,#0a161d 70%);color:#fff;font:16px GDText,system-ui,sans-serif}
+#master-load b{font:clamp(27px,7vw,48px) GDDisplay,system-ui,sans-serif}
+#master-load small{color:#ffbc63;letter-spacing:.18em;margin-bottom:8px}
+#master-load span{margin-top:12px;color:#c9dce3}
+#master-load a{color:#ffd69a;margin:14px auto;padding:10px}
+</style>
 </head>
 <body>
+<div id="master-load" role="status"><small>TILT CREST</small><b>Первый газ</b><span>Загружаем трассу…</span><a href="?detail=36" hidden>Открыть облегчённую версию</a></div>
+<script>
+(() => {
+  const el = document.getElementById('master-load');
+  if (new URLSearchParams(location.search).has('track')) { el.remove(); return; }
+  const slow = setTimeout(() => {
+    el.querySelector('span').textContent = 'Загрузка занимает больше времени, чем обычно';
+    el.querySelector('a').hidden = false;
+  }, 15000);
+  window.firstGasReady = () => { clearTimeout(slow); el.remove(); window.firstGasReady = null; };
+})();
+</script>
 <canvas id="gl"></canvas>
 <canvas id="game"></canvas>
-<script src="./game.js?v=master72-2"></script>
+<script src="./game.js?v=master72-3"></script>
 <script>
 if (!new URLSearchParams(location.search).has('track')) {
   setSet(1);
   startLevel(0);
+  if (!R3.ok || !window.firstGasMaster) window.firstGasReady?.();
 }
 </script>
 </body>
