@@ -14088,7 +14088,9 @@ window.firstGasMaster = (() => {
   // The hook is not called in the menu or on other tracks.
   function idle() {
     const left = lastUse + 6000 - performance.now();
-    if (left > 0) timer = setTimeout(idle, Math.ceil(left));
+    // A suspended phone tab can go seconds without animation frames mid-race.
+    if (!failed && mode !== 'menu' && setIdx === 1 && lvl === 0) timer = setTimeout(idle, 6000);
+    else if (left > 0) timer = setTimeout(idle, Math.ceil(left));
     else { release(); timer = 0; }
   }
   function request(key) {
