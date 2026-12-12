@@ -2496,6 +2496,10 @@ if (typeof module !== 'undefined') module.exports = gdDMath;
           if (AS.slipMax != null && sim.flags().ground[2]) { const slip = -s1.om[2] * r2 - vG, al = AS.slipMax + (AS.slipRatio || 0) * Math.abs(vG); k *= Math.max(0, Math.min(1, 1 - (slip - al) / (AS.slipBand || 1))); }
           cf *= k; lastAssist = k;
         }
+        // v9.2 (user: the bicycle spins its pedals on every climb and stops): climbAssist — while pedalling uphill with a wheel on the ground,
+        // a share of gravity along the slope is cancelled on the whole frame (no wheel grip needed, so the slip control can't cut it)
+        if (D.climbAssist && thrust > 0.05) { const s4 = sim.state(), g4 = sim.flags().ground; if (g4[1] || g4[2]) { const ga4 = sim.groundAngle(s4.x[2]);
+          if (ga4 > 0) { const a4 = D.climbAssist * thrust * sim.params.gravity * Math.sin(ga4) * sim.params.tick, c4 = Math.cos(ga4), n4 = Math.sin(ga4); for (let i = 0; i < 6; i++) { s4.vx[i] += a4 * c4; s4.vy[i] += a4 * n4; } } } }
         const o = { gas: false, brake, lean: inp && inp.lean ? inp.lean : 0, torqueAdd: -D.driveTorque * thrust * 0.19 * cf };
         if (AS && AS.leanGuard && o.lean) {                    // round 17: anti-flip: lean back fades out as the nose rises (from..to deg vs the ground), lean forward fades as the nose drops (endo); on the ground only
           const s3 = sim.state(), g3 = sim.flags().ground, LG = AS.leanGuard;
@@ -2731,7 +2735,9 @@ if (typeof module !== 'undefined') module.exports = gdDMath;
         const vr = [l * psid * Math.cos(psi), l * psid * Math.sin(psi)];
         // ring: drive force at the tyre (ground) or spin-up (air); momentum coupling with the pendulum
         let dvx = -mP * (vr[0] - vRel[0]) / M, dvy = -mP * (vr[1] - vRel[1]) / M; vRel = vr;
-        if (onG) { let dv = tau / R * dS / Meff; if (C.speedCap) { const ex = vt / GD_MS - C.speedCap; if (ex > 0) dv -= Math.min(ex * GD_MS * 0.9, C.capDrag * ex * GD_MS * dS); } dvx += dv * tx; dvy += dv * ty; }   // round 9 (N1): above the cap a ground-speed drag (the solver leaks ~0.28 m/s^2 into the hub at speed) else ringW += tau / (C.ringMass * R * R) * dS;
+        if (onG) { let dv = tau / R * dS / Meff;
+          if (C.climbAssist && thr > 0 && ty > 0) dv += C.climbAssist * thr * capF * P0.gravity * ty * dS;   // v9.2: помощь в подъёме (гироядро) — компенсирует часть силы тяжести вдоль склона, кабину не раскачивает
+          if (C.speedCap) { const ex = vt / GD_MS - C.speedCap; if (ex > 0) dv -= Math.min(ex * GD_MS * 0.9, C.capDrag * ex * GD_MS * dS); } dvx += dv * tx; dvy += dv * ty; }   // round 9 (N1): above the cap a ground-speed drag (the solver leaks ~0.28 m/s^2 into the hub at speed) else ringW += tau / (C.ringMass * R * R) * dS;
         for (let i = 0; i < 6; i++) { s.vx[i] += dvx; s.vy[i] += dvy; }
         // hub keeper: the mass net is only the hub (the ring's real spin is ringW), so keep it upright: its own rotation is replaced by a
         // soft return to 0 (no physical effect: the ring is round, the pendulum is simulated above)
@@ -3269,6 +3275,7 @@ GDVehicles.register({
     "wheelieGuard_note": "round 16: {from, to} deg nose-up: continuous drive torque fades linearly from from to (always active, look = pitch-rate lookahead s). Prevents wheelie loops under held throttle.",
     "frontSpin_note": "round 16: after a real wheelie the airborne front wheel spins at the rolling speed (avoids the stoppie on landing); kept from round 12.",
     "driveTorque": 450,
+    "climbAssist": 0.6,
     "pedalGear": 0.5,
     "driveTorque_note": "round 16 continuous drive (throttle = motorbike-style), tuned by models2/power.js to the flat top speed of the rating: BMX 80 %, trial 85 % of 140cc (see power_table.md, Round 16)"
   },
@@ -3525,6 +3532,7 @@ GDVehicles.register({
     "climbSlope": 0.21,
     "climbLoss_note": "round 7 (power layout): BMX loses drive on climbs: wheel torque x(1-0.3*slope/12deg) -> -30% speed on a 12 deg climb (min x0.25). 0 = off (bicycle).",
     "driveTorque": 295,
+    "climbAssist": 0.6,
     "pedalGear": 0.5,
     "driveTorque_note": "round 16 continuous drive (throttle = motorbike-style), tuned by models2/power.js to the flat top speed of the rating: BMX 80 %, trial 85 % of 140cc (see power_table.md, Round 16)",
     "leanFree": 99,
@@ -3800,8 +3808,8 @@ GDVehicles.register({
       0.45,
       4.0
     ],
-    "maxSpeed": 22,
-    "accel": 24.0,
+    "maxSpeed": 30,
+    "accel": 32.0,
     "brakeAccel": 16,
     "runK": 3.0,
     "slopeDrag": 0.55,
@@ -4426,8 +4434,8 @@ GDVehicles.register({
     "slideKeep": 0.45,
     "bounce": 0.2,
     "frontDrive": 0.7,
-    "breakMin2": 20,
-    "breakMax2": 90
+    "breakMin2": 14,
+    "breakMax2": 115
   },
   "wheels": [
     {
@@ -4452,13 +4460,14 @@ GDVehicles.register({
   },
   "channels": [],
   "params_note": "round 7 (power layout): maxOmega 22 -> 18.5 (top speed 10.9 -> ~9.2 m/s: below the monowheel/220cc, above 175cc).",
-  "airGravity": 1.3,
-  "airGravity_note": "round 9 (weakness): extra gravity x1.3 while no wheel touches -> low, short jumps (quad is heavy, soft suspension)",
+  "airGravity": 1.8,
+  "airGravity_note": "round 9 (weakness): extra gravity x1.3 while no wheel touches -> low, short jumps (quad is heavy, soft suspension). v9.2 (user: feels weightless) 1.3 -> 1.8",
   "landing": {
-    "minAirTime": 0.15,
-    "maxPitch": 0.5,
+    "minAirTime": 0.35,
+    "maxPitch": 0.8,
     "text": "Квадроцикл опрокинуло при кривом приземлении!"
   },
+  "landing_v92_note": "v9.2 (user: the quad crashes on anything): minAirTime 0.15 -> 0.35, maxPitch 0.5 -> 0.8 (~46 deg); wheel-distance break limits 20/90 -> 14/115",
   "landing_note": "round 9 (weakness): touching down after >= minAirTime (sim s) with |body pitch - ground slope| > maxPitch (rad, ~29 deg) = crash bad_landing"
 });
 GDVehicles.register({
@@ -4630,14 +4639,15 @@ GDVehicles.register({
     "rateFilter": 0.5,
     "brakeFallSpeed": 16,
     "brakeFallTime": 0.9,
-    "fallAngle": 0.6,
+    "fallAngle": 0.75,
     "texts": {
       "hardBrake": "Резкое торможение — сегвей клюнул вперёд!",
       "overLean": "Перебор с наклоном — сегвей не успел!"
     },
     "units": "GD units, SIM seconds for kp/kd/kv/aMax/tau (aCmd in GD/s^2, g = 25); speeds GD/s (20 = 4.9 m/s); leanRate/brake/fall times REAL s",
     "overLeanTime": 999,
-    "aMaxUp": 12,
+    "aMaxUp": 34,
+    "aMaxUp_v92_note": "v9.2 (user: falls over on every hill): 12 -> 34 GD/s^2 (the old cap barely matched gravity on a 28 deg slope, so the controller tipped the rider forward past fallAngle); fallAngle 0.6 -> 0.75",
     "aMaxUp_note": "round 7 (power layout): poor uphill — forward motor acceleration capped: from 3 deg the cap falls from aMax 45 toward aMaxUp 12 GD/s^2 (gravity along a 28 deg slope = 11.7)."
   },
   "keys": {
@@ -4975,6 +4985,8 @@ GDVehicles.register({
     "visual_note": "round 7: visualCentre = the drawn ring is centred on the ring centre (mass mean + layout offset); visualContact = render-only lift along the contact normal so the drawn circle never sinks into the polyline (3.6 mm margin). Physics untouched.",
     "airGravity": 1.25,
     "airGravity_note": "round 9 (weakness): weak jump assistance - ring is heavier in the air (x1.25 gravity): lower, shorter jumps",
+    "climbAssist": 0.75,
+    "climbAssist_note": "v9.2 (user: can't climb any hill): torque is reacted by the cockpit pendulum and traction control cuts it past softAngle, so the steady max slope was ~9 deg. With throttle on an uphill, 75 % of gravity along the slope is cancelled (scaled by throttle and the speed-cap fade) -> climbs ~35 deg. No effect on flat/downhill.",
     "speedCap": 10.3,
     "speedCap_note": "round 9 (N1, Testing r8): ground-speed cap 10.3 m/s (power_table); torque fades linearly from 60 % (torqueFade) of the cap to 0 at the cap, measured on the actual axle ground speed (before: only omegaMax on motor speed = ring - cockpit, flat 60 s full throttle reached 19.3 m/s)",
     "capDrag": 3.0
@@ -8371,7 +8383,7 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
     const hOk = safe(() => gdHaptics.isSupported(), false), hOn = safe(() => gdHaptics.isEnabled(), false);
     row('vibrate', 'Вибрация', hOk ? 'приземления, аварии, финиш' : 'не поддерживается этим браузером (iPhone)', '', hOn && hOk, () => { if (hOn) safe(() => gdHaptics.disable()); else { safe(() => gdHaptics.enable()); safe(() => gdHaptics.finish()); } openSettings(); });
     // v8: качество графики и диагностика
-    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · Студия Ворон · v9.0-бета</small></div>`);
+    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · Студия Ворон · v9.2-бета</small></div>`);
     let vtm = null; const vOn = () => { vtm = setTimeout(() => { vtm = null; const on = !LSg('gdv6:unlockAll', false); LSs('gdv6:unlockAll', on); pop(on ? 'Режим тестера: всё открыто' : 'Режим тестера выключен', on ? '#7dff7d' : '#ffd166'); setTimeout(() => location.reload(), 900); }, 10000); }, vOff = () => { if (vtm) { clearTimeout(vtm); vtm = null; } };
     vr.addEventListener('pointerdown', vOn); ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => vr.addEventListener(ev, vOff)); c.append(vr); }
     if (LSg('gdv6:unlockAll', false)) {            // режим тестера: переключатель новой физики мотоцикла (бета)
