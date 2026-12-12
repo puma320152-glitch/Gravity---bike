@@ -6764,6 +6764,8 @@ const R3 = (function () {
     if (photoMesh) { photoMesh.position.set(camera.position.x, camera.position.y - 430 * Math.tan(SKY_DROP), camera.position.z); photoMesh.rotation.y = -camera.position.x * 0.0007; }
     if (closeup) { camera.position.set(bx + closeup[0], by + closeup[1], closeup[2]); camera.lookAt(bx + (closeup[3] || 0.1), by + 0.3, 0); sun.position.set(bx - 3, by + 8, 7); sun.target.position.set(bx, by, 0); }
     if (window.__rcHook) { try { window.__rcHook({ scene, camera, M, dt, bikeG, bikeParts: __rcBikeParts, riderParts: __rcRiderParts }); } catch (e) { if (!window.__rcHookErr) { window.__rcHookErr = String(e); console.error('v7_rc hook', e); } } }   // v7_rc
+    if (setIdx === 1 && lvl === 0 && mode !== 'menu' && !closeup && window.firstGasMaster &&
+      window.firstGasMaster({ scene, renderer, camera, camLook, trackG, skyMesh, skyGroup, photoMesh, camPos })) return;
     renderer.render(scene, camera);
   }
   let closeup = null;
@@ -14042,3 +14044,71 @@ const SFX7 = window.__GD_SFX7;
   window.gdSfx7 = { play, get ready() { return ready; }, get format() { return fmt; }, get loops() { return Object.keys(loops).filter(n => loops[n].g.gain.value > 0.01); } };
 })();
 
+
+// First Gas Master. Blender ortho bake: 36 px/m, 4 degrees, z=0 on row 450.
+// Keep the live meshes, checkpoint flags, effects and input loop in the original scene.
+window.firstGasMaster = (() => {
+  const T = window.THREE;
+  if (!T) return null;
+  let layers, failed = false;
+  const view = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 90);
+  function load() {
+    const loader = new T.TextureLoader();
+    const group = new T.Group();
+    const planes = [];
+    for (const file of ['valley', 'bank0', 'bank1', 'bank2', 'bank3']) {
+      loader.load('./first-gas/' + file + '.webp', map => {
+        map.encoding = T.sRGBEncoding;
+        map.generateMipmaps = false;
+        map.minFilter = map.magFilter = T.LinearFilter;
+        const bg = file === 'valley';
+        const mat = new T.MeshBasicMaterial({map, transparent: !bg, depthWrite: false, fog: false, toneMapped: false});
+        const plane = new T.Mesh(new T.PlaneGeometry(1, 1), mat);
+        plane.renderOrder = bg ? -2100 : -2000;
+        if (!bg) {
+          plane.scale.set(84, 25 / Math.cos(Math.PI / 45), 1);
+          plane.position.set(26 + 84 * Number(file.slice(-1)), 0, -4);
+        }
+        planes.push(plane);
+        group.add(plane);
+        if (bg) group.userData.valley = plane;
+      }, undefined, () => { failed = true; });
+    }
+    return {group, planes};
+  }
+  return ({scene,renderer,camera,camLook,trackG,skyMesh,skyGroup,photoMesh,camPos}) => {
+    if (failed || renderer.capabilities.maxTextureSize < 3024) return false;
+    let hidden = [];
+    try {
+      if (!layers) layers = load();
+      if (layers.planes.length !== 5) return false;
+      const a = camera.aspect;
+      const width = Math.min(26, 15 * a, Math.max(a * 10.8, a < 1 ? 9 : 18));
+      const height = width / a;
+      const cx = camLook.x + camera.position.x - camPos.x;
+      const cy = camLook.y + .78 + camera.position.y - camPos.y;
+      if (cx - width / 2 < -16 || cx + width / 2 > 320 || cy - height / 2 < -12.45) return false;
+      view.position.set(cx, cy, 16);
+      view.left = -width / 2; view.right = width / 2;
+      view.top = height / 2; view.bottom = -height / 2;
+      view.updateProjectionMatrix();
+      const bg = layers.group.userData.valley;
+      const span = Math.max(1.36 * width, 2.12 * height);
+      bg.scale.set(span, span / 2, 1);
+      bg.position.set(cx + (.5 - Math.max(0, Math.min(1, cx / 300))) * (span - width) * .95,
+        cy - Math.min(.02 * height, .08 * cy), -9);
+      hidden = [trackG, skyMesh, skyGroup, photoMesh].filter(o => o && o.visible);
+      for (const o of hidden) o.visible = false;
+      scene.add(layers.group);
+      renderer.render(scene, view);
+      return true;
+    } catch (e) {
+      failed = true;
+      console.warn('First Gas: standard scenery restored', e);
+      return false;
+    } finally {
+      if (layers && layers.group.parent) scene.remove(layers.group);
+      for (const o of hidden) o.visible = true;
+    }
+  };
+})();
