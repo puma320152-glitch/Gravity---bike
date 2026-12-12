@@ -3800,8 +3800,8 @@ GDVehicles.register({
       0.45,
       4.0
     ],
-    "maxSpeed": 14.6,
-    "accel": 13.0,
+    "maxSpeed": 22,
+    "accel": 24.0,
     "brakeAccel": 16,
     "runK": 3.0,
     "slopeDrag": 0.55,
@@ -3865,13 +3865,13 @@ GDVehicles.register({
       }
     },
     "tap": {
-      "tapEffort": 0.2,
+      "tapEffort": 0.35,
       "effortDecay": 0.9,
-      "jogEffort": 0.35,
+      "jogEffort": 0.9,
       "note": "proto cartRun(): effort += tapEffort per tap (max 1), decays exp(-effortDecay*t); push accel = accel*effort*(1 - v/maxSpeed). Holding РАЗГОН keeps effort >= jogEffort (light jog)."
     },
     "holdK": 4,
-    "armPullMax": 120,
+    "armPullMax": 600,
     "armVertical": 1,
     "maxSpeed_note": "round 7 (power layout): 25 -> 21 GD/s (6.1 -> 5.1 m/s real): the cart is the slowest vehicle on the flat"
   },
@@ -4618,7 +4618,7 @@ GDVehicles.register({
   },
   "balance": {
     "mode": "assist",
-    "maxSpeed": 18.6,
+    "maxSpeed": 24,
     "maxReverse": 8,
     "leanRate": 2.2,
     "leanReturn": 4.0,
@@ -4629,14 +4629,14 @@ GDVehicles.register({
     "aMax": 45,
     "rateFilter": 0.5,
     "brakeFallSpeed": 16,
-    "brakeFallTime": 0.25,
+    "brakeFallTime": 0.9,
     "fallAngle": 0.6,
     "texts": {
       "hardBrake": "Резкое торможение — сегвей клюнул вперёд!",
       "overLean": "Перебор с наклоном — сегвей не успел!"
     },
     "units": "GD units, SIM seconds for kp/kd/kv/aMax/tau (aCmd in GD/s^2, g = 25); speeds GD/s (20 = 4.9 m/s); leanRate/brake/fall times REAL s",
-    "overLeanTime": 1.2,
+    "overLeanTime": 999,
     "aMaxUp": 12,
     "aMaxUp_note": "round 7 (power layout): poor uphill — forward motor acceleration capped: from 3 deg the cap falls from aMax 45 toward aMaxUp 12 GD/s^2 (gravity along a 28 deg slope = 11.7)."
   },
@@ -5045,6 +5045,233 @@ gdDMathSync();
 let gdVeh = null, gdVPrev = null, gdVCur = null;
 function gdVehDef() { return GD_VEHICLE === 'moto' ? null : GDVehicles.defs[GD_VEHICLE]; }
 let gdWorld = GDObjects.createWorld(), gdLevelKey = null, gdLevelCbs = [], gdLeanAcc = 0, gdAlpha = 1;
+/* ===== TCPhysics ===== */
+/*
+ * Tilt Crest — собственная 2D-физика мотоцикла (Студия Ворон).
+ * Написана с нуля: корпус и два колеса — отдельные тела, колёса держатся на корпусе пружинами с демпфированием,
+ * земля — ломаная линия, контакт колеса с землёй — упругая реакция + трение, мотор крутит заднее колесо моментом.
+ * Единицы: метры, секунды, радианы. Ось Y направлена вверх. Шаг интегрирования фиксированный.
+ */
+(function (root) {
+  'use strict';
+
+  const DEFAULTS = {
+    dt: 1 / 240, sub: 4,
+    gravity: 9.81,
+    // корпус (рама + водитель)
+    bodyMass: 140, bodyInertia: 38,
+    wheelMass: 14, wheelInertia: 0.9, wheelRadius: 0.34,
+    wheelBase: 1.30,               // расстояние между осями при несжатых пружинах
+    // подвеска: ход вдоль оси, перпендикулярной раме
+    springK: 24000, springC: 1800, travel: 0.26, restLen: 0.34,
+    // шина
+    tireK: 90000, tireC: 2500, friction: 1.15,
+    // мотор / тормоз
+    engineTorque: 170, engineRamp: 6, maxWheelOmega: 19, reverseScale: 0.4,
+    brakeTorque: 220,
+    // наклон корпуса (воздух и земля)
+    leanTorque: 520, leanDamp: 40, wheelieTorque: 1000,
+    // авария: голова/плечи касаются земли (точка в системе корпуса)
+    headX: 0.05, headY: 0.95
+  };
+
+  function makeTrack(points) {            // points: [[x,y],...] по возрастанию x
+    const segs = [];
+    for (let i = 0; i + 1 < points.length; i++) {
+      const [x0, y0] = points[i], [x1, y1] = points[i + 1];
+      const dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy) || 1e-9;
+      segs.push({ x0, y0, x1, y1, dx: dx / L, dy: dy / L, L });
+    }
+    return { points, segs };
+  }
+
+  // ближайшая точка земли к (px,py): { nx, ny, depth } — depth > 0, когда круг радиуса r вдавлен
+  function groundContact(track, px, py, r) {
+    let best = null;
+    const segs = track.segs;
+    // сегменты отсортированы по x; ищем окно
+    let lo = 0, hi = segs.length - 1;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (segs[m].x1 < px - r) lo = m + 1; else hi = m; }
+    for (let i = lo; i < segs.length; i++) {
+      const s = segs[i];
+      if (s.x0 > px + r) break;
+      let t = (px - s.x0) * s.dx + (py - s.y0) * s.dy;
+      t = t < 0 ? 0 : t > s.L ? s.L : t;
+      const cx = s.x0 + s.dx * t, cy = s.y0 + s.dy * t;
+      let vx = px - cx, vy = py - cy;
+      const d = Math.hypot(vx, vy);
+      if (d >= r) continue;
+      let nx, ny;
+      if (d > 1e-9) { nx = vx / d; ny = vy / d; }
+      else { nx = -s.dy; ny = s.dx; }
+      // земля — только сверху: нормаль должна смотреть вверх хотя бы немного
+      if (ny < -0.2) continue;
+      const depth = r - d;
+      if (!best || depth > best.depth) best = { nx, ny, depth };
+    }
+    return best;
+  }
+
+  function createBike(track, opts) {
+    const P = Object.assign({}, DEFAULTS, opts || {});
+    const st = {
+      x: 0, y: 0, a: 0, vx: 0, vy: 0, w: 0,                 // корпус
+      wx: [0, 0], wy: [0, 0], wvx: [0, 0], wvy: [0, 0],     // колёса: 0 — заднее, 1 — переднее
+      wa: [0, 0], ww: [0, 0],
+      crashed: false, onGround: [false, false], motor: 0, t: 0
+    };
+
+    function place(x, groundY, angle) {
+      angle = angle || 0;
+      st.x = x; st.a = angle; st.vx = st.vy = st.w = 0; st.crashed = false; st.motor = 0; st.t = 0;
+      const c = Math.cos(angle), s = Math.sin(angle);
+      for (let i = 0; i < 2; i++) {
+        const off = i === 0 ? -P.wheelBase / 2 : P.wheelBase / 2;
+        st.wx[i] = x + c * off; st.wy[i] = groundY + P.wheelRadius + s * off;
+        st.wvx[i] = st.wvy[i] = 0; st.wa[i] = 0; st.ww[i] = 0;
+      }
+      st.y = groundY + P.wheelRadius + P.restLen + 0.1;
+    }
+
+    // положение креплений колёс относительно корпуса
+    function mount(i) {
+      const c = Math.cos(st.a), s = Math.sin(st.a), off = i === 0 ? -P.wheelBase / 2 : P.wheelBase / 2;
+      return { x: st.x + c * off, y: st.y + s * off, ux: -s, uy: c };     // u — «вверх» корпуса
+    }
+
+    function sub(input, dt) {
+      const g = P.gravity;
+      const gas = input && input.gas, brake = input && input.brake, rev = input && input.reverse;
+      const lean = input && input.lean ? Math.max(-1, Math.min(1, input.lean)) : 0;
+      let fxB = 0, fyB = -P.bodyMass * g, tqB = 0;
+      const fxW = [0, 0], fyW = [-P.wheelMass * g, -P.wheelMass * g], tqW = [0, 0];
+
+      // мотор: момент нарастает плавно
+      const want = gas ? 1 : rev ? -P.reverseScale : 0;
+      st.motor += (want - st.motor) * Math.min(1, P.engineRamp * dt);
+
+      for (let i = 0; i < 2; i++) {
+        const m = mount(i);
+        // пружина: колесо должно быть на расстоянии restLen ниже крепления вдоль u
+        const rx = st.wx[i] - m.x, ry = st.wy[i] - m.y;
+        const along = rx * m.ux + ry * m.uy;                // отрицательно — колесо ниже
+        const len = -along;                                 // длина пружины
+        const vrx = st.wvx[i] - (st.vx - st.w * (m.y - st.y)), vry = st.wvy[i] - (st.vy + st.w * (m.x - st.x));
+        const lv = -(vrx * m.ux + vry * m.uy);              // скорость удлинения
+        let fs = P.springK * (P.restLen - len) - P.springC * lv;   // сжатие даёт толчок вверх по корпусу
+        // ограничитель хода
+        if (len < P.restLen - P.travel) fs += P.springK * 6 * ((P.restLen - P.travel) - len);
+        if (len > P.restLen + 0.05) fs -= P.springK * 4 * (len - (P.restLen + 0.05));
+        // боковое удержание колеса на оси
+        const lat = rx * (-m.uy) + ry * m.ux, latV = vrx * (-m.uy) + vry * m.ux;
+        const fl = -P.springK * 6 * lat - P.springC * 6 * latV;
+        const fxs = m.ux * (-fs) + (-m.uy) * fl, fys = m.uy * (-fs) + m.ux * fl;   // сила на колесо
+        fxW[i] += fxs; fyW[i] += fys;
+        fxB -= fxs; fyB -= fys;
+        tqB -= (m.x - st.x) * fys - (m.y - st.y) * fxs;
+
+        // контакт шины с землёй
+        const cnt = groundContact(track, st.wx[i], st.wy[i], P.wheelRadius);
+        st.onGround[i] = !!cnt;
+        if (cnt) {
+          const nx = cnt.nx, ny = cnt.ny, tx = ny, ty = -nx;       // касательная
+          const vn = st.wvx[i] * nx + st.wvy[i] * ny;
+          const vt = st.wvx[i] * tx + st.wvy[i] * ty;
+          let Fn = P.tireK * cnt.depth + (vn < 0 ? -P.tireC * vn : 0);
+          if (Fn < 0) Fn = 0;
+          // скорость точки контакта по касательной: vt + ww*R (знак: колесо катится вперёд при ww<0)
+          const slip = vt + st.ww[i] * P.wheelRadius;
+          let Ft = -P.friction * Fn * Math.tanh(slip * 6);
+          const Fx = nx * Fn + tx * Ft, Fy = ny * Fn + ty * Ft;
+          fxW[i] += Fx; fyW[i] += Fy;
+          // момент от трения на колесо: сила Ft в точке контакта (ниже центра на R вдоль -n)
+          tqW[i] += P.wheelRadius * Ft;
+        }
+      }
+
+      // моменты на колёсах
+      let tqRear = -st.motor * P.engineTorque;
+      if (st.ww[0] * -1 > P.maxWheelOmega && tqRear < 0) tqRear = 0;
+      tqW[0] += tqRear;
+      if (brake) {
+        for (let i = 0; i < 2; i++) { const b = -Math.sign(st.ww[i]) * Math.min(P.brakeTorque, Math.abs(st.ww[i]) * P.wheelInertia / dt); tqW[i] += b; }
+        st.motor *= 0.9;
+      }
+      // реакция мотора на корпус (откидывает нос вверх при газе)
+      tqB += -tqRear * 0.9;
+      if (st.onGround[0] && gas) tqB += st.motor * P.wheelieTorque * (1 - Math.min(1, Math.abs(st.ww[0]) / P.maxWheelOmega)) * Math.max(0, 1 - Math.max(0, st.a) / 0.75);   // нос вверх при разгоне
+
+      // наклон: рывок корпуса, как руками, плюс успокоение вращения
+      tqB += lean * P.leanTorque - P.leanDamp * st.w * (lean ? 0.2 : 0.5);
+
+      // интегрирование (полунеявный Эйлер)
+      st.vx += fxB / P.bodyMass * dt; st.vy += fyB / P.bodyMass * dt; st.w += tqB / P.bodyInertia * dt;
+      st.x += st.vx * dt; st.y += st.vy * dt; st.a += st.w * dt;
+      for (let i = 0; i < 2; i++) {
+        st.wvx[i] += fxW[i] / P.wheelMass * dt; st.wvy[i] += fyW[i] / P.wheelMass * dt; st.ww[i] += tqW[i] / P.wheelInertia * dt;
+        st.wx[i] += st.wvx[i] * dt; st.wy[i] += st.wvy[i] * dt; st.wa[i] += st.ww[i] * dt;
+      }
+      st.t += dt;
+
+      // авария: голова касается земли
+      const c = Math.cos(st.a), s = Math.sin(st.a);
+      const hx = st.x + c * P.headX - s * P.headY, hy = st.y + s * P.headX + c * P.headY;
+      if (groundContact(track, hx, hy, 0.14)) st.crashed = true;
+      if (!isFinite(st.x) || !isFinite(st.y) || !isFinite(st.a)) st.crashed = true;
+      return st;
+    }
+
+    function step(input) { const n = P.sub || 4; for (let k = 0; k < n; k++) sub(input, P.dt / n); return st; }
+    return { P, state: st, place, step };
+  }
+
+  const api = { DEFAULTS, makeTrack, createBike, groundContact };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.TCPhysics = api;
+})(window);
+
+// ===== v9 beta: новая физика мотоцикла (Студия Ворон), включается ?tc=1 или в режиме тестера =====
+const TCCompat = (function () {
+  const K = 0.183;                                   // метров в единице GD
+  function create(trackGD, opts) {
+    const TS = GD_TIME_SCALE;
+    let track = null, bike = null, forced = null, startPts = null;
+    const BIKE = Object.assign({}, (opts && opts.tc) || {});
+    function build(tg) { startPts = tg.map(p => [p[0] * K, p[1] * K]); track = TCPhysics.makeTrack(startPts); }
+    function groundAt(xm) {
+      const p = track.points; if (xm <= p[0][0]) return p[0][1]; if (xm >= p[p.length - 1][0]) return p[p.length - 1][1];
+      let lo = 0, hi = p.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (p[m][0] <= xm) lo = m; else hi = m; }
+      const t = (xm - p[lo][0]) / ((p[hi][0] - p[lo][0]) || 1e-9); return p[lo][1] + (p[hi][1] - p[lo][1]) * t;
+    }
+    build(trackGD); bike = TCPhysics.createBike(track, BIKE);
+    const R = bike.P.wheelRadius / K;
+    const api = {
+      params: { tick: bike.P.dt * TS, radius: [0.1, R, R, 0.1, 0.1, 0.1] },
+      setWorld() {}, setObjectDt() {}, setTrack(tg) { build(tg); const st = bike.state; const old = bike.state; bike = TCPhysics.createBike(track, BIKE); Object.assign(bike.state, old); },
+      place(X, Y, ang) { const xm = X * K; bike.place(xm, groundAt(xm), ang || 0); forced = null; },
+      tick(inp) {
+        inp = inp || {}; if (forced) return;
+        bike.step({ gas: !!inp.gas, brake: !!inp.brake, reverse: !!inp.reverse, lean: -(inp.lean || 0) });
+      },
+      crashed() { return !!(bike.state.crashed || forced); },
+      setCrash(r) { forced = r || 'crash'; bike.state.crashed = true; },
+      flags() { const o = bike.state.onGround; return { ground: [false, o[1], o[0], false, false, false], vehCrash: forced, headHit: bike.state.crashed && !forced, broken: false }; },
+      groundAngle(xg) { const xm = xg * K; return Math.atan2(groundAt(xm + 0.2) - groundAt(xm - 0.2), 0.4); },
+      state() {
+        const st = bike.state, c = Math.cos(st.a), s = Math.sin(st.a), P = bike.P, X = [], Y = [], VX = [], VY = [];
+        const loc = (lx, ly) => [(st.x + c * lx - s * ly) / K, (st.y + s * lx + c * ly) / K];
+        const pts = [loc(0, 0), [st.wx[1] / K, st.wy[1] / K], [st.wx[0] / K, st.wy[0] / K], loc(0.55, 0.62), loc(-0.15, 0.55), loc(P.headX, P.headY)];
+        for (const p of pts) { X.push(p[0]); Y.push(p[1]); VX.push(st.vx / K / TS); VY.push(st.vy / K / TS); }
+        return { x: X, y: Y, vx: VX, vy: VY, ang: [st.a, st.wa[1], st.wa[0], 0, 0, 0], om: [st.w, st.ww[1], st.ww[0], 0, 0, 0] };
+      },
+      snapshot() { const st = bike.state; return JSON.parse(JSON.stringify(st)); },
+      restoreExact(sn) { Object.assign(bike.state, JSON.parse(JSON.stringify(sn))); forced = null; },
+      restoreAtRest(sn, xg) { const xm = (xg != null && isFinite(xg)) ? xg * K : sn.x; bike.place(xm, groundAt(xm), 0); forced = null; }
+    };
+    return api;
+  }
+  return { create };
+})();
+const TC_ON = (GD_Q.get('tc') === '1') || (function () { try { return localStorage.getItem('gdv9:tc') === '1'; } catch (e) { return false; } })();
 let gdSim = null, gdTV = null, gdAcc = 0, gdPrev = null, gdCur = null, gdPose = null;
 function gdTrack() { return TV.map(p => [p.x / GD_S, -p.y / GD_S]); }
 // сцепление уровня (LEVELS[lvl].grip, 0..2; грязь < 1): μ на tractionFromSpin (и slideKeep у 100cc) — встроено сюда, чтобы build_3d.py не патчил gdEnsure() (его патч срабатывает только если в файле нет gdGripCur)
@@ -5066,7 +5293,7 @@ function gdBoostParams(lg) { const k = GD_CLASS_BOOST[lg]; if (!k || !window.GDP
 function gdRcMotoParams(mu) { const b0 = Object.assign({}, gdRcMotoParams0(mu) || {}, gdBoostParams(GD_LEAGUE) || {}); let u = null; try { u = window.gdUpg && window.gdUpg.params(GD_LEAGUE); } catch (e) {} return u ? Object.assign({}, b0 || {}, u) : b0; }   // v8: прокачка двигателя и подвески (только мотоцикл; без прокачки результат прежний)
 function gdEnsure() {
   const mu = gdGrip(); if (gdSim && mu !== gdGripCur) { gdSim = null; gdCur = null; }
-  if (!gdSim) { gdGripCur = mu; gdSim = GDPhysics.create(gdTrack(), { league: gdVehDef() ? 1 : GD_LEAGUE, params: gdVehDef() ? gdParamsV7(mu) : gdRcMotoParams(mu), noLeagueMass: !!gdVehDef(), motoFeel: GD_MOTO_FEEL }); gdSim.setWorld(gdWorld); gdTV = TV; gdVeh = GDVehicles.createController(gdVehDef(), { chargers: () => gdV7Chargers, easy: () => gdV7.easy }); gdVCur = null; }
+  if (!gdSim) { gdGripCur = mu; gdSim = (TC_ON && !gdVehDef() ? TCCompat.create : GDPhysics.create)(gdTrack(), { league: gdVehDef() ? 1 : GD_LEAGUE, params: gdVehDef() ? gdParamsV7(mu) : gdRcMotoParams(mu), noLeagueMass: !!gdVehDef(), motoFeel: GD_MOTO_FEEL }); gdSim.setWorld(gdWorld); gdTV = TV; gdVeh = GDVehicles.createController(gdVehDef(), { chargers: () => gdV7Chargers, easy: () => gdV7.easy }); gdVCur = null; }
   else if (gdTV !== TV) { gdSim.setTrack(gdTrack()); gdTV = TV; }
   const key = setIdx + ':' + lvl;
   if (key !== gdLevelKey) {                           // другой уровень: объекты прежнего уровня убираем; новые добавляют через gdObjects.onLevel
@@ -5707,7 +5934,7 @@ const R3 = (function () {
   const glCanvas = document.getElementById('gl');
   let renderer;
   try {
-    renderer = new THREE.WebGLRenderer({ canvas: glCanvas, antialias: !(window.matchMedia && matchMedia('(pointer: coarse)').matches), alpha: true, powerPreference: 'high-performance' });
+    renderer = new THREE.WebGLRenderer({ canvas: glCanvas, antialias: true, alpha: true, powerPreference: 'high-performance' });   // v9.1: сглаживание и на телефонах (на GPU iPhone MSAA почти бесплатен)
   } catch (e) { console.warn('WebGL недоступен', e); return { render() {}, ok: false }; }
   if (THREE.ColorManagement) THREE.ColorManagement.legacyMode = false;
   renderer.outputEncoding = THREE.sRGBEncoding;
@@ -5774,6 +6001,36 @@ const R3 = (function () {
   }
   const SOIL_TRACK = makeSoil(512, 256, { fx: 8, fy: 4, seed: 5, ruts: true, c0: [118, 78, 44], c1: [206, 152, 94], clampT: true, ns: 3.2 });
   const SOIL_NEUT = makeSoil(256, 256, { fx: 8, fy: 8, seed: 21, c0: [150, 150, 150], c1: [245, 245, 245], ns: 2.2 });
+  // v9.1 графика: детальная текстура луга — кочки + травинки (почти нейтральная по цвету: оттенок даёт цвет вершин и тема уровня)
+  function makeGrassDetail(S) {
+    const c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d', { willReadFrequently: true });
+    const img = g.createImageData(S, S), d = img.data;
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      const u = x / S, v = y / S, n = fbm(u * 5, v * 5, 5, 5, 41, 4), m = fbm(u * 16, v * 16, 16, 16, 57, 2), l = 150 + 70 * n + 25 * m, i = (y * S + x) * 4;
+      d[i] = l * 0.96; d[i + 1] = l; d[i + 2] = l * 0.88; d[i + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+    const rr = mulberry32(77); g.lineCap = 'round';
+    for (let k = 0; k < S * S / 28; k++) {
+      const x = rr() * S, y = rr() * S, a = -Math.PI / 2 + (rr() - 0.5) * 1.6, L = 2.5 + rr() * 6, t = rr();
+      g.strokeStyle = t < 0.1 ? 'rgba(255,232,160,0.6)' : t < 0.55 ? `rgba(255,255,236,${0.22 + rr() * 0.3})` : `rgba(30,50,22,${0.16 + rr() * 0.26})`;
+      g.lineWidth = 0.7 + rr() * 0.9; const dx = Math.cos(a) * L, dy = Math.sin(a) * L;
+      for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) { const X = x + ox, Y = y + oy; if (X < -L || X > S + L || Y < -L || Y > S + L) continue; g.beginPath(); g.moveTo(X, Y); g.lineTo(X + dx, Y + dy); g.stroke(); }
+    }
+    const px = g.getImageData(0, 0, S, S).data, H = new Float32Array(S * S);
+    for (let i = 0; i < S * S; i++) H[i] = (0.3 * px[i * 4] + 0.59 * px[i * 4 + 1] + 0.11 * px[i * 4 + 2]) / 255;
+    const nc = document.createElement('canvas'); nc.width = nc.height = S; const ng = nc.getContext('2d'), nimg = ng.createImageData(S, S), nm = nimg.data, K = 2.4;
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      const l = H[y * S + (x + S - 1) % S], r = H[y * S + (x + 1) % S], u = H[((y + S - 1) % S) * S + x], dd = H[((y + 1) % S) * S + x];
+      let nx = (l - r) * K, ny = (u - dd) * K, nz = 1; const m = Math.hypot(nx, ny, nz); const i = (y * S + x) * 4;
+      nm[i] = (nx / m * 0.5 + 0.5) * 255; nm[i + 1] = (ny / m * 0.5 + 0.5) * 255; nm[i + 2] = (nz / m * 0.5 + 0.5) * 255; nm[i + 3] = 255;
+    }
+    ng.putImageData(nimg, 0, 0);
+    const map = new THREE.CanvasTexture(c); map.encoding = THREE.sRGBEncoding; const normal = new THREE.CanvasTexture(nc);
+    for (const t of [map, normal]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; }
+    return { map, normal };
+  }
+  const GRASS_DET = makeGrassDetail(256);
 
   // ---------- небо: шейдерный купол (градиент, мягкое солнце, дымка у горизонта) ----------
   const HAZE = new THREE.Color(); HAZE.setRGB(0.38, 0.59, 0.91);   // линейный цвет: после ACES даёт ~ (190,208,224) — дымка фото у горизонта
@@ -5813,6 +6070,42 @@ const R3 = (function () {
   sprImg.onload = () => { sprTex.needsUpdate = true; MAT.sprite.visible = true; }; sprImg.src = window.__GD_SPRITE;
   MAT.blob = new THREE.MeshBasicMaterial({ map: canvasTex(64, 64, (g, w, h) => { const gr = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2); gr.addColorStop(0, 'rgba(20,24,10,0.55)'); gr.addColorStop(0.55, 'rgba(20,24,10,0.28)'); gr.addColorStop(1, 'rgba(20,24,10,0)'); g.clearRect(0, 0, w, h); g.fillStyle = gr; g.fillRect(0, 0, w, h); }), transparent: true, depthWrite: false, fog: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
   const grassU = { uTime: { value: 0 } };
+  // v9.1 графика: луг — своя текстура травы + крупные пятна (светлее/темнее) и подсохшие проплешины по мировым координатам, чтобы поле не было однотонным
+  const meadowU = { uDryK: { value: 1 } };
+  MAT.meadow = new THREE.MeshStandardMaterial({ map: GRASS_DET.map, normalMap: GRASS_DET.normal, normalScale: new THREE.Vector2(0.7, 0.7), vertexColors: true, roughness: 0.97, side: THREE.DoubleSide });
+  MAT.meadow.onBeforeCompile = sh => {
+    sh.uniforms.uDryK = meadowU.uDryK;
+    sh.vertexShader = 'varying vec3 vMW;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vMW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = 'varying vec3 vMW;\nuniform float uDryK;\n' +
+      'float mh21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\n' +
+      'float mnz(vec2 p){ vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f); return mix(mix(mh21(i), mh21(i + vec2(1.0, 0.0)), u.x), mix(mh21(i + vec2(0.0, 1.0)), mh21(i + vec2(1.0, 1.0)), u.x), u.y); }\n' +
+      sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' +
+        ' { float fd = clamp(-vMW.z / 140.0, 0.0, 1.0);\n' +
+        '   float pn = mix(mnz(vMW.xz * 0.11) * 0.6 + mnz(vMW.xz * 0.37 + 7.3) * 0.4, 0.5, fd);\n' +
+        '   float dn = smoothstep(0.58, 0.86, mnz(vMW.xz * 0.055 + 3.1)) * (1.0 - fd * 0.6);\n' +
+        '   diffuseColor.rgb *= 0.68 + 0.64 * pn;\n' +
+        '   diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.3, 1.1, 0.55), dn * uDryK); }');
+  };
+  // v9.1 графика: 3D-деревья и кусты (Quaternius Stylized Nature MegaKit, CC0, папка nature/) вместо плоских фото-спрайтов на среднем плане.
+  // Грузятся в фоне; пока не загрузились (или нет сети) — остаются прежние спрайты. Каждая модель приводится к высоте 1 (основание в 0).
+  const NAT = { ready: false, types: {}, leaves: [] };
+  setTimeout(function loadNature() {                     // THREE.GLTFLoader объявлен ниже в этом же файле — грузим после его выполнения
+    if (!THREE.GLTFLoader) return;
+    const names = ['CommonTree_3', 'CommonTree_5', 'Pine_2', 'Pine_4', 'Bush_Common'];
+    const ld = new THREE.GLTFLoader(); let left = names.length;
+    const done = () => { if (--left > 0) return; if (NAT.types.Pine_2 || NAT.types.CommonTree_3) { NAT.ready = true; builtTV = null; } };
+    names.forEach(n => ld.load('./nature/' + n + '.gltf', g => {
+      try {
+        const root = g.scene, parts = [], box = new THREE.Box3(); root.updateMatrixWorld(true);
+        root.traverse(o => { if (!o.isMesh) return; const geo = o.geometry.clone(); geo.applyMatrix4(o.matrixWorld); geo.computeBoundingBox(); box.union(geo.boundingBox);
+          const m = o.material; m.roughness = 0.9; m.metalness = 0; m.envMap = null; if (/lea/i.test(m.name || '')) { /* листва: ниже порог + alpha-to-coverage (MSAA), чтобы вдали не «облысевала» */ m.alphaTest = 0.06; m.alphaToCoverage = true; m.color.multiplyScalar(/pine/i.test(m.name) ? 1.9 : 1.35); m.emissive.setRGB(0.03, 0.05, 0.015); m.userData.c0 = m.color.clone(); NAT.leaves.push(m); } parts.push({ geo, mat: m }); });
+        const h = (box.max.y - box.min.y) || 1;
+        for (const p of parts) { p.geo.translate(0, -box.min.y, 0); p.geo.scale(1 / h, 1 / h, 1 / h); p.geo.userData.keep = true; }
+        if (parts.length) NAT.types[n] = parts;
+      } catch (e) { console.warn('nature', n, e); }
+      done();
+    }, undefined, e => { console.warn('nature', n, e); done(); }));
+  }, 0);
   MAT.grass.onBeforeCompile = sh => { sh.uniforms.uTime = grassU.uTime; sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed.x += sin(uTime * 1.8 + instanceMatrix[3].x * 1.3 + instanceMatrix[3].z) * 0.06 * position.y / 0.3;'); };
   function bannerTexture(text, bg, accent) {
     return canvasTex(512, 128, (g, w, h) => {
@@ -6155,17 +6448,19 @@ const R3 = (function () {
     headLight.visible = !!T.night; headLight.intensity = T.night ? 9 : 0;
     const g = T.ground || [1, 1, 1]; MAT.ground.color.copy(TB.groundC).multiply(new THREE.Color(g[0], g[1], g[2])); MAT.ground.roughness = T.rough || TB.rough;
     const sp = T.sprite || [1, 1, 1]; MAT.sprite.color.setRGB(sp[0], sp[1], sp[2]);
+    for (const m of NAT.leaves) { m.color.copy(m.userData.c0); if (!T.night) m.color.multiply(new THREE.Color(sp[0], sp[1], sp[2])); }   // v9.1: листва 3D-деревьев по теме (снег/пустыня)
     const gc = T.grassC || [1, 1, 1]; MAT.grass.color.setRGB(gc[0], gc[1], gc[2]);
     MAT.rock.color.set(th === 'snow' ? '#c9ccd2' : th === 'desert' ? '#b39a78' : '#8d867a');
     if (photoMesh) photoMesh.material.color.setRGB(...(T.sky || [1, 1, 1])); skyTint = T.sky || [1, 1, 1];
-    if (T.land && trackG) trackG.traverse(o => { if (o.isMesh && o.material === MAT.bank && o.geometry.attributes.color) { const c = o.geometry.attributes.color, a = c.array;
+    meadowU.uDryK.value = (th === 'meadow' || th === 'meadow-mountain') ? 1 : 0;
+    if (T.land && trackG) trackG.traverse(o => { if (o.isMesh && (o.material === MAT.bank || o.material === MAT.meadow) && o.geometry.attributes.color) { const c = o.geometry.attributes.color, a = c.array;
       for (let i = 0; i < a.length; i += 3) { const l = 0.3 * a[i] + 0.59 * a[i + 1] + 0.11 * a[i + 2], k = T.landK, f = Math.min(1.6, 0.55 + l * 2.2);
         a[i] = a[i] * (1 - k) + T.land[0] * f * k; a[i + 1] = a[i + 1] * (1 - k) + T.land[1] * f * k; a[i + 2] = a[i + 2] * (1 - k) + T.land[2] * f * k; } c.needsUpdate = true; } });
   }
   let skyTint = [1, 1, 1];
 
   function buildTrack3D() {
-    if (trackG) { scene.remove(trackG); trackG.traverse(o => { if (o.geometry && o.geometry !== CYL && o.geometry !== SPH) o.geometry.dispose(); }); }
+    if (trackG) { scene.remove(trackG); trackG.traverse(o => { if (o.geometry && o.geometry !== CYL && o.geometry !== SPH && !o.geometry.userData.keep) o.geometry.dispose(); }); }
     trackG = new THREE.Group(); scene.add(trackG); builtTV = TV; inst = []; flags.length = 0;
     const TH = curTheme(), TD = THEMES[TH] || THEMES.meadow;
     const rnd = mulberry32(99 + lvl * 7 + setIdx * 131);
@@ -6191,18 +6486,18 @@ const R3 = (function () {
       TYY.map((y, i) => mY[i] - 6.2 + 2.5 * (nz(i, 7, 0.01) - 0.5)),
       TYY.map((y, i) => mY[i] - 7 + 2.5 * (nz(i, 8, 0.008) - 0.5))];
     FAR = { z: FZ, y: FY };
-    const gA = lin('#639a3a'), gB = lin('#8da34a'), gC = lin('#55813a'), gD = lin('#5d7a3c');
+    const gA = lin('#5c8f37'), gB = lin('#8a9c4a'), gC = lin('#4f7a36'), gD = lin('#5a763b');   // v9.1: чуть менее «кислотный» зелёный
     const farCol = (r, i) => { const p = nz(i, 9 + r, 0.09), pt = nz(i, 20, 0.5); const base = [gA, gA, mixC(gA, gB, p), mixC(gC, gB, p * 0.7), gC, gD, mixC(gD, lin('#7d8a4e'), 0.55 + 0.3 * p), mixC(lin('#6f7650'), lin('#8a8a62'), p), mixC(lin('#6f7650'), lin('#8a8a62'), p), mixC(lin('#6f7650'), lin('#8a8a62'), p)][r]; const k = 0.88 + 0.24 * pt; return [base[0] * k, base[1] * k, base[2] * k]; };
     // верх дороги: грунт с колеями
     const top = new THREE.Mesh(stripGeo(N, i => [[TX[i], TYY[i], ZN, 1, 1, 1, TX[i] / 4, 0], [TX[i], TYY[i], ZF, 1, 1, 1, TX[i] / 4, 1]]), MAT.ground); top.receiveShadow = true; trackG.add(top);
     // ближний откос: трава, переходящая в грунт
     const bank = new THREE.Mesh(stripGeo(N, i => NEAR_ROWS.map(([z, dy, c]) => { const y = dy === null ? minY - 40 : TYY[i] + dy, k = lin(c); return [TX[i], y, z, k[0], k[1], k[2], TX[i] / 3, -y / 3 + z * 0.4]; })), MAT.bank); bank.receiveShadow = true; trackG.add(bank);
     // дальняя сторона: луг
-    const meadow = new THREE.Mesh(stripGeo(N, i => FZ.map((z, r) => { const c = farCol(r, i); return [TX[i], FY[r][i], z, c[0], c[1], c[2], TX[i] / 3, z * 0.35]; })), MAT.bank); meadow.receiveShadow = true; trackG.add(meadow);
+    const meadow = new THREE.Mesh(stripGeo(N, i => FZ.map((z, r) => { const c = farCol(r, i); return [TX[i], FY[r][i], z, c[0], c[1], c[2], TX[i] / 2.2, z * 0.45]; })), MAT.meadow); meadow.receiveShadow = true; trackG.add(meadow);
 
     // трава: пучки по обеим кромкам и на лугу (инстансы, порядок случайный — урезание count равномерное)
     const tg = tuftGeo(), tuft = [];
-    const nEdge = Math.min(600, Math.floor(len / 0.8)), nMead = Math.min(200, Math.floor(len * 0.3));
+    const nEdge = Math.min(600, Math.floor(len / 0.8)), nMead = Math.min(1100, Math.floor(len * 1.6));   // v9.1: луг гуще (было до 200)
     for (let i = 0; i < nEdge; i++) { const x = X0 - 6 + rnd() * (len + 12), z = 1.0 + rnd() * 0.3; tuft.push([x, hY(x) - 0.1 * (z - 1) / 0.3, z, 0.8 + rnd() * 0.9]); }
     for (let i = 0; i < nEdge; i++) { const x = X0 - 6 + rnd() * (len + 12), z = -1.0 - rnd() * 0.35; tuft.push([x, farY(x, z), z, 0.8 + rnd() * 1.0]); }
     for (let i = 0; i < nMead; i++) { const x = X0 - 6 + rnd() * (len + 12), z = -1.4 - Math.pow(rnd(), 1.5) * 7; tuft.push([x, farY(x, z), z, 0.9 + rnd() * 1.4]); }
@@ -6223,10 +6518,12 @@ const R3 = (function () {
       const CON = ['fir0', 'fir1', 'fir2', 'pine0', 'pine2'], BRD = ['oak', 'tree2'];
       const tk = TD.trees, nC = Math.floor((Math.min(300, Math.floor(len / 2) + 50)) * tk), nB = Math.floor((Math.min(40, Math.floor(len / 14) + 10)) * (TD.broad === 0 ? 0 : tk)), nF = Math.floor((Math.min(380, Math.floor(len / 1.5) + 70)) * tk), nBu = Math.floor((Math.min(160, Math.floor(len / 3.5) + 24)) * TD.bush), nG = Math.floor(Math.min(900, Math.floor(len * 0.9)) * TD.grass);
       const zone = (n, zmin, zmax, f) => { for (let i = 0; i < n; i++) { let x, z, tries = 0; do { x = X0 - 25 + rnd() * (len + 50); z = -(zmin + rnd() * (zmax - zmin)); tries++; } while (tries < 6 && vnoise(x * 0.035, z * 0.05, BIG, BIG, 41) < 0.38 + rnd() * 0.2); f(x, z, farY(x, Math.max(z, -175)) - 0.04); } };
-      zone(nC, 3.5, 42, (x, z, y) => put(CON[Math.floor(rnd() * CON.length)], x, y, z, 4.2 + rnd() * 3.2 + (-z) * 0.03, 0.95 + rnd() * 0.3));
-      zone(nB, 4.5, 40, (x, z, y) => put(BRD[Math.floor(rnd() * 2)], x, y, z, 4.0 + rnd() * 3.0 + (-z) * 0.03, 0.95 + rnd() * 0.3));
+      // v9.1: средний план — 3D-модели (если загрузились), дальний лес — прежние спрайты
+      const nat3 = [], put3 = (tn, x, y, z, h, t) => nat3.push([tn, x, y, z, h, t]), NPINE = ['Pine_2', 'Pine_4'], NBRD = ['CommonTree_3', 'CommonTree_5'];
+      zone(nC, 3.5, 42, (x, z, y) => { const h = 4.2 + rnd() * 3.2 + (-z) * 0.03, t = 0.95 + rnd() * 0.3; if (NAT.ready && -z < 16) put3(NPINE[Math.floor(rnd() * 2)], x, y, z, h, t); else put(CON[Math.floor(rnd() * CON.length)], x, y, z, h, t); });
+      zone(nB, 4.5, 40, (x, z, y) => { const h = 4.0 + rnd() * 3.0 + (-z) * 0.03, t = 0.95 + rnd() * 0.3; if (NAT.ready) put3(NBRD[Math.floor(rnd() * 2)], x, y, z, h, t); else put(BRD[Math.floor(rnd() * 2)], x, y, z, h, t); });
       zone(nF, 50, 165, (x, z, y) => { if (rnd() < 0.92) put(CON[Math.floor(rnd() * CON.length)], x, y, z, 6 + rnd() * 5 + (-z) * 0.02, 0.85 + rnd() * 0.25); else if (TD.broad !== 0) put(BRD[Math.floor(rnd() * 2)], x, y, z, 7 + rnd() * 4, 0.85 + rnd() * 0.25); });
-      zone(nBu, 2.4, 22, (x, z, y) => put('bush0', x, y, z, 0.7 + rnd() * 0.8, 0.9 + rnd() * 0.35));
+      zone(nBu, 2.4, 22, (x, z, y) => { const h = 0.7 + rnd() * 0.8, t = 0.9 + rnd() * 0.35; if (NAT.ready && NAT.types.Bush_Common && rnd() < 0.65) put3('Bush_Common', x, y, z, h * 0.9, t); else put('bush0', x, y, z, h, t); });
       for (let i = 0; i < nG; i++) { const x = X0 - 6 + rnd() * (len + 12), z = -1.5 - Math.pow(rnd(), 1.4) * 9; put(['grass1', 'grass3', 'grass2'][i % 3], x, farY(x, z) - 0.02, z, 0.28 + rnd() * 0.4, 0.85 + rnd() * 0.3); }
       const near = Math.min(120, Math.floor(len / 4)); for (let i = 0; i < near; i++) { const x = X0 - 6 + rnd() * (len + 12), z = -1.15 - rnd() * 0.5; put(['grass1', 'grass3'][i % 2], x, farY(x, z) - 0.02, z, 0.3 + rnd() * 0.35, 0.95 + rnd() * 0.3); }
       const m4 = new THREE.Matrix4(), c = new THREE.Color(), q0 = new THREE.Quaternion(), sv = new THREE.Vector3(), blobs = [];
@@ -6237,6 +6534,16 @@ const R3 = (function () {
         L.forEach((o, i) => { const fl = (i & 1) ? -1 : 1; m4.compose(tv.set(o[0], o[1], o[2]), q0, sv.set(o[3] * fl, o[3], o[3])); mesh.setMatrixAt(i, m4); c.setRGB(o[4] * 1.18, o[4] * 1.12, o[4] * 1.0); mesh.setColorAt(i, c);
           if (o[3] > 0.6) blobs.push([o[0], o[1], o[2], o[3] * R[4] * 0.38, o[3] * (name.startsWith('bush') ? 0.3 : 0.2)]); });
         mesh.frustumCulled = false; trackG.add(mesh); inst.push({ mesh, n: L.length }); }
+      if (nat3.length) {                                  // v9.1: 3D-деревья/кусты — инстансинг по типам, по одной InstancedMesh на материал модели
+        const byT = {}; for (const o of nat3) (byT[o[0]] = byT[o[0]] || []).push(o);
+        for (const tn in byT) { const L = byT[tn], parts = NAT.types[tn]; if (!parts) continue;
+          for (let i = L.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); const t = L[i]; L[i] = L[j]; L[j] = t; }
+          const ms = parts.map(p => { const m = new THREE.InstancedMesh(p.geo, p.mat, L.length); m.frustumCulled = false; return m; }), bush = tn.startsWith('Bush');
+          L.forEach((o, i) => { q0.setFromAxisAngle(UPV, rnd() * 6.283); m4.compose(tv.set(o[1], o[2], o[3]), q0, sv.set(o[4] * (0.9 + rnd() * 0.2), o[4], o[4] * (0.9 + rnd() * 0.2)));
+            c.setRGB(o[5], o[5], o[5] * 0.94); for (const m of ms) { m.setMatrixAt(i, m4); m.setColorAt(i, c); }
+            if (o[4] > 0.6) blobs.push([o[1], o[2], o[3], o[4] * (bush ? 0.75 : 0.26), o[4] * (bush ? 0.3 : 0.2)]); });
+          for (const m of ms) { trackG.add(m); inst.push({ mesh: m, n: L.length }); } }
+        q0.identity(); }
       if (blobs.length) { const bg = new THREE.PlaneGeometry(1, 1); bg.rotateX(-Math.PI / 2); const bm = new THREE.InstancedMesh(bg, MAT.blob, blobs.length);
         blobs.forEach((o, i) => { m4.compose(tv.set(o[0], o[1] + 0.02, o[2] + o[4] * 0.3), q0, sv.set(Math.max(0.5, o[3]) * 2, 1, Math.max(0.35, o[4]) * 2)); bm.setMatrixAt(i, m4); });
         bm.frustumCulled = false; bm.renderOrder = 1; trackG.add(bm); } }
@@ -8064,9 +8371,15 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
     const hOk = safe(() => gdHaptics.isSupported(), false), hOn = safe(() => gdHaptics.isEnabled(), false);
     row('vibrate', 'Вибрация', hOk ? 'приземления, аварии, финиш' : 'не поддерживается этим браузером (iPhone)', '', hOn && hOk, () => { if (hOn) safe(() => gdHaptics.disable()); else { safe(() => gdHaptics.enable()); safe(() => gdHaptics.finish()); } openSettings(); });
     // v8: качество графики и диагностика
-    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · Студия Ворон · v8.8</small></div>`);
+    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · Студия Ворон · v9.0-бета</small></div>`);
     let vtm = null; const vOn = () => { vtm = setTimeout(() => { vtm = null; const on = !LSg('gdv6:unlockAll', false); LSs('gdv6:unlockAll', on); pop(on ? 'Режим тестера: всё открыто' : 'Режим тестера выключен', on ? '#7dff7d' : '#ffd166'); setTimeout(() => location.reload(), 900); }, 10000); }, vOff = () => { if (vtm) { clearTimeout(vtm); vtm = null; } };
     vr.addEventListener('pointerdown', vOn); ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => vr.addEventListener(ev, vOff)); c.append(vr); }
+    if (LSg('gdv6:unlockAll', false)) {            // режим тестера: переключатель новой физики мотоцикла (бета)
+      const tcOn = (function () { try { return localStorage.getItem('gdv9:tc') === '1'; } catch (e) { return false; } })();
+      const tr = el('div', 'v6-set', 'Новая физика мотоцикла (бета): ' + (tcOn ? 'ВКЛ — нажми, чтобы выключить' : 'ВЫКЛ — нажми, чтобы включить'));
+      tap(tr, () => { try { localStorage.setItem('gdv9:tc', tcOn ? '0' : '1'); } catch (e) {} pop(tcOn ? 'Старая физика' : 'Новая физика (бета)', '#7dff7d'); setTimeout(() => location.reload(), 700); });
+      c.append(tr);
+    }
     { const cur = safe(() => R3.preset, 'auto'), names = [['auto', 'Авто'], ['high', 'Высокое'], ['med', 'Среднее'], ['low', 'Низкое']];
       c.append(el('div', 'v6-set', `<div class="si">${svg('gauge')}</div><div class="st">Качество графики<small>«Авто» подстраивается само. Если тормозит — выбери ниже</small></div>`));
       const sub = el('div', 'v6-sub'); names.forEach(([k, t]) => sub.append(tap(el('button', 'gdf-btn' + (cur === k ? ' on' : ''), `<span>${t}</span>`), () => { safe(() => R3.setPreset(k)); openSettings(); })));
