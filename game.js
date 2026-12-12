@@ -2625,11 +2625,11 @@ if (typeof module !== 'undefined') module.exports = gdDMath;
   // ======================= Balance vehicles (segway: PD self-balance; unicycle: manual) =======================
   // pitch = angle of the head from vertical over the axle, + = forward. Wheel torque goes straight to the core torque (setTorque).
   function balanceController(def, env) {
-    const C = def.balance; let overT = 0, prevPitchS = null, rateS = null, lean = 0, prevPitch = null, brakeT = 0, ev = [], crashT = 0, pitch = 0, rate = 0, vT = 0, u = 0;
+    const C = def.balance; let airT = 0, landT = 0, overT = 0, prevPitchS = null, rateS = null, lean = 0, prevPitch = null, brakeT = 0, ev = [], crashT = 0, pitch = 0, rate = 0, vT = 0, u = 0;
     function pitchOf(s) { const ax = (s.x[1] + s.x[2]) / 2, ay = (s.y[1] + s.y[2]) / 2; return Math.atan2(s.x[5] - ax, s.y[5] - ay); }
     return {
       def,
-      reset(sim) { lean = 0; overT = 0; prevPitch = null; prevPitchS = null; rateS = null; brakeT = 0; ev = []; u = 0; vT = 0; crashT = 0; },
+      reset(sim) { lean = 0; airT = 0; landT = 0; overT = 0; prevPitch = null; prevPitchS = null; rateS = null; brakeT = 0; ev = []; u = 0; vT = 0; crashT = 0; },
       frameInput() {},
       tickInput(sim, inp, dtR) {
         const s = sim.state(), v = (s.vx[1] + s.vx[2]) / 2, a = (inp && inp.leanAxis) || 0, brake = !!(inp && inp.brake);
@@ -2660,7 +2660,18 @@ if (typeof module !== 'undefined') module.exports = gdDMath;
         if (gr[1] || gr[2]) for (const i of [1, 2]) { s.vx[i] += aCmd * dS2 * tx; s.vy[i] += aCmd * dS2 * ty; }
         for (const i of [1, 2]) { const vt = s.vx[i] * tx + s.vy[i] * ty, w = -vt / (kRoll * P0.radius[i]); s.om[i] = Math.max(-P0.maxOmega, Math.min(P0.maxOmega, w)); }
         sim.setTorque(0);
-        if (Math.abs(pitch) > C.fallAngle) { crashT += dtR; if (crashT > 0.05) { sim.setCrash(pitch > 0 ? 'fell_forward' : 'fell_back'); } } else crashT = 0;
+        // v9.3 (user: the segway crashes in the air and on soft landings): in the air the rider keeps the platform level (soft rotation
+        // of the whole net toward upright, no fall check); for C.landGrace s after touchdown the fall angle is widened by C.landExtra
+        const onG = !!(gr[1] || gr[2]);
+        if (!onG) { airT += dtR; landT = 0; } else { if (airT > 0.15) landT = C.landGrace || 0; airT = 0; landT = Math.max(0, landT - dtR); }
+        if (!onG && C.airKeep) {
+          const cx = (s.x[1] + s.x[2]) / 2, cy = (s.y[1] + s.y[2]) / 2; let Ir = 0, Lr = 0;
+          for (let i = 0; i < 6; i++) { const m = def.masses[i].mass, rx = s.x[i] - cx, ry = s.y[i] - cy; Ir += m * (rx * rx + ry * ry); Lr += m * (rx * s.vy[i] - ry * s.vx[i]); }
+          const w0 = Lr / Ir, dw = (C.airKeep * pitch - w0) * Math.min(1, (C.airKeepRate || 8) * dS);
+          for (let i = 0; i < 6; i++) { s.vx[i] -= dw * (s.y[i] - cy); s.vy[i] += dw * (s.x[i] - cx); }
+        }
+        const fallLim = C.fallAngle + (landT > 0 ? (C.landExtra || 0) : 0);
+        if (onG && Math.abs(pitch) > fallLim) { crashT += dtR; if (crashT > 0.05) { sim.setCrash(pitch > 0 ? 'fell_forward' : 'fell_back'); } } else crashT = 0;
         return { gas: false, brake: false, lean: 0 };
       },
       afterTick() {},
@@ -4640,6 +4651,11 @@ GDVehicles.register({
     "brakeFallSpeed": 16,
     "brakeFallTime": 0.9,
     "fallAngle": 0.75,
+    "airKeep": 3,
+    "airKeepRate": 8,
+    "landGrace": 0.4,
+    "landExtra": 0.45,
+    "airKeep_v93_note": "v9.3 (user: crashes in the air, and on landing even a slow one): no fall check while airborne, the rider levels the platform in the air (spin toward upright, airKeep 1/s sim); for landGrace real s after touchdown the fall angle is fallAngle + landExtra (~69 deg)",
     "texts": {
       "hardBrake": "Резкое торможение — сегвей клюнул вперёд!",
       "overLean": "Перебор с наклоном — сегвей не успел!"
@@ -4985,7 +5001,8 @@ GDVehicles.register({
     "visual_note": "round 7: visualCentre = the drawn ring is centred on the ring centre (mass mean + layout offset); visualContact = render-only lift along the contact normal so the drawn circle never sinks into the polyline (3.6 mm margin). Physics untouched.",
     "airGravity": 1.25,
     "airGravity_note": "round 9 (weakness): weak jump assistance - ring is heavier in the air (x1.25 gravity): lower, shorter jumps",
-    "climbAssist": 0.75,
+    "climbAssist": 1.0,
+    "climbAssist_v93_note": "v9.3 (user, phone: still can't climb on v9.2; not reproducible on desktop keyboard, level 1/3 climbed fine): 0.75 -> 1.0, full compensation of gravity along the slope while throttle is held",
     "climbAssist_note": "v9.2 (user: can't climb any hill): torque is reacted by the cockpit pendulum and traction control cuts it past softAngle, so the steady max slope was ~9 deg. With throttle on an uphill, 75 % of gravity along the slope is cancelled (scaled by throttle and the speed-cap fade) -> climbs ~35 deg. No effect on flat/downhill.",
     "speedCap": 10.3,
     "speedCap_note": "round 9 (N1, Testing r8): ground-speed cap 10.3 m/s (power_table); torque fades linearly from 60 % (torqueFade) of the cap to 0 at the cap, measured on the actual axle ground speed (before: only omegaMax on motor speed = ring - cockpit, flat 60 s full throttle reached 19.3 m/s)",
@@ -5077,12 +5094,14 @@ let gdWorld = GDObjects.createWorld(), gdLevelKey = null, gdLevelCbs = [], gdLea
     // подвеска: ход вдоль оси, перпендикулярной раме
     springK: 24000, springC: 1800, travel: 0.26, restLen: 0.34,
     // шина
-    tireK: 90000, tireC: 2500, friction: 1.15,
+    tireK: 90000, tireC: 2500, friction: 1.5,
     // мотор / тормоз
-    engineTorque: 170, engineRamp: 6, maxWheelOmega: 19, reverseScale: 0.4,
+    // v9.2: подогнано по старой физике (GD 140cc) на одинаковых заездах: разгон, макс. скорость ~31 ед/с, вздёргивание носа ~25°,
+    // вращение в воздухе. Было: friction 1.15, engineTorque 170, maxWheelOmega 19, leanTorque 520, leanDamp 40, wheelieTorque 1000, реакция 0.9
+    engineTorque: 650, engineRamp: 6, maxWheelOmega: 21, reverseScale: 0.4,
     brakeTorque: 220,
     // наклон корпуса (воздух и земля)
-    leanTorque: 520, leanDamp: 40, wheelieTorque: 1000,
+    leanTorque: 200, leanDamp: 70, wheelieTorque: 1400, reactK: 0.9, airDamp: 120,
     // авария: голова/плечи касаются земли (точка в системе корпуса)
     headX: 0.05, headY: 0.95
   };
@@ -5210,11 +5229,12 @@ let gdWorld = GDObjects.createWorld(), gdLevelKey = null, gdLevelCbs = [], gdLea
         st.motor *= 0.9;
       }
       // реакция мотора на корпус (откидывает нос вверх при газе)
-      tqB += -tqRear * 0.9;
+      tqB += -tqRear * P.reactK;   // v9.2: доля реакции мотора на корпус (было 0.9 зашито)
       if (st.onGround[0] && gas) tqB += st.motor * P.wheelieTorque * (1 - Math.min(1, Math.abs(st.ww[0]) / P.maxWheelOmega)) * Math.max(0, 1 - Math.max(0, st.a) / 0.75);   // нос вверх при разгоне
 
       // наклон: рывок корпуса, как руками, плюс успокоение вращения
       tqB += lean * P.leanTorque - P.leanDamp * st.w * (lean ? 0.2 : 0.5);
+      if (!lean && !st.onGround[0] && !st.onGround[1]) tqB -= P.airDamp * st.w;   // v9.2: в воздухе без наклона не «клюёт» носом сам
 
       // интегрирование (полунеявный Эйлер)
       st.vx += fxB / P.bodyMass * dt; st.vy += fyB / P.bodyMass * dt; st.w += tqB / P.bodyInertia * dt;
@@ -5271,7 +5291,8 @@ const TCCompat = (function () {
       state() {
         const st = bike.state, c = Math.cos(st.a), s = Math.sin(st.a), P = bike.P, X = [], Y = [], VX = [], VY = [];
         const loc = (lx, ly) => [(st.x + c * lx - s * ly) / K, (st.y + s * lx + c * ly) / K];
-        const pts = [loc(0, 0), [st.wx[1] / K, st.wy[1] / K], [st.wx[0] / K, st.wy[0] / K], loc(0.55, 0.62), loc(-0.15, 0.55), loc(P.headX, P.headY)];
+        // v9.2: точки рамы/руля/сиденья/головы — как у старой физики в покое (относительно осей), иначе водитель «висит» над рулём и руки до него не достают
+        const pts = [loc(0, -0.38), [st.wx[1] / K, st.wy[1] / K], [st.wx[0] / K, st.wy[0] / K], loc(0.37, 0.17), loc(-0.36, 0.18), loc(0.01, 0.54)];
         for (const p of pts) { X.push(p[0]); Y.push(p[1]); VX.push(st.vx / K / TS); VY.push(st.vy / K / TS); }
         return { x: X, y: Y, vx: VX, vy: VY, ang: [st.a, st.wa[1], st.wa[0], 0, 0, 0], om: [st.w, st.ww[1], st.ww[0], 0, 0, 0] };
       },
@@ -8383,7 +8404,7 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
     const hOk = safe(() => gdHaptics.isSupported(), false), hOn = safe(() => gdHaptics.isEnabled(), false);
     row('vibrate', 'Вибрация', hOk ? 'приземления, аварии, финиш' : 'не поддерживается этим браузером (iPhone)', '', hOn && hOk, () => { if (hOn) safe(() => gdHaptics.disable()); else { safe(() => gdHaptics.enable()); safe(() => gdHaptics.finish()); } openSettings(); });
     // v8: качество графики и диагностика
-    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · Студия Ворон · v9.2-бета</small></div>`);
+    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · Студия Ворон · v9.3-бета</small></div>`);
     let vtm = null; const vOn = () => { vtm = setTimeout(() => { vtm = null; const on = !LSg('gdv6:unlockAll', false); LSs('gdv6:unlockAll', on); pop(on ? 'Режим тестера: всё открыто' : 'Режим тестера выключен', on ? '#7dff7d' : '#ffd166'); setTimeout(() => location.reload(), 900); }, 10000); }, vOff = () => { if (vtm) { clearTimeout(vtm); vtm = null; } };
     vr.addEventListener('pointerdown', vOn); ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => vr.addEventListener(ev, vOff)); c.append(vr); }
     if (LSg('gdv6:unlockAll', false)) {            // режим тестера: переключатель новой физики мотоцикла (бета)
