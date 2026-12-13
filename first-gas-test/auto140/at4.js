@@ -5267,7 +5267,7 @@ let gdWorld = GDObjects.createWorld(), gdLevelKey = null, gdLevelCbs = [], gdLea
 
   function createBike(track, opts) {
     const agile=!!opts?.automatic && !new URLSearchParams(location.search).has('classic');
-    if(agile)opts={...opts,gravity:8.8,bodyInertia:32,leanTorque:390,airDamp:82};
+    if(agile)opts={...opts,...(new URLSearchParams(location.search).has('lite')?{gravity:8.8}:{gravity:7.2,bodyMass:118}),bodyInertia:32,leanTorque:390,airDamp:82};
     const P = Object.assign({}, DEFAULTS, opts || {});
     const st = {
       x: 0, y: 0, a: 0, vx: 0, vy: 0, w: 0,                 // корпус
@@ -14407,7 +14407,7 @@ window.firstGasMaster = (() => {
 (()=>{
  const hud=document.createElement('div');
  hud.id='at4Dash';
- hud.innerHTML='<div class="gear">1</div><div class="meter"><div class="values"><span>AT • '+(GD_Q.has('classic')?'СТД':'ЛАЙТ')+'</span><b>0</b><small>КМ/Ч</small></div><div class="segments">'+Array.from({length:20},(_,i)=>'<i style="--ink:'+(i<14?'#5ff1d2':i<17?'#ffc94e':'#ff6651')+'"></i>').join('')+'</div><div class="rpm">1 450 ОБ/МИН</div></div>';
+ hud.innerHTML='<div class="gear">1</div><div class="meter"><div class="values"><span>AT • '+(GD_Q.has('classic')?'СТД':GD_Q.has('lite')?'ЛАЙТ':'ЛАЙТ+')+'</span><b>0</b><small>КМ/Ч</small></div><div class="segments">'+Array.from({length:20},(_,i)=>'<i style="--ink:'+(i<14?'#5ff1d2':i<17?'#ffc94e':'#ff6651')+'"></i>').join('')+'</div><div class="rpm">1 450 ОБ/МИН</div></div>';
  hud.hidden=true;hud.setAttribute('aria-label','Передача, скорость и обороты двигателя');
  const css=document.createElement('style');
  css.textContent=`
@@ -14466,12 +14466,12 @@ window.firstGasMaster = (() => {
  @media(max-height:380px){#atCourses section{gap:.4em;padding:.6em}#atCourses main button{min-height:5.6em}#atCourses svg{height:1.3em}}
  `;document.head.appendChild(style);
  const panel=document.createElement('div');panel.id='atCourses';panel.hidden=true;
- panel.innerHTML='<section role="dialog" aria-label="Выбор трассы и физики" aria-modal="true"><header><strong>Тест трасс</strong><span>140 • AT4</span><button id="atClose" aria-label="Закрыть">×</button></header><nav></nav><main></main><footer><button id="atLite">Лёгкая</button><button id="atOld">Прежняя</button><span>Физика байка</span><button id="atGo">Старт →</button></footer></section>';
+ panel.innerHTML='<section role="dialog" aria-label="Выбор трассы и физики" aria-modal="true"><header><strong>Тест трасс</strong><span>140 • AT4</span><button id="atClose" aria-label="Закрыть">×</button></header><nav></nav><main></main><footer><button id="atPlus">Лайт+</button><button id="atLite">Лайт</button><button id="atOld">Стандарт</button><button id="atGo">Старт →</button></footer></section>';
  document.body.appendChild(panel);
  const get=q=>panel.querySelector(q),tab=get('nav'),list=get('main');
  let season,level,classic,wasPaused;
- const old=new URLSearchParams(location.search).has('classic');
- function settings(prev){classic=prev;get('#atLite').setAttribute('aria-pressed',String(!prev));get('#atOld').setAttribute('aria-pressed',String(prev))}
+ const params=new URLSearchParams(location.search),old=params.has('classic')?2:params.has('lite')?1:0;
+ function settings(prev){classic=prev;['#atPlus','#atLite','#atOld'].forEach((id,i)=>get(id).setAttribute('aria-pressed',String(prev===i)))}
  function pick(i){level=i;Array.from(list.children).forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)))}
  function show(s){
   season=s;list.replaceChildren();
@@ -14490,7 +14490,7 @@ window.firstGasMaster = (() => {
  dash.onclick=open;
  for(const el of [panel,dash])for(const ev of ['pointerdown','pointerup','touchstart','touchend','click'])el.addEventListener(ev,e=>e.stopPropagation());
  get('#atClose').onclick=close;panel.onclick=e=>{if(e.target===panel)close()};
- get('#atLite').onclick=()=>settings(false);get('#atOld').onclick=()=>settings(true);
- get('#atGo').onclick=()=>{const url=new URL(location.href);url.searchParams.set('track',season+'-'+(level+1));if(classic)url.searchParams.set('classic','1');else url.searchParams.delete('classic');if(url.href===location.href)location.reload();else location.replace(url.href)};
+ get('#atPlus').onclick=()=>settings(0);get('#atLite').onclick=()=>settings(1);get('#atOld').onclick=()=>settings(2);
+ get('#atGo').onclick=()=>{const url=new URL(location.href);url.searchParams.set('track',season+'-'+(level+1));url.searchParams.delete('classic');url.searchParams.delete('lite');if(classic)url.searchParams.set(classic===2?'classic':'lite','1');if(url.href===location.href)location.reload();else location.replace(url.href)};
  window.addEventListener('keydown',e=>{if(panel.hidden)return;if(e.key==='Escape'){e.preventDefault();close()}if(!['Tab','Enter',' '].includes(e.key))e.stopImmediatePropagation()},true)
 })();
