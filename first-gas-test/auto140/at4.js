@@ -5220,6 +5220,7 @@ let gdWorld = GDObjects.createWorld(), gdLevelKey = null, gdLevelCbs = [], gdLea
     return {gear:1, rpm:1450, shaft:0, lock:0, shift:0, clutch:1, limit:false, torque:0, road:0, hill:0};
   }
   function autoDrive(b,st,P,dt,gas,brake,rev) {
+    const ratios=P.ratios||AT4;
     const wheel=-st.ww[0], touching=st.onGround[0];
     const vx=st.vx*Math.cos(st.a)+st.vy*Math.sin(st.a);
     const road=Math.max(0,vx/P.wheelRadius);
@@ -5236,9 +5237,9 @@ let gdWorld = GDObjects.createWorld(), gdLevelKey = null, gdLevelCbs = [], gdLea
     if(rev && !gas && !brake && vx<.45) g=-1;
     else if(g<0 && (!rev||gas||brake))g=1;
     else if(g>0 && touching && !b.lock) {
-      const r=b.shaft*AT4[g-1];
+      const r=b.shaft*ratios[g-1];
       if(road<1.5) g=1;
-      else if(g>1 && (r<4.02 || (climbing && r<6.12 && b.shaft*AT4[g-2]<7.88))) g--;
+      else if(g>1 && (r<4.02 || (climbing && r<6.12 && b.shaft*ratios[g-2]<7.88))) g--;
       else if(g<4 && !(g===3 && b.hill>.62) && gas && !brake && r>(climbing?7.78:7.05)) g++;
     }
     if(g!==b.gear){
@@ -5248,7 +5249,7 @@ let gdWorld = GDObjects.createWorld(), gdLevelKey = null, gdLevelCbs = [], gdLea
       b.gear=g;
     }
     b.clutch=1-Math.min(1,b.shift/.082);
-    const ratio=g<0?1:AT4[g-1];
+    const ratio=g<0?1:ratios[g-1];
     const free=gas&&!brake?3300:1450;
     const target=Math.min(9900,Math.max(free,(g<0?Math.abs(wheel):b.shaft)*ratio*1160));
     b.rpm+=((b.shift>.060?target*.84:target)-b.rpm)*Math.min(1,dt*(b.shift?42:32));
@@ -5401,8 +5402,8 @@ const TCCompat = (function () {
     let track = null, bike = null, forced = null, startPts = null;
     const settings = [
       {automatic:true, engineTorque:805, maxWheelOmega:15.85, brakeTorque:610, wheelieTorque:2230},
-      {engineTorque:800, maxWheelOmega:18.6, brakeTorque:610, wheelieTorque:2240},
-      {engineTorque:850, maxWheelOmega:21, brakeTorque:610, wheelieTorque:2300}
+      {"automatic":true,"brakeTorque":610,"engineTorque":900,"maxWheelOmega":18.6,"wheelieTorque":1850,"ratios":[0.96,0.67,0.51,0.399]},
+      {"automatic":true,"brakeTorque":610,"engineTorque":1000,"maxWheelOmega":21,"wheelieTorque":1700,"ratios":[0.92,0.63,0.47,0.36]}
     ];
     const BIKE = Object.assign({}, settings[opts?.league] || {}, opts?.tc || {});
     function build(tg) { startPts = tg.map(p => [p[0] * K, p[1] * K]); track = TCPhysics.makeTrack(startPts); }
@@ -14095,7 +14096,7 @@ window.GD_RC_VEHICLES = [
   setTimeout(checkUnlocks, 1800);
   // ---------- параметры URL для проверки: ?vehicle=trial|quad|140…&track=scooter_1|1-3&auto=1 (ничего не покупает и не сохраняет) ----------
   { const AL = { trial: 'bicycle', bike: 'bicycle', bicycle: 'bicycle', monowheel: 'unicycle', mono: 'unicycle', unicycle: 'unicycle', atv: 'quad', quad: 'quad', scooter: 'escooter', escooter: 'escooter', trolley: 'cart', cart: 'cart', segway: 'segway', bmx: 'bmx', '140': 'moto140', '175': 'moto175', '220': 'moto220' };
-    const qv='140',qt=/^[1-3]-(?:[1-9]|10)$/.test(Q.get('track'))?Q.get('track'):'1-5',qa=true;
+    const qv=(['175','220'].includes(GD_Q.get('bike'))?GD_Q.get('bike'):'140'),qt=/^[1-3]-(?:[1-9]|10)$/.test(Q.get('track'))?Q.get('track'):'1-5',qa=true;
     if (qv || qt) setTimeout(() => safe(() => {
       const vid = qv ? (AL[qv.toLowerCase()] || qv) : null; if (vid && byId(vid)) select(vid, { force: true, temp: true });
       let si = -1, li = 0;
@@ -14409,7 +14410,7 @@ window.firstGasMaster = (() => {
 (()=>{
  const hud=document.createElement('div');
  hud.id='at4Dash';
- hud.innerHTML='<div class="gear">1</div><div class="meter"><div class="values"><span>AT • '+(GD_Q.has('classic')?'СТД':GD_Q.has('lite')?'ЛАЙТ':'ЛАЙТ+')+'</span><b>0</b><small>КМ/Ч</small></div><div class="segments">'+Array.from({length:20},(_,i)=>'<i style="--ink:'+(i<14?'#5ff1d2':i<17?'#ffc94e':'#ff6651')+'"></i>').join('')+'</div><div class="rpm">1 450 ОБ/МИН</div></div>';
+ hud.innerHTML='<div class="gear">1</div><div class="meter"><div class="values"><span>'+(['175','220'].includes(GD_Q.get('bike'))?GD_Q.get('bike'):'140')+' • '+(GD_Q.has('classic')?'СТД':GD_Q.has('lite')?'ЛАЙТ':'ЛАЙТ+')+'</span><b>0</b><small>КМ/Ч</small></div><div class="segments">'+Array.from({length:20},(_,i)=>'<i style="--ink:'+(i<14?'#5ff1d2':i<17?'#ffc94e':'#ff6651')+'"></i>').join('')+'</div><div class="rpm">1 450 ОБ/МИН</div></div>';
  hud.hidden=true;hud.setAttribute('aria-label','Передача, скорость и обороты двигателя');
  const css=document.createElement('style');
  css.textContent=`
@@ -14468,9 +14469,12 @@ window.firstGasMaster = (() => {
  @media(max-height:380px){#atCourses section{gap:.4em;padding:.6em}#atCourses main button{min-height:5.6em}#atCourses svg{height:1.3em}}
  `;document.head.appendChild(style);
  const panel=document.createElement('div');panel.id='atCourses';panel.hidden=true;
- panel.innerHTML='<section role="dialog" aria-label="Выбор трассы и физики" aria-modal="true"><header><strong>Тест трасс</strong><span>140 • AT4</span><button id="atClose" aria-label="Закрыть">×</button></header><nav></nav><main></main><footer><button id="atPlus">Лайт+</button><button id="atLite">Лайт</button><button id="atOld">Стандарт</button><button id="atGo">Старт →</button></footer></section>';
+ panel.innerHTML='<section role="dialog" aria-label="Выбор трассы и физики" aria-modal="true"><header><span>AT4</span><button data-cc="140">140 cc</button><button data-cc="175">175 cc</button><button data-cc="220">220 cc</button><button id="atClose" aria-label="Закрыть">×</button></header><nav></nav><main></main><footer><button id="atPlus">Лайт+</button><button id="atLite">Лайт</button><button id="atOld">Стандарт</button><button id="atGo">Старт →</button></footer></section>';
  document.body.appendChild(panel);
  const get=q=>panel.querySelector(q),tab=get('nav'),list=get('main');
+ let bike;
+ function chooseBike(cc){bike=cc;for(const btn of panel.querySelectorAll('[data-cc]'))btn.setAttribute('aria-pressed',String(btn.dataset.cc===cc))}
+ for(const btn of panel.querySelectorAll('[data-cc]'))btn.onclick=()=>chooseBike(btn.dataset.cc);
  let season,level,classic,wasPaused;
  const params=new URLSearchParams(location.search),old=params.has('classic')?2:params.has('lite')?1:0;
  function settings(prev){classic=prev;['#atPlus','#atLite','#atOld'].forEach((id,i)=>get(id).setAttribute('aria-pressed',String(prev===i)))}
@@ -14488,11 +14492,11 @@ window.firstGasMaster = (() => {
  }
  for(let i=1;i<=3;i++){const b=document.createElement('button');b.textContent='Сезон '+i;b.onclick=()=>show(i);tab.append(b)}
  function close(){panel.hidden=true;if(!wasPaused&&mode==='play'&&paused)togglePause()}
- function open(){if(!panel.hidden||mode!=='play')return;wasPaused=paused;if(!paused)togglePause();window.gdV7?.releaseAll?.();settings(old);show(setIdx>=1&&setIdx<=3?setIdx:1);panel.hidden=false;get('#atClose').focus({preventScroll:true})}
+ function open(){if(!panel.hidden||mode!=='play')return;wasPaused=paused;if(!paused)togglePause();window.gdV7?.releaseAll?.();chooseBike((['175','220'].includes(GD_Q.get('bike'))?GD_Q.get('bike'):'140'));settings(old);show(setIdx>=1&&setIdx<=3?setIdx:1);panel.hidden=false;get('#atClose').focus({preventScroll:true})}
  dash.onclick=open;
  for(const el of [panel,dash])for(const ev of ['pointerdown','pointerup','touchstart','touchend','click'])el.addEventListener(ev,e=>e.stopPropagation());
  get('#atClose').onclick=close;panel.onclick=e=>{if(e.target===panel)close()};
  get('#atPlus').onclick=()=>settings(0);get('#atLite').onclick=()=>settings(1);get('#atOld').onclick=()=>settings(2);
- get('#atGo').onclick=()=>{const url=new URL(location.href);url.searchParams.set('track',season+'-'+(level+1));url.searchParams.delete('classic');url.searchParams.delete('lite');if(classic)url.searchParams.set(classic===2?'classic':'lite','1');if(url.href===location.href)location.reload();else location.replace(url.href)};
+ get('#atGo').onclick=()=>{const url=new URL(location.href);url.searchParams.set('bike',bike);url.searchParams.set('track',season+'-'+(level+1));url.searchParams.delete('classic');url.searchParams.delete('lite');if(classic)url.searchParams.set(classic===2?'classic':'lite','1');if(url.href===location.href)location.reload();else location.replace(url.href)};
  window.addEventListener('keydown',e=>{if(panel.hidden)return;if(e.key==='Escape'){e.preventDefault();close()}if(!['Tab','Enter',' '].includes(e.key))e.stopImmediatePropagation()},true)
 })();
