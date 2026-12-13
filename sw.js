@@ -37,8 +37,8 @@ self.addEventListener('install', e=>{
    return r;
   };
   const moduleName='./campaign-roads-v1.js';
-  const [page,module,game,quad,buggy]=await Promise.all([get('./index.html'),get(moduleName),get('./game.js?v=980highway'),get('./atv.dat'),get('./buggy.dat')]);
-  if(!(await page.clone().text()).includes('980highway')||!(await game.clone().text()).includes('highwaySet')||!(await module.clone().text()).includes('highwayTraffic'))throw Error('Waiting for highway bundle');
+  const [page,module,game,quad,buggy]=await Promise.all([get('./index.html'),get(moduleName),get('./game.js?v=990grip'),get('./atv.dat'),get('./buggy.dat')]);
+  if(!(await page.clone().text()).includes('990grip')||!(await game.clone().text()).includes('TCWheelFX')||!(await module.clone().text()).includes('highwayTraffic'))throw Error('Waiting for surface bundle');
   await Promise.all([cache.put('./game.js',game),cache.put('./atv.dat',quad),cache.put('./buggy.dat',buggy)]);
   if(!(await page.clone().text()).includes('campaign-roads-v1.js')||!/javascript/i.test(module.headers.get('Content-Type')||''))throw Error('Incomplete rollout');
   await cache.put(moduleName,module);
