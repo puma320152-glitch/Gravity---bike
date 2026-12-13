@@ -5388,12 +5388,35 @@ let gdWorld = GDObjects.createWorld(), gdLevelKey = null, gdLevelCbs = [], gdLea
       }else tqB += lean * weightShift * P.leanTorque - P.leanDamp * st.w * (lean ? 0.2 : 0.5);
       if (!lean && !st.onGround[0] && !st.onGround[1]) tqB -= P.airDamp * st.w;   // v9.2: в воздухе без наклона не «клюёт» носом сам
 
+      const pitch=Math.abs(st.a)<=Math.PI?st.a:Math.atan2(Math.sin(st.a),Math.cos(st.a));
+      // Unload the front fork when the rear wheel is still on the downslope of a narrow dip.
+      if(st.box && gas && !brake && !rev && st.vx<2 && st.onGround[1] && Math.cos(pitch)>.38){
+        const x=st.wx[1],r=P.wheelRadius;
+        const rise=floorAt(x+.48,r)-floorAt(x,r);
+        if(rise>.11 && pitch<.24 && pitch>-1.18){
+          const k=Math.min(1,(rise-.11)/.16)*Math.min(1,2-st.vx)*st.motor;
+          const lift=k*Math.max(0,1650*(.24-pitch)-330*st.w);
+          tqB+=lift;
+          fxB+=k*P.bodyMass*g*0.65;
+        }
+      }
+      // Keep drive until the rear contact clears the lip, even with the front on the flat.
+      if(st.box && st.vx<0.85 && st.onGround[0] && gas && !brake && !rev && pitch>.32 && pitch<1.42){
+        const rear=st.wx[0],r=P.wheelRadius;
+        const grade=(floorAt(rear+.16,r)-floorAt(rear-.24,r))/.4;
+        if(grade>.72 && Number.isFinite(grade)){
+          const k=st.motor*Math.min(1,(0.85-st.vx)/.65)*Math.min(1,(grade-.72)/.4);
+          const F=k*P.bodyMass*g*0.65;
+          fxB+=F*.82;fyB+=F*.5;
+          tqB-=k*(Math.max(0,tqB)*.5+Math.max(0,pitch-.7)*620);
+        }
+      }
       // Steep exits: keep the rider forward, with limited traction assistance at low speed.
       if(st.box && st.vx<4.2 && gas && !brake && !rev && (st.onGround[0]||st.onGround[1])){
         const slope=Math.atan2(floorAt(st.x+.94,P.wheelRadius)-floorAt(st.x-.2,P.wheelRadius),1.14);
-        if(Number.isFinite(slope) && slope>.39 && slope<1.24 && Math.cos(st.a-slope)>.38){
+        if(Number.isFinite(slope) && slope>.39 && slope<1.24 && Math.cos(pitch-slope)>.38){
           const load=Math.min(1,(slope-.39)/.26)*Math.min(1,Math.max(0,(4.2-st.vx)/1.6))*st.motor;
-          const err=Math.sin(st.a-slope);
+          const err=Math.sin(pitch-slope);
           const pull=load*P.bodyMass*g*Math.sin(slope)*1.48;
           fxB+=pull*Math.cos(slope);fyB+=pull*Math.sin(slope);
           tqB-=load*(2100*err+360*st.w+Math.max(0,tqB)*.83);
@@ -8070,7 +8093,7 @@ html.gd-pt .gdf-crashbar{top:calc(112px + var(--sat,0px))}
     if (chip._t !== chipTxt) { chip.lastChild.textContent = chipTxt; if (chip._t && chipTxt) { chip.classList.remove('bump'); void chip.offsetWidth; chip.classList.add('bump'); } chip._t = chipTxt; }
     chip.classList.toggle('show', !!(chipTxt && !anyModal()));
     const ps = document.getElementById('gdf-play-sub'); if (ps && m === 'menu') { const t = `Уровень ${(g.lvl() || 0) + 1}`; if (ps._t !== t) { ps.textContent = t; ps._t = t; } }
-    chip.style.top = m==='play' && gdSim?.transmission && !paused ? '' : (m === 'play' || m === 'crash') ? (innerHeight > innerWidth ? 'calc(104px + var(--sat,0px))' : 'calc(14px + var(--sat,0px))') : '';
+    chip.style.top = m==='play' && gdSim?.transmission && !paused ? (innerWidth/innerHeight<=1.2?'calc(142px + var(--sat,0px))':'calc(71px + var(--sat,0px))') : (m === 'play' || m === 'crash') ? (innerHeight > innerWidth ? 'calc(104px + var(--sat,0px))' : 'calc(14px + var(--sat,0px))') : '';
   }
   function hookRender() {
     const R = g.R3();
@@ -8652,7 +8675,7 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
     const hOk = safe(() => gdHaptics.isSupported(), false), hOn = safe(() => gdHaptics.isEnabled(), false);
     row('vibrate', 'Вибрация', hOk ? 'приземления, аварии, финиш' : 'не поддерживается этим браузером (iPhone)', '', hOn && hOk, () => { if (hOn) safe(() => gdHaptics.disable()); else { safe(() => gdHaptics.enable()); safe(() => gdHaptics.finish()); } openSettings(); });
     // v8: качество графики и диагностика
-    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · Студия Ворон · v9.4.1 · AT4</small></div>`);
+    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · Студия Ворон · v9.4.2 · AT4</small></div>`);
     let vtm = null; const vOn = () => { vtm = setTimeout(() => { vtm = null; const on = !LSg('gdv6:unlockAll', false); LSs('gdv6:unlockAll', on); pop(on ? 'Режим тестера: всё открыто' : 'Режим тестера выключен', on ? '#7dff7d' : '#ffd166'); setTimeout(() => location.reload(), 900); }, 10000); }, vOff = () => { if (vtm) { clearTimeout(vtm); vtm = null; } };
     vr.addEventListener('pointerdown', vOn); ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => vr.addEventListener(ev, vOff)); c.append(vr); }
     { const cur = safe(() => R3.preset, 'auto'), names = [['auto', 'Авто'], ['high', 'Высокое'], ['med', 'Среднее'], ['low', 'Низкое']];
