@@ -5388,6 +5388,17 @@ let gdWorld = GDObjects.createWorld(), gdLevelKey = null, gdLevelCbs = [], gdLea
       }else tqB += lean * weightShift * P.leanTorque - P.leanDamp * st.w * (lean ? 0.2 : 0.5);
       if (!lean && !st.onGround[0] && !st.onGround[1]) tqB -= P.airDamp * st.w;   // v9.2: в воздухе без наклона не «клюёт» носом сам
 
+      // Steep exits: keep the rider forward, with limited traction assistance at low speed.
+      if(st.box && st.vx<4.2 && gas && !brake && !rev && (st.onGround[0]||st.onGround[1])){
+        const slope=Math.atan2(floorAt(st.x+.94,P.wheelRadius)-floorAt(st.x-.2,P.wheelRadius),1.14);
+        if(Number.isFinite(slope) && slope>.39 && slope<1.24 && Math.cos(st.a-slope)>.38){
+          const load=Math.min(1,(slope-.39)/.26)*Math.min(1,Math.max(0,(4.2-st.vx)/1.6))*st.motor;
+          const err=Math.sin(st.a-slope);
+          const pull=load*P.bodyMass*g*Math.sin(slope)*1.48;
+          fxB+=pull*Math.cos(slope);fyB+=pull*Math.sin(slope);
+          tqB-=load*(2100*err+360*st.w+Math.max(0,tqB)*.83);
+        }
+      }
       // интегрирование (полунеявный Эйлер)
       st.vx += fxB / P.bodyMass * dt; st.vy += fyB / P.bodyMass * dt; st.w += tqB / P.bodyInertia * dt;
       st.x += st.vx * dt; st.y += st.vy * dt; st.a += st.w * dt;
@@ -5498,7 +5509,7 @@ const TCCompat = (function () {
         let best=Math.max(min,x-3),cost=Infinity;
         for(let t=Math.max(min,x-9);t<=x-1.55;t+=.12){
           const l=groundAt(t-.65),r=groundAt(t+.65),h=groundAt(t);
-          const c=Math.abs(l-r)*2+Math.max(0,l+r-2*h)*5+Math.abs(x-t-3)*.135-.22*(h-groundAt(x));
+          const c=Math.abs(l-r)*2+Math.max(0,l+r-2*h)*5+Math.abs(x-t-3)*.135-.055*Math.min(2,h-groundAt(x))+Math.min(3,Math.abs(groundAt(t+1.55)-h)+Math.abs(groundAt(t-1.55)-h));
           if(c<cost){cost=c;best=t}
         }
         bike.place(best,groundAt(best),Math.atan2(groundAt(best+.65)-groundAt(best-.65),1.3));forced=null;
@@ -6997,7 +7008,7 @@ const R3 = (function () {
     if (photoMesh) { photoMesh.position.set(camera.position.x, camera.position.y - 430 * Math.tan(SKY_DROP), camera.position.z); photoMesh.rotation.y = -camera.position.x * 0.0007; }
     if (closeup) { camera.position.set(bx + closeup[0], by + closeup[1], closeup[2]); camera.lookAt(bx + (closeup[3] || 0.1), by + 0.3, 0); sun.position.set(bx - 3, by + 8, 7); sun.target.position.set(bx, by, 0); }
     if (window.__rcHook) { try { window.__rcHook({ scene, camera, M, dt, bikeG, bikeParts: __rcBikeParts, riderParts: __rcRiderParts }); } catch (e) { if (!window.__rcHookErr) { window.__rcHookErr = String(e); console.error('v7_rc hook', e); } } }   // v7_rc
-    if ((setIdx === 1 || setIdx === 2 || (setIdx === 3 && lvl < 10)) && lvl >= 0 && lvl < 10 && mode !== 'menu' && !closeup && window.firstGasMaster &&
+    if ((setIdx === 1 || setIdx === 2 || (setIdx === 3 && lvl < 10)) && lvl >= 0 && lvl < 10 && !closeup && window.firstGasMaster &&
       window.firstGasMaster({ scene, renderer, camera, camLook, trackG, skyMesh, skyGroup, photoMesh, camPos })) return;
     renderer.render(scene, camera);
   }
@@ -7026,7 +7037,7 @@ const CRASH_AUTO = 4.5;          // авто-перезапуск после а�
 function loop(now) {
   let dt = (now - last) / 1000; last = now;
   if (dt > 0.1) dt = 0.1;                                 // защита от скачков после сворачивания вкладки
-  const loadingTrack = window.firstGasLoading?.(R3.ok && mode !== 'menu' && (setIdx === 1 || setIdx === 2 || (setIdx === 3 && lvl < 10)) && lvl >= 0 && lvl < 10);
+  const loadingTrack = window.firstGasLoading?.(R3.ok && (setIdx === 1 || setIdx === 2 || (setIdx === 3 && lvl < 10)) && lvl >= 0 && lvl < 10);
   const inp = readInput();
   if (!loadingTrack && mode !== 'menu' && !paused) {
     acc += dt;
@@ -8059,7 +8070,7 @@ html.gd-pt .gdf-crashbar{top:calc(112px + var(--sat,0px))}
     if (chip._t !== chipTxt) { chip.lastChild.textContent = chipTxt; if (chip._t && chipTxt) { chip.classList.remove('bump'); void chip.offsetWidth; chip.classList.add('bump'); } chip._t = chipTxt; }
     chip.classList.toggle('show', !!(chipTxt && !anyModal()));
     const ps = document.getElementById('gdf-play-sub'); if (ps && m === 'menu') { const t = `Уровень ${(g.lvl() || 0) + 1}`; if (ps._t !== t) { ps.textContent = t; ps._t = t; } }
-    chip.style.top = (m === 'play' || m === 'crash') ? (innerHeight > innerWidth ? 'calc(104px + var(--sat,0px))' : 'calc(14px + var(--sat,0px))') : '';
+    chip.style.top = m==='play' && gdSim?.transmission && !paused ? '' : (m === 'play' || m === 'crash') ? (innerHeight > innerWidth ? 'calc(104px + var(--sat,0px))' : 'calc(14px + var(--sat,0px))') : '';
   }
   function hookRender() {
     const R = g.R3();
@@ -8641,7 +8652,7 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
     const hOk = safe(() => gdHaptics.isSupported(), false), hOn = safe(() => gdHaptics.isEnabled(), false);
     row('vibrate', 'Вибрация', hOk ? 'приземления, аварии, финиш' : 'не поддерживается этим браузером (iPhone)', '', hOn && hOk, () => { if (hOn) safe(() => gdHaptics.disable()); else { safe(() => gdHaptics.enable()); safe(() => gdHaptics.finish()); } openSettings(); });
     // v8: качество графики и диагностика
-    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · Студия Ворон · v9.4 · AT4</small></div>`);
+    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · Студия Ворон · v9.4.1 · AT4</small></div>`);
     let vtm = null; const vOn = () => { vtm = setTimeout(() => { vtm = null; const on = !LSg('gdv6:unlockAll', false); LSs('gdv6:unlockAll', on); pop(on ? 'Режим тестера: всё открыто' : 'Режим тестера выключен', on ? '#7dff7d' : '#ffd166'); setTimeout(() => location.reload(), 900); }, 10000); }, vOff = () => { if (vtm) { clearTimeout(vtm); vtm = null; } };
     vr.addEventListener('pointerdown', vOn); ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => vr.addEventListener(ev, vOff)); c.append(vr); }
     { const cur = safe(() => R3.preset, 'auto'), names = [['auto', 'Авто'], ['high', 'Высокое'], ['med', 'Среднее'], ['low', 'Низкое']];
@@ -14304,6 +14315,11 @@ window.firstGasMaster = (() => {
       release(); reveal(); unavailable.clear();
       current = courseIndex; course = courses[current]; failed = false; entering = true;
     }
+    if(mode==='menu'){
+      if(cover)reveal();
+      entering=true;
+      return false;
+    }
     if (cover && performance.now()-since>12000 && !cover.dataset.slow){cover.dataset.slow='1';cover.lastElementChild.textContent='Ждём материалы трассы и гонщицу…';const back=document.createElement('button');back.textContent='В меню';back.style.cssText='margin:12px;padding:10px 24px;border-radius:18px';back.onclick=()=>{toMenu();reveal();entering=true};cover.appendChild(back)}
     if (!failed && entering) {
       entering = false;
@@ -14350,7 +14366,7 @@ window.firstGasMaster = (() => {
   function release() {
     for (const key of cache.keys()) drop(key);
   }
-  // The hook is not called in the menu or on other tracks.
+  // Release inactive textures outside campaign views.
   function idle() {
     const left = lastUse + 6000 - performance.now();
     // A suspended phone tab can go seconds without animation frames mid-race.
@@ -14408,7 +14424,7 @@ window.firstGasMaster = (() => {
     // Decode the current tile and its neighbours. Only visible meshes reach WebGL.
     let ready = hd, fallback = !hd;
     if (hd) {
-      for (const i of [mid, mid+1, mid-1]) {
+      for (const i of (mode==='menu'?[...new Set([left,mid,right])]:[mid,mid+1,mid-1])) {
         if (i < 0 || i >= course.tiles.length) continue;
         const key = highKey(i);
         const slot = unavailable.has(key) ? null : want(key);
@@ -14453,7 +14469,7 @@ window.firstGasMaster = (() => {
       const width = 2 / (1 / classicWidth + 1 / wideWidth);
       const offsetY = width * (.075 / classicWidth + .39 / wideWidth);
       const height = width / a;
-      const cx = Math.min(42*course.tiles.length-16-width/2,Math.max(width/2-16,camLook.x+camera.position.x-camPos.x));
+      const cx = Math.min(42*course.tiles.length-16-width/2,Math.max(width/2-16,camLook.x+camera.position.x-camPos.x+(mode==="menu" && a>1 ? width*.105 : 0)));
       const cy = Math.max(current===0 ? height/2-12.45 : -Infinity,camLook.y+offsetY+camera.position.y-camPos.y);
       view.position.set(cx, cy, 16);
       view.left = -width / 2; view.right = width / 2;
@@ -14461,7 +14477,7 @@ window.firstGasMaster = (() => {
       view.updateProjectionMatrix();
       const bg = prepare(cx, width, preferHD && renderer.capabilities.maxTextureSize >= Math.max(3040, ...course.tiles.map(t => t[1]*72)));
       // During cold start keep the opaque cover until the selected bank is drawn.
-      if (!bg || window.tcReady===false) { if(!cover){entering=true;window.firstGasLoading(true)}return true; }
+      if (!bg || (mode!=='menu' && window.tcReady===false)) { if(mode==='menu')return true; if(!cover){entering=true;window.firstGasLoading(true)}return true; }
       const span = Math.max(1.36 * width, 2.12 * height);
       bg.scale.set(span, span / 2, 1);
       bg.position.set(cx + (.5 - Math.max(0, Math.min(1, cx / (current === 0 ? 300 : course.end)))) * (span - width) * .95,
