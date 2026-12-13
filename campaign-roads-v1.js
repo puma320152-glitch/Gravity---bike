@@ -628,8 +628,8 @@ function xlSurface(){
    c+=mix(vec3(.58,.268,.066),vec3(.086,.34,.58),step(x,0.))*refl*spec;
    c+=vec3(.13,.185,.27)*pow(clamp(1.-abs(x-driver)*.21,0.,1.),4.)*spec*(.32+m);
   }else{
-   float patch=texture2D(aggregate,vec2(.142+x*.01,t*.009+x*.003)).g;
-   float shadow=smoothstep(.27,.52,patch)*.34+.66;
+   float asphaltNoise=texture2D(aggregate,vec2(.142+x*.01,t*.009+x*.003)).g;
+   float shadow=smoothstep(.27,.52,asphaltNoise)*.34+.66;
    float pole=mod(t+x*.71,38.);
    shadow*=.76+.24*smoothstep(.04,.16,abs(pole-3.9));
    c*=mix(vec3(.72,.81,.94),vec3(1.17,1.073,.954),shadow);
@@ -642,7 +642,7 @@ function xlSurface(){
 }
 
 function xlDetails(atlas){
- const shader=new T.ShaderMaterial({uniforms:{...xlU,plant:{value:atlas}},side:T.DoubleSide,vertexShader:`
+ const shader=new T.ShaderMaterial({extensions:{derivatives:true},uniforms:{...xlU,plant:{value:atlas}},side:T.DoubleSide,vertexShader:`
  attribute vec3 pigment;attribute float feature;varying vec3 rgb,v;varying vec2 st;varying float dist,k;
  void main(){vec4 p=modelViewMatrix*vec4(position,1.);dist=length(p.xyz);st=uv;k=feature;v=position;rgb=pigment;gl_Position=projectionMatrix*p;}`,
  fragmentShader:`varying vec3 rgb,v;varying vec2 st;varying float dist,k;
@@ -658,7 +658,7 @@ function xlDetails(atlas){
  }else if(k<2.5){c*=1.13;}
  else if(k<3.5){
   vec2 u=fract(st);float salt=rnd(floor(st));
-  float w=step(.125,u.x)*step(u.x,.896)*step(.235,u.y)*step(u.y,.894);
+  float w=step(.069,u.x)*step(u.x,.935)*step(.166,u.y)*step(u.y,.946);
   float sheen=.455+.34*sin(v.y*.064)+.213*cos(v.x*.17+v.z*.05);
   if(dark>.5){
     float deck=rnd(vec2(floor(st.y),floor(v.x*.035+v.z*.021)));
@@ -666,7 +666,7 @@ function xlDetails(atlas){
     vec3 light=mix(vec3(1.,.684,.313),vec3(.367,.79,.986),step(.77,salt));
     float power=step(.625-.226*deck,salt)*(.16+.83*fract(salt*4.));
     c+=light*w*power*(.49+.397*step(u.y,.76));
-  }else{c=mix(c,mix(vec3(.098,.187,.245),vec3(.609,.79,.911),sheen)*(.84+.21*salt),w);}
+  }else{float panel=rnd(floor(st/vec2(3.,5.)));float band=smoothstep(.29,.73,fract(st.y*.2));float cover=.69+.21*band+.07*panel;float moire=min(1.,max(fwidth(st.x),fwidth(st.y)));vec3 glass=mix(vec3(.084,.155,.203),vec3(.619,.788,.934),clamp(sheen*.81+.31*panel+.095*salt,.0,1.));glass=mix(glass,vec3(.987,.796,.569),sunset*.286);glass*=.81+.163*salt+.18*smoothstep(.587,.612,u.y);c=mix(c*cover,glass,mix(w,.75,moire));}
  }else if(k<4.5){
   vec4 tex=texture2D(plant,st);if(tex.a<.36)discard;
   c*=tex.rgb;
@@ -681,9 +681,9 @@ function xlDetails(atlas){
   c*=.78+.155*salt+.106*sin(v.x*.7+v.z*.3);
   c*=1.-.53*dark;
  }else if(k<7.5){
-  float w=abs(st.x-.5)*2.;
+  float w=st.x*2.-1.;
   float h=abs(st.y-.5)*2.;
-  c=mix(rgb,vec3(.98,.99,.91),1.-smoothstep(.115,.16,abs(h-w*.73)));
+  c=mix(rgb,vec3(.98,.99,.91),1.-smoothstep(.115,.16,abs(w-.63+1.52*h)));
  }else if(k<8.5){
   float n=length(st*2.-1.);if(n>.95)discard;
   c*=.9*exp(-n*4.)+.074*(1.-n);
@@ -722,8 +722,8 @@ function xlRegion(begin,end,tar,kit,atlas){
   const x=(16+r*32+rand()*29)*side,h=(xlPort?32:env==='ny'?18:26)+rand()*(xlPort?96:67),w=10+rand()*15,l=12+rand()*17;
   const tone=.245+rand()*.38,col=[tone*.95,tone,tone*1.123],style=rand(),line=style>.57?[.24,.771,.971]:style>.29?[1,.53,.24]:[.93,.182,.27];
   let a=P(x,-2,t),b=P(x+w*side,-2,t),c=P(x,h,t),d=P(x+w*side,h,t);
-  face(a,b,d,c,col,3,Math.ceil(w/1.88),Math.ceil(h/3.23));
-  face(a,P(x,-2,t+l),P(x,h,t+l),c,col.map(z=>z*.68),3,Math.ceil(l/1.93),Math.ceil(h/3.23));
+  face(a,b,d,c,col,3,Math.ceil(w/1.56),Math.ceil(h/3.23));
+  face(a,P(x,-2,t+l),P(x,h,t+l),c,col.map(z=>z*.68),3,Math.ceil(l/1.48),Math.ceil(h/3.23));
   if(night&&style>.44){
    plane(x+w*.5*side,t-.08,h-.89,w,.48,line,2);plane(x,t-.09,0,.39,h,line,2);
    cable(x-.07*side,h-.89,x-.07*side,h-.4,t,l,line,2)
@@ -750,7 +750,7 @@ function xlRegion(begin,end,tar,kit,atlas){
    cable(25*s,water?-3:sand?1.19:-.18,154*s,water?-5:sand?8.4:-.27,t,L,sand?sandbank:coldTone(),water?5:6);
   }
   function coldTone(){return snow?[.863,.892,.927]:xlUrban?[.232,.286,.331]:[.19,.296,.172]}
-  if(xlUrban)for(let t=begin+rand()*12;t<end;t+=17+rand()*18){
+  if(xlUrban)for(let t=begin+rand()*12;t<end;t+=(env==='ny'?31:19)+rand()*18){
    tower(s,t,water?2.4:0);if(xlPort||rand()>.41)tower(s,t+7,water?3:1)
   }
   if(atlas&&!water){
@@ -1301,6 +1301,6 @@ window.firstGasLoading=function(enabled){
 window.firstGasMaster=args=>active&&active.plan===currentPlan()?active.render(args):master(args);
 window.readInput=()=>active?active.readSteering():read();
 window.draw=function(){draw();active?.drawSteering()};
-window.tcRoads={version:'3.0',get stats(){return active?.stats},get arcadePlan(){return currentPlan()},get route(){return currentPlan()?.label},get ready(){return !!active?.ready}};
+window.tcRoads={version:'3.1',get stats(){return active?.stats},get arcadePlan(){return currentPlan()},get route(){return currentPlan()?.label},get ready(){return !!active?.ready}};
 if(mode==='menu'&&currentPlan()){gdSim=null;gdCur=null;gdLevelKey='';loadLevel(lvl)}
 })();
