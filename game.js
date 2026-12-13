@@ -518,6 +518,7 @@ window.__GD_SFX7={"meta": {"cart_casters_loop": {"gain": 0.35, "loop": true, "lo
       if (music.playing && mode === 'menu') target = -1;
       else if (music.playing && mode !== 'menu' && setIdx === 1 && lvl >= 0 && lvl < 10) target = lvl+1;
       else if (music.playing && mode !== 'menu' && setIdx === 2 && lvl >= 0 && lvl < 10) target = lvl+11;
+      else if (music.playing && mode !== 'menu' && setIdx === 3 && lvl >= 0 && lvl < 10) target = lvl+21;
     } catch (_) {}
     if (target === selectedSong) return !!target && blockedSong !== target;
     selectedSong = target; blockedSong = 0; gestureRetry = false;
@@ -540,7 +541,7 @@ window.__GD_SFX7={"meta": {"cart_casters_loop": {"gain": 0.35, "loop": true, "lo
       }
       if (!mediaNode) { fallback(); return false; }
       soundtrack.onerror = fallback;
-      soundtrack.src = './music/' + String(target).padStart(2,'0') + '.mp3';
+      soundtrack.src = './music/' + String(target).padStart(2,'0') + '.mp3?v=cuts30';
       var play = soundtrack.play();
       if (play) play.catch(fallback);
       return true;
