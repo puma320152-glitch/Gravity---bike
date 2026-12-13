@@ -1,5 +1,5 @@
 window.tcMix=(()=>{let silent=false;const gates=[];return {output(ctx,to){const node=ctx.createGain();node.gain.value=silent?0:1;node.connect(to);gates.push(node);return node},loading(on){if(silent===on)return;silent=on;for(const node of gates){let p=node.gain,t=node.context.currentTime;p.cancelScheduledValues(t);if(on){p.value=0;p.setValueAtTime(0,t);}else p.setTargetAtTime(1,t,.07)}}}})();
-window.__gdModelBuf=(function(){var singles={},CORE={bike140_mobile:1,driver_A_rigged:1},packs={},warmed=false;function load(url){if(!packs[url])packs[url]=fetch(url).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.arrayBuffer();}).then(function(buf){var n=new DataView(buf).getUint32(0,true);var idx=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,4,n)));return{buf:buf,base:4+n,idx:idx};}).catch(function(e){delete packs[url];throw e;});return packs[url];}function cut(m,name){var e=m.idx[name];if(!e)throw new Error('нет модели '+name);return m.buf.slice(m.base+e[0],m.base+e[0]+e[1]);}function warm(){if(warmed)return;warmed=true;setTimeout(function(){try{if(!(navigator.connection&&navigator.connection.saveData))load('./models.bin').catch(function(){});}catch(e){}},20000);}return function(name){if(['driver_B_rigged','bike175_mobile','bike220_mobile'].includes(name)&&!packs['./models.bin']){if(!singles[name])singles[name]=fetch('./race-models/'+name+'.glb').then(function(r){if(!r.ok)throw Error(r.status);return r.arrayBuffer()}).then(function(b){var h=new DataView(b);if(h.getUint32(0,true)!==0x46546c67||h.getUint32(8,true)!==b.byteLength)throw Error(name);return b}).catch(function(){delete singles[name];return load('./models.bin').then(function(m){return cut(m,name)})});return singles[name].then(function(b){return b.slice(0)})}if(CORE[name])return load('./models-core.bin').then(function(m){return cut(m,name);}).catch(function(){return load('./models.bin').then(function(m){return cut(m,name);});});return load('./models.bin').then(function(m){return cut(m,name);});};})();
+window.__gdModelBuf=(function(){var singles={},CORE={bike140_mobile:1,driver_A_rigged:1},packs={},warmed=false;function load(url){if(!packs[url])packs[url]=fetch(url).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.arrayBuffer();}).then(function(buf){var n=new DataView(buf).getUint32(0,true);var idx=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,4,n)));return{buf:buf,base:4+n,idx:idx};}).catch(function(e){delete packs[url];throw e;});return packs[url];}function cut(m,name){var e=m.idx[name];if(!e)throw new Error('нет модели '+name);return m.buf.slice(m.base+e[0],m.base+e[0]+e[1]);}function warm(){if(warmed)return;warmed=true;setTimeout(function(){try{if(!(navigator.connection&&navigator.connection.saveData))load('./models.bin').catch(function(){});}catch(e){}},20000);}return function(name){if(name==='driver_A_rigged'){if(!singles[name])singles[name]=fetch('./race-models/Alice.glb').then(r=>{if(!r.ok)throw Error(r.status);return r.arrayBuffer()}).catch(()=>{delete singles[name];return load('./models-core.bin').then(m=>cut(m,name))});return singles[name].then(b=>b.slice(0))}if(['driver_B_rigged','bike175_mobile','bike220_mobile'].includes(name)&&!packs['./models.bin']){if(!singles[name])singles[name]=fetch('./race-models/'+name+'.glb').then(function(r){if(!r.ok)throw Error(r.status);return r.arrayBuffer()}).then(function(b){var h=new DataView(b);if(h.getUint32(0,true)!==0x46546c67||h.getUint32(8,true)!==b.byteLength)throw Error(name);return b}).catch(function(){delete singles[name];return load('./models.bin').then(function(m){return cut(m,name)})});return singles[name].then(function(b){return b.slice(0)})}if(CORE[name])return load('./models-core.bin').then(function(m){return cut(m,name);}).catch(function(){return load('./models.bin').then(function(m){return cut(m,name);});});return load('./models.bin').then(function(m){return cut(m,name);});};})();
 
 ;
 /*! three.js r149 | MIT License | https://threejs.org */
@@ -5213,7 +5213,61 @@ let gdWorld = GDObjects.createWorld(), gdLevelKey = null, gdLevelCbs = [], gdLea
     return best;
   }
 
+  // Ratios include the reduction needed for the game's compressed speed scale.
+  const AT4 = [1, 0.715, 0.555, 0.449];
+  function resetBox() {
+    return {gear:1, rpm:1450, shaft:0, lock:0, shift:0, clutch:1, limit:false, torque:0, road:0, hill:0};
+  }
+  function autoDrive(b,st,P,dt,gas,brake,rev) {
+    const ratios=P.ratios||AT4;
+    const wheel=-st.ww[0], touching=st.onGround[0];
+    const vx=st.vx*Math.cos(st.a)+st.vy*Math.sin(st.a);
+    const road=Math.max(0,vx/P.wheelRadius);
+    b.road=vx;
+    b.lock=Math.max(0,b.lock-dt);
+    b.shift=Math.max(0,b.shift-dt);
+    const grade=touching && st.onGround[1] ? Math.atan2(st.wy[1]-st.wy[0],st.wx[1]-st.wx[0]) : 0;
+    b.hill+=(Math.max(0,grade)-b.hill)*Math.min(1,dt*9);
+    const climbing=gas && b.hill>.115;
+    // Ignore short spikes from wheelspin and hold the selected ratio in flight.
+    const shaft=touching ? Math.max(0,Math.min(road+1.25,.78*road+.22*wheel)) : Math.max(0,wheel);
+    b.shaft+=(shaft-b.shaft)*Math.min(1,dt*16);
+    let g=b.gear;
+    if(rev && !gas && !brake && vx<.45) g=-1;
+    else if(g<0 && (!rev||gas||brake))g=1;
+    else if(g>0 && touching && !b.lock) {
+      const r=b.shaft*ratios[g-1];
+      if(road<1.5) g=1;
+      else if(g>1 && (r<4.02 || (climbing && r<6.12 && b.shaft*ratios[g-2]<7.88))) g--;
+      else if(g<4 && !(g===3 && b.hill>.62) && gas && !brake && r>(climbing?7.78:7.05)) g++;
+    }
+    if(g!==b.gear){
+      const forward=g>0 && b.gear>0;
+      b.shift=forward ? .125 : 0;
+      b.lock=forward ? .39 : .18;
+      b.gear=g;
+    }
+    b.clutch=1-Math.min(1,b.shift/.082);
+    const ratio=g<0?1:ratios[g-1];
+    const free=gas&&!brake?3300:1450;
+    const target=Math.min(9900,Math.max(free,(g<0?Math.abs(wheel):b.shaft)*ratio*1160));
+    b.rpm+=((b.shift>.060?target*.84:target)-b.rpm)*Math.min(1,dt*(b.shift?42:32));
+    const dir=g<0?-1:1;
+    const w=dir*wheel;
+    if(w*ratio>8.65)b.limit=true;
+    if(w*ratio<8.22)b.limit=false;
+    const curve=.91+.09*Math.max(0,1-Math.abs(b.rpm-6700)/4800);
+    const engaged=!brake && (g<0?rev&&!gas:gas&&!rev);
+    const pull=engaged && !b.limit ? dir*Math.max(0,dir*st.motor)*P.engineTorque*ratio*curve : 0;
+    const drag=!engaged && !brake ? Math.sign(wheel)*Math.min(65*ratio,Math.abs(wheel)*8) : 0;
+    const reverseStop=rev && g>0 && vx>=.45 ? Math.min(370,Math.max(0,wheel)*105) : 0;
+    b.torque=(pull-drag)*b.clutch-reverseStop;
+    return -b.torque;
+  }
+
   function createBike(track, opts) {
+    const agile=!!opts?.automatic, soft=agile;
+    if(agile)opts={...opts,gravity:7.2,bodyMass:118,bodyInertia:32,leanTorque:390,airDamp:82};
     const P = Object.assign({}, DEFAULTS, opts || {});
     const st = {
       x: 0, y: 0, a: 0, vx: 0, vy: 0, w: 0,                 // корпус
@@ -5222,9 +5276,27 @@ let gdWorld = GDObjects.createWorld(), gdLevelKey = null, gdLevelCbs = [], gdLea
       crashed: false, onGround: [false, false], motor: 0, t: 0
     };
 
+    // Height of a wheel centre above the solid polyline, including rounded crests.
+    function floorAt(x,r) {
+      const a=track.segs;let lo=0,hi=a.length-1,y=-Infinity;
+      while(lo<hi){const m=(lo+hi)>>1;if(a[m].x1<x-r)lo=m+1;else hi=m}
+      for(let i=lo;i<a.length && a[i].x0<=x+r;i++){
+        const s=a[i],u=Math.max(s.x0,Math.min(s.x1,x+r*s.dy)),dx=x-u;
+        if(Math.abs(dx)<=r&&s.dx>1e-7)y=Math.max(y,s.y0+(u-s.x0)*s.dy/s.dx+Math.sqrt(Math.max(0,r*r-dx*dx)));
+      }
+      return y;
+    }
+    function liftWheels(initial){
+      let lift=0;
+      for(let i=0;i<2;i++)lift=Math.max(lift,floorAt(st.wx[i],P.wheelRadius)-st.wy[i]);
+      if(lift<=(initial ? .04:.16))return;
+      if(!initial)lift-=.12;
+      st.y+=lift;
+      for(let i=0;i<2;i++){st.wy[i]+=lift;if(!initial&&st.wvy[i]<0)st.wvy[i]*=.35}
+    }
     function place(x, groundY, angle) {
       angle = angle || 0;
-      st.x = x; st.a = angle; st.vx = st.vy = st.w = 0; st.crashed = false; st.motor = 0; st.t = 0;
+      st.x = x; st.a = angle; st.vx = st.vy = st.w = 0; st.crashed = false; st.motor = 0; st.t = 0;st.jumpReady=0; st.box=P.automatic ? resetBox() : null;
       const c = Math.cos(angle), s = Math.sin(angle);
       for (let i = 0; i < 2; i++) {
         const off = i === 0 ? -P.wheelBase / 2 : P.wheelBase / 2;
@@ -5232,6 +5304,7 @@ let gdWorld = GDObjects.createWorld(), gdLevelKey = null, gdLevelCbs = [], gdLea
         st.wvx[i] = st.wvy[i] = 0; st.wa[i] = 0; st.ww[i] = 0;
       }
       st.y = groundY + P.wheelRadius + P.restLen + 0.1;
+      liftWheels(true);
     }
 
     // положение креплений колёс относительно корпуса
@@ -5259,7 +5332,8 @@ let gdWorld = GDObjects.createWorld(), gdLevelKey = null, gdLevelCbs = [], gdLea
         const len = -along;                                 // длина пружины
         const vrx = st.wvx[i] - (st.vx - st.w * (m.y - st.y)), vry = st.wvy[i] - (st.vy + st.w * (m.x - st.x));
         const lv = -(vrx * m.ux + vry * m.uy);              // скорость удлинения
-        let fs = P.springK * (P.restLen - len) - P.springC * lv;   // сжатие даёт толчок вверх по корпусу
+        const rate=P.springK*(i?21200:24800)/24000, damping=P.springC*(i?1550:1770)/1800*(lv>0?1.22:1);
+        let fs = rate * (P.restLen - len) - damping * lv;   // сжатие даёт толчок вверх по корпусу
         // ограничитель хода
         if (len < P.restLen - P.travel) fs += P.springK * 6 * ((P.restLen - P.travel) - len);
         if (len > P.restLen + 0.05) fs -= P.springK * 4 * (len - (P.restLen + 0.05));
@@ -5272,12 +5346,13 @@ let gdWorld = GDObjects.createWorld(), gdLevelKey = null, gdLevelCbs = [], gdLea
         tqB -= (m.x - st.x) * fys - (m.y - st.y) * fxs;
 
         // контакт шины с землёй
-        const cnt = groundContact(track, st.wx[i], st.wy[i], P.wheelRadius);
+        let cnt = groundContact(track, st.wx[i], st.wy[i], P.wheelRadius);
+        if(P.obstacle)cnt=P.obstacle(st.wx[i],st.wy[i],P.wheelRadius,cnt);
         st.onGround[i] = !!cnt;
         if (cnt) {
           const nx = cnt.nx, ny = cnt.ny, tx = ny, ty = -nx;       // касательная
-          const vn = st.wvx[i] * nx + st.wvy[i] * ny;
-          const vt = st.wvx[i] * tx + st.wvy[i] * ty;
+          const rvx=st.wvx[i]-(cnt.ux||0),rvy=st.wvy[i]-(cnt.uy||0);const vn = rvx*nx+rvy*ny;
+          const vt = rvx*tx+rvy*ty;
           let Fn = P.tireK * cnt.depth + (vn < 0 ? -P.tireC * vn : 0);
           if (Fn < 0) Fn = 0;
           // скорость точки контакта по касательной: vt + ww*R (знак: колесо катится вперёд при ww<0)
@@ -5287,12 +5362,14 @@ let gdWorld = GDObjects.createWorld(), gdLevelKey = null, gdLevelCbs = [], gdLea
           fxW[i] += Fx; fyW[i] += Fy;
           // момент от трения на колесо: сила Ft в точке контакта (ниже центра на R вдоль -n)
           tqW[i] += P.wheelRadius * Ft;
+          if(cnt.sh)P.impact(st,cnt,Fx,Fy,dt,vn);
         }
       }
 
       // моменты на колёсах
       let tqRear = -st.motor * P.engineTorque;
-      if (st.ww[0] * -1 > P.maxWheelOmega && tqRear < 0) tqRear = 0;
+      if(st.box)tqRear=autoDrive(st.box,st,P,dt,gas,brake,rev);
+      else if (st.ww[0] * -1 > P.maxWheelOmega && tqRear < 0) tqRear = 0;
       tqW[0] += tqRear;
       if (brake) {
         for (let i = 0; i < 2; i++) { const b = -Math.sign(st.ww[i]) * Math.min(P.brakeTorque, Math.abs(st.ww[i]) * P.wheelInertia / dt); tqW[i] += b; }
@@ -5300,10 +5377,15 @@ let gdWorld = GDObjects.createWorld(), gdLevelKey = null, gdLevelCbs = [], gdLea
       }
       // реакция мотора на корпус (откидывает нос вверх при газе)
       tqB += -tqRear * P.reactK;   // v9.2: доля реакции мотора на корпус (было 0.9 зашито)
-      if (st.onGround[0] && gas) tqB += st.motor * P.wheelieTorque * (1 - Math.min(1, Math.abs(st.ww[0]) / P.maxWheelOmega)) * Math.max(0, 1 - Math.max(0, st.a) / 0.75);   // нос вверх при разгоне
+      if (st.onGround[0] && gas) tqB += (st.box ? Math.max(0,st.box.torque/P.engineTorque) : st.motor) * P.wheelieTorque * (1 - Math.min(1, Math.abs(st.ww[0]) / P.maxWheelOmega)) * Math.max(0, 1 - Math.max(0, st.a) / 0.75);   // нос вверх при разгоне
 
       // наклон: рывок корпуса, как руками, плюс успокоение вращения
-      tqB += lean * P.leanTorque - P.leanDamp * st.w * (lean ? 0.2 : 0.5);
+      const weightShift=soft?Math.min(1,0.08+(1-0.08)*Math.max(0,Math.abs(st.vx)-1)/5.8):1;
+      if(agile && !st.onGround[0] && !st.onGround[1]){
+        const same=st.w*lean>0;
+        const ramp=same ? Math.min(1,Math.max(0,((soft?7.35:8.2)-Math.abs(st.w))/2)) : 1;
+        tqB+=lean*(soft?760:865)*ramp*(soft?Math.min(1,0.08+0.2*Math.max(0,Math.abs(st.vx)-1)):1) - (lean ? 12 : 8)*st.w;
+      }else tqB += lean * weightShift * P.leanTorque - P.leanDamp * st.w * (lean ? 0.2 : 0.5);
       if (!lean && !st.onGround[0] && !st.onGround[1]) tqB -= P.airDamp * st.w;   // v9.2: в воздухе без наклона не «клюёт» носом сам
 
       // интегрирование (полунеявный Эйлер)
@@ -5313,6 +5395,7 @@ let gdWorld = GDObjects.createWorld(), gdLevelKey = null, gdLevelCbs = [], gdLea
         st.wvx[i] += fxW[i] / P.wheelMass * dt; st.wvy[i] += fyW[i] / P.wheelMass * dt; st.ww[i] += tqW[i] / P.wheelInertia * dt;
         st.wx[i] += st.wvx[i] * dt; st.wy[i] += st.wvy[i] * dt; st.wa[i] += st.ww[i] * dt;
       }
+      liftWheels(false);
       st.t += dt;
 
       // авария: голова касается земли
@@ -5327,18 +5410,81 @@ let gdWorld = GDObjects.createWorld(), gdLevelKey = null, gdLevelCbs = [], gdLea
     return { P, state: st, place, step };
   }
 
-  const api = { DEFAULTS, makeTrack, createBike, groundContact };
+  const api = { DEFAULTS, ratios:AT4, makeTrack, createBike, groundContact };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.TCPhysics = api;
 })(window);
 
-// ===== v9 beta: новая физика мотоцикла (Студия Ворон), включается ?tc=1 или в режиме тестера =====
+// ===== v9.4 AT4 — основная физика мотоциклов =====
 const TCCompat = (function () {
   const K = 0.183;                                   // метров в единице GD
   function create(trackGD, opts) {
     const TS = GD_TIME_SCALE;
     let track = null, bike = null, forced = null, startPts = null;
-    const BIKE = Object.assign({}, (opts && opts.tc) || {});
-    function build(tg) { startPts = tg.map(p => [p[0] * K, p[1] * K]); track = TCPhysics.makeTrack(startPts); }
+    const settings = [
+      {automatic:true, engineTorque:805, maxWheelOmega:15.85, brakeTorque:610, wheelieTorque:2230},
+      {"automatic":true,"brakeTorque":610,"engineTorque":900,"maxWheelOmega":18.6,"wheelieTorque":1850,"ratios":[0.96,0.67,0.51,0.399]},
+      {"automatic":true,"brakeTorque":610,"engineTorque":1000,"maxWheelOmega":21,"wheelieTorque":1700,"ratios":[0.92,0.63,0.47,0.36]}
+    ];
+    const BIKE = Object.assign({}, settings[opts?.league] || {}, opts?.tc || {});
+    // Apply owned garage upgrades to the AT4 base for this bike.
+    const upgrades=window.gdUpg?.levels?.() || {engine:0,susp:0};
+    if(upgrades.engine){
+      BIKE.engineTorque*=1+.03*upgrades.engine;
+      BIKE.maxWheelOmega*=1+.015*upgrades.engine;
+      BIKE.ratios=(BIKE.ratios||TCPhysics.ratios).map(r=>r/(1+.015*upgrades.engine));
+    }
+    if(upgrades.susp){
+      BIKE.springC=TCPhysics.DEFAULTS.springC*(1+.1*upgrades.susp);
+    }
+    BIKE.friction=TCPhysics.DEFAULTS.friction*gdGrip();
+    let world=null,objectDt=1/240,terrain=[];
+    const candidates=[],vel={x:0,y:0};
+    function attach(w){
+      world=w;
+      if(w)w.attachTrack((l,r,out)=>{for(const p of terrain){if(p.ax>r)break;if(p.ax+p.dx>=l)out.push(p)}});
+    }
+    // Convert GD positions and simulation-time velocities to TC metres and seconds.
+    function obstacle(x,y,r,best){
+      if(!world||!world.count())return best;
+      const px=x/K,py=y/K,R=r/K;
+      candidates.length=0;world.collect(px-R,px+R,candidates);
+      for(const sh of candidates){
+        let nx,ny,d;
+        if(sh.kind===1){
+          const dx=px-sh.cx,dy=py-sh.cy,len=Math.hypot(dx,dy)||1e-8;
+          d=len-sh.R;nx=dx/len;ny=dy/len;
+        }else{
+          const dx=px-sh.ax,dy=py-sh.ay;
+          if(sh.oneWay&&dx*sh.nx+dy*sh.ny<=0)continue;
+          const u=Math.max(0,Math.min(1,(dx*sh.dx+dy*sh.dy)/sh.L2));
+          d=Math.hypot(dx-u*sh.dx,dy-u*sh.dy);nx=sh.nx;ny=sh.ny;
+        }
+        const depth=(R-d)*K;
+        if(depth<=0||best&&best.depth>depth+.001)continue;
+        world.surfaceVel(sh,px,py,vel);
+        best={nx,ny,depth,sh,px,py,ux:vel.x*K*TS,uy:vel.y*K*TS};
+      }
+      return best;
+    }
+    function impact(st,c,fx,fy,dt,vn){
+      const {sh,nx,ny}=c,scale=K*TS;
+      world.touch(sh,Math.max(0,-vn/scale));
+      const impulse=dt/(scale*(bike.P.bodyMass+2*bike.P.wheelMass));
+      world.impulse(sh,c.px,c.py,-fx*impulse,-fy*impulse);
+      if(sh.bounce!=null&&st.t>=(st.jumpReady||0)){
+        const speed=st.vx*nx+st.vy*ny;
+        if(speed<-.07){
+          const dv=-(1+sh.bounce)*speed+sh.boost*world.speedUnit*scale;
+          st.vx+=dv*nx;st.vy+=dv*ny;
+          for(let j=0;j<2;j++){st.wvx[j]+=dv*nx;st.wvy[j]+=dv*ny}
+          st.jumpReady=st.t+.16;
+        }
+      }
+    }
+    BIKE.obstacle=obstacle;BIKE.impact=impact;
+    function build(tg) {
+      terrain=tg.slice(1).map(([x,y],i)=>{const [ax,ay]=tg[i],dx=x-ax,dy=y-ay;const len=Math.hypot(dx,dy)||1e-9;return {ax,ay,dx,dy,nx:-dy/len,ny:dx/len,L2:len*len}});
+      startPts = tg.map(p => [p[0] * K, p[1] * K]); track = TCPhysics.makeTrack(startPts); }
     function groundAt(xm) {
       const p = track.points; if (xm <= p[0][0]) return p[0][1]; if (xm >= p[p.length - 1][0]) return p[p.length - 1][1];
       let lo = 0, hi = p.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (p[m][0] <= xm) lo = m; else hi = m; }
@@ -5347,11 +5493,23 @@ const TCCompat = (function () {
     build(trackGD); bike = TCPhysics.createBike(track, BIKE);
     const R = bike.P.wheelRadius / K;
     const api = {
+      recover(){
+        const s=bike.state,x=s.x,min=Math.min(x,startX/GD_S*K);
+        let best=Math.max(min,x-3),cost=Infinity;
+        for(let t=Math.max(min,x-9);t<=x-1.55;t+=.12){
+          const l=groundAt(t-.65),r=groundAt(t+.65),h=groundAt(t);
+          const c=Math.abs(l-r)*2+Math.max(0,l+r-2*h)*5+Math.abs(x-t-3)*.135-.22*(h-groundAt(x));
+          if(c<cost){cost=c;best=t}
+        }
+        bike.place(best,groundAt(best),Math.atan2(groundAt(best+.65)-groundAt(best-.65),1.3));forced=null;
+      },
+      get transmission(){return bike.state.box},
       params: { tick: bike.P.dt * TS, radius: [0.1, R, R, 0.1, 0.1, 0.1] },
-      setWorld() {}, setObjectDt() {}, setTrack(tg) { build(tg); const st = bike.state; const old = bike.state; bike = TCPhysics.createBike(track, BIKE); Object.assign(bike.state, old); },
+      setWorld:attach, setObjectDt(dt){objectDt=dt}, setTrack(tg) { build(tg); const st = bike.state; const old = bike.state; bike = TCPhysics.createBike(track, BIKE); Object.assign(bike.state, old); },
       place(X, Y, ang) { const xm = X * K; bike.place(xm, groundAt(xm), ang || 0); forced = null; },
       tick(inp) {
         inp = inp || {}; if (forced) return;
+        if(world?.count())world.step(bike.P.dt*TS,objectDt);
         bike.step({ gas: !!inp.gas, brake: !!inp.brake, reverse: !!inp.reverse, lean: -(inp.lean || 0) });
       },
       crashed() { return !!(bike.state.crashed || forced); },
@@ -5364,7 +5522,7 @@ const TCCompat = (function () {
         // v9.2: точки рамы/руля/сиденья/головы — как у старой физики в покое (относительно осей), иначе водитель «висит» над рулём и руки до него не достают
         const pts = [loc(0, -0.38), [st.wx[1] / K, st.wy[1] / K], [st.wx[0] / K, st.wy[0] / K], loc(0.37, 0.17), loc(-0.36, 0.18), loc(0.01, 0.54)];
         for (const p of pts) { X.push(p[0]); Y.push(p[1]); VX.push(st.vx / K / TS); VY.push(st.vy / K / TS); }
-        return { x: X, y: Y, vx: VX, vy: VY, ang: [st.a, st.wa[1], st.wa[0], 0, 0, 0], om: [st.w, st.ww[1], st.ww[0], 0, 0, 0] };
+        return { frame: {angle:st.a, compression: st.wx.map((x,i)=>Math.max(0,Math.min(.25,P.restLen+.012-Math.sin(st.a)*(x-st.x)+Math.cos(st.a)*(st.wy[i]-st.y))))}, x: X, y: Y, vx: VX, vy: VY, ang: [st.a, st.wa[1], st.wa[0], 0, 0, 0], om: [st.w, st.ww[1], st.ww[0], 0, 0, 0] };
       },
       snapshot() { const st = bike.state; return JSON.parse(JSON.stringify(st)); },
       restoreExact(sn) { Object.assign(bike.state, JSON.parse(JSON.stringify(sn))); forced = null; },
@@ -5374,7 +5532,7 @@ const TCCompat = (function () {
   }
   return { create };
 })();
-const TC_ON = (GD_Q.get('tc') === '1') || (function () { try { return localStorage.getItem('gdv9:tc') === '1'; } catch (e) { return false; } })();
+const TC_ON = true;
 let gdSim = null, gdTV = null, gdAcc = 0, gdPrev = null, gdCur = null, gdPose = null;
 function gdTrack() { return TV.map(p => [p.x / GD_S, -p.y / GD_S]); }
 // сцепление уровня (LEVELS[lvl].grip, 0..2; грязь < 1): μ на tractionFromSpin (и slideKeep у 100cc) — встроено сюда, чтобы build_3d.py не патчил gdEnsure() (его патч срабатывает только если в файле нет gdGripCur)
@@ -5396,7 +5554,7 @@ function gdBoostParams(lg) { const k = GD_CLASS_BOOST[lg]; if (!k || !window.GDP
 function gdRcMotoParams(mu) { const b0 = Object.assign({}, gdRcMotoParams0(mu) || {}, gdBoostParams(GD_LEAGUE) || {}); let u = null; try { u = window.gdUpg && window.gdUpg.params(GD_LEAGUE); } catch (e) {} return u ? Object.assign({}, b0 || {}, u) : b0; }   // v8: прокачка двигателя и подвески (только мотоцикл; без прокачки результат прежний)
 function gdEnsure() {
   const mu = gdGrip(); if (gdSim && mu !== gdGripCur) { gdSim = null; gdCur = null; }
-  if (!gdSim) { gdGripCur = mu; gdSim = (TC_ON && !gdVehDef() ? TCCompat.create : GDPhysics.create)(gdTrack(), { league: gdVehDef() ? 1 : GD_LEAGUE, params: gdVehDef() ? gdParamsV7(mu) : gdRcMotoParams(mu), noLeagueMass: !!gdVehDef(), motoFeel: GD_MOTO_FEEL }); gdSim.setWorld(gdWorld); gdTV = TV; gdVeh = GDVehicles.createController(gdVehDef(), { chargers: () => gdV7Chargers, easy: () => gdV7.easy }); gdVCur = null; }
+  if (!gdSim) { gdGripCur = mu; gdSim = (TC_ON && GD_LEAGUE<3 && !gdVehDef() ? TCCompat.create : GDPhysics.create)(gdTrack(), { league: gdVehDef() ? 1 : GD_LEAGUE, params: gdVehDef() ? gdParamsV7(mu) : gdRcMotoParams(mu), noLeagueMass: !!gdVehDef(), motoFeel: GD_MOTO_FEEL }); gdSim.setWorld(gdWorld); gdTV = TV; gdVeh = GDVehicles.createController(gdVehDef(), { chargers: () => gdV7Chargers, easy: () => gdV7.easy }); gdVCur = null; }
   else if (gdTV !== TV) { gdSim.setTrack(gdTrack()); gdTV = TV; }
   const key = setIdx + ':' + lvl;
   if (key !== gdLevelKey) {                           // другой уровень: объекты прежнего уровня убираем; новые добавляют через gdObjects.onLevel
@@ -5405,11 +5563,13 @@ function gdEnsure() {
   }
 }
 function gdSnap() {                        // позиции 6 точек в единицах игры
-  const s = gdSim.state(), o = [];
+  const s = gdSim.state(), o = []; o.frame=s.frame;
   for (let i = 0; i < 6; i++) o.push({ x: s.x[i] * GD_S, y: -s.y[i] * GD_S });
   return o;
 }
+let tcFrame=null;
 function gdApply(al) {
+  const frameA=gdPrev.frame,frameB=gdCur.frame;tcFrame=frameA&&frameB?{angle:frameA.angle+wrapAngle(frameB.angle-frameA.angle)*al,compression:frameA.compression.map((v,i)=>v+al*(frameB.compression[i]-v))}:null;
   const P = [];
   for (let i = 0; i < 6; i++) P.push({ x: gdPrev[i].x + (gdCur[i].x - gdPrev[i].x) * al, y: gdPrev[i].y + (gdCur[i].y - gdPrev[i].y) * al });
   gdPose = P;
@@ -6786,6 +6946,7 @@ const R3 = (function () {
     const bx = bike.x * M, by = -bike.y * M;
     // мотоцикл
     bikeG.position.set(bx, by, 0); bikeG.rotation.z = -bike.a;
+    if(tcFrame){const a=tcFrame.angle, sag=(tcFrame.compression[0]+tcFrame.compression[1])*.5;bikeG.rotation.z=a;bikeG.position.x+=Math.sin(a)*sag;bikeG.position.y-=Math.cos(a)*sag;}
     const rh = hubW(-1), fh = hubW(1);
     rearW.g.position.copy(rh); frontW.g.position.copy(fh); rearW.g.rotation.z = frontW.g.rotation.z = -bike.a;
     rearW.spin.rotation.z = frontW.spin.rotation.z = -wheelSpin * VIS_R / VR3;
@@ -7097,7 +7258,7 @@ window.__game = {
       const L = LEVELS[lvl];
       modal('ПАУЗА', 'orange', 88 * U, (y, cx, pw) => { txt(`Уровень ${lvl + 1}`, cx, y + 20 * U, { d: 1, size: 20, align: 'center', color: C.yel });
         txt(L.name, cx, y + 44 * U, { size: 16, align: 'center' }); txt(`${CLASSIC ? 'Классика' : 'Лёгкий'} · ${L.len} м`, cx, y + 66 * U, { size: 12, align: 'center', color: C.mut, w: 500 }); },
-      [{ id: 'm-resume', label: 'Продолжить', icon: 'play', fn: togglePause, kind: 'primary' }, { id: 'm-restart', label: 'Заново', icon: 'rotate-ccw', fn: restart }, { id: 'm-menu', label: 'В меню', icon: 'house', fn: toMenu }]);
+      [{ id: 'm-resume', label: 'Продолжить', icon: 'play', fn: togglePause, kind: 'primary' }, { id: 'm-restart', label: 'Заново', icon: 'rotate-ccw', fn: restart }, { id: 'm-menu', label: 'В меню', icon: 'house', fn: toMenu }, ...(gdSim?.recover && started ? [{id:'m-free',label:'Вернуть на трассу',icon:'rotate-ccw',fn:window.atRecover}]:[]) ]);
     } else if (mode === 'crash' && crashTimer > 1.4) {
       const left = Math.max(0, Math.ceil(CRASH_AUTO - crashTimer));
       modal('АВАРИЯ', 'red', 112 * U, (y, cx, pw) => { txt(`${Math.floor(distance)} м`, cx, y + 28 * U, { d: 1, size: 40, align: 'center', shadow: 2 });
@@ -8480,15 +8641,9 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
     const hOk = safe(() => gdHaptics.isSupported(), false), hOn = safe(() => gdHaptics.isEnabled(), false);
     row('vibrate', 'Вибрация', hOk ? 'приземления, аварии, финиш' : 'не поддерживается этим браузером (iPhone)', '', hOn && hOk, () => { if (hOn) safe(() => gdHaptics.disable()); else { safe(() => gdHaptics.enable()); safe(() => gdHaptics.finish()); } openSettings(); });
     // v8: качество графики и диагностика
-    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · Студия Ворон · v9.3-бета</small></div>`);
+    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · Студия Ворон · v9.4 · AT4</small></div>`);
     let vtm = null; const vOn = () => { vtm = setTimeout(() => { vtm = null; const on = !LSg('gdv6:unlockAll', false); LSs('gdv6:unlockAll', on); pop(on ? 'Режим тестера: всё открыто' : 'Режим тестера выключен', on ? '#7dff7d' : '#ffd166'); setTimeout(() => location.reload(), 900); }, 10000); }, vOff = () => { if (vtm) { clearTimeout(vtm); vtm = null; } };
     vr.addEventListener('pointerdown', vOn); ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => vr.addEventListener(ev, vOff)); c.append(vr); }
-    if (LSg('gdv6:unlockAll', false)) {            // режим тестера: переключатель новой физики мотоцикла (бета)
-      const tcOn = (function () { try { return localStorage.getItem('gdv9:tc') === '1'; } catch (e) { return false; } })();
-      const tr = el('div', 'v6-set', 'Новая физика мотоцикла (бета): ' + (tcOn ? 'ВКЛ — нажми, чтобы выключить' : 'ВЫКЛ — нажми, чтобы включить'));
-      tap(tr, () => { try { localStorage.setItem('gdv9:tc', tcOn ? '0' : '1'); } catch (e) {} pop(tcOn ? 'Старая физика' : 'Новая физика (бета)', '#7dff7d'); setTimeout(() => location.reload(), 700); });
-      c.append(tr);
-    }
     { const cur = safe(() => R3.preset, 'auto'), names = [['auto', 'Авто'], ['high', 'Высокое'], ['med', 'Среднее'], ['low', 'Низкое']];
       c.append(el('div', 'v6-set', `<div class="si">${svg('gauge')}</div><div class="st">Качество графики<small>«Авто» подстраивается само. Если тормозит — выбери ниже</small></div>`));
       const sub = el('div', 'v6-sub'); names.forEach(([k, t]) => sub.append(tap(el('button', 'gdf-btn' + (cur === k ? ' on' : ''), `<span>${t}</span>`), () => { safe(() => R3.setPreset(k)); openSettings(); })));
@@ -13361,8 +13516,8 @@ function createBike175Driver(THREE, root, opt = {}) {
 // ===================================================================================================
 window.GD_RC_VEHICLES = [
   { id: 'moto140', cc: 140, name: 'Мотокросс 140', plus: 'лёгкий и вёрткий', minus: 'самый слабый мотор из мотоциклов', model: 'bike140_mobile', approved: true },
-  { id: 'moto175', cc: 175, name: 'Мотокросс 175', plus: 'мощнее и устойчивее', minus: 'тяжелее 140', model: 'bike175_mobile', approved: true },
-  { id: 'moto220', cc: 220, name: 'Мотокросс 220', plus: 'самый быстрый на прямых', minus: 'тяжёлый, в воздухе труднее выровнять', model: 'bike220_mobile', approved: true },
+  { id: 'moto175', cc: 175, name: 'Мотокросс 175', plus: 'мощнее и устойчивее', minus: 'на спусках надо раньше тормозить', model: 'bike175_mobile', approved: true },
+  { id: 'moto220', cc: 220, name: 'Мотокросс 220', plus: 'самый быстрый на прямых', minus: 'требует точного газа на трамплинах', model: 'bike220_mobile', approved: true },
   { id: 'quad', name: 'Квадроцикл', plus: 'его трудно перевернуть', minus: 'тяжёлый, прыгает невысоко', model: 'quad_v3_mobile', approved: true },
   { id: 'bicycle', name: 'Триал', plus: 'лучше всех на ступеньках', minus: 'медленный на ровном', model: 'trial_bike_v2b', approved: true, pedals: true },
   { id: 'bmx', name: 'BMX', plus: 'лучше всех прыгает', minus: 'быстро теряет скорость в горку', model: 'bmx_v2', approved: true, pedals: true },
@@ -13756,16 +13911,12 @@ window.GD_RC_VEHICLES = [
       document.getElementById('v7gl').style.display = 'none'; window.__garReady = true;
     }
     async function seatDrivers() {
-      st.drv.forEach(d => d && d.wrap.parent && d.wrap.parent.remove(d.wrap)); st.drv = [];
-      for (const root of st.veh) { const u = root.userData; if (!u || !u.m) { st.drv.push(null); continue; }
-        const D = makeDriver(await parseGLB('driver_' + DRV_ID + '_rigged')); st.drv.push(D); if (!D) continue;
-        window.__garDrv = DRV_ID; continue;   // v7_rc final (пользователь): в гараже только техника, без наездников
-        u.m.updateMatrixWorld(true); const [hip, head, hands, feet] = nodePoints(u.nodes, u.m); poseDriver(D, hip, head, hands, feet, null, GAR_K[GAR_FLEET[st.veh.indexOf(root)].gid] || 1); u.m.add(D.wrap); }
+      // The garage displays only vehicles. Load the selected rider once in the race.
       window.__garDrv = DRV_ID;
     }
     function label() {
       const f = GAR_FLEET[sel], v = byId(f.gid), ok = unlocked(f.gid), cur = curId() === f.gid, go = document.getElementById('v7gg');
-      document.getElementById('v7gt').textContent = v.name; document.getElementById('v7gd').textContent = 'Гонщица: ' + (DRV_ID === 'A' ? 'Ruby' : 'Riley');
+      document.getElementById('v7gt').textContent = v.name; document.getElementById('v7gd').textContent = 'Гонщица: ' + (DRV_ID === 'A' ? 'Alice' : 'Riley');
       document.getElementById('v7gs').textContent = (sel + 1) + ' / ' + GAR_FLEET.length + ' · + ' + v.plus + ' · − ' + v.minus + (ok ? '' : ' · ' + lockText(f.gid));
       go.className = 'u b go' + (ok && cur ? ' off' : ''); go.textContent = ok ? (cur ? '✓ Выбрано' : 'ВЫБРАТЬ') : (price(f.gid) ? 'Купить · ' + price(f.gid) : '🔒 Закрыто');
     }
@@ -13835,7 +13986,7 @@ window.GD_RC_VEHICLES = [
       const M = c.M, k = WHEEL_R - BIKE140.VR_UNITS, hub = side => { const w = wheelDrawPos(side), n = normalAt(w.x); return new THREE.Vector3((w.x - n.nx * k) * M, -(w.y - n.ny * k) * M, 0); };
       g140.updateMatrixWorld(true); const hubF = o.root.worldToLocal(hub(1)), hubR = o.root.worldToLocal(hub(-1));
       const spin = wheelSpin * VIS_R / BIKE140.VR_UNITS;
-      drv140.set({ spin, travelF: hubF.clone().sub(new THREE.Vector3(0.64, 0, 0)).dot(AX140), travelR: hubR.y, steer: 0 });
+      drv140.set({ spin, travelF: tcFrame ? tcFrame.compression[1]/AX140.y : hubF.clone().sub(new THREE.Vector3(0.64, 0, 0)).dot(AX140), travelR: tcFrame ? tcFrame.compression[0] : hubR.y, steer: 0 });
       if (chainMat) chainMat.map.offset.x = drv140.chainOffset(spin);
       return true;
     }
@@ -13851,7 +14002,7 @@ window.GD_RC_VEHICLES = [
       const M = c.M, hub = (side, k) => { const w = wheelDrawPos(side), n = normalAt(w.x); return new THREE.Vector3((w.x - n.nx * k) * M, -(w.y - n.ny * k) * M, 0); };
       g220.updateMatrixWorld(true); const hubF = o.root.worldToLocal(hub(1, WHEEL_R - BIKE220.VR_UNITS_F)), hubR = o.root.worldToLocal(hub(-1, WHEEL_R - BIKE220.VR_UNITS_R));
       const spinF = wheelSpin * VIS_R / BIKE220.VR_UNITS_F, spinR = wheelSpin * VIS_R / BIKE220.VR_UNITS_R;
-      drv220.set({ spin: spinF, spinR, travelF: hubF.clone().sub(new THREE.Vector3(0.64, 0, 0)).dot(AX220), travelR: hubR.y, steer: 0 });
+      drv220.set({ spin: spinF, spinR, travelF: tcFrame ? tcFrame.compression[1]/AX220.y : hubF.clone().sub(new THREE.Vector3(0.64, 0, 0)).dot(AX220), travelR: tcFrame ? tcFrame.compression[0]-.011 : hubR.y, steer: 0 });
       if (chain220) chain220.map.offset.x = drv220.chainOffset(spinR);
       return true;
     }
@@ -13866,7 +14017,7 @@ window.GD_RC_VEHICLES = [
       const M = c.M, k = WHEEL_R - BIKE175.VR_UNITS, hub = side => { const w = wheelDrawPos(side), n = normalAt(w.x); return new THREE.Vector3((w.x - n.nx * k) * M, -(w.y - n.ny * k) * M, 0); };
       g175.updateMatrixWorld(true); const hubF = o.root.worldToLocal(hub(1)), hubR = o.root.worldToLocal(hub(-1));
       const spin = wheelSpin * VIS_R / BIKE175.VR_UNITS;
-      drv175.set({ spin, travelF: hubF.clone().sub(new THREE.Vector3(0.64, 0, 0)).dot(AX175), travelR: hubR.y, steer: 0 });
+      drv175.set({ spin, travelF: tcFrame ? tcFrame.compression[1]/AX175.y : hubF.clone().sub(new THREE.Vector3(0.64, 0, 0)).dot(AX175), travelR: tcFrame ? tcFrame.compression[0] : hubR.y, steer: 0 });
       if (chain175) chain175.map.offset.x = drv175.chainOffset(spin);
       return true;
     }
@@ -14094,7 +14245,13 @@ SFX7.meta.mxIdle={gain:4.15,loop:true};SFX7.meta.mxRev={gain:6,loop:true};SFX7.m
     const v = gdV7.getVehicle(), active = typeof mode !== 'undefined' && mode === 'play' && !paused;
     const kmh = Math.abs(bike.vx) / 50 * 3.6, P = active ? safe(() => gdV7.getPose(), null) : null, st = safe(() => gdV7.stats(), null) || {}, inp = safe(() => gdV7.input(), {}) || {};
     const want = {};
-    if (active && v === 'moto' && engOn) { want.mxIdle=want.mxRev=1; const k=Math.min(1,.72*engSp+.28*engThr), r=Math.min(1,k*1.55), pitch=[1.08,1,.93,.9][GD_LEAGUE]||1; loopTo('mxIdle',true,pitch*(.95+.62*k),Math.sqrt(1-r));loopTo('mxRev',true,pitch*(.76+.54*k),Math.sqrt(r)*(.55+.45*engThr)); }
+    if(active && v==='moto' && engOn && gdSim?.transmission) {
+      const box=gdSim.transmission, k=Math.max(0,Math.min(1,(box.rpm-1450)/8300));
+      const r=Math.min(1,k*2.1), drive=(.54+.46*engThr)*(.64+.36*box.clutch);
+      want.mxIdle=want.mxRev=1;
+      loopTo('mxIdle',true,.96+.85*k,Math.sqrt(1-r));
+      loopTo('mxRev',true,.71+.81*k,Math.sqrt(r)*drive);
+    } else if (active && v === 'moto' && engOn) { want.mxIdle=want.mxRev=1; const k=Math.min(1,.72*engSp+.28*engThr), r=Math.min(1,k*1.55), pitch=[1.08,1,.93,.9][GD_LEAGUE]||1; loopTo('mxIdle',true,pitch*(.95+.62*k),Math.sqrt(1-r));loopTo('mxRev',true,pitch*(.76+.54*k),Math.sqrt(r)*(.55+.45*engThr)); }
     if (active && v !== 'moto') {
       const mv = kmh > 1.5;
       if (v === 'cart') { const r = P && P.runner, run = r && r.state !== 'riding' && r.speed > 20;
@@ -14326,3 +14483,60 @@ window.firstGasMaster = (() => {
     }
   };
 })();
+
+
+// Independent display. Physics owns all shift decisions.
+(()=>{
+ const help=document.createElement('button');help.id='atFree';help.textContent='Вернуть на трассу';help.hidden=true;document.body.appendChild(help);
+ let anchor=0,held=0;
+ function free(){
+   if(mode!=='play'||!gdSim?.recover)return;
+   gdSim.recover();gdAcc=gdLeanAcc=0;gdCur=gdSnap();gdPrev=gdCur;gdApply(1);maxX=bike.x;stuckT=0;cam.x=null;GDTricks.detector.reset();
+   held=0;help.hidden=true;if(paused)togglePause()
+ }
+ window.atRecover=free;help.onclick=free;
+ for(const ev of ['pointerdown','pointerup','touchstart','touchend','click'])help.addEventListener(ev,e=>e.stopPropagation());
+ setInterval(()=>{
+  if(mode!=='play'||paused||!started||!gdSim?.transmission){held=0;help.hidden=true;return}
+  if(!gdCur)return;const x=gdCur[0].x;
+  if(!held||Math.abs(x-anchor)>48){anchor=x;held=1}else held++;
+  help.hidden=held<10;
+ },200);
+ const hud=document.createElement('div');
+ hud.id='at4Dash';
+ hud.innerHTML='<div class="gear">1</div><div class="meter"><div class="values"><span>AT4</span><b>0</b><small>КМ/Ч</small></div><div class="segments">'+Array.from({length:20},(_,i)=>'<i style="--ink:'+(i<14?'#5ff1d2':i<17?'#ffc94e':'#ff6651')+'"></i>').join('')+'</div><div class="rpm">1 450 ОБ/МИН</div></div>';
+ hud.hidden=true;hud.setAttribute('aria-label','Передача, скорость и обороты двигателя');
+ const css=document.createElement('style');
+ css.textContent=`
+ body:has(#at4Dash:not([hidden])) #gdf-chip.show{top:calc(env(safe-area-inset-top,0px) + 71px);font-size:13px;padding:4px 10px;pointer-events:none}
+ #atFree:not([hidden]){position:fixed;top:calc(env(safe-area-inset-top,0px) + 108px);left:50%;transform:translateX(-50%);color:white;background:#163857ed;border:1px solid #8df6ef;border-radius:18px;padding:9px 15px;font:bold 14px system-ui;z-index:50;touch-action:manipulation}
+ @media(max-aspect-ratio:6/5){body:has(#at4Dash:not([hidden])) #gdf-chip.show{top:142px}#atFree:not([hidden]){top:181px}}
+ #at4Dash{position:fixed;top:calc(env(safe-area-inset-top,0px) + 7px);left:50%;transform:translateX(-50%);pointer-events:none;z-index:16;color:#fff;background:linear-gradient(158deg,#1a304fef,#091328ef);border:1px solid #bacfed70;border-radius:1.1em;font:800 clamp(9px,2.5vmin,14px)/1 system-ui;font-variant-numeric:tabular-nums;box-shadow:0 .2em .7em #0005;padding:.48em .75em .48em .52em;align-items:center;gap:.73em}
+ #at4Dash:not([hidden]){display:flex}#at4Dash .gear{display:grid;place-items:center;width:1.25em;height:1.34em;color:#152039;font-size:2em;font-style:italic;font-weight:950;background:linear-gradient(#ffe278,#ff991d);border-radius:.34em;border:1px solid #ffeda5}
+ #at4Dash .meter{width:9em}#at4Dash .values{display:flex;align-items:baseline;gap:.3em}
+ #at4Dash span,#at4Dash small,#at4Dash .rpm{font-size:.72em;letter-spacing:.04em;color:#c7d6eb}
+ #at4Dash b{margin-left:auto;font-size:1.33em}#at4Dash .segments{display:flex;gap:2px;height:.47em;transform:skewX(-14deg);margin:.29em 0}
+ #at4Dash i{flex:1;background:#445775;border-radius:1px}#at4Dash i.lit{background:var(--ink)}
+ #at4Dash .rpm{text-align:right}#at4Dash.shift .gear{background:#8cffe2}
+ @media(max-aspect-ratio: 6/5){#at4Dash{top:calc(env(safe-area-inset-top,0px) + 74px);font-size:10px}}
+ `;
+ document.head.appendChild(css);document.body.appendChild(hud);
+ let last=-100;
+ const gear=hud.querySelector('.gear'),speed=hud.querySelector('b'),rpm=hud.querySelector('.rpm'),bars=hud.querySelectorAll('i');
+ function tick(t){
+  requestAnimationFrame(tick);
+  const box=gdSim?.transmission;
+  hud.hidden=mode!=='play'||paused||!box;
+  if(hud.hidden || t-last<45)return;
+  last=t;
+  hud.querySelector('.values span').textContent=[140,175,220][GD_LEAGUE]+' • AT4';
+  gear.textContent=box.gear===-1?'R':String(box.gear);
+  hud.classList.toggle('shift',box.shift>0);
+  speed.textContent=started ? Math.round(3.6*Math.abs(box.road)) : 0;
+  rpm.textContent=(Math.round(box.rpm/50)*50).toLocaleString('ru-RU')+' ОБ/МИН';
+  const fill=Math.round(box.rpm/500);
+  bars.forEach((v,i)=>v.classList.toggle('lit',i<fill));
+ }
+ requestAnimationFrame(tick)
+})();
+
