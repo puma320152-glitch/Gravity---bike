@@ -96,16 +96,18 @@
 <meta name="theme-color" content="#2f8fff">
 <meta name="apple-mobile-web-app-title" content="Tilt Crest">
 <link rel="icon" type="image/png" href="./icons/favicon-32.png">
+<link rel="author" href="./i95-drive/routes.html" title="Авторы 3D-участков">
 </head>
 <body>
 <canvas id="gl"></canvas>
 <canvas id="game"></canvas>
 <!-- PWA: регистрация service worker (офлайн-режим) -->
 <script src="game.js?v=955mix"></script>
+<script src="campaign-roads-v1.js"></script>
 <script>
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
   window.addEventListener('load', function () {
-    (function(){ var had = !!navigator.serviceWorker.controller; navigator.serviceWorker.addEventListener('controllerchange', function () { try { if (had && !sessionStorage.getItem('gd_sw_reload_955mix')) { sessionStorage.setItem('gd_sw_reload_955mix', '1'); location.reload(); } } catch (e) {} }); })(); navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(function (reg) { try { reg.update().catch(function () {}); } catch (e) {} }).catch(function (e) { console.warn('SW не зарегистрирован:', e); });
+    (function(){ var had = !!navigator.serviceWorker.controller; navigator.serviceWorker.addEventListener('controllerchange', function () { try { if (had && !sessionStorage.getItem('gd_sw_reload_road1')) { sessionStorage.setItem('gd_sw_reload_road1', '1'); location.reload(); } } catch (e) {} }); })(); navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(function (reg) { try { reg.update().catch(function () {}); } catch (e) {} }).catch(function (e) { console.warn('SW не зарегистрирован:', e); });
   });
 }
 </script>

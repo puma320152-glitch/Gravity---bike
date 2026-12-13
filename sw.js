@@ -14,6 +14,7 @@ const ASSETS = [
   './icons/icon-maskable-512.png',
   './icons/favicon-32.png',
   './game.js',
+  './campaign-roads-v1.js',
   './living/cast.webp',
   './first-gas/valley.webp',
   ...[0,1,2,3].map(i => './first-gas/bank' + i + '.webp'),
@@ -25,14 +26,27 @@ const ASSETS = [
   ...['Bark_NormalTree', 'Bark_NormalTree_Normal', 'Leaves_NormalTree_C', 'Leaf_Pine_C', 'Leaves_TwistedTree_C'].map((n) => './nature/' + n + '.png'),
 ];
 
-self.addEventListener('install', (e) => {
-  e.waitUntil(
-    caches.open(CACHE)
-      .then((c) => Promise.all(ASSETS.map((u) => c.add(new Request(u, { cache: 'reload' })).catch(() => {}))))
-      .then(() => self.skipWaiting())
-  );
+// Keep downloaded seasons on the device. Only activate the new shell as a complete pair.
+self.addEventListener('install', e=>{
+ e.waitUntil((async()=>{
+  const cache=await caches.open(CACHE);
+  const get=async name=>{
+   const r=await fetch(new Request(name,{cache:'reload'}));
+   if(!r.ok)throw Error(name);
+   return r;
+  };
+  const moduleName='./campaign-roads-v1.js';
+  const [page,module]=await Promise.all([get('./index.html'),get(moduleName)]);
+  if(!(await page.clone().text()).includes('campaign-roads-v1.js')||!/javascript/i.test(module.headers.get('Content-Type')||''))throw Error('Incomplete rollout');
+  await cache.put(moduleName,module);
+  await Promise.all(ASSETS.filter(f=>!['./','./index.html',moduleName].includes(f)).map(async f=>{
+    if(!await cache.match(f))await cache.add(new Request(f,{cache:'reload'})).catch(()=>{});
+  }));
+  await cache.put('./',page.clone());
+  await cache.put('./index.html',page);
+  await self.skipWaiting();
+ })());
 });
-
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
@@ -73,7 +87,7 @@ self.addEventListener('fetch', (e) => {
         const page = (await cache.match('./index.html')) || (await cache.match('./'));
         if (page) {
           // Обновление в фоне, пока есть сеть
-          e.waitUntil(fetch(new Request('./index.html', { cache: 'reload' })).then((r) => r && r.ok && cache.put('./index.html', r)).catch(() => {}));
+          e.waitUntil(fetch(new Request('./index.html', { cache: 'reload' })).then(async r=>{if(r.ok&&(await r.clone().text()).includes('campaign-roads-v1.js'))await cache.put('./index.html',r)}).catch(() => {}));
           return page;
         }
         try { const r = await fetch(req); if (r && r.ok) cache.put('./index.html', r.clone()); return r; } catch (err) {
@@ -92,3 +106,4 @@ self.addEventListener('fetch', (e) => {
     })
   );
 });
+
