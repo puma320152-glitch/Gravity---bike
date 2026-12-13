@@ -14052,7 +14052,7 @@ window.firstGasMaster = (() => {
   if (!T) return null;
   const preferHD = new URLSearchParams(location.search).get('detail') !== '36';
   const zoom = 1.135;
-  const classicView = new URLSearchParams(location.search).get('camera') === 'classic';
+  const framing = new URLSearchParams(location.search).get('camera');
   const view = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 90);
   const group = new T.Group(), cache = new Map(), unavailable = new Set();
   const loader = new T.TextureLoader();
@@ -14218,10 +14218,14 @@ window.firstGasMaster = (() => {
     let hidden = [];
     try {
       const a = camera.aspect;
-      const width = classicView ? Math.min(26, a <= 1 ? Math.min(8, 15*a) : Math.max(13, 4.82*a)) : Math.min(26, 15 * a, Math.max(a * 10.8, a < 1 ? 9 : 18)) / zoom;
+      const classicWidth = Math.min(26, a <= 1 ? Math.min(8, 15*a) : Math.max(13, 4.82*a));
+      const wideWidth = Math.min(26, 15 * a, Math.max(a * 10.8, a < 1 ? 9 : 18)) / zoom;
+      const mix = framing === 'classic' ? 1 : framing === 'mid' ? .5 : 0;
+      const width = 1 / (mix / classicWidth + (1 - mix) / wideWidth);
+      const offsetY = width * (mix * .15 / classicWidth + (1 - mix) * .78 / wideWidth);
       const height = width / a;
       const cx = camLook.x + camera.position.x - camPos.x;
-      const cy = camLook.y + (classicView ? .15 : .78) + camera.position.y - camPos.y;
+      const cy = camLook.y + offsetY + camera.position.y - camPos.y;
       if (cx - width / 2 < -16 || cx + width / 2 > 42*course.tiles.length - 16 || (current === 0 && cy - height / 2 < -12.45)) { reveal(); return false; }
       view.position.set(cx, cy, 16);
       view.left = -width / 2; view.right = width / 2;
