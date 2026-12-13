@@ -8542,7 +8542,7 @@ const MODES = [
       chipTxt = parts.join(' · ');
     } else if (m === 'menu' && F.kind === 'timeattack') chipTxt = 'Режим «На время»: цель — золото';
     if (chip._t !== chipTxt) { chip.lastChild.textContent = chipTxt; if (chip._t && chipTxt) { chip.classList.remove('bump'); void chip.offsetWidth; chip.classList.add('bump'); } chip._t = chipTxt; }
-    chip.classList.toggle('show', !!(chipTxt && !anyModal()));
+    chip.classList.toggle('show', !!(chipTxt && !paused && !anyModal()));
     const ps = document.getElementById('gdf-play-sub'); if (ps && m === 'menu') { const t = (F.kind==='arcade'?'Аркада · '+arcadeOptions[window.arcadeSkill][0]:`Уровень ${(g.lvl() || 0) + 1}`); if (ps._t !== t) { ps.textContent = t; ps._t = t; } }
     chip.style.top = m==='play' && gdSim?.transmission && !paused ? (innerWidth/innerHeight<=1.2?'calc(142px + var(--sat,0px))':'calc(71px + var(--sat,0px))') : (m === 'play' || m === 'crash') ? (innerHeight > innerWidth ? 'calc(104px + var(--sat,0px))' : 'calc(14px + var(--sat,0px))') : '';
   }
@@ -14794,12 +14794,17 @@ async function makeFour(model){
 #pitCrew{position:absolute;top:max(9px,env(safe-area-inset-top));left:max(10px,env(safe-area-inset-left));display:grid;grid-template-columns:repeat(2,auto);gap:5px}
 #pitCrew button,#crewClose{font:700 clamp(10px,2.3vh,14px) system-ui;color:#edf4ff;background:#111e36;border:1px solid #7088b0;padding:2px 2px 3px;border-radius:10px;box-shadow:0 3px 10px #05091b88}
 #pitCrew i,#crewClose i{display:block;border-radius:8px;width:clamp(46px,min(13vh,7.6vw),94px);aspect-ratio:1;background:url('./living/roster.jpg') 0 0/200% 200%}
-#pitCrew [aria-pressed=true]{background:#ffb031;color:#341904;border-color:#fff0bc;box-shadow:0 0 12px #ffa52a80}
+@media(orientation:landscape){
+ #pitCrew #pitPaint{position:fixed;right:max(9px,env(safe-area-inset-right));top:max(65px,14vh);padding:7px 10px;font-size:clamp(11px,2.6vh,15px);background:linear-gradient(135deg,#24416b,#12203c);border-color:#99b8e9}
+ #v7gar .ar{top:max(56%,calc(26vh + 96px))}
+ }
+ @media(orientation:landscape) and (max-height:360px){#pitCrew i{max-width:36px}#v7gar #pitCrew{gap:2px}#v7gar .ar{max-height:42px;line-height:35px;top:60%}}
+ #pitCrew [aria-pressed=true]{background:#ffb031;color:#341904;border-color:#fff0bc;box-shadow:0 0 12px #ffa52a80}
 #crewClose{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:8;font-size:18px;box-shadow:0 0 0 200vmax #020819d9}
 #pitCrew #kitSwitch{grid-column:1/-1;min-height:32px;padding:4px 1px;color:#fff;background:#0a1c37ef;border-width:2px;box-shadow:none;cursor:pointer}
 #crewClose i{width:74vmin}#v7gar #v7gd{display:none}
 @media(orientation:portrait){#pitCrew{grid-template-columns:repeat(4,auto);top:25%;left:50%;transform:translateX(-50%)}#pitCrew i{width:15vw}}
-@media(orientation:landscape) and (max-height:465px){#v7gar .ar{top:51%;height:52px;line-height:42px;width:44px}#pitCrew i{width:clamp(38px,12vh,57px)}#pitCrew button{font-size:10px}#pitCrew{gap:3px}#v7gar .cr{font-size:8px}}#v7gar #pitMode{bottom:6vh;right:max(8px,env(safe-area-inset-right));height:clamp(38px,10vh,50px);gap:7px;font-size:13px}#pitMode svg{width:18px;height:18px}#pitMode.active{border-color:#67edd5!important;color:#94fce5!important}@media(orientation:portrait){#v7gar #pitMode{bottom:17%;font-size:11px;padding:0 6px}#pitMode svg{display:none}}`;
+@media(orientation:landscape) and (max-height:465px){#v7gar .ar{top:57%;height:52px;line-height:42px;width:44px}#pitCrew i{width:clamp(38px,12vh,57px)}#pitCrew button{font-size:10px}#pitCrew{gap:3px}#v7gar .cr{font-size:8px}}#v7gar #pitMode{bottom:6vh;right:max(8px,env(safe-area-inset-right));height:clamp(38px,10vh,50px);gap:7px;font-size:13px}#pitMode svg{width:18px;height:18px}#pitMode.active{border-color:#67edd5!important;color:#94fce5!important}@media(orientation:portrait){#v7gar #pitMode{bottom:17%;font-size:11px;padding:0 6px}#pitMode svg{display:none}}`;
     document.head.appendChild(css2);
 function pitPanel(id){
  const garage=el;if(!garage||id==='unicycle'||garage.querySelector('.tc-pit'))return;
@@ -14973,7 +14978,7 @@ function pitPanel(id){
       const group=document.createElement('div');group.id='pitCrew';el.appendChild(group);
       const gear=document.createElement('button');gear.id='kitSwitch';gear.type='button';group.appendChild(gear);
       gear.onclick=()=>{LSs('tc:gear:'+DRV_ID,!gearOn(DRV_ID));label();seatDrivers()};
-      const paintBtn=document.createElement('button');paintBtn.type='button';paintBtn.textContent='Раскраски';paintBtn.style.cssText='grid-column:1/-1;min-height:31px';paintBtn.onclick=()=>window.tcClub.open(3);group.append(paintBtn);
+      const paintBtn=document.createElement('button');paintBtn.id='pitPaint';paintBtn.type='button';paintBtn.textContent='Раскраски';paintBtn.style.cssText='grid-column:1/-1;min-height:31px';paintBtn.onclick=()=>window.tcClub.open(3);group.append(paintBtn);
       const zoom=document.createElement('button');zoom.id='crewClose';zoom.hidden=true;el.appendChild(zoom);
       zoom.onclick=()=>zoom.hidden=true;
       names.forEach((name,i)=>{
@@ -16385,7 +16390,7 @@ function extraTrack(i){
    box.querySelectorAll('button').forEach(b=>b.onclick=()=>{
      const d=b.dataset;
      if(d.exit!=null)return box.close();
-     if(d.page!=null){tab=+d.page;render();return}
+     if(d.page!=null){if(+d.page!==3&&document.getElementById('v7gx')?.offsetWidth)document.getElementById('v7gx').click();tab=+d.page;render();return}
      if(d.tasks!=null){box.close();window.gdV6.openQuests();return}
      if(d.arc!=null){box.close();window.gdFeatures.openModes();document.querySelector('[data-mode="arcade"]')?.click();return}
      if(d.stage!=null&&count>=needs[+d.stage]){box.close();window.gdFeatures.startExtra(extraTrack(+d.stage));return}
