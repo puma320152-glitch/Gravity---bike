@@ -6764,7 +6764,7 @@ const R3 = (function () {
     if (photoMesh) { photoMesh.position.set(camera.position.x, camera.position.y - 430 * Math.tan(SKY_DROP), camera.position.z); photoMesh.rotation.y = -camera.position.x * 0.0007; }
     if (closeup) { camera.position.set(bx + closeup[0], by + closeup[1], closeup[2]); camera.lookAt(bx + (closeup[3] || 0.1), by + 0.3, 0); sun.position.set(bx - 3, by + 8, 7); sun.target.position.set(bx, by, 0); }
     if (window.__rcHook) { try { window.__rcHook({ scene, camera, M, dt, bikeG, bikeParts: __rcBikeParts, riderParts: __rcRiderParts }); } catch (e) { if (!window.__rcHookErr) { window.__rcHookErr = String(e); console.error('v7_rc hook', e); } } }   // v7_rc
-    if (setIdx === 1 && lvl >= 0 && lvl < 2 && mode !== 'menu' && !closeup && window.firstGasMaster &&
+    if (setIdx === 1 && lvl >= 0 && lvl < 3 && mode !== 'menu' && !closeup && window.firstGasMaster &&
       window.firstGasMaster({ scene, renderer, camera, camLook, trackG, skyMesh, skyGroup, photoMesh, camPos })) return;
     renderer.render(scene, camera);
   }
@@ -6793,7 +6793,7 @@ const CRASH_AUTO = 4.5;          // авто-перезапуск после а�
 function loop(now) {
   let dt = (now - last) / 1000; last = now;
   if (dt > 0.1) dt = 0.1;                                 // защита от скачков после сворачивания вкладки
-  const loadingTrack = window.firstGasLoading?.(R3.ok && mode !== 'menu' && setIdx === 1 && lvl >= 0 && lvl < 2);
+  const loadingTrack = window.firstGasLoading?.(R3.ok && mode !== 'menu' && setIdx === 1 && lvl >= 0 && lvl < 3);
   const inp = readInput();
   if (!loadingTrack && mode !== 'menu' && !paused) {
     acc += dt;
@@ -14052,12 +14052,13 @@ window.firstGasMaster = (() => {
   if (!T) return null;
   const preferHD = new URLSearchParams(location.search).get('detail') !== '36';
   const zoom = 1.135;
+  const classicView = new URLSearchParams(location.search).get('camera') === 'classic';
   const view = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 90);
   const group = new T.Group(), cache = new Map(), unavailable = new Set();
   const loader = new T.TextureLoader();
   const valley = 'valley';
   const highKey = i => 'master72-' + i;
-  const courses = [{"tiles":[[0,25],[0,25],[0,25],[0,25],[0,25],[0,25],[0,25],[0,25]],"end":285.8,"folder":"./first-gas/"},{"tiles":[[2.5,25],[1,28],[-0.5,33],[-7,34],[-12.5,33],[-15,30],[-13.5,27]],"end":247.6,"folder":"./season1/2/"}];
+  const courses = [{"tiles":[[0,25],[0,25],[0,25],[0,25],[0,25],[0,25],[0,25],[0,25]],"end":285.8,"folder":"./first-gas/"},{"tiles":[[2.5,25],[1,28],[-0.5,33],[-7,34],[-12.5,33],[-15,30],[-13.5,27]],"end":247.6,"folder":"./season1/2/"},{"tiles":[[2,28],[1.5,29],[-0.5,33],[-3.5,29],[-5,32],[-7,28],[-10.5,39],[-16.5,27]],"end":285.9,"folder":"./season1/3/"}];
   let current = -1, course = courses[0];
   const lowKey = i => 'bank' + (current === 0 ? Math.floor(i / 2) : i);
   const indexAt = x => Math.max(0, Math.min(course.tiles.length-1, Math.floor((x + 16) / 42)));
@@ -14123,7 +14124,7 @@ window.firstGasMaster = (() => {
   function idle() {
     const left = lastUse + 6000 - performance.now();
     // A suspended phone tab can go seconds without animation frames mid-race.
-    if (!failed && mode !== 'menu' && setIdx === 1 && lvl >= 0 && lvl < 2) timer = setTimeout(idle, 6000);
+    if (!failed && mode !== 'menu' && setIdx === 1 && lvl >= 0 && lvl < 3) timer = setTimeout(idle, 6000);
     else if (left > 0) timer = setTimeout(idle, Math.ceil(left));
     else { release(); timer = 0; }
   }
@@ -14217,10 +14218,10 @@ window.firstGasMaster = (() => {
     let hidden = [];
     try {
       const a = camera.aspect;
-      const width = Math.min(26, 15 * a, Math.max(a * 10.8, a < 1 ? 9 : 18)) / zoom;
+      const width = classicView ? Math.min(26, a <= 1 ? Math.min(8, 15*a) : Math.max(13, 4.82*a)) : Math.min(26, 15 * a, Math.max(a * 10.8, a < 1 ? 9 : 18)) / zoom;
       const height = width / a;
       const cx = camLook.x + camera.position.x - camPos.x;
-      const cy = camLook.y + .78 + camera.position.y - camPos.y;
+      const cy = camLook.y + (classicView ? .15 : .78) + camera.position.y - camPos.y;
       if (cx - width / 2 < -16 || cx + width / 2 > 42*course.tiles.length - 16 || (current === 0 && cy - height / 2 < -12.45)) { reveal(); return false; }
       view.position.set(cx, cy, 16);
       view.left = -width / 2; view.right = width / 2;
