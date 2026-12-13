@@ -1,6 +1,6 @@
 // Service worker для PWA «Gravity Bike»: всё берём из кэша, сеть — только если в кэше нет.
 // Имя кэша содержит версию: при новой сборке build_pwa.sh меняет v7_2-202612100508-492b2fe9, старые кэши удаляются.
-const VERSION = 'v9_3-season2-master-4-20261213';
+const VERSION = 'v9_3-season2-mx-6-20261213';
 const CACHE = 'gravity-bike-3d7-' + VERSION;
 // v7_6: models-core.bin (≈2 МБ) — в предзагрузке; полный models.bin (11 МБ) докачивается позже и кэшируется при первом запросе. v7_5: гараж с прокачкой. v7_3: игра разбита на game.js и models.bin — все файлы в списке, чтобы работали без сети.
 // Все пути относительные — работает и в подпапке GitHub Pages
@@ -44,6 +44,25 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
+  const base = new URL(self.registration.scope).pathname;
+  if (!url.pathname.startsWith(base)) return;
+  const path = url.pathname.slice(base.length);
+  if (path.startsWith('first-gas-test/') || (req.mode==='navigate' && path && path!=='index.html')) return;
+  if (path==='game.js') {
+    e.respondWith((async()=>{
+      const cache=await caches.open(CACHE);
+      try {
+        const response=await fetch(new Request(req,{cache:'reload',signal:AbortSignal.timeout(12000)}));
+        if(response.ok && /javascript/i.test(response.headers.get('Content-Type')||'')){
+          const clone=response.clone();
+          e.waitUntil(cache.put('./game.js',clone).catch(()=>{}));
+          return response;
+        }
+      }catch{}
+      return (await cache.match('./game.js')) || fetch(req);
+    })());
+    return;
+  }
   e.respondWith(
     caches.open(CACHE).then(async (cache) => {
       // Открытые страницы (в т.ч. «./» и «./index.html») — отдаём сохранённую index.html
