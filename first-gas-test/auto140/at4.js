@@ -5267,7 +5267,8 @@ let gdWorld = GDObjects.createWorld(), gdLevelKey = null, gdLevelCbs = [], gdLea
 
   function createBike(track, opts) {
     const agile=!!opts?.automatic && !new URLSearchParams(location.search).has('classic');
-    if(agile)opts={...opts,...(new URLSearchParams(location.search).has('lite')?{gravity:8.8}:{gravity:7.2,bodyMass:118}),bodyInertia:32,leanTorque:390,airDamp:82};
+    const soft=agile&&!new URLSearchParams(location.search).has('lite');
+    if(agile)opts={...opts,...(soft?{gravity:7.2,bodyMass:118}:{gravity:8.8}),bodyInertia:32,leanTorque:390,airDamp:82};
     const P = Object.assign({}, DEFAULTS, opts || {});
     const st = {
       x: 0, y: 0, a: 0, vx: 0, vy: 0, w: 0,                 // корпус
@@ -5359,11 +5360,12 @@ let gdWorld = GDObjects.createWorld(), gdLevelKey = null, gdLevelCbs = [], gdLea
       if (st.onGround[0] && gas) tqB += (st.box ? Math.max(0,st.box.torque/P.engineTorque) : st.motor) * P.wheelieTorque * (1 - Math.min(1, Math.abs(st.ww[0]) / P.maxWheelOmega)) * Math.max(0, 1 - Math.max(0, st.a) / 0.75);   // нос вверх при разгоне
 
       // наклон: рывок корпуса, как руками, плюс успокоение вращения
+      const weightShift=soft?Math.min(1,0.08+(1-0.08)*Math.max(0,Math.abs(st.vx)-1)/5.8):1;
       if(agile && !st.onGround[0] && !st.onGround[1]){
         const same=st.w*lean>0;
-        const ramp=same ? Math.min(1,Math.max(0,(8.2-Math.abs(st.w))/2)) : 1;
-        tqB+=lean*865*ramp - (lean ? 12 : 8)*st.w;
-      }else tqB += lean * P.leanTorque - P.leanDamp * st.w * (lean ? 0.2 : 0.5);
+        const ramp=same ? Math.min(1,Math.max(0,((soft?7.35:8.2)-Math.abs(st.w))/2)) : 1;
+        tqB+=lean*(soft?760:865)*ramp*(soft?Math.min(1,0.08+0.2*Math.max(0,Math.abs(st.vx)-1)):1) - (lean ? 12 : 8)*st.w;
+      }else tqB += lean * weightShift * P.leanTorque - P.leanDamp * st.w * (lean ? 0.2 : 0.5);
       if (!lean && !st.onGround[0] && !st.onGround[1]) tqB -= P.airDamp * st.w;   // v9.2: в воздухе без наклона не «клюёт» носом сам
 
       // интегрирование (полунеявный Эйлер)
