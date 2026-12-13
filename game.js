@@ -6831,7 +6831,7 @@ const R3 = (function () {
     if (photoMesh) { photoMesh.position.set(camera.position.x, camera.position.y - 430 * Math.tan(SKY_DROP), camera.position.z); photoMesh.rotation.y = -camera.position.x * 0.0007; }
     if (closeup) { camera.position.set(bx + closeup[0], by + closeup[1], closeup[2]); camera.lookAt(bx + (closeup[3] || 0.1), by + 0.3, 0); sun.position.set(bx - 3, by + 8, 7); sun.target.position.set(bx, by, 0); }
     if (window.__rcHook) { try { window.__rcHook({ scene, camera, M, dt, bikeG, bikeParts: __rcBikeParts, riderParts: __rcRiderParts }); } catch (e) { if (!window.__rcHookErr) { window.__rcHookErr = String(e); console.error('v7_rc hook', e); } } }   // v7_rc
-    if (setIdx === 1 && lvl >= 0 && lvl < 9 && mode !== 'menu' && !closeup && window.firstGasMaster &&
+    if (setIdx === 1 && lvl >= 0 && lvl < 10 && mode !== 'menu' && !closeup && window.firstGasMaster &&
       window.firstGasMaster({ scene, renderer, camera, camLook, trackG, skyMesh, skyGroup, photoMesh, camPos })) return;
     renderer.render(scene, camera);
   }
@@ -6860,7 +6860,7 @@ const CRASH_AUTO = 4.5;          // авто-перезапуск после а�
 function loop(now) {
   let dt = (now - last) / 1000; last = now;
   if (dt > 0.1) dt = 0.1;                                 // защита от скачков после сворачивания вкладки
-  const loadingTrack = window.firstGasLoading?.(R3.ok && mode !== 'menu' && setIdx === 1 && lvl >= 0 && lvl < 9);
+  const loadingTrack = window.firstGasLoading?.(R3.ok && mode !== 'menu' && setIdx === 1 && lvl >= 0 && lvl < 10);
   const inp = readInput();
   if (!loadingTrack && mode !== 'menu' && !paused) {
     acc += dt;
@@ -14119,36 +14119,12 @@ window.firstGasMaster = (() => {
   if (!T) return null;
   const preferHD = new URLSearchParams(location.search).get('detail') !== '36';
   const zoom = 1.135;
-  const rideCamera = new T.PerspectiveCamera(38,1,.1,120);
-  let cameraButton;
-  function cameraControl(active) {
-    if (!active || (started && !paused) || mode !== 'play') {
-      if (cameraButton) cameraButton.hidden = true;
-      return;
-    }
-    if (!cameraButton) {
-      cameraButton = document.createElement('button');
-      cameraButton.type = 'button';
-      cameraButton.style.cssText = 'position:fixed;z-index:450;top:calc(env(safe-area-inset-top,0px) + max(56px,14vmin));right:calc(env(safe-area-inset-right,0px) + 3vw);padding:9px 14px;border-radius:18px;border:1px solid #ffffff8c;color:white;background:#102343d9;font:700 13px system-ui;touch-action:manipulation;box-shadow:0 3px 8px #14254244';
-      for (const event of ['pointerdown','pointerup','touchstart','touchend']) cameraButton.addEventListener(event,e=>e.stopPropagation());
-      cameraButton.onclick = e => {
-        e.stopPropagation();
-        framing = framing === 'ride' ? 'mid' : framing === 'mid' ? 'wide' : 'ride';
-        cameraControl(true);
-      };
-      document.body.appendChild(cameraButton);
-    }
-    cameraButton.hidden = false;
-    cameraButton.textContent = 'Камера · ' + ({ride:'Под углом', mid:'Сбоку', classic:'Близко', left:'Слева'})[framing] || 'Камера';
-    if (!['ride','mid','classic','left'].includes(framing)) cameraButton.textContent = 'Камера · Широко';
-  }
-  let framing = new URLSearchParams(location.search).get('camera');
   const view = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 90);
   const group = new T.Group(), cache = new Map(), unavailable = new Set();
   const loader = new T.TextureLoader();
   const valley = 'valley';
   const highKey = i => 'master72-' + i;
-  const courses = [{"tiles":[[0,25],[0,25],[0,25],[0,25],[0,25],[0,25],[0,25],[0,25]],"end":285.8,"folder":"./first-gas/"},{"tiles":[[2.5,25],[1,28],[-0.5,33],[-7,34],[-12.5,33],[-15,30],[-13.5,27]],"end":247.6,"folder":"./season1/2/"},{"tiles":[[2,28],[1.5,29],[-0.5,33],[-3.5,29],[-5,32],[-7,28],[-10.5,39],[-16.5,27]],"end":285.9,"folder":"./season1/3/"},{"tiles":[[-0.5,27],[-5.5,37],[-7,34],[-9,38],[-12.5,31],[-17.5,43],[-23,32],[-24,24]],"end":298.6,"folder":"./season1/4/"},{"tiles":[[2.5,29],[2.5,29],[-1.5,33],[-4.5,35],[-9,30],[-18,44],[-25,30],[-27.5,33],[-27.5,33]],"end":331.299,"folder":"./season1/5/"},{"tiles":[[0,26],[3,32],[0.5,37],[-10,34],[-17.5,35],[-17.5,29],[-19,28],[-18,30],[-15,24]],"end":327.4,"folder":"./season1/6/"},{"tiles":[[2,30],[-3,40],[-9,32],[-10,28],[-14.5,37],[-18.5,31],[-21,30],[-25.5,37],[-29,36],[-33.5,33]],"end":386,"folder":"./season1/7/"},{"tiles":[[0.5,25],[1.5,27],[-3.5,37],[-6,32],[-5.5,31],[-11,30],[-15,34],[-16,32],[-17.5,29],[-20,34],[-23,24]],"end":390.2,"folder":"./season1/8/"},{"tiles":[[4,28],[3.5,29],[-3.5,35],[-8.5,33],[-11.5,27],[-10,28],[-9.5,27],[-11.5,31],[-17.5,39],[-24,34],[-29,24]],"end":408.6,"folder":"./season1/9/"}];
+  const courses = [{"tiles":[[0,25],[0,25],[0,25],[0,25],[0,25],[0,25],[0,25],[0,25]],"end":285.8,"folder":"./first-gas/"},{"tiles":[[2.5,25],[1,28],[-0.5,33],[-7,34],[-12.5,33],[-15,30],[-13.5,27]],"end":247.6,"folder":"./season1/2/"},{"tiles":[[2,28],[1.5,29],[-0.5,33],[-3.5,29],[-5,32],[-7,28],[-10.5,39],[-16.5,27]],"end":285.9,"folder":"./season1/3/"},{"tiles":[[-0.5,27],[-5.5,37],[-7,34],[-9,38],[-12.5,31],[-17.5,43],[-23,32],[-24,24]],"end":298.6,"folder":"./season1/4/"},{"tiles":[[2.5,29],[2.5,29],[-1.5,33],[-4.5,35],[-9,30],[-18,44],[-25,30],[-27.5,33],[-27.5,33]],"end":331.299,"folder":"./season1/5/"},{"tiles":[[0,26],[3,32],[0.5,37],[-10,34],[-17.5,35],[-17.5,29],[-19,28],[-18,30],[-15,24]],"end":327.4,"folder":"./season1/6/"},{"tiles":[[2,30],[-3,40],[-9,32],[-10,28],[-14.5,37],[-18.5,31],[-21,30],[-25.5,37],[-29,36],[-33.5,33]],"end":386,"folder":"./season1/7/"},{"tiles":[[0.5,25],[1.5,27],[-3.5,37],[-6,32],[-5.5,31],[-11,30],[-15,34],[-16,32],[-17.5,29],[-20,34],[-23,24]],"end":390.2,"folder":"./season1/8/"},{"tiles":[[4,28],[3.5,29],[-3.5,35],[-8.5,33],[-11.5,27],[-10,28],[-9.5,27],[-11.5,31],[-17.5,39],[-24,34],[-29,24]],"end":408.6,"folder":"./season1/9/"},{"tiles":[[0,26],[3.5,33],[-1,42],[-7.5,29],[-5.5,33],[-8.5,35],[-11,30],[-9,28],[-12,32],[-19.5,33],[-21.5,29],[-18.5,35],[-20.5,39],[-28,24]],"end":528,"folder":"./season1/10/"}];
   let current = -1, course = courses[0];
   const lowKey = i => 'bank' + (current === 0 ? Math.floor(i / 2) : i);
   const indexAt = x => Math.max(0, Math.min(course.tiles.length-1, Math.floor((x + 16) / 42)));
@@ -14159,7 +14135,6 @@ window.firstGasMaster = (() => {
     cover = null;
   }
   window.firstGasLoading = active => {
-    cameraControl(active);
     if (!active) { entering = true; reveal(); return false; }
     if (current !== lvl) {
       release(); reveal(); unavailable.clear();
@@ -14215,7 +14190,7 @@ window.firstGasMaster = (() => {
   function idle() {
     const left = lastUse + 6000 - performance.now();
     // A suspended phone tab can go seconds without animation frames mid-race.
-    if (!failed && mode !== 'menu' && setIdx === 1 && lvl >= 0 && lvl < 9) timer = setTimeout(idle, 6000);
+    if (!failed && mode !== 'menu' && setIdx === 1 && lvl >= 0 && lvl < 10) timer = setTimeout(idle, 6000);
     else if (left > 0) timer = setTimeout(idle, Math.ceil(left));
     else { release(); timer = 0; }
   }
@@ -14311,9 +14286,8 @@ window.firstGasMaster = (() => {
       const a = camera.aspect;
       const classicWidth = Math.min(26, a <= 1 ? Math.min(8, 15*a) : Math.max(13, 4.82*a));
       const wideWidth = Math.min(26, 15 * a, Math.max(a * 10.8, a < 1 ? 9 : 18)) / zoom;
-      const mix = framing === 'classic' ? 1 : (framing === 'ride' || framing === 'mid' || framing === 'left') ? .5 : 0;
-      const width = 1 / (mix / classicWidth + (1 - mix) / wideWidth);
-      const offsetY = width * (mix * .15 / classicWidth + (1 - mix) * .78 / wideWidth);
+      const width = 2 / (1 / classicWidth + 1 / wideWidth);
+      const offsetY = width * (.075 / classicWidth + .39 / wideWidth);
       const height = width / a;
       const cx = camLook.x + camera.position.x - camPos.x;
       const cy = camLook.y + offsetY + camera.position.y - camPos.y;
@@ -14322,69 +14296,17 @@ window.firstGasMaster = (() => {
       view.left = -width / 2; view.right = width / 2;
       view.top = height / 2; view.bottom = -height / 2;
       view.updateProjectionMatrix();
-      // Oblique projection from the left. Keep the contact plane z=0 fixed.
-      if (framing === 'left') {
-        const sx = .30, sy = -.20;
-        const e = view.projectionMatrix.elements;
-        e[8] = e[0] * sx; e[9] = e[5] * sy;
-        e[12] += 16 * e[8]; e[13] += 16 * e[9];
-        view.projectionMatrixInverse.copy(view.projectionMatrix).invert();
-        // Cancel the shear for the baked valley and dirt planes only.
-        group.matrixAutoUpdate = false;
-        group.matrix.elements[8] = -sx;
-        group.matrix.elements[9] = -sy;
-        group.matrixWorldNeedsUpdate = true;
-      }
-      if (framing !== 'left' && !group.matrixAutoUpdate) { group.matrixAutoUpdate = true; group.updateMatrix(); }
-      const angled = framing === 'ride';
-      const lens = angled ? rideCamera : view;
-      const distance = Math.max(10, width * .72, height * 1.18);
-      if (angled) {
-        lens.aspect = a;
-        lens.fov = 360 / Math.PI * Math.atan(height / (2 * distance));
-        lens.position.set(-.32, .26, 1).normalize().multiplyScalar(distance);
-        lens.position.x += cx; lens.position.y += cy;
-        lens.lookAt(cx, cy, 0);
-        lens.updateProjectionMatrix();
-      }
-      const bg = prepare(cx, angled ? width * 1.52 : width, preferHD && renderer.capabilities.maxTextureSize >= Math.max(3040, ...course.tiles.map(t => t[1]*72)));
+      const bg = prepare(cx, width, preferHD && renderer.capabilities.maxTextureSize >= Math.max(3040, ...course.tiles.map(t => t[1]*72)));
       // During cold start keep the opaque cover until the selected bank is drawn.
       if (!bg) return !!cover;
       const span = Math.max(1.36 * width, 2.12 * height);
       bg.scale.set(span, span / 2, 1);
       bg.position.set(cx + (.5 - Math.max(0, Math.min(1, cx / (current === 0 ? 300 : course.end)))) * (span - width) * .95,
         cy - (current === 0 ? Math.min(.02 * height, .08 * cy) : .02 * height), -9);
-      if (!angled && bg.userData.angled) {
-        bg.quaternion.identity();
-        bg.userData.angled = false;
-        for (const item of group.children) {
-          const base = item.userData.panel;
-          if (base) {
-            item.position.set(base[0],base[1],-4);
-            item.scale.set(base[2],base[3],1);
-          }
-        }
-      }
-      if (angled) {
-        bg.userData.angled = true;
-        // Project each panel along rays through the contact plane, preserving depth behind the bike.
-        const eye = lens.position;
-        const k = 1 + 4 / eye.z;
-        for (const item of group.children) {
-          if (!item.visible || item === bg) continue;
-          const base = item.userData.panel || (item.userData.panel = [item.position.x,item.position.y,item.scale.x,item.scale.y]);
-          item.position.set(eye.x + k * (base[0]-eye.x), eye.y + k * (base[1]-eye.y), -4);
-          item.scale.set(k*base[2], k*base[3], 1);
-        }
-        const shift = bg.position.x - cx;
-        bg.quaternion.copy(lens.quaternion);
-        bg.position.set(shift*2.5, -.04*height, -distance*2.5).applyQuaternion(lens.quaternion).add(eye);
-        bg.scale.set(span*2.5, span*1.25, 1);
-      }
       hidden = [trackG, skyMesh, skyGroup, photoMesh].filter(o => o && o.visible);
       for (const o of hidden) o.visible = false;
       scene.add(group);
-      renderer.render(scene, lens);
+      renderer.render(scene, view);
       reveal();
       return true;
     } catch (e) {
