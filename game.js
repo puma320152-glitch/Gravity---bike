@@ -8039,7 +8039,24 @@ html.gd-pt .gdf-crashbar{top:calc(112px + var(--sat,0px))}
 
   // ======================= 6. РЕЖИМЫ =======================
   function dateSeed(d) { d = d || new Date(); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); }
-  const MODES = [
+  const arcadeOptions=[
+ ['Лёгкий','Спокойный темп, больше шансов догнать','#39dbb0','#127988'],
+ ['Спортивный','Плотная борьба и обгоны','#ffbc3b','#ed6215'],
+ ['Эксперт','Резкий старт и рывок на финише','#ff667f','#942b79']
+];
+const savedArc=LS.get('arcadeSkill',1);
+window.arcadeSkill=[0,1,2].includes(savedArc)?savedArc:1;
+function pickSkill(){
+ closeAll();modalModes.innerHTML='';
+ const card=el('div','gdf-card'),grid=el('div','gdf-grid');
+ card.append(...head('trophy','Аркада'));
+ for(const [index,[title,detail,top,base]] of arcadeOptions.entries()){
+  const choice=el('button','gdf-mode'+(index===window.arcadeSkill?' cur':''),'<span class="mic" style="--c1:'+top+';--c2:'+base+';--c3:#0b1843">'+ic(['star','zap','trophy'][index])+'</span><span class="mt"><span>'+title+'</span><small>'+detail+'</small></span>');
+  choice.type='button';choice.onclick=()=>{window.arcadeSkill=index;LS.set('arcadeSkill',index);safe(()=>Sound.click());selectMode('arcade')};grid.append(choice)
+ }
+ card.append(grid,btn('Назад',openModes,'gdf-close'));modalModes.append(card);modalModes.classList.add('open')
+}
+const MODES = [
     ['arcade','Аркада','ты и три соперницы · заезд на место'],
     ['authored', 'Авторские', 'уровни ручной работы'],
     ['timeattack', 'На время', 'побей золотое время'],
@@ -8056,7 +8073,7 @@ html.gd-pt .gdf-crashbar{top:calc(112px + var(--sat,0px))}
       if (k === 'endless') { const bd = LS.get('endless:best', 0); if (bd) extra = ` · рекорд ${bd} м`; }
       const u = MODE_UI[k] || MODE_UI.authored;
       const b = el('button', 'gdf-mode' + (F.kind === k ? ' cur' : ''), `<span class="mic" style="--c1:${u[1]};--c2:${u[2]};--c3:${u[3]}">${ic(u[0])}</span><span class="mt"><span>${name}</span><small>${note}${extra}</small></span>`); b.type = 'button'; b.dataset.mode = k;
-      b.onclick = () => { safe(() => Sound.click()); selectMode(k); }; gr.append(b); });
+      b.onclick = () => { safe(() => Sound.click()); if(k==="arcade")pickSkill();else selectMode(k); }; gr.append(b); });
     c.append(gr, el('div', 'gdf-note', `<span class="gdf-tot">${ic('star', 1)}${totalStars()}</span><span>звёзд всего</span>`), btn(ic('x') + '<span>Закрыть</span>', closeAll, 'gdf-close'));
     modalModes.append(c); modalModes.classList.add('open');
   }
@@ -8174,7 +8191,7 @@ html.gd-pt .gdf-crashbar{top:calc(112px + var(--sat,0px))}
     let chipTxt = '';
     if (m === 'play' || m === 'crash') {
       const parts = [];
-      if(F.kind==='arcade')parts.push(started?('Место '+(window.tcArcade?.rank||1)+' / 4'):'Аркада · 4 гонщицы');
+      if(F.kind==='arcade')parts.push(started?('Место '+(window.tcArcade?.rank||1)+' / 4'):'Аркада · '+arcadeOptions[window.arcadeSkill][0]);
       if (F.kind === 'timeattack') { const st = starTimes(); if (st) { const dlt = g.raceTime() - st.gold; parts.push(`Золото ${g.fmt(st.gold)} ${dlt <= 0 ? '−' + (-dlt).toFixed(1) : '+' + dlt.toFixed(1)}`); } }
       if (F.kind === 'endless') parts.push(`${Math.floor(g.distance())} м · рекорд ${LS.get('endless:best', 0)} м`);
       if (F.kind === 'daily') parts.push('Трасса дня');
@@ -8183,7 +8200,7 @@ html.gd-pt .gdf-crashbar{top:calc(112px + var(--sat,0px))}
     } else if (m === 'menu' && F.kind === 'timeattack') chipTxt = 'Режим «На время»: цель — золото';
     if (chip._t !== chipTxt) { chip.lastChild.textContent = chipTxt; if (chip._t && chipTxt) { chip.classList.remove('bump'); void chip.offsetWidth; chip.classList.add('bump'); } chip._t = chipTxt; }
     chip.classList.toggle('show', !!(chipTxt && !anyModal()));
-    const ps = document.getElementById('gdf-play-sub'); if (ps && m === 'menu') { const t = (F.kind==='arcade'?'Аркада · ':'') + `Уровень ${(g.lvl() || 0) + 1}`; if (ps._t !== t) { ps.textContent = t; ps._t = t; } }
+    const ps = document.getElementById('gdf-play-sub'); if (ps && m === 'menu') { const t = (F.kind==='arcade'?'Аркада · '+arcadeOptions[window.arcadeSkill][0]:`Уровень ${(g.lvl() || 0) + 1}`); if (ps._t !== t) { ps.textContent = t; ps._t = t; } }
     chip.style.top = m==='play' && gdSim?.transmission && !paused ? (innerWidth/innerHeight<=1.2?'calc(142px + var(--sat,0px))':'calc(71px + var(--sat,0px))') : (m === 'play' || m === 'crash') ? (innerHeight > innerWidth ? 'calc(104px + var(--sat,0px))' : 'calc(14px + var(--sat,0px))') : '';
   }
   function hookRender() {
@@ -14431,7 +14448,10 @@ const gridRace=(()=>{
   for(const f of fleet)if(f)f.shell.visible=false;
   pack=[0,1,2,3].filter(i=>i!==pilot).map((i,j)=>{
    load(i);const x=startX/PX_PER_M;
-   let seed=(Math.random()*4294967296)>>>0;const roll=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);return {i,j,x,v:0,roll,next:x+10+roll()*10,stylePace:(roll()-.5)*.66,y:height(x)+.29,vy:0,done:0,seed:roll()*6+i*1.8+lvl*.61+setIdx*.3}
+   let seed=(Math.random()*4294967296)>>>0;const roll=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);const key=typeof curId==='function'?curId():'moto140';
+   const factor=({moto140:.81,moto175:.95,moto220:1.12,quad:1.28,buggy:1.4,yellow:1.49,trail:1.27,naked:1.43,electric:1.35})[key]||.85;
+   const high=key==='moto140'?-1.95:key==='yellow'?5:key==='moto220'?2:0;
+   return {i,j,x,v:0,factor,high,roll,next:x+10+roll()*10,stylePace:(roll()-.5)*.66,y:height(x)+.29,vy:0,done:0,seed:roll()*6+i*1.8+lvl*.61+setIdx*.3}
   })
  }
   // Pick a stunt on approach. Reserve the landing before starting a rotation.
@@ -14460,7 +14480,7 @@ const gridRace=(()=>{
    if(Math.abs(rise)<.42)b.trick={from:x,until:x+5+b.roll()*3,type:1,amp:.38+.27*b.roll()};
    return
   }
-  if(b.v<6.45)kind=2;
+  if(b.v<5.85)kind=2;
   const span=clamp(b.v*(kind===2?.85:1.17),6,13),y0=height(x),y1=height(x+span);
   if(Math.abs(y1-y0)>3.6||Math.abs(height(x+span+.64)-height(x+span-.64))>.84)return;
   const amp=kind===2?1.2+b.roll()*.48:2.05+b.roll()*.44;
@@ -14500,10 +14520,15 @@ function advance(b,dt,t,px,pv,end){
   style(b,t,end,d);const climb=height(x+1.6)-height(x),rough=Math.abs(climb);
   const pace=b.stylePace+[8.76,8.39,9.18,8.55][i]+Math.sin(t*1.18+seed)*1.12+Math.cos(x*.21+seed)*.64;
   const roadPace=b.stylePace*1.7+[25.2,23.8,26.9,25.5][i]+Math.sin(t*.76+seed)*1.9;
-  const pace0=(pace-clamp(climb,-1,1)*(i===1?.35:1.35)-Math.min(2,rough*(i===1?.34:.85)))*(1-fast)+roadPace*fast;
-  const follow=clamp((px-x)*.35,-3.3,4.4)*clamp((end-x)/36,0,1);
-  const desired=Math.max(3,(b.trick?.type===1?-.36:0)+pace0*.64+clamp(pv,pace0*.62,pace0*1.42)*.36+follow+(i===3&&end-x<34?1.1:0));
-  b.v+=clamp(desired-b.v,-11*dt,dt*([6.9,5.7,5.35,6.05][i]+fast*3));
+  const skill=window.arcadeSkill??1, factor=b.factor*[.84,.934,1.028][skill];
+  const pace0=factor*(pace-clamp(climb,-1,1)*(i===1?.35:1.35)-Math.min(2,rough*(i===1?.34:.85)))*(1-fast)+(roadPace+b.high)*[.9,.985,1.039][skill]*fast;
+  // Rotate the lead on hills, with enough space to read each rider's silhouette.
+  const rotate=(t/13+pilot*.47+lvl*.25)%3, phase=(b.j+rotate)%3;
+  const slot=phase<1?-2.9+phase*3.8:phase<2?.9+(phase-1)*3.65:4.55-(phase-2)*7.45;
+  const aim=((1-fast)*slot+fast*([4,11,17][b.j]+Math.sin(t*.59+seed)*5))*clamp((end-x-10)/30,0,1)+[-1.55,-.85,.15][skill];
+  const follow=clamp((px-x+aim)*(.57-.34*fast),-4.4,5.8)*clamp((end-x)/16,0,1);
+  const desired=Math.max(3,(b.trick?.type===1?-.36:0)+pace0*.64+clamp(pv,pace0*.62,pace0*1.42)*.36+follow+(end-x<33?[0,.04,.36][skill]+(i===3?.59:0):0));
+  b.v+=clamp(desired-b.v,-11*dt,dt*[.78,.96,1.12][skill]*([6.9,5.7,5.35,6.05][i]+fast*3));
   b.x+=b.v*dt;
   if(b.x>=end){b.done=t-(b.x-end)/b.v;b.x=end}
  }
@@ -14542,7 +14567,11 @@ function advance(b,dt,t,px,pv,end){
    shell.position.set(x,b.y,-.64-b.j*.98);shell.rotation.set(0,0,0);
    model.rotation.y=0;model.rotation.z=a*clamp(1-(b.y-floor)*1.4,0,1);
    n.evFront.rotation.z=n.evRear.rotation.z=-x/.289;
-   tag.visible=Math.abs(px-x)>1.42;tag.position.set(0,1.81+b.j*.21,0);tag.scale.set(1.54,.385,1);stunt(b,f,x,false)
+   tag.visible=Math.abs(px-x)>.95;tag.position.set(0,1.87,0);tag.scale.set(1.36,.34,1);stunt(b,f,x,false);
+   if(tag.visible)for(const prev of pack.slice(0,b.j)){
+    const other=fleet[prev.i];if(!other?.shell.visible||!other.tag.visible)continue;
+    if(Math.abs(other.shell.position.x-x)<1.65&&Math.abs(other.shell.position.y+other.tag.position.y-shell.position.y-tag.position.y)<.46)tag.visible=false
+   }
   }
  }
  function highway(matrix,A,N,wheelAt,d,orbit,travel){

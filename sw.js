@@ -37,8 +37,8 @@ self.addEventListener('install', e=>{
    return r;
   };
   const moduleName='./campaign-roads-v1.js';
-  const [page,module,game,quad,buggy]=await Promise.all([get('./index.html'),get(moduleName),get('./game.js?v=970arcade'),get('./atv.dat'),get('./buggy.dat')]);
-  if(!(await page.clone().text()).includes('970arcade')||!(await game.clone().text()).includes('gridRace')||!(await module.clone().text()).includes('arcadePlan'))throw Error('Waiting for arcade bundle');
+  const [page,module,game,quad,buggy]=await Promise.all([get('./index.html'),get(moduleName),get('./game.js?v=971arcade'),get('./atv.dat'),get('./buggy.dat')]);
+  if(!(await page.clone().text()).includes('971arcade')||!(await game.clone().text()).includes('arcadeSkill')||!(await module.clone().text()).includes('arcadePlan'))throw Error('Waiting for arcade bundle');
   await Promise.all([cache.put('./game.js',game),cache.put('./atv.dat',quad),cache.put('./buggy.dat',buggy)]);
   if(!(await page.clone().text()).includes('campaign-roads-v1.js')||!/javascript/i.test(module.headers.get('Content-Type')||''))throw Error('Incomplete rollout');
   await cache.put(moduleName,module);
