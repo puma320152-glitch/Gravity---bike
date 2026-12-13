@@ -5266,6 +5266,8 @@ let gdWorld = GDObjects.createWorld(), gdLevelKey = null, gdLevelCbs = [], gdLea
   }
 
   function createBike(track, opts) {
+    const agile=!!opts?.automatic && !new URLSearchParams(location.search).has('classic');
+    if(agile)opts={...opts,gravity:8.8,bodyInertia:32,leanTorque:390,airDamp:82};
     const P = Object.assign({}, DEFAULTS, opts || {});
     const st = {
       x: 0, y: 0, a: 0, vx: 0, vy: 0, w: 0,                 // корпус
@@ -5357,7 +5359,11 @@ let gdWorld = GDObjects.createWorld(), gdLevelKey = null, gdLevelCbs = [], gdLea
       if (st.onGround[0] && gas) tqB += (st.box ? Math.max(0,st.box.torque/P.engineTorque) : st.motor) * P.wheelieTorque * (1 - Math.min(1, Math.abs(st.ww[0]) / P.maxWheelOmega)) * Math.max(0, 1 - Math.max(0, st.a) / 0.75);   // нос вверх при разгоне
 
       // наклон: рывок корпуса, как руками, плюс успокоение вращения
-      tqB += lean * P.leanTorque - P.leanDamp * st.w * (lean ? 0.2 : 0.5);
+      if(agile && !st.onGround[0] && !st.onGround[1]){
+        const same=st.w*lean>0;
+        const ramp=same ? Math.min(1,Math.max(0,(8.2-Math.abs(st.w))/2)) : 1;
+        tqB+=lean*865*ramp - (lean ? 12 : 8)*st.w;
+      }else tqB += lean * P.leanTorque - P.leanDamp * st.w * (lean ? 0.2 : 0.5);
       if (!lean && !st.onGround[0] && !st.onGround[1]) tqB -= P.airDamp * st.w;   // v9.2: в воздухе без наклона не «клюёт» носом сам
 
       // интегрирование (полунеявный Эйлер)
@@ -14087,7 +14093,7 @@ window.GD_RC_VEHICLES = [
   setTimeout(checkUnlocks, 1800);
   // ---------- параметры URL для проверки: ?vehicle=trial|quad|140…&track=scooter_1|1-3&auto=1 (ничего не покупает и не сохраняет) ----------
   { const AL = { trial: 'bicycle', bike: 'bicycle', bicycle: 'bicycle', monowheel: 'unicycle', mono: 'unicycle', unicycle: 'unicycle', atv: 'quad', quad: 'quad', scooter: 'escooter', escooter: 'escooter', trolley: 'cart', cart: 'cart', segway: 'segway', bmx: 'bmx', '140': 'moto140', '175': 'moto175', '220': 'moto220' };
-    const qv='140',qt='1-1',qa=true;
+    const qv='140',qt=/^[1-3]-(?:[1-9]|10)$/.test(Q.get('track'))?Q.get('track'):'1-5',qa=true;
     if (qv || qt) setTimeout(() => safe(() => {
       const vid = qv ? (AL[qv.toLowerCase()] || qv) : null; if (vid && byId(vid)) select(vid, { force: true, temp: true });
       let si = -1, li = 0;
@@ -14401,7 +14407,7 @@ window.firstGasMaster = (() => {
 (()=>{
  const hud=document.createElement('div');
  hud.id='at4Dash';
- hud.innerHTML='<div class="gear">1</div><div class="meter"><div class="values"><span>AT • 140</span><b>0</b><small>КМ/Ч</small></div><div class="segments">'+Array.from({length:20},(_,i)=>'<i style="--ink:'+(i<14?'#5ff1d2':i<17?'#ffc94e':'#ff6651')+'"></i>').join('')+'</div><div class="rpm">1 450 ОБ/МИН</div></div>';
+ hud.innerHTML='<div class="gear">1</div><div class="meter"><div class="values"><span>AT • '+(GD_Q.has('classic')?'СТД':'ЛАЙТ')+'</span><b>0</b><small>КМ/Ч</small></div><div class="segments">'+Array.from({length:20},(_,i)=>'<i style="--ink:'+(i<14?'#5ff1d2':i<17?'#ffc94e':'#ff6651')+'"></i>').join('')+'</div><div class="rpm">1 450 ОБ/МИН</div></div>';
  hud.hidden=true;hud.setAttribute('aria-label','Передача, скорость и обороты двигателя');
  const css=document.createElement('style');
  css.textContent=`
@@ -14431,4 +14437,60 @@ window.firstGasMaster = (() => {
   bars.forEach((v,i)=>v.classList.toggle('lit',i<fill));
  }
  requestAnimationFrame(tick)
+})();
+
+// AT4 test course picker. All choices are URL-local, never written to game storage.
+(()=>{
+ const dash=document.getElementById('at4Dash'),button=document.createElement('button');
+ button.type='button';button.id='atPick';button.innerHTML='<svg width="17" height="15" viewBox="0 0 24 20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M2 17h20M2 13l6-7 4 4 6-8 4 6"/></svg> Трассы';
+ dash.appendChild(button);
+ const style=document.createElement('style');style.textContent=`
+ #at4Dash{pointer-events:auto;cursor:pointer;touch-action:manipulation}
+ #at4Dash #atPick{background:#203f5c;color:#e2f5ff;cursor:pointer;border:1px solid #6691aa88;border-radius:.6em;font:800 1em system-ui;display:grid;justify-items:center;gap:.05em;padding:.2em .45em;min-height:3em}
+ #atCourses{position:fixed;inset:0;z-index:2147483645;display:grid;place-items:center;background:#041121cf;color:white;font:600 clamp(12px,3.2vmin,16px) system-ui;touch-action:manipulation}
+ #atCourses[hidden]{display:none}
+ #atCourses section{background:linear-gradient(160deg,#173455,#08182c);border:1px solid #577595;box-shadow:0 16px 60px #0007;border-radius:1.25em;box-sizing:border-box;max-height:96%;width:min(91%,830px);display:flex;flex-direction:column;padding:1em;gap:.8em}
+ #atCourses button{font:inherit;color:inherit;border:1px solid #7494b84d;cursor:pointer;border-radius:.68em;background:#ffffff0b;padding:.55em .85em;touch-action:manipulation;white-space:normal}
+ #atCourses header,#atCourses nav,#atCourses footer{display:flex;align-items:center;gap:.5em}
+ #atCourses header strong{font-weight:900;font-size:1.24em}#atCourses header span{color:#73e6d0;font-weight:850}
+ #atCourses #atClose{margin-left:auto;font-size:1.3em;line-height:1;padding:.35em .65em}
+ #atCourses [aria-pressed=true]{background:#174858;border-color:#63efd6;color:#8fffe5}
+ #atCourses main{min-height:0;overflow-y:auto;touch-action:pan-y;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.5em;padding:1px;overscroll-behavior:contain}
+ #atCourses main button{display:flex;flex-direction:column;justify-content:space-between;text-align:left;min-height:6.4em;padding:.54em;line-height:1.12;gap:.3em;touch-action:pan-y}
+ #atCourses small{font-size:.79em;color:#adc6df;font-weight:600}
+ #atCourses svg{height:1.65em;width:100%;color:#75ddcd}
+ #atCourses footer span{color:#acc9e1;font-size:.88em}
+ #atCourses #atGo{background:linear-gradient(#ffcf5a,#ff991a);color:#14253a;font-weight:900;padding:.65em 1.5em;margin-left:auto}
+ @media(max-width:680px){#atCourses main{grid-template-columns:repeat(3,minmax(0,1fr))}#atCourses button{padding:.55em}#atCourses section{padding:.7em}}
+ @media(max-width:520px){#atCourses main{grid-template-columns:repeat(2,minmax(0,1fr))}#atCourses footer{flex-wrap:wrap}#atCourses footer span{display:none}}
+ @media(max-height:380px){#atCourses section{gap:.4em;padding:.6em}#atCourses main button{min-height:5.6em}#atCourses svg{height:1.3em}}
+ `;document.head.appendChild(style);
+ const panel=document.createElement('div');panel.id='atCourses';panel.hidden=true;
+ panel.innerHTML='<section role="dialog" aria-label="Выбор трассы и физики" aria-modal="true"><header><strong>Тест трасс</strong><span>140 • AT4</span><button id="atClose" aria-label="Закрыть">×</button></header><nav></nav><main></main><footer><button id="atLite">Лёгкая</button><button id="atOld">Прежняя</button><span>Физика байка</span><button id="atGo">Старт →</button></footer></section>';
+ document.body.appendChild(panel);
+ const get=q=>panel.querySelector(q),tab=get('nav'),list=get('main');
+ let season,level,classic,wasPaused;
+ const old=new URLSearchParams(location.search).has('classic');
+ function settings(prev){classic=prev;get('#atLite').setAttribute('aria-pressed',String(!prev));get('#atOld').setAttribute('aria-pressed',String(prev))}
+ function pick(i){level=i;Array.from(list.children).forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)))}
+ function show(s){
+  season=s;list.replaceChildren();
+  Array.from(tab.children).forEach((b,j)=>b.setAttribute('aria-pressed',String(j===s-1)));
+  for(const [i,t] of SETS[s].levels.slice(0,10).entries()){
+   let p=t.pts,ys=p.map(a=>a[1]),lo=Math.min(...ys),range=Math.max(1,Math.max(...ys)-lo);
+   let line=p.map(([x,y])=>(x*130/p[p.length-1][0]).toFixed(1)+','+(22-(y-lo)*20/range).toFixed(1)).join(' ');
+   let b=document.createElement('button');b.innerHTML='<small>'+String(i+1).padStart(2,'0')+'　'+Math.round(t.finish-t.start)+' м</small><b></b><svg viewBox="0 0 130 24" preserveAspectRatio="none" aria-hidden="true"><polygon fill="currentColor" opacity=".14" points="0,24 '+line+' 130,24"/><polyline fill="none" stroke="currentColor" stroke-width="1.65" points="'+line+'"/></svg>';
+   b.querySelector('b').textContent=t.name;b.onclick=()=>pick(i);list.appendChild(b)
+  }
+  pick(setIdx===s?lvl:0);list.scrollTop=0;
+ }
+ for(let i=1;i<=3;i++){const b=document.createElement('button');b.textContent='Сезон '+i;b.onclick=()=>show(i);tab.append(b)}
+ function close(){panel.hidden=true;if(!wasPaused&&mode==='play'&&paused)togglePause()}
+ function open(){if(!panel.hidden||mode!=='play')return;wasPaused=paused;if(!paused)togglePause();window.gdV7?.releaseAll?.();settings(old);show(setIdx>=1&&setIdx<=3?setIdx:1);panel.hidden=false;get('#atClose').focus({preventScroll:true})}
+ dash.onclick=open;
+ for(const el of [panel,dash])for(const ev of ['pointerdown','pointerup','touchstart','touchend','click'])el.addEventListener(ev,e=>e.stopPropagation());
+ get('#atClose').onclick=close;panel.onclick=e=>{if(e.target===panel)close()};
+ get('#atLite').onclick=()=>settings(false);get('#atOld').onclick=()=>settings(true);
+ get('#atGo').onclick=()=>{const url=new URL(location.href);url.searchParams.set('track',season+'-'+(level+1));if(classic)url.searchParams.set('classic','1');else url.searchParams.delete('classic');if(url.href===location.href)location.reload();else location.replace(url.href)};
+ window.addEventListener('keydown',e=>{if(panel.hidden)return;if(e.key==='Escape'){e.preventDefault();close()}if(!['Tab','Enter',' '].includes(e.key))e.stopImmediatePropagation()},true)
 })();
