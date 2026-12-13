@@ -6764,7 +6764,7 @@ const R3 = (function () {
     if (photoMesh) { photoMesh.position.set(camera.position.x, camera.position.y - 430 * Math.tan(SKY_DROP), camera.position.z); photoMesh.rotation.y = -camera.position.x * 0.0007; }
     if (closeup) { camera.position.set(bx + closeup[0], by + closeup[1], closeup[2]); camera.lookAt(bx + (closeup[3] || 0.1), by + 0.3, 0); sun.position.set(bx - 3, by + 8, 7); sun.target.position.set(bx, by, 0); }
     if (window.__rcHook) { try { window.__rcHook({ scene, camera, M, dt, bikeG, bikeParts: __rcBikeParts, riderParts: __rcRiderParts }); } catch (e) { if (!window.__rcHookErr) { window.__rcHookErr = String(e); console.error('v7_rc hook', e); } } }   // v7_rc
-    if (setIdx === 1 && lvl === 0 && mode !== 'menu' && !closeup && window.firstGasMaster &&
+    if (setIdx === 1 && lvl >= 0 && lvl < 1 && mode !== 'menu' && !closeup && window.firstGasMaster &&
       window.firstGasMaster({ scene, renderer, camera, camLook, trackG, skyMesh, skyGroup, photoMesh, camPos })) return;
     renderer.render(scene, camera);
   }
@@ -6793,7 +6793,7 @@ const CRASH_AUTO = 4.5;          // авто-перезапуск после а�
 function loop(now) {
   let dt = (now - last) / 1000; last = now;
   if (dt > 0.1) dt = 0.1;                                 // защита от скачков после сворачивания вкладки
-  const loadingTrack = window.firstGasLoading?.(R3.ok && mode !== 'menu' && setIdx === 1 && lvl === 0);
+  const loadingTrack = window.firstGasLoading?.(R3.ok && mode !== 'menu' && setIdx === 1 && lvl >= 0 && lvl < 1);
   const inp = readInput();
   if (!loadingTrack && mode !== 'menu' && !paused) {
     acc += dt;
@@ -13692,7 +13692,7 @@ window.GD_RC_VEHICLES = [
     }
     function label() {
       const f = GAR_FLEET[sel], v = byId(f.gid), ok = unlocked(f.gid), cur = curId() === f.gid, go = document.getElementById('v7gg');
-      document.getElementById('v7gt').textContent = v.name; document.getElementById('v7gd').textContent = 'Водитель: ' + DRV_ID;
+      document.getElementById('v7gt').textContent = v.name; document.getElementById('v7gd').textContent = 'Гонщица: ' + (DRV_ID === 'A' ? 'Ruby' : 'Riley');
       document.getElementById('v7gs').textContent = (sel + 1) + ' / ' + GAR_FLEET.length + ' · + ' + v.plus + ' · − ' + v.minus + (ok ? '' : ' · ' + lockText(f.gid));
       go.className = 'u b go' + (ok && cur ? ' off' : ''); go.textContent = ok ? (cur ? '✓ Выбрано' : 'ВЫБРАТЬ') : (price(f.gid) ? 'Купить · ' + price(f.gid) : '🔒 Закрыто');
     }
@@ -14046,7 +14046,7 @@ const SFX7 = window.__GD_SFX7;
 })();
 
 
-// First Gas Master — campaign scenery, season 1 / track 1.
+// Season 1 Master. Each 42 m tile has its own projected centre height and vertical span.
 window.firstGasMaster = (() => {
   const T = window.THREE;
   if (!T) return null;
@@ -14057,8 +14057,10 @@ window.firstGasMaster = (() => {
   const loader = new T.TextureLoader();
   const valley = 'valley';
   const highKey = i => 'master72-' + i;
-  const lowKey = i => 'bank' + Math.floor(i / 2);
-  const indexAt = x => Math.max(0, Math.min(7, Math.floor((x + 16) / 42)));
+  const courses = [{"tiles":[[0,25],[0,25],[0,25],[0,25],[0,25],[0,25],[0,25],[0,25]],"end":285.8,"folder":"./first-gas/"}];
+  let current = -1, course = courses[0];
+  const lowKey = i => 'bank' + (current === 0 ? Math.floor(i / 2) : i);
+  const indexAt = x => Math.max(0, Math.min(course.tiles.length-1, Math.floor((x + 16) / 42)));
   let failed = false, lastUse = 0, timer = 0;
   let cover = null, since = 0, entering = true;
   function reveal() {
@@ -14067,13 +14069,39 @@ window.firstGasMaster = (() => {
   }
   window.firstGasLoading = active => {
     if (!active) { entering = true; reveal(); return false; }
+    if (current !== lvl) {
+      release(); reveal(); unavailable.clear();
+      current = lvl; course = courses[current]; failed = false; entering = true;
+    }
     if (cover && performance.now() - since > 15000) { failed = true; reveal(); }
     if (!failed && entering) {
       entering = false;
       since = performance.now();
       cover = document.createElement('div');
-      cover.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:#10252b;color:white;display:grid;place-items:center;font:bold 18px system-ui;touch-action:none';
-      cover.textContent = 'Первый газ · Загружаем трассу…';
+      cover.setAttribute('role','status');
+      cover.style.cssText = 'position:fixed;inset:0;z-index:2147483647;overflow:hidden;background:radial-gradient(ellipse at 50% 48%,#194554,#091827 75%);color:white;display:flex;flex-direction:column;align-items:center;justify-content:center;font:600 14px system-ui;touch-action:none;text-align:center;isolation:isolate';
+      const spokes = Array.from({length:18}, (_,i) => '<path transform="rotate('+i*20+')" d="M-6 -9L0 -39L6 -9" stroke="#aec4cf" stroke-width=".85"/>').join('');
+      cover.innerHTML = `<style>
+      @keyframes tcRoll{to{transform:rotate(360deg)}}
+      .tcRotor{width:clamp(68px,29vmin,168px);animation:tcRoll 1.65s linear infinite;filter:drop-shadow(0 6px 10px #0005)}
+      @media(prefers-reduced-motion:reduce){.tcRotor{animation:none}}
+      </style>
+      <svg viewBox="0 0 900 320" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%;z-index:-1" aria-hidden="true">
+        <path fill="#285465" opacity=".56" d="M0 125L55 86 89 104 152 56 187 91 207 80 270 140 345 173 455 230 586 145 614 157 681 98 700 110 780 42 838 98 900 68V320H0Z"/>
+        <path fill="#7db0b7" opacity=".45" d="M94 101L152 56 187 91 166 82 158 91 148 75 132 89 130 81ZM704 107L780 42 838 98 796 75 805 89 773 63 755 86 753 76Z"/>
+        <path fill="#102f3e" d="M0 128L116 193 198 144 278 200 426 251 611 212 684 163 731 187 900 100V320H0Z"/>
+        <path fill="#071725" d="M0 192L126 252 242 236 365 283 583 271 721 225 768 245 900 163V320H0Z"/>
+      </svg>
+      <div style="color:#ffc168;font:800 clamp(10px,3vmin,14px) system-ui;letter-spacing:.2em;margin-bottom:3vmin">СЕЗОН 01　/　ЭТАП ${String(lvl+1).padStart(2,'0')}</div>
+      <svg aria-hidden="true" class="tcRotor" viewBox="-60 -60 120 120" fill="none">
+        <circle r="50" stroke="#060e17" stroke-width="13"/><circle r="55" stroke="#111f2c" stroke-width="7" stroke-dasharray="6 2.64"/>
+        <circle r="47" stroke="#425b6b" stroke-width="1.5"/><circle r="41" stroke="#ff9b29" stroke-width="5"/><circle r="38" stroke="#ffe4ba" stroke-width="1.3"/>
+        ${spokes}<circle r="17" fill="#243342" stroke="#cfdae1" stroke-width="3"/><circle r="14" stroke="#879ba8" stroke-width="3" stroke-dasharray="4 3.33"/>
+        <circle r="9" fill="#ff9121"/><circle r="5" stroke="#f1f8ff" stroke-width="2" fill="#122436"/><path d="M-8 -50H8" stroke="#ffad37" stroke-width="3"/>
+      </svg>
+      <div style="font:900 italic clamp(22px,7vmin,46px) system-ui;letter-spacing:-.03em;margin:2.8vmin 0 1vmin"></div>
+      <div style="color:#b6d2df;font-size:clamp(12px,3.4vmin,17px)">Загружаем трассу…</div>`;
+      cover.lastElementChild.previousElementSibling.textContent = LEVELS[lvl].name;
       document.body.appendChild(cover);
     }
     return !!cover;
@@ -14095,7 +14123,7 @@ window.firstGasMaster = (() => {
   function idle() {
     const left = lastUse + 6000 - performance.now();
     // A suspended phone tab can go seconds without animation frames mid-race.
-    if (!failed && mode !== 'menu' && setIdx === 1 && lvl === 0) timer = setTimeout(idle, 6000);
+    if (!failed && mode !== 'menu' && setIdx === 1 && lvl >= 0 && lvl < 1) timer = setTimeout(idle, 6000);
     else if (left > 0) timer = setTimeout(idle, Math.ceil(left));
     else { release(); timer = 0; }
   }
@@ -14109,9 +14137,10 @@ window.firstGasMaster = (() => {
       if (hd) unavailable.add(key);
       else failed = true;
     }
-    loader.load('./first-gas/' + key + '.webp', map => {
+    const index = Number(key.split(hd ? 'master72-' : 'bank')[1]);
+    loader.load(course.folder + key + '.webp', map => {
       if (cache.get(key) !== entry) { map.dispose(); return; }
-      if (hd && (map.image.width !== 3040 || map.image.height !== 1800)) {
+      if (hd && (map.image.width !== 3040 || map.image.height !== course.tiles[index][1]*72)) {
         map.dispose(); error(); return;
       }
       map.encoding = T.sRGBEncoding;
@@ -14119,7 +14148,7 @@ window.firstGasMaster = (() => {
       map.minFilter = map.magFilter = T.LinearFilter;
       const mat = new T.MeshBasicMaterial({map, transparent: !bg, depthWrite: false, fog: false, toneMapped: false});
       const geo = new T.PlaneGeometry(1, 1);
-      if (hd) {
+      if (!bg && (hd || current > 0)) {
         // Crop the guard pixels in UV space, never stretch them over the track.
         map.offset.x = 8 / 3040;
         map.repeat.x = 3024 / 3040;
@@ -14127,9 +14156,10 @@ window.firstGasMaster = (() => {
       const plane = new T.Mesh(geo, mat);
       plane.renderOrder = bg ? -2100 : -2000;
       if (!bg) {
-        const metres = hd ? 42 : 84;
-        plane.scale.set(metres, 25 / Math.cos(Math.PI / 45), 1);
-        plane.position.set(-16 + metres * (Number(key.slice(-1)) + .5), 0, -4);
+        const metres = hd || current > 0 ? 42 : 84;
+        const [altitude, span] = course.tiles[index];
+        plane.scale.set(metres, span / Math.cos(Math.PI / 45), 1);
+        plane.position.set(-16 + metres * (index + .5), altitude, -4);
       }
       plane.visible = false;
       entry.mesh = plane;
@@ -14148,7 +14178,7 @@ window.firstGasMaster = (() => {
     let ready = hd, fallback = !hd;
     if (hd) {
       for (const i of [mid, mid+1, mid-1]) {
-        if (i < 0 || i > 7) continue;
+        if (i < 0 || i >= course.tiles.length) continue;
         const key = highKey(i);
         const slot = unavailable.has(key) ? null : want(key);
         if (i >= left && i <= right && !slot?.mesh) {
@@ -14160,8 +14190,8 @@ window.firstGasMaster = (() => {
       }
     } else {
       // Keep only nearby original banks in the 36 px/m comparison too.
-      const n = Math.floor(mid / 2);
-      for (const j of [n,n+1,n-1]) if (j >= 0 && j < 4) want('bank'+j);
+      const n = current === 0 ? Math.floor(mid / 2) : mid;
+      for (const j of [n,n+1,n-1]) if (j >= 0 && j < (current === 0 ? 4 : course.tiles.length)) want('bank'+j);
     }
     // Switch both sides of a seam together, never draw two resolutions on top.
     const show = new Set([valley]);
@@ -14191,18 +14221,18 @@ window.firstGasMaster = (() => {
       const height = width / a;
       const cx = camLook.x + camera.position.x - camPos.x;
       const cy = camLook.y + .78 + camera.position.y - camPos.y;
-      if (cx - width / 2 < -16 || cx + width / 2 > 320 || cy - height / 2 < -12.45) { reveal(); return false; }
+      if (cx - width / 2 < -16 || cx + width / 2 > 42*course.tiles.length - 16 || (current === 0 && cy - height / 2 < -12.45)) { reveal(); return false; }
       view.position.set(cx, cy, 16);
       view.left = -width / 2; view.right = width / 2;
       view.top = height / 2; view.bottom = -height / 2;
       view.updateProjectionMatrix();
-      const bg = prepare(cx, width, preferHD && renderer.capabilities.maxTextureSize >= 3040);
+      const bg = prepare(cx, width, preferHD && renderer.capabilities.maxTextureSize >= Math.max(3040, ...course.tiles.map(t => t[1]*72)));
       // During cold start keep the opaque cover until the selected bank is drawn.
       if (!bg) return !!cover;
       const span = Math.max(1.36 * width, 2.12 * height);
       bg.scale.set(span, span / 2, 1);
-      bg.position.set(cx + (.5 - Math.max(0, Math.min(1, cx / 300))) * (span - width) * .95,
-        cy - Math.min(.02 * height, .08 * cy), -9);
+      bg.position.set(cx + (.5 - Math.max(0, Math.min(1, cx / (current === 0 ? 300 : course.end)))) * (span - width) * .95,
+        cy - (current === 0 ? Math.min(.02 * height, .08 * cy) : .02 * height), -9);
       hidden = [trackG, skyMesh, skyGroup, photoMesh].filter(o => o && o.visible);
       for (const o of hidden) o.visible = false;
       scene.add(group);
