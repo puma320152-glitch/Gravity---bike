@@ -1,6 +1,6 @@
 // Service worker для PWA «Gravity Bike»: всё берём из кэша, сеть — только если в кэше нет.
 // Имя кэша содержит версию: при новой сборке build_pwa.sh меняет v7_2-202612100508-492b2fe9, старые кэши удаляются.
-const VERSION = 'v9_3-tc-tune-20261212';
+const VERSION = 'v9_3-first-gas-72-20261213';
 const CACHE = 'gravity-bike-3d7-' + VERSION;
 // v7_6: models-core.bin (≈2 МБ) — в предзагрузке; полный models.bin (11 МБ) докачивается позже и кэшируется при первом запросе. v7_5: гараж с прокачкой. v7_3: игра разбита на game.js и models.bin — все файлы в списке, чтобы работали без сети.
 // Все пути относительные — работает и в подпапке GitHub Pages
@@ -14,6 +14,8 @@ const ASSETS = [
   './icons/icon-maskable-512.png',
   './icons/favicon-32.png',
   './game.js',
+  './first-gas/valley.webp',
+  ...[0,1,2,3].map(i => './first-gas/bank' + i + '.webp'),
   './models-core.bin',
   // v9.1: 3D-деревья (Quaternius, CC0)
   ...['CommonTree_3', 'CommonTree_5', 'Pine_2', 'Pine_4', 'Bush_Common'].flatMap((n) => ['./nature/' + n + '.gltf', './nature/' + n + '.bin']),

@@ -6764,6 +6764,8 @@ const R3 = (function () {
     if (photoMesh) { photoMesh.position.set(camera.position.x, camera.position.y - 430 * Math.tan(SKY_DROP), camera.position.z); photoMesh.rotation.y = -camera.position.x * 0.0007; }
     if (closeup) { camera.position.set(bx + closeup[0], by + closeup[1], closeup[2]); camera.lookAt(bx + (closeup[3] || 0.1), by + 0.3, 0); sun.position.set(bx - 3, by + 8, 7); sun.target.position.set(bx, by, 0); }
     if (window.__rcHook) { try { window.__rcHook({ scene, camera, M, dt, bikeG, bikeParts: __rcBikeParts, riderParts: __rcRiderParts }); } catch (e) { if (!window.__rcHookErr) { window.__rcHookErr = String(e); console.error('v7_rc hook', e); } } }   // v7_rc
+    if (setIdx === 1 && lvl === 0 && mode !== 'menu' && !closeup && window.firstGasMaster &&
+      window.firstGasMaster({ scene, renderer, camera, camLook, trackG, skyMesh, skyGroup, photoMesh, camPos })) return;
     renderer.render(scene, camera);
   }
   let closeup = null;
@@ -6791,8 +6793,9 @@ const CRASH_AUTO = 4.5;          // авто-перезапуск после а�
 function loop(now) {
   let dt = (now - last) / 1000; last = now;
   if (dt > 0.1) dt = 0.1;                                 // защита от скачков после сворачивания вкладки
+  const loadingTrack = window.firstGasLoading?.(R3.ok && mode !== 'menu' && setIdx === 1 && lvl === 0);
   const inp = readInput();
-  if (mode !== 'menu' && !paused) {
+  if (!loadingTrack && mode !== 'menu' && !paused) {
     acc += dt;
     let steps = 0;
     { let n = Math.floor(acc / DT + 0.5); if (n > 40) n = 40; while (n-- > 0 && steps < 40) { physicsStep(inp); acc -= DT; steps++; } if (acc > DT) acc = DT; if (acc < -DT) acc = -DT; }   // v8.2: ровное число шагов на кадр — без микрорывков
@@ -14042,3 +14045,178 @@ const SFX7 = window.__GD_SFX7;
   window.gdSfx7 = { play, get ready() { return ready; }, get format() { return fmt; }, get loops() { return Object.keys(loops).filter(n => loops[n].g.gain.value > 0.01); } };
 })();
 
+
+// First Gas Master — campaign scenery, season 1 / track 1.
+window.firstGasMaster = (() => {
+  const T = window.THREE;
+  if (!T) return null;
+  const preferHD = new URLSearchParams(location.search).get('detail') !== '36';
+  const zoom = 1.08;
+  const view = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 90);
+  const group = new T.Group(), cache = new Map(), unavailable = new Set();
+  const loader = new T.TextureLoader();
+  const valley = 'valley';
+  const highKey = i => 'master72-' + i;
+  const lowKey = i => 'bank' + Math.floor(i / 2);
+  const indexAt = x => Math.max(0, Math.min(7, Math.floor((x + 16) / 42)));
+  let failed = false, lastUse = 0, timer = 0;
+  let cover = null, since = 0, entering = true;
+  function reveal() {
+    cover?.remove();
+    cover = null;
+  }
+  window.firstGasLoading = active => {
+    if (!active) { entering = true; reveal(); return false; }
+    if (cover && performance.now() - since > 15000) { failed = true; reveal(); }
+    if (!failed && entering) {
+      entering = false;
+      since = performance.now();
+      cover = document.createElement('div');
+      cover.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:#10252b;color:white;display:grid;place-items:center;font:bold 18px system-ui;touch-action:none';
+      cover.textContent = 'Первый газ · Загружаем трассу…';
+      document.body.appendChild(cover);
+    }
+    return !!cover;
+  };
+  function drop(key) {
+    const entry = cache.get(key);
+    cache.delete(key);
+    if (!entry || !entry.mesh) return;
+    const m = entry.mesh;
+    group.remove(m);
+    m.material.map.dispose();
+    m.material.dispose();
+    m.geometry.dispose();
+  }
+  function release() {
+    for (const key of cache.keys()) drop(key);
+  }
+  // The hook is not called in the menu or on other tracks.
+  function idle() {
+    const left = lastUse + 6000 - performance.now();
+    // A suspended phone tab can go seconds without animation frames mid-race.
+    if (!failed && mode !== 'menu' && setIdx === 1 && lvl === 0) timer = setTimeout(idle, 6000);
+    else if (left > 0) timer = setTimeout(idle, Math.ceil(left));
+    else { release(); timer = 0; }
+  }
+  function request(key) {
+    if (cache.has(key)) return cache.get(key);
+    const entry = {mesh:null, start:performance.now()};
+    cache.set(key, entry);
+    const hd = key.startsWith('master72-'), bg = key === valley;
+    function error() {
+      if (cache.get(key) !== entry) return;
+      if (hd) unavailable.add(key);
+      else failed = true;
+    }
+    loader.load('./first-gas/' + key + '.webp', map => {
+      if (cache.get(key) !== entry) { map.dispose(); return; }
+      if (hd && (map.image.width !== 3040 || map.image.height !== 1800)) {
+        map.dispose(); error(); return;
+      }
+      map.encoding = T.sRGBEncoding;
+      map.generateMipmaps = false;
+      map.minFilter = map.magFilter = T.LinearFilter;
+      const mat = new T.MeshBasicMaterial({map, transparent: !bg, depthWrite: false, fog: false, toneMapped: false});
+      const geo = new T.PlaneGeometry(1, 1);
+      if (hd) {
+        // Crop the guard pixels in UV space, never stretch them over the track.
+        map.offset.x = 8 / 3040;
+        map.repeat.x = 3024 / 3040;
+      }
+      const plane = new T.Mesh(geo, mat);
+      plane.renderOrder = bg ? -2100 : -2000;
+      if (!bg) {
+        const metres = hd ? 42 : 84;
+        plane.scale.set(metres, 25 / Math.cos(Math.PI / 45), 1);
+        plane.position.set(-16 + metres * (Number(key.slice(-1)) + .5), 0, -4);
+      }
+      plane.visible = false;
+      entry.mesh = plane;
+      group.add(plane);
+    }, undefined, error);
+    return entry;
+  }
+  function prepare(cx, width, hd) {
+    lastUse = performance.now();
+    if (!timer) timer = setTimeout(idle, 6000);
+    const mid = indexAt(cx), left = indexAt(cx - width / 2), right = indexAt(cx + width / 2);
+    const bg = request(valley);
+    const keep = new Set([valley]);
+    function want(key) { keep.add(key); return request(key); }
+    // Decode the current tile and its neighbours. Only visible meshes reach WebGL.
+    let ready = hd, fallback = !hd;
+    if (hd) {
+      for (const i of [mid, mid+1, mid-1]) {
+        if (i < 0 || i > 7) continue;
+        const key = highKey(i);
+        const slot = unavailable.has(key) ? null : want(key);
+        if (i >= left && i <= right && !slot?.mesh) {
+          ready = false;
+          if (!slot || (!cover && (lastUse - slot.start > 1800 || cache.has(lowKey(i))))) fallback = true;
+        }
+        // A slow or failed neighbour gets a low-resolution safety copy in advance.
+        if (!slot || (!slot.mesh && lastUse - slot.start > 1800)) want(lowKey(i));
+      }
+    } else {
+      // Keep only nearby original banks in the 36 px/m comparison too.
+      const n = Math.floor(mid / 2);
+      for (const j of [n,n+1,n-1]) if (j >= 0 && j < 4) want('bank'+j);
+    }
+    // Switch both sides of a seam together, never draw two resolutions on top.
+    const show = new Set([valley]);
+    if (ready || fallback) {
+      for (let i = left; i <= right; ++i) {
+        const key = ready ? highKey(i) : lowKey(i);
+        want(key); show.add(key);
+      }
+    }
+    let complete = !!bg.mesh && (ready || fallback);
+    for (const [key,slot] of cache) {
+      if (!keep.has(key)) drop(key);
+      else if (slot.mesh) slot.mesh.visible = show.has(key);
+      else if (show.has(key)) complete = false;
+    }
+    return complete ? bg.mesh : null;
+  }
+  return ({scene,renderer,camera,camLook,trackG,skyMesh,skyGroup,photoMesh,camPos}) => {
+    if (failed || renderer.capabilities.maxTextureSize < 3024) {
+      reveal();
+      return false;
+    }
+    let hidden = [];
+    try {
+      const a = camera.aspect;
+      const width = Math.min(26, 15 * a, Math.max(a * 10.8, a < 1 ? 9 : 18)) / zoom;
+      const height = width / a;
+      const cx = camLook.x + camera.position.x - camPos.x;
+      const cy = camLook.y + .78 + camera.position.y - camPos.y;
+      if (cx - width / 2 < -16 || cx + width / 2 > 320 || cy - height / 2 < -12.45) { reveal(); return false; }
+      view.position.set(cx, cy, 16);
+      view.left = -width / 2; view.right = width / 2;
+      view.top = height / 2; view.bottom = -height / 2;
+      view.updateProjectionMatrix();
+      const bg = prepare(cx, width, preferHD && renderer.capabilities.maxTextureSize >= 3040);
+      // During cold start keep the opaque cover until the selected bank is drawn.
+      if (!bg) return !!cover;
+      const span = Math.max(1.36 * width, 2.12 * height);
+      bg.scale.set(span, span / 2, 1);
+      bg.position.set(cx + (.5 - Math.max(0, Math.min(1, cx / 300))) * (span - width) * .95,
+        cy - Math.min(.02 * height, .08 * cy), -9);
+      hidden = [trackG, skyMesh, skyGroup, photoMesh].filter(o => o && o.visible);
+      for (const o of hidden) o.visible = false;
+      scene.add(group);
+      renderer.render(scene, view);
+      reveal();
+      return true;
+    } catch (e) {
+      failed = true;
+      reveal();
+      console.warn('First Gas: standard scenery restored', e);
+      return false;
+    } finally {
+      if (group.parent) scene.remove(group);
+      for (const o of hidden) o.visible = true;
+    }
+  };
+})();
