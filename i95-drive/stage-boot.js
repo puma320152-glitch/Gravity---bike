@@ -26,7 +26,7 @@ $('launch').onclick=async()=>{
  for(let k of ['machine','pilot','launch'])$(k).disabled=true;
  $('launch').textContent='ЗАГРУЗКА…';$('state').textContent='Подготовка байка и трассы';
  await script('game.js?v=955mix');
- await script('i95-drive/stage-race.js');
+ await script('i95-drive/stage-race.js?v=2');
  await window.stage95(bike);
  $('trip').remove();
  }catch(e){console.error(e);$('state').textContent='Не удалось запустить • '+e.message;$('launch').textContent='ПОВТОРИТЬ';$('launch').onclick=()=>location.reload();$('launch').disabled=false}

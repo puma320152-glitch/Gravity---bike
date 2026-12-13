@@ -98,7 +98,7 @@ def.checkpoints=[...def.checkpoints,A+N-4];
 for(const key of ['stars','stars100','stars140','stars220'])if(def[key])def[key]={gold:def[key].gold+16,silver:def[key].silver+22};
 let offset=0,sideSpeed=0,trafficTime=0,turn=0,prev=0,flash=-1,fromRear=false;
 const dNow=()=>bike.x/PX_PER_M-A;
-const steering=d=>d>=50&&d<=248;
+const steering=d=>d>=55&&d<=245;
 const assist=TCPhysics.createBike;
 TCPhysics.createBike=function(track,config){
  const b=assist(track,config),step=b.step,p=b.P,s=b.state;
@@ -145,7 +145,7 @@ function laneUpdate(d){
 const originalDraw=window.draw;
 window.draw=function(){
  originalDraw();
- if(!inStage()||mode!=='play'||paused||!steering(dNow()))return;
+ if(!inStage()||mode!=='play'||paused||!steering(dNow())||!ctlActive())return;
  ctx.save();ctx.setTransform(DPR,0,0,DPR,0,0);
  for(const key of ['back','fwd']){
   const b=ctl[key];if(!b)continue;
@@ -193,9 +193,15 @@ function lining(exit){
  rect('#f4f4e9',739,254,570,126);rect('#00664e',744,259,560,116);
  g.font='bold 51px system-ui';g.fillStyle='white';g.textAlign='center';g.fillText(exit?'ВЫЕЗД  /  01   ↗':'I-95   NEW YORK   ↗',1024,335);
  let seed=41;for(let i=0;i<55000;i++){seed=seed*16807%2147483647;let x=seed%2048;seed=seed*16807%2147483647;rect(i%2?'#ffffff0e':'#0204071b',x,seed%750,2,2)}
+ // Feather the foundation into the cutaway embankment.
+ g.globalCompositeOperation='destination-in';
+ let edge=g.createLinearGradient(0,0,2048,0);
+ for(const [k,alpha] of [[0,0],[.052,1],[.948,1],[1,0]])edge.addColorStop(k,'rgba(0,0,0,'+alpha+')');
+ rect(edge,0,555,2048,469);
+ g.globalCompositeOperation='source-over';
  const tex=new T.CanvasTexture(c);tex.encoding=T.sRGBEncoding;
  const geo=new T.PlaneGeometry(24,16,96,2),a=geo.attributes.position,uv=geo.attributes.uv;
- const center=A+(exit?N:0);
+ const center=A+(exit?N-10.5:10.5);
  for(let i=0;i<a.count;i++){
   const x=a.getX(i)+center,y=-terrainY(x*PX_PER_M)/PX_PER_M;
   a.setY(i,a.getY(i)+(a.getY(i)===0?y:Y));uv.setY(i,a.getY(i)===y?1-578/1024:uv.getY(i));
@@ -256,11 +262,11 @@ const roadToGame=new T.Matrix4(),bikeToGame=new T.Matrix4(),temp=new T.Matrix4()
 let doors;
 function renderStage(args,scene,view,d,shift){
  const r=args.renderer,terrain=scene.children[scene.children.length-1];
- const vx=view.position.x,cx=vx+(d>=0&&d<N?d:shift);
- const a=args.camera.aspect, h=view.top-view.bottom, nearGate=Math.min(d,N-d);
- const onRoad=d>=0&&d<N;
- const travel=offset*ease((d-12)/35)*ease((285-d)/37);
- const orbit=ease((d-16)/34)*ease((284-d)/36);
+ const vx=view.position.x,cx=vx+(d>=10.5&&d<N-10.5?d:shift);
+ const a=args.camera.aspect, h=view.top-view.bottom, nearGate=Math.min(d,N-d)-10.5;
+ const onRoad=d>=10.5&&d<N-10.5;
+ const travel=offset*ease((d-26)/29)*ease((274-d)/29);
+ const orbit=ease((d-26)/29)*ease((274-d)/29);
  const bend=orbit*Math.PI/2;
  const now=performance.now();
  if(fromRear!==(orbit>.5)){fromRear=orbit>.5;flash=now}
@@ -314,7 +320,7 @@ window.firstGasMaster=function(args){
  const d=dNow();laneUpdate(d);
  const shift=d<N/2?0:N;
  const camLook=args.camLook.clone();
- camLook.x=d<0||d>=N?camLook.x-shift:A+(camLook.x-A-d)*ease((42-Math.min(d,N-d))/28);
+ camLook.x=d<10.5||d>=N-10.5?camLook.x-shift:A+(camLook.x-A-d)*ease((48-Math.min(d,N-d))/30);
  const ground=x=>args.ground(x+shift);
  return master({...args,camLook,ground,renderer:{capabilities:args.renderer.capabilities,render:(scene,view)=>renderStage(args,scene,view,d,shift)}});
 };
