@@ -174,6 +174,7 @@ window.__GD_SFX7={"meta": {"cart_casters_loop": {"gain": 0.35, "loop": true, "lo
       if (!ctx && !buildGraph()) return;
       inited = true;
       resumeAndUnlock();
+      if (gestureRetry) { selectedSong = 0; gestureRetry = false; }
       if (musicOn) startMusic();
       if (engineWanted && !engine) { startEngine(); updateEngine(true); }
     } catch (e) { /* ignore */ }
@@ -479,8 +480,72 @@ window.__GD_SFX7={"meta": {"cart_casters_loop": {"gain": 0.35, "loop": true, "lo
     if (step % 2 === 1) musicDrum(t, 'hat');
   }
 
+  // One streaming source shared across races, routed through the existing music mixer.
+  var soundtrack = null, mediaNode = null, selectedSong = 0, blockedSong = 0, gestureRetry = false;
+  var riff = null, riffVolume = null, riffBuffer = null;
+  function fadeRiff() {
+    if (!riff) return;
+    var t = now();
+    riffVolume.gain.cancelScheduledValues(t);
+    riffVolume.gain.setTargetAtTime(0, t, .07);
+    riff.stop(t+.4);
+    riff = null;
+  }
+  function menuLoop(fallback) {
+    if (!riffBuffer) {
+      riffBuffer = fetch('./music/menu.mp3').then(function (r) {
+        if (!r.ok) throw Error('menu audio');
+        return r.arrayBuffer();
+      }).then(function (bytes) { return ctx.decodeAudioData(bytes); });
+    }
+    riffBuffer.then(function (buffer) {
+      if (selectedSong !== -1 || !music.playing || riff) return;
+      riff = ctx.createBufferSource();
+      riff.buffer = buffer;
+      riff.loop = true;
+      riffVolume = ctx.createGain();
+      riffVolume.gain.setValueAtTime(0, now());
+      riffVolume.gain.linearRampToValueAtTime(.72, now()+.45);
+      riff.connect(riffVolume);
+      riffVolume.connect(buses.music);
+      riff.start();
+    }).catch(function () { riffBuffer = null; fallback(); });
+  }
+  function syncSong() {
+    var target = 0;
+    try {
+      if (music.playing && mode === 'menu') target = -1;
+      else if (music.playing && mode !== 'menu' && setIdx === 1 && lvl >= 0 && lvl < 10) target = lvl+1;
+    } catch (_) {}
+    if (target === selectedSong) return !!target && blockedSong !== target;
+    selectedSong = target; blockedSong = 0; gestureRetry = false;
+    fadeRiff();
+    if (soundtrack) soundtrack.pause();
+    if (!target) { music.nextTime = now()+.05; return false; }
+    function fallback(error) {
+      if (target !== selectedSong) return;
+      gestureRetry = !!error && error.name === 'NotAllowedError';
+      blockedSong = target;
+      music.nextTime = now()+.05;
+    }
+    try {
+      if (target === -1) { menuLoop(fallback); return true; }
+      if (!soundtrack) {
+        soundtrack = new Audio();
+        soundtrack.loop = true;
+        mediaNode = ctx.createMediaElementSource(soundtrack);
+        mediaNode.connect(buses.music);
+      }
+      if (!mediaNode) { fallback(); return false; }
+      soundtrack.onerror = fallback;
+      soundtrack.src = './music/' + String(target).padStart(2,'0') + '.mp3';
+      var play = soundtrack.play();
+      if (play) play.catch(fallback);
+      return true;
+    } catch (_) { fallback(); return false; }
+  }
   function musicTick() {
-    if (!music.playing || !ready()) return;
+    if (!music.playing || !ready() || syncSong()) return;
     // планируем всё, что попадает в ближайшие 150 мс
     while (music.nextTime < now() + 0.15) {
       scheduleStep(music.step, music.nextTime);
@@ -490,7 +555,8 @@ window.__GD_SFX7={"meta": {"cart_casters_loop": {"gain": 0.35, "loop": true, "lo
   }
 
   function startMusic() {
-    if (!ready() || music.playing) return;
+    if (!ready()) return;
+    if (music.playing) { syncSong(); return; }
     music.playing = true;
     music.nextTime = now() + 0.05;
     music.timer = setInterval(musicTick, 30);
@@ -505,6 +571,7 @@ window.__GD_SFX7={"meta": {"cart_casters_loop": {"gain": 0.35, "loop": true, "lo
   function stopMusic() {
     if (!music.playing) return;
     music.playing = false;
+    syncSong();
     if (music.timer) { clearInterval(music.timer); music.timer = null; }
     if (ready()) {
       var t = now();
@@ -14052,8 +14119,30 @@ window.firstGasMaster = (() => {
   if (!T) return null;
   const preferHD = new URLSearchParams(location.search).get('detail') !== '36';
   const zoom = 1.135;
-  const rideCamera = new URLSearchParams(location.search).get('camera') === 'ride' ? new T.PerspectiveCamera(38,1,.1,120) : null;
-  const framing = new URLSearchParams(location.search).get('camera');
+  const rideCamera = new T.PerspectiveCamera(38,1,.1,120);
+  let cameraButton;
+  function cameraControl(active) {
+    if (!active || (started && !paused) || mode !== 'play') {
+      if (cameraButton) cameraButton.hidden = true;
+      return;
+    }
+    if (!cameraButton) {
+      cameraButton = document.createElement('button');
+      cameraButton.type = 'button';
+      cameraButton.style.cssText = 'position:fixed;z-index:450;top:calc(env(safe-area-inset-top,0px) + max(56px,14vmin));right:calc(env(safe-area-inset-right,0px) + 3vw);padding:9px 14px;border-radius:18px;border:1px solid #ffffff8c;color:white;background:#102343d9;font:700 13px system-ui;touch-action:manipulation;box-shadow:0 3px 8px #14254244';
+      for (const event of ['pointerdown','pointerup','touchstart','touchend']) cameraButton.addEventListener(event,e=>e.stopPropagation());
+      cameraButton.onclick = e => {
+        e.stopPropagation();
+        framing = framing === 'ride' ? 'mid' : framing === 'mid' ? 'wide' : 'ride';
+        cameraControl(true);
+      };
+      document.body.appendChild(cameraButton);
+    }
+    cameraButton.hidden = false;
+    cameraButton.textContent = 'Камера · ' + ({ride:'Под углом', mid:'Сбоку', classic:'Близко', left:'Слева'})[framing] || 'Камера';
+    if (!['ride','mid','classic','left'].includes(framing)) cameraButton.textContent = 'Камера · Широко';
+  }
+  let framing = new URLSearchParams(location.search).get('camera');
   const view = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 90);
   const group = new T.Group(), cache = new Map(), unavailable = new Set();
   const loader = new T.TextureLoader();
@@ -14070,6 +14159,7 @@ window.firstGasMaster = (() => {
     cover = null;
   }
   window.firstGasLoading = active => {
+    cameraControl(active);
     if (!active) { entering = true; reveal(); return false; }
     if (current !== lvl) {
       release(); reveal(); unavailable.clear();
@@ -14245,6 +14335,7 @@ window.firstGasMaster = (() => {
         group.matrix.elements[9] = -sy;
         group.matrixWorldNeedsUpdate = true;
       }
+      if (framing !== 'left' && !group.matrixAutoUpdate) { group.matrixAutoUpdate = true; group.updateMatrix(); }
       const angled = framing === 'ride';
       const lens = angled ? rideCamera : view;
       const distance = Math.max(10, width * .72, height * 1.18);
@@ -14263,7 +14354,19 @@ window.firstGasMaster = (() => {
       bg.scale.set(span, span / 2, 1);
       bg.position.set(cx + (.5 - Math.max(0, Math.min(1, cx / (current === 0 ? 300 : course.end)))) * (span - width) * .95,
         cy - (current === 0 ? Math.min(.02 * height, .08 * cy) : .02 * height), -9);
+      if (!angled && bg.userData.angled) {
+        bg.quaternion.identity();
+        bg.userData.angled = false;
+        for (const item of group.children) {
+          const base = item.userData.panel;
+          if (base) {
+            item.position.set(base[0],base[1],-4);
+            item.scale.set(base[2],base[3],1);
+          }
+        }
+      }
       if (angled) {
+        bg.userData.angled = true;
         // Project each panel along rays through the contact plane, preserving depth behind the bike.
         const eye = lens.position;
         const k = 1 + 4 / eye.z;
