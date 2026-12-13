@@ -1,7 +1,7 @@
 window.tcMix=(()=>{let silent=false;const gates=[];return {output(ctx,to){const node=ctx.createGain();node.gain.value=silent?0:1;node.connect(to);gates.push(node);return node},loading(on){if(silent===on)return;silent=on;for(const node of gates){let p=node.gain,t=node.context.currentTime;p.cancelScheduledValues(t);if(on){p.value=0;p.setValueAtTime(0,t);}else p.setTargetAtTime(1,t,.07)}}}})();
-window.__gdModelBuf=(function(){var singles={},CORE={bike140_mobile:1,driver_A_rigged:1},packs={},warmed=false;function load(url){if(!packs[url])packs[url]=fetch(url).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.arrayBuffer();}).then(function(buf){var n=new DataView(buf).getUint32(0,true);var idx=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,4,n)));return{buf:buf,base:4+n,idx:idx};}).catch(function(e){delete packs[url];throw e;});return packs[url];}function cut(m,name){var e=m.idx[name];if(!e)throw new Error('нет модели '+name);return m.buf.slice(m.base+e[0],m.base+e[0]+e[1]);}function warm(){if(warmed)return;warmed=true;setTimeout(function(){try{if(!(navigator.connection&&navigator.connection.saveData))load('./models.bin?v=953sz').catch(function(){});}catch(e){}},20000);}return function(name){if(name==='driver_C_rigged'){
- if(!singles[name])singles[name]=fetch('./race-models/Zoe.glb').then(r=>{if(!r.ok)throw Error(r.status);return r.arrayBuffer()}).catch(()=>{delete singles[name];return window.__gdModelBuf('driver_B_rigged')});return singles[name].then(b=>b.slice(0))}
-if(name==='driver_A_rigged'){if(!singles[name])singles[name]=fetch('./race-models/Alice.glb').then(r=>{if(!r.ok)throw Error(r.status);return r.arrayBuffer()}).catch(()=>{delete singles[name];return load('./models-core.bin').then(m=>cut(m,name))});return singles[name].then(b=>b.slice(0))}if(['driver_B_rigged','bike175_mobile','bike220_mobile'].includes(name)&&!packs['./models.bin?v=953sz']){if(!singles[name])singles[name]=fetch('./race-models/'+name+'.glb').then(function(r){if(!r.ok)throw Error(r.status);return r.arrayBuffer()}).then(function(b){var h=new DataView(b);if(h.getUint32(0,true)!==0x46546c67||h.getUint32(8,true)!==b.byteLength)throw Error(name);return b}).catch(function(){delete singles[name];return load('./models.bin?v=953sz').then(function(m){return cut(m,name)})});return singles[name].then(function(b){return b.slice(0)})}if(CORE[name])return load('./models-core.bin').then(function(m){return cut(m,name);}).catch(function(){return load('./models.bin?v=953sz').then(function(m){return cut(m,name);});});return load('./models.bin?v=953sz').then(function(m){return cut(m,name);});};})();
+window.__gdModelBuf=(function(){var singles={},CORE={bike140_mobile:1,driver_A_rigged:1},packs={},warmed=false;function load(url){if(!packs[url])packs[url]=fetch(url).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.arrayBuffer();}).then(function(buf){var n=new DataView(buf).getUint32(0,true);var idx=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,4,n)));return{buf:buf,base:4+n,idx:idx};}).catch(function(e){delete packs[url];throw e;});return packs[url];}function cut(m,name){var e=m.idx[name];if(!e)throw new Error('нет модели '+name);return m.buf.slice(m.base+e[0],m.base+e[0]+e[1]);}function warm(){if(warmed)return;warmed=true;setTimeout(function(){try{if(!(navigator.connection&&navigator.connection.saveData))load('./models.bin?v=954ride').catch(function(){});}catch(e){}},20000);}return function(name){if(name==='driver_C_rigged'){
+ if(!singles[name])singles[name]=fetch('./race-models/Zoe.glb?v=954ride').then(r=>{if(!r.ok)throw Error(r.status);return r.arrayBuffer()}).catch(()=>{delete singles[name];return window.__gdModelBuf('driver_B_rigged')});return singles[name].then(b=>b.slice(0))}
+if(name==='driver_A_rigged'){if(!singles[name])singles[name]=fetch('./race-models/Alice.glb').then(r=>{if(!r.ok)throw Error(r.status);return r.arrayBuffer()}).catch(()=>{delete singles[name];return load('./models-core.bin').then(m=>cut(m,name))});return singles[name].then(b=>b.slice(0))}if(['driver_B_rigged','bike175_mobile','bike220_mobile'].includes(name)&&!packs['./models.bin?v=954ride']){if(!singles[name])singles[name]=fetch('./race-models/'+name+'.glb').then(function(r){if(!r.ok)throw Error(r.status);return r.arrayBuffer()}).then(function(b){var h=new DataView(b);if(h.getUint32(0,true)!==0x46546c67||h.getUint32(8,true)!==b.byteLength)throw Error(name);return b}).catch(function(){delete singles[name];return load('./models.bin?v=954ride').then(function(m){return cut(m,name)})});return singles[name].then(function(b){return b.slice(0)})}if(CORE[name])return load('./models-core.bin').then(function(m){return cut(m,name);}).catch(function(){return load('./models.bin?v=954ride').then(function(m){return cut(m,name);});});return load('./models.bin?v=954ride').then(function(m){return cut(m,name);});};})();
 
 ;
 /*! three.js r149 | MIT License | https://threejs.org */
@@ -8732,7 +8732,7 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
     const hOk = safe(() => gdHaptics.isSupported(), false), hOn = safe(() => gdHaptics.isEnabled(), false);
     row('vibrate', 'Вибрация', hOk ? 'приземления, аварии, финиш' : 'не поддерживается этим браузером (iPhone)', '', hOn && hOk, () => { if (hOn) safe(() => gdHaptics.disable()); else { safe(() => gdHaptics.enable()); safe(() => gdHaptics.finish()); } openSettings(); });
     // v8: качество графики и диагностика
-    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · Студия Ворон · v9.5.3 · AT4</small></div>`);
+    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · Студия Ворон · v9.5.4 · AT4</small></div>`);
     let vtm = null; const vOn = () => { vtm = setTimeout(() => { vtm = null; const on = !LSg('gdv6:unlockAll', false); LSs('gdv6:unlockAll', on); pop(on ? 'Режим тестера: всё открыто' : 'Режим тестера выключен', on ? '#7dff7d' : '#ffd166'); setTimeout(() => location.reload(), 900); }, 10000); }, vOff = () => { if (vtm) { clearTimeout(vtm); vtm = null; } };
     vr.addEventListener('pointerdown', vOn); ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => vr.addEventListener(ev, vOff)); c.append(vr); }
     { const cur = safe(() => R3.preset, 'auto'), names = [['auto', 'Авто'], ['high', 'Высокое'], ['med', 'Среднее'], ['low', 'Низкое']];
@@ -13905,6 +13905,34 @@ window.GD_RC_VEHICLES = [
     if (!g) return null; const root = g.scene, b = {};
     root.traverse(o => { if (o.isBone) b[o.name] = o; if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; } });
     if (DNAMES.some(n => !b[n])) return null;
+    // Keep facial colours and gear readable in strong daylight and in moonlight.
+    root.traverse(o=>{
+      if(!o.isMesh)return;
+      if(DRV_ID==='B'&&o.material.name==='Hair'){
+        const geo=o.geometry=o.geometry.clone(),p=geo.attributes.position;
+        for(let j=0;j<p.count;j++){
+          const y=p.getY(j),x=p.getX(j),z=p.getZ(j);
+          if(y<1.018)continue;
+          const lift=Math.max(0,1-Math.abs(y-1.136)/.112)*Math.min(1,Math.max(0,(x-.058)*13));
+          p.setXYZ(j,x+.009*lift,y+.017*lift,z*(1+.075*lift));
+        }
+        p.needsUpdate=true;geo.computeBoundingSphere()
+      }
+      for(const m of [o.material].flat()){
+        if(!m.map||m.userData.pitLight)continue;
+        m.userData.pitLight=true;m.toneMapped=false;m.fog=false;
+        m.onBeforeCompile=shader=>{
+          shader.fragmentShader=shader.fragmentShader.replace('#include <output_fragment>',[
+          'vec3 suit = diffuseColor.rgb;',
+          'float value = dot(suit, vec3(.2126,.7152,.0722));',
+          'suit = max(vec3(0.),mix(vec3(value),suit,1.31));',
+          'float edge = pow(1.0-clamp(abs(normal.z),0.,1.),3.);',
+          'float key = smoothstep(-.55,1.,dot(normal,normalize(vec3(.46,.78,.48))));',
+          'outgoingLight = suit * (.46+.55*key) + .13 * min(outgoingLight,vec3(.98)) + edge*vec3(.056,.078,.121);',
+          '#include <output_fragment>'].join('\n'))
+        }
+      }
+    });
     const wrap = new THREE.Group(); wrap.add(root); wrap.updateMatrixWorld(true);
     const ax = {}, len = {}, rq = {}, p0 = new THREE.Vector3(), p1 = new THREE.Vector3(), qq = new THREE.Quaternion();
     for (const n of DNAMES) { b[n].getWorldPosition(p0); b[n].getWorldQuaternion(qq); const d = DNEXT[n] ? b[DNEXT[n]].getWorldPosition(p1).sub(p0) : new THREE.Vector3(...DEND[n]);
@@ -13947,12 +13975,26 @@ window.GD_RC_VEHICLES = [
     if (!ok) { D.badIn = (D.badIn || 0) + 1; if (D.good) { D.wrap.visible = true; } return; }
     restDriver(D); const th = Math.max(-1.3, Math.min(1.3, lean));
     { const hs = SIT.hipScale || 1, ih = 1 / hs; D.b.hips.scale.setScalar(hs); for (const n of ['spine', 'thigh_L', 'thigh_R']) D.b[n].scale.setScalar(ih); }   // v8: таз уже (меш был слишком объёмный), ноги и спина прежнего размера
-    if (tg && tg.fwd && tg.sit) { hip = hip.clone().addScaledVector(tg.fwd, (-SIT.hipBack + SIT.hipLean * (D.ls || 0)) * k); }   // v8
+    if (tg && tg.fwd && tg.sit) { hip = hip.clone().addScaledVector(tg.fwd, (-(tg.sport?.145:SIT.hipBack) + SIT.hipLean * (D.ls || 0)) * k); }   // v8
     D.wrap.scale.setScalar(k); D.wrap.rotation.set(0, 0, th);
     if (tg && tg.feetAnchor) D.wrap.position.copy(tg.feetAnchor).sub(_rot.copy(D.fm0).multiplyScalar(k).applyAxisAngle(_Z, th));    // стоя: стопы на площадке
     else D.wrap.position.copy(hip).sub(_rot.copy(D.H0).multiplyScalar(k).applyAxisAngle(_Z, th));
     D.wrap.updateMatrixWorld(true);
-    { const a = tg && tg.noLean ? 0 : LEAN_SIGN * LEAN_MAX * leanStep(D) + (tg && tg.sit ? SIT.back : 0); if (Math.abs(a) > 1e-4) { for (const nm of ['spine', 'chest', 'neck', 'head']) bendWorldZ(D, nm, a * LEAN_SPLIT[nm]); D.wrap.updateMatrixWorld(true); } }
+    { const a = tg && tg.noLean ? 0 : LEAN_SIGN * LEAN_MAX * leanStep(D) + (tg && tg.sit ? (tg.sport?.045:.36)+(D.id==='A'?(tg.sport?.34:.22):D.id==='D'?.09:0) : 0); if (Math.abs(a) > 1e-4) { for (const nm of ['spine', 'chest', 'neck', 'head']) bendWorldZ(D, nm, a * LEAN_SPLIT[nm]); D.wrap.updateMatrixWorld(true); } }
+    if(tg&&tg.sit){
+      const speed=Math.min(1,Math.abs(bike.vx||0)/(PX_PER_M*9));
+      const tuck=speed*.095+Math.max(-.07,Math.min(.07,(tcFrameSafe()-0.035)*1.18));
+      bendWorldZ(D,'chest',-tuck);bendWorldZ(D,'neck',tuck*.66);
+      function tcFrameSafe(){return typeof tcFrame!=='undefined'&&tcFrame?.compression?(tcFrame.compression[0]+tcFrame.compression[1])*.5:.035}
+
+      for(const side of DSIDE)if(D.id==='C'||D.id==='D')D.b['hand_'+side].scale.setScalar(.81);const h=D.b.head;h.scale.setScalar(D.id==='A'?1.03:1.13);
+      bendWorldZ(D,'neck',tg.sport?(D.id==='A'?.145:.32):.16);
+      if(D.id==='B')bendWorldZ(D,'head',.08);
+      h.updateWorldMatrix(true,false);h.getWorldQuaternion(_q1);
+      _q2.setFromAxisAngle(new THREE.Vector3(0,1,0),D.id==='B'?-.65:D.id==='C'?-.72:-.51);
+      _q1.premultiply(_q2);h.parent.getWorldQuaternion(_q2);h.quaternion.copy(_q2.invert().multiply(_q1));
+      D.wrap.updateMatrixWorld(true)
+    }
     if (tg) for (let i = 0; i < 2; i++) { const s = DSIDE[i], out = i === 0 ? -1 : 1, f = tg.f == null ? 0.6 : tg.f;
       const pole = new THREE.Vector3(1, 0.3, out * 0.3).applyAxisAngle(_Z, th);
       if (tg.feet && tg.feet[i]) { const P = dpos(D, 'thigh_' + s), T0 = dpos(D, 'foot_' + s), T = T0.clone().lerp(tg.feet[i], tg.ff == null ? f : tg.ff); if (isFinite(T.x + T.y + T.z)) { const [K, T2] = twoBone(P, T, D.len['thigh_' + s] * k, D.len['shin_' + s] * k, pole);
@@ -13975,7 +14017,7 @@ window.GD_RC_VEHICLES = [
   const LEAN_MAX = 0.62, LEAN_SIGN = -1;   // v8: ±35° (было ±27°) — наклон по стрелкам теперь хорошо виден
   const SIT = { back: 0.62, hipBack: 0.28, hipLean: 0.05, hipScale: 0.7 };   window.__SIT = SIT;   // v8: нейтральная посадка: корпус разогнут назад на 15°, таз чуть назад; при наклоне таз сдвигается вместе с весом
     // вперёд (lean>0) = вперёд по ходу = по часовой при виде с +z, поэтому знак −
-  const LEAN_SPLIT = { spine: 0.45, chest: 0.35, neck: 0.1, head: 0.1 };
+  const LEAN_SPLIT = { spine: .46, chest:.34, neck:.1, head:.1 };
   function bendWorldZ(D, name, ang) { const b = D.b[name]; b.updateWorldMatrix(true, false); b.getWorldQuaternion(_q1); _q2.setFromAxisAngle(_Z, ang); _q1.premultiply(_q2); b.parent.updateWorldMatrix(true, false); b.parent.getWorldQuaternion(_q2); b.quaternion.copy(_q2.invert().multiply(_q1)); b.updateMatrixWorld(true); }
   function leanStep(D) { const now = performance.now(), dt = Math.min(0.1, Math.max(0, (now - (D.lt || now)) / 1000)); D.lt = now; const wl = window.__gdWantLean, src = typeof wl === 'number' ? wl : rcLean, tgt = isFinite(src) ? Math.max(-1, Math.min(1, src)) : 0;
     D.ls = (D.ls || 0) + (tgt - (D.ls || 0)) * (1 - Math.exp(-dt / 0.15)); return D.ls < 0 ? D.ls * 0.6 : D.ls; }   // назад — мягче (корпус не запрокидывается)
@@ -14317,7 +14359,7 @@ window.GD_RC_VEHICLES = [
         if (P && (P.rider || P.masses) && gameDrv && !heroFactory) { const o = M3[want(id)], M = c.M; if (o && o.root.visible !== false) { o.root.updateMatrixWorld(true); const n = o.nodes;
           const RH = P.rider ? P.rider.hips : P.masses[4], RHd = P.rider ? P.rider.head : P.masses[5]; let hip = V(RH, M), head = V(RHd, M); const ph = hip.clone();
           if (n.hips && (useEV || use140 || use175 || use220)) { hip = wpos(n.hips); head = hip.clone().add(V(RHd, M).sub(ph)); }
-          const tg = rideTargets(n, id); tg.sit = true; tg.fwd = new THREE.Vector3(1, 0, 0).applyQuaternion(o.root.getWorldQuaternion(new THREE.Quaternion())); tg.fwd.z = 0; tg.fwd.normalize(); window.__gdDrv = gameDrv;
+          const tg = rideTargets(n, id); tg.sit = true; tg.sport=id==='yellow';tg.f=1; tg.fwd = new THREE.Vector3(1, 0, 0).applyQuaternion(o.root.getWorldQuaternion(new THREE.Quaternion())); tg.fwd.z = 0; tg.fwd.normalize(); window.__gdDrv = gameDrv;
           try { placeRider(gameDrv, hip, leanOf(gameDrv, hip, head), SEAT[id].k, tg); } catch (e) { window.__drvErr = String(e.stack || e); } } }
         if (P) { const s = P.masses[4]; lastMount = { x: s.x * c.M, y: -s.y * c.M, z: 0, angle: -P.body.angle }; }
         return heroCall(c, P);
