@@ -7363,17 +7363,17 @@ window.__game = {
       const cp = H < 460, hasTricks = fin.score > 0;
       // v6.1 (V6-4): топ-5 с местом игрока — чипы переносятся на 2-ю строку, ничего не отбрасывается; своё место подсвечено
       const chipItems = tops.slice(0, 5).map((t, i) => ({ s: (i + 1) + '. ' + formatTime(t / 1000), ic: 'medal', col: ['#ffd23a', '#d4dcef', '#e0975a', '#9fb4e8', '#9fb4e8'][i], mine: newRank === i + 1 }));
-      if (hasTricks) chipItems.push({ s: String(fin.score), ic: 'zap', col: C.yel, fill: true });
+const results=window.tcArcade?.order;if(results){chipItems.length=0;results.forEach((b,j)=>chipItems.push({s:(j+1)+'. '+(b.me?'Ты':b.name),ic:'medal',col:b.color,mine:b.me}))}else       if (hasTricks) chipItems.push({ s: String(fin.score), ic: 'zap', col: C.yel, fill: true });
       const chipW = chipItems.map(it => tw(it.s, 12, false, 700) + 34 * U), chipPw = Math.min(W - dMetrics().pl - dMetrics().pr, 400 * U) - 24 * U, chipRows = [];
       { let cur = [], cw = -6 * U; chipItems.forEach((it, i) => { const w = chipW[i]; if (cur.length && cw + 6 * U + w > chipPw) { chipRows.push(cur); cur = []; cw = -6 * U; } cur.push(i); cw += w + 6 * U; }); if (cur.length) chipRows.push(cur); }
       const bodyH = ((cp ? 156 : 182) + Math.max(0, chipRows.length - 1) * 32) * U;
-      modal('ФИНИШ!', 'green', bodyH, (y, cx, pw) => {
+      modal(results?('АРКАДА · '+window.tcArcade.rank+' / 4'):'ФИНИШ!', 'green', bodyH, (y, cx, pw) => {
         const R = Math.min((cp ? 24 : 30) * U, pw / 8), sy0 = y + (cp ? 28 : 36) * U;
         for (let i = 0; i < 3; i++) { const sc = ease((t0 - 0.12 - i * 0.2) / 0.4), sx = cx + (i - 1) * R * 2.35, sy = sy0 - (i === 1 ? 6 * U : 0);
           ctx.save(); ctx.translate(sx, sy); ctx.scale(Math.max(0.001, sc), Math.max(0.001, sc)); star(0, 0, R * (i === 1 ? 1.2 : 1), i < nStars); ctx.restore(); }
         const tsz = cp ? 30 : 34, ts = formatTime(raceTime), ty = y + (cp ? 70 : 88) * U, tww = tw(ts, tsz, true);
         icon('timer', cx - tww / 2 - 20 * U, ty, 24 * U, { color: C.or2, lw: 2.6 }); txt(ts, cx + 8 * U, ty + 1, { d: 1, size: tsz, align: 'center', color: '#fff', shadow: 2.5 });
-        const rk = newRank === 1 ? 'НОВЫЙ РЕКОРД!' : newRank ? `${newRank} место в топ-5` : `рекорд уровня ${formatTime(bt / 1000)}`;
+        const rk = results?(window.tcArcade.rank===1?'ПОБЕДА!':'Победа — '+results[0].name):newRank === 1 ? 'НОВЫЙ РЕКОРД!' : newRank ? `${newRank} место в топ-5` : `рекорд уровня ${formatTime(bt / 1000)}`;
         const rw = tw(rk, 13, true) + 40 * U, ry = y + (cp ? 92 : 112) * U; ctx.fillStyle = newRank === 1 ? 'rgba(255,170,30,.95)' : 'rgba(255,255,255,.12)'; rr(cx - rw / 2, ry, rw, 26 * U, 13 * U); ctx.fill();
         icon(newRank === 1 ? 'trophy' : 'medal', cx - rw / 2 + 16 * U, ry + 13 * U, 15 * U, { color: newRank === 1 ? '#fff' : C.yel, fill: newRank === 1, lw: 2.4 }); txt(rk, cx + 10 * U, ry + 14 * U, { d: 1, size: 13, align: 'center', color: newRank === 1 ? '#fff' : '#dbe6ff', shadow: newRank === 1 ? 1.2 : 0 });
         chipRows.forEach((row, ri) => { const tot = row.reduce((a, i) => a + chipW[i] + 6 * U, -6 * U), py = y + (cp ? 124 : 150) * U + ri * 32 * U; let px = cx - tot / 2;
@@ -7524,7 +7524,7 @@ window.__game = {
 
   // ---------- состояние ----------
   const F = {
-    kind: 'authored',          // 'authored' | 'timeattack' | 'daily' | 'endless'
+    kind: new URLSearchParams(location.search).get('mode')==='arcade'?'arcade':'authored',          // 'authored' | 'timeattack' | 'daily' | 'endless'
     prevSet: null,             // набор, к которому вернуться из «дня»/«бесконечной»
     dailyGen: null, endlessGen: null, dailySeed: 0, endlessSeed: 0,
     ghostOn: LS.get('ghost', true),
@@ -7538,7 +7538,7 @@ window.__game = {
     if (F.kind === 'endless') return 'endless';
     return g.setIdx() + '-' + g.lvl();
   }
-  function newRun() {
+  function newRun() { window.tcArcade?.reset();
     F.run = { rec: [], next: 0, score: 0, combo: 0, comboT: -9, cpIdx: -1, cpSaved: false, respawns: 0,
       air: false, airA: 0, airT: 0, lastA: 0, tricksSeen: 0, finished: false };
     try { clearPops(); } catch (e) {}
@@ -7828,7 +7828,7 @@ html.gd-pt .gdf-crashbar{top:calc(112px + var(--sat,0px))}
     return grp;
   }
   function updateGhost() {
-    const show = F.ghostOn && g.mode() !== 'menu' && F.kind !== 'endless';
+    const show = F.kind!=='arcade' && F.ghostOn && g.mode() !== 'menu' && F.kind !== 'endless';
     const gd = show ? ghostData() : null;
     if (!gd) { if (ghostObj) { ghostObj.visible = false; ghostWheels.forEach(w => (w.visible = false)); } return; }
     const G = ensureGhost(); if (!G) return;
@@ -8040,12 +8040,13 @@ html.gd-pt .gdf-crashbar{top:calc(112px + var(--sat,0px))}
   // ======================= 6. РЕЖИМЫ =======================
   function dateSeed(d) { d = d || new Date(); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); }
   const MODES = [
+    ['arcade','Аркада','ты и три соперницы · заезд на место'],
     ['authored', 'Авторские', 'уровни ручной работы'],
     ['timeattack', 'На время', 'побей золотое время'],
     ['daily', 'Трасса дня', 'новая трасса каждый день'],
     ['endless', 'Бесконечная', 'едь, пока не упадёшь']
   ];
-  const MODE_UI = { authored: ['map', '#ffe35c', '#ff8a1c', '#a73a0a'], timeattack: ['timer', '#7fe9ff', '#1f9ad8', '#0e5a8a'], daily: ['calendar-days', '#8dffb8', '#1fbf70', '#0a6a3a'], endless: ['infinity', '#d9a6ff', '#8a4be0', '#44207a'] };
+  const MODE_UI = { arcade:['trophy','#ffba55','#ff4a35','#9d2033'], authored: ['map', '#ffe35c', '#ff8a1c', '#a73a0a'], timeattack: ['timer', '#7fe9ff', '#1f9ad8', '#0e5a8a'], daily: ['calendar-days', '#8dffb8', '#1fbf70', '#0a6a3a'], endless: ['infinity', '#d9a6ff', '#8a4be0', '#44207a'] };
   function openModes() {
     closeAll(); modalModes.innerHTML = ''; const c = el('div', 'gdf-card'); c.append(...head('layers', 'Режимы'));
     const gr = el('div', 'gdf-grid');
@@ -8065,6 +8066,7 @@ html.gd-pt .gdf-crashbar{top:calc(112px + var(--sat,0px))}
   }
   function selectMode(k) {
     closeAll();
+    if(k==='arcade'){leaveCustom();F.kind=k;if(mode!=='menu')origFns.toMenu();emit('mode',k);return}
     if (k === 'authored' || k === 'timeattack') { leaveCustom(); F.kind = k; safe(() => { if (SETS[setIdx].name !== 'Авторские') origFns.setSet(authoredIdx()); }); safe(() => { if (mode !== 'menu') origFns.toMenu(); }); emit('mode', k); return; }
     if (k === 'daily') {
       F.dailySeed = dateSeed();
@@ -8172,15 +8174,16 @@ html.gd-pt .gdf-crashbar{top:calc(112px + var(--sat,0px))}
     let chipTxt = '';
     if (m === 'play' || m === 'crash') {
       const parts = [];
+      if(F.kind==='arcade')parts.push(started?('Место '+(window.tcArcade?.rank||1)+' / 4'):'Аркада · 4 гонщицы');
       if (F.kind === 'timeattack') { const st = starTimes(); if (st) { const dlt = g.raceTime() - st.gold; parts.push(`Золото ${g.fmt(st.gold)} ${dlt <= 0 ? '−' + (-dlt).toFixed(1) : '+' + dlt.toFixed(1)}`); } }
       if (F.kind === 'endless') parts.push(`${Math.floor(g.distance())} м · рекорд ${LS.get('endless:best', 0)} м`);
       if (F.kind === 'daily') parts.push('Трасса дня');
-      if (r.score > 0) parts.push(`Очки ${r.score}` + (r.combo > 1 ? ` x${r.combo}` : ''));
+      if (F.kind!=='arcade' && r.score > 0) parts.push(`Очки ${r.score}` + (r.combo > 1 ? ` x${r.combo}` : ''));
       chipTxt = parts.join(' · ');
     } else if (m === 'menu' && F.kind === 'timeattack') chipTxt = 'Режим «На время»: цель — золото';
     if (chip._t !== chipTxt) { chip.lastChild.textContent = chipTxt; if (chip._t && chipTxt) { chip.classList.remove('bump'); void chip.offsetWidth; chip.classList.add('bump'); } chip._t = chipTxt; }
     chip.classList.toggle('show', !!(chipTxt && !anyModal()));
-    const ps = document.getElementById('gdf-play-sub'); if (ps && m === 'menu') { const t = `Уровень ${(g.lvl() || 0) + 1}`; if (ps._t !== t) { ps.textContent = t; ps._t = t; } }
+    const ps = document.getElementById('gdf-play-sub'); if (ps && m === 'menu') { const t = (F.kind==='arcade'?'Аркада · ':'') + `Уровень ${(g.lvl() || 0) + 1}`; if (ps._t !== t) { ps.textContent = t; ps._t = t; } }
     chip.style.top = m==='play' && gdSim?.transmission && !paused ? (innerWidth/innerHeight<=1.2?'calc(142px + var(--sat,0px))':'calc(71px + var(--sat,0px))') : (m === 'play' || m === 'crash') ? (innerHeight > innerWidth ? 'calc(104px + var(--sat,0px))' : 'calc(14px + var(--sat,0px))') : '';
   }
   function hookRender() {
@@ -14022,14 +14025,14 @@ async function makeFour(model){
   const DNAMES = ['hips', 'spine', 'chest', 'neck', 'head'].concat(...DSIDE.map(s => DLIMB.map(n => n + '_' + s)));
   const DNEXT = { hips: 'spine', spine: 'chest', chest: 'neck', neck: 'head' }; for (const s of DSIDE) { DNEXT['upperarm_' + s] = 'forearm_' + s; DNEXT['forearm_' + s] = 'hand_' + s; DNEXT['thigh_' + s] = 'shin_' + s; DNEXT['shin_' + s] = 'foot_' + s; }
   const DEND = { head: [0.39, 0.92, 0], hand_L: [0.215, -0.096, 0.109], hand_R: [0.215, -0.096, -0.109], foot_L: [0.345, -0.181, 0], foot_R: [0.345, -0.181, 0] };
-  function makeDriver(g) {
+  function makeDriver(g,driverId=DRV_ID) {
     if (!g) return null; const root = g.scene, b = {};
     root.traverse(o => { if (o.isBone) b[o.name] = o; if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; } });
     if (DNAMES.some(n => !b[n])) return null;
     // Keep facial colours and gear readable in strong daylight and in moonlight.
     root.traverse(o=>{
       if(!o.isMesh)return;
-      if(DRV_ID==='B'&&o.material.name==='Hair'){
+      if(driverId==='B'&&o.material.name==='Hair'){
         const geo=o.geometry=o.geometry.clone(),p=geo.attributes.position;
         for(let j=0;j<p.count;j++){
           const y=p.getY(j),x=p.getX(j),z=p.getZ(j);
@@ -14062,7 +14065,7 @@ async function makeFour(model){
     const hd0 = b.head.getWorldPosition(new THREE.Vector3()).sub(H0), t0 = Math.atan2(hd0.y, hd0.x), fm0 = b.foot_L.getWorldPosition(new THREE.Vector3()).add(b.foot_R.getWorldPosition(new THREE.Vector3())).multiplyScalar(0.5);
     root.traverse(o => { if (o.isSkinnedMesh) { o.frustumCulled = false; o.matrixAutoUpdate = true; o.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5); o.geometry.boundingBox = new THREE.Box3(new THREE.Vector3(-1e5, -1e5, -1e5), new THREE.Vector3(1e5, 1e5, 1e5)); } });   // v7.1: ни при каком боксе отсечения туловище не пропадает
     const torso = b.head.getWorldPosition(new THREE.Vector3()).distanceTo(H0);
-    return { wrap, b, ax, len, rq, H0, t0, fm0, torso, id: DRV_ID };
+    return { wrap, b, ax, len, rq, H0, t0, fm0, torso, id: driverId };
   }
   const _a = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), UPV = new THREE.Vector3(0, 1, 0);
   function daim(D, n, dir) { const b = D.b[n]; b.updateWorldMatrix(true, false); b.getWorldQuaternion(_q1); _c.copy(D.ax[n]).applyQuaternion(_q1);
@@ -14393,6 +14396,173 @@ async function makeFour(model){
   // газ зажат? (для педалей BMX/триала). Хук r16: если физика отдаёт P.throttle / P.gas — берём его
   let rcGas = false, rcLean = 0; try { const f0 = window.gdV7Frame; if (typeof f0 === 'function') window.gdV7Frame = function (inp) { const h = f0.apply(this, arguments); try { rcGas = !!(h && h.gas); const il = arguments[0] && typeof arguments[0].lean === 'number' ? arguments[0].lean : 0; rcLean = (h && typeof h.lean === 'number' && h.lean) || il; } catch (e) {} return h; }; } catch (e) {}
   // ---------- вид ----------
+
+// Arcade. Race time is authoritative, including pause and checkpoint recovery.
+const gridRace=(()=>{
+ const T=THREE, ids='ABCD',names=['Alice','Riley','Zoe','Suzanne'];
+ const paints=['#ec569d','#5adcf5','#ff972c','#b68afe'];
+ const models=['evNaked','evTrail','yellowSport','evConcept'];
+ const configs=['naked','trail','yellow','electric'];
+ const fleet=[],jobs=[],group=new T.Group(),clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+ let pack=[],pilot=-1,time=0,def,road,lastStart,deadline,rank=1,order=null;
+ const height=x=>-terrainY(x*PX_PER_M)/PX_PER_M;
+ function label(i){
+  const c=document.createElement('canvas'); c.width=256;c.height=64;
+  const p=c.getContext('2d');p.beginPath();if(p.roundRect)p.roundRect(3,3,250,58,29);else p.rect(3,3,250,58);p.fillStyle='#081632eb';p.fill();p.strokeStyle=paints[i];p.lineWidth=5;p.stroke();
+  p.fillStyle='white';p.font='bold 43px Arial';p.textAlign='center';p.fillText(names[i],128,47);
+  const tex=new T.CanvasTexture(c);tex.encoding=T.sRGBEncoding;
+  const s=new T.Sprite(new T.SpriteMaterial({map:tex,depthWrite:false,toneMapped:false,fog:false}));s.scale.set(1.54,.385,1);return s
+ }
+ async function build(i){
+  const g=await parseGLB('driver_'+ids[i]+'_rigged'),D=makeDriver(g,ids[i]);if(!D)throw Error(names[i]);
+  const o=prep(buildElectric(models[i])),n=o.nodes,model=new T.Group(),tag=label(i),shell=new T.Group();
+  o.root.visible=true;o.root.updateMatrixWorld(true);
+  const tg=rideTargets(n,configs[i]);Object.assign(tg,{sit:true,sport:i===2,f:1,fwd:new T.Vector3(1,0,0)});
+  D.id=ids[i];placeRider(D,wpos(n.hips),-.06,SEAT[configs[i]].k,tg);
+  model.add(o.root,D.wrap);shell.add(model,tag);shell.visible=false;
+  shell.traverse(m=>{m.castShadow=false});group.add(shell);fleet[i]={model,shell,n,tag}
+ }
+ function load(i){
+  if(!jobs[i])jobs[i]=build(i).catch(e=>{console.warn('Arcade',e);jobs[i]=null});
+ }
+ function init(){
+  def=LEVELS[lvl];road=window.tcRoads?.arcadePlan;pilot=ids.indexOf(DRV_ID);time=0;rank=1;order=null;
+  lastStart=startX;deadline=performance.now()+12000;
+  for(const f of fleet)if(f)f.shell.visible=false;
+  pack=[0,1,2,3].filter(i=>i!==pilot).map((i,j)=>{
+   load(i);const x=startX/PX_PER_M;
+   let seed=(Math.random()*4294967296)>>>0;const roll=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);return {i,j,x,v:0,roll,next:x+10+roll()*10,stylePace:(roll()-.5)*.66,y:height(x)+.29,vy:0,done:0,seed:roll()*6+i*1.8+lvl*.61+setIdx*.3}
+  })
+ }
+  // Pick a stunt on approach. Reserve the landing before starting a rotation.
+ function style(b,t,end,d){
+  const i=b.i,x=b.x;
+  if(b.trick){
+   if(x>=b.trick.until){b.trick=null;b.next=x+10+b.roll()*19}
+   return
+  }
+  if(x<b.next||b.v<5.4||end-x<17)return;
+  const inRoad=road&&d>=-16&&d<=road.N+14;
+  if(inRoad){
+   if(d<65||d>road.N-92||b.v<15)return;
+   b.next=x+24+40*b.roll();
+   if(b.roll()<(i===0?.93:.59))b.trick={from:x,until:x+23+12*b.roll(),type:1,amp:.36+.19*b.roll()};
+   return
+  }
+  const rise=height(x+1.25)-height(x),ahead=height(x+3.3)-height(x+1.25);
+  const lip=rise>.08&&ahead<rise*.72;
+  if(!lip&&x<b.next+11)return;
+  b.next=x+4+6*b.roll();
+  let kind=lip?(i===1?2:i===2?-3:i===3?3:1):1;
+  if(!lip&&(b.roll()>.55||Math.abs(rise)>.32))return;
+  if(lip&&b.roll()<.24)kind=[1,2,-3,3][Math.floor(b.roll()*4)];
+  if(kind===1){
+   if(Math.abs(rise)<.42)b.trick={from:x,until:x+5+b.roll()*3,type:1,amp:.38+.27*b.roll()};
+   return
+  }
+  if(b.v<6.45)kind=2;
+  const span=clamp(b.v*(kind===2?.85:1.17),6,13),y0=height(x),y1=height(x+span);
+  if(Math.abs(y1-y0)>3.6||Math.abs(height(x+span+.64)-height(x+span-.64))>.84)return;
+  const amp=kind===2?1.2+b.roll()*.48:2.05+b.roll()*.44;
+  for(let k=1;k<10;k++){
+   const u=k/10;
+   if(height(x+u*span)>y0+(y1-y0)*u+4*amp*u*(1-u)-.2)return
+  }
+  b.trick={from:x,until:x+span,type:kind,amp,y0,y1}
+ }
+ function stunt(b,f,x,onRoad){
+  const q=b.trick,body=f.model;body.position.set(0,0,0);
+  if(!q||x<q.from||x>=q.until)return;
+  const u=(x-q.from)/(q.until-q.from),bell=Math.sin(Math.PI*u);
+  if(q.type===1){
+   const a=q.amp*bell*bell;
+   body.position.set(.64*(Math.cos(a)-1),.64*Math.sin(a),0);body.rotation.z+=a;return
+  }
+  if(onRoad)return;
+  const y=q.y0+(q.y1-q.y0)*u+.29+4*q.amp*u*(1-u);
+  f.shell.position.y=Math.max(f.shell.position.y,y);
+  body.rotation.z*=1-bell*bell;
+  if(q.type===2){
+   body.rotation.z+=.32*Math.sin(2*Math.PI*u);
+   body.rotation.y=.64*bell*bell;
+  }else{
+   const turn=clamp((u-.06)/.88,0,1);
+   const a=Math.sign(q.type)*Math.PI*2*turn*turn*(3-2*turn);
+   body.rotation.z+=a;
+   body.position.set(.47*Math.sin(a),.47*(1-Math.cos(a)),0)
+  }
+  f.tag.position.y+=.48*bell
+ }
+function advance(b,dt,t,px,pv,end){
+  if(b.done)return;
+  const {i,x,seed}=b,d=road?x-road.A:-1;
+  const fast=d>=0&&d<=road.N?clamp(Math.min((d-8)/43,(road.N-d-12)/72),0,1):0;
+  style(b,t,end,d);const climb=height(x+1.6)-height(x),rough=Math.abs(climb);
+  const pace=b.stylePace+[8.76,8.39,9.18,8.55][i]+Math.sin(t*1.18+seed)*1.12+Math.cos(x*.21+seed)*.64;
+  const roadPace=b.stylePace*1.7+[25.2,23.8,26.9,25.5][i]+Math.sin(t*.76+seed)*1.9;
+  const pace0=(pace-clamp(climb,-1,1)*(i===1?.35:1.35)-Math.min(2,rough*(i===1?.34:.85)))*(1-fast)+roadPace*fast;
+  const follow=clamp((px-x)*.35,-3.3,4.4)*clamp((end-x)/36,0,1);
+  const desired=Math.max(3,(b.trick?.type===1?-.36:0)+pace0*.64+clamp(pv,pace0*.62,pace0*1.42)*.36+follow+(i===3&&end-x<34?1.1:0));
+  b.v+=clamp(desired-b.v,-11*dt,dt*([6.9,5.7,5.35,6.05][i]+fast*3));
+  b.x+=b.v*dt;
+  if(b.x>=end){b.done=t-(b.x-end)/b.v;b.x=end}
+ }
+ function update(c){
+  if(window.gdFeatures?.state.kind!=='arcade'||mode==='menu'){
+   group.visible=false;def=null;order=null;return
+  }
+  if(group.parent!==c.scene)c.scene.add(group);group.visible=true;
+  if(def!==LEVELS[lvl]||pilot!==ids.indexOf(DRV_ID)||lastStart!==startX||raceTime<time-.001){
+   init();
+   if(raceTime>2){time=raceTime;for(const b of pack){b.x=bike.x/PX_PER_M+(b.j-1)*2.6;b.y=height(b.x)+.29}}
+  }
+  if(!started&&performance.now()<deadline&&pack.some(b=>!fleet[b.i]&&jobs[b.i]))window.tcReady=false;
+  const px=bike.x/PX_PER_M,end=finishX/PX_PER_M,pv=Math.abs(bike.vx/PX_PER_M);
+  const elapsed=Math.max(0,raceTime-time);
+  if(elapsed>0){
+   const count=Math.min(240,Math.ceil(elapsed*45)),dt=elapsed/count;
+   for(let k=1;k<=count;k++)for(const b of pack)advance(b,dt,time+k*dt,px,pv,end);
+   time=raceTime
+  }
+  const places=pack.concat([{i:pilot,x:px,done:mode==='finish'?time:0}]).sort((a,b)=>a.done&&b.done?a.done-b.done:a.done?-1:b.done?1:b.x-a.x||Number(b.i===pilot)-Number(a.i===pilot));
+  rank=1+places.findIndex(b=>b.i===pilot);
+  order=places.map(b=>({name:names[b.i],me:b.i===pilot,color:paints[b.i]}));
+  for(const b of pack){
+   const f=fleet[b.i];if(!f)continue;
+   const {shell,model,n,tag}=f,x=b.x+[-2.3,2.3,4.6][b.j]*clamp(1-time/3,0,1);
+   shell.visible=Math.abs(px-x)<32&&(!b.done||time-b.done<.45);if(!shell.visible)continue;
+   const h0=height(x-.64),h1=height(x+.64),a=Math.atan2(h1-h0,1.28);
+   const floor=(h0+h1)*.5+.289/Math.max(.72,Math.cos(a)),dt=Math.min(.09,elapsed);
+   if(!time||Math.abs(b.y-floor)>1.45){b.y=floor;b.vy=0}
+   if(dt>0){
+    b.vy-=19*dt;const y=b.y+b.vy*dt;
+    if(y<=floor)b.vy=clamp((floor-b.y)/dt,-6,4.4);
+    b.y=Math.max(floor,y)
+   }
+   shell.position.set(x,b.y,-.64-b.j*.98);shell.rotation.set(0,0,0);
+   model.rotation.y=0;model.rotation.z=a*clamp(1-(b.y-floor)*1.4,0,1);
+   n.evFront.rotation.z=n.evRear.rotation.z=-x/.289;
+   tag.visible=Math.abs(px-x)>1.42;tag.position.set(0,1.81+b.j*.21,0);tag.scale.set(1.54,.385,1);stunt(b,f,x,false)
+  }
+ }
+ function highway(matrix,A,N,wheelAt,d,orbit,travel){
+  if(!group.visible||!def)return;
+  for(const b of pack){
+   const f=fleet[b.i];if(!f)continue;
+   const z=b.x-A,gap=z-d;
+   f.shell.visible=z>=0&&z<=N&&gap>-3.1&&gap<60&&!b.done;if(!f.shell.visible)continue;
+   const lane=[-3.4,1.9,4.4][b.j]+.74*Math.sin(z*.057+b.seed),h=wheelAt(lane,z);
+   f.shell.position.set(lane,h+.29,-z).applyMatrix4(matrix);
+   f.shell.quaternion.setFromRotationMatrix(matrix);f.shell.rotateY(Math.PI/2);
+   f.model.rotation.y=0;f.model.rotation.z=Math.atan2(wheelAt(lane,z+.64)-wheelAt(lane,z-.64),1.28);
+   f.tag.visible=gap>1||Math.abs(lane-travel)>1.3;
+   f.tag.position.set(0,1.83,0);const w=clamp(1.26+gap*.038,1.1,2.45);f.tag.scale.set(w,w/4,1);stunt(b,f,b.x,true)
+  }
+ }
+ return {update,highway,get order(){return order},get rank(){return rank},reset(){def=null;order=null;rank=1}}
+})();
+window.tcArcade=gridRace;
+
   const view = (() => {
     let crankA = 0, crankPrev = null; const CRANK_RATIO = 0.55; let cur = null, stick = null, psg = null, MW = null, pads = [], m140 = null, drv140 = null, chainMat = null, g140 = null, drv220 = null, chain220 = null, g220 = null, drv175 = null, chain175 = null, g175 = null;
     const want = id => { const v = byId(id); return v && v.model; };
@@ -14486,6 +14656,7 @@ function drawFour(c){
       const id = curId(); if (id !== cur) switchTo(id);
       const four=id==='quad'||id==='buggy', moto = four|| isMoto(id)||id==="yellow"||id==="electric"||id==="naked"||id==="trail";
       const model=want(id);if(model&&!M3[model])loadGLB(model);ensureGameDriver(c.scene);window.tcReady=!moto||!!heroFactory||!!(gameDrv&&(!model||M3[model])); if (gameDrv) gameDrv.wrap.visible = false;
+      gridRace.update(c);
       for (const o of c.riderParts) o.visible = moto && !heroFactory && !gameDrv;
       if (moto) {
         const useEV=four?drawFour(c):(id==="yellow"||id==="electric"||id==="naked"||id==="trail")&&drawElectric(c);

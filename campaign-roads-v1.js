@@ -612,6 +612,7 @@ function renderStage(args,scene,view,d,shift){
   bikeToGame.multiplyMatrices(roadToGame,city.matrixWorld);
   riderView.copy(city);bikeToGame.decompose(riderView.position,riderView.quaternion,riderView.scale);
   riderView.updateMatrixWorld(true);
+  window.tcArcade?.highway(roadToGame,A,N,wheelAt,d,orbit,travel);
   r.render(scene,riderView);
  }finally{
   terrain.visible=wasVisible;terrain.position.copy(pos);view.position.x=vx;
@@ -700,6 +701,6 @@ window.firstGasLoading=function(enabled){
 window.firstGasMaster=args=>active&&active.plan===currentPlan()?active.render(args):master(args);
 window.readInput=()=>active?active.readSteering():read();
 window.draw=function(){draw();active?.drawSteering()};
-window.tcRoads={version:'1.0',get route(){return currentPlan()?.label},get ready(){return !!active?.ready}};
+window.tcRoads={version:'1.0',get arcadePlan(){return currentPlan()},get route(){return currentPlan()?.label},get ready(){return !!active?.ready}};
 if(mode==='menu'&&currentPlan()){gdSim=null;gdCur=null;gdLevelKey='';loadLevel(lvl)}
 })();
