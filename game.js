@@ -8308,7 +8308,7 @@ const MODES = [
     bar.style.display = (m === 'menu' && !anyModal()) ? 'flex' : 'none';
     finCard.style.display = (m === 'finish' && g.finishTimer() > 0.7 && F.run.finished) ? 'block' : 'none';
     crashBar.style.display = (m === 'crash' && r.cp && F.kind !== 'endless' && g.crashTimer() > 0.6) ? 'flex' : 'none';
-    document.body.classList.toggle('tc-highway', !!(LEVELS[lvl]?.highway && (m==='play'||m==='crash')));
+    document.body.classList.toggle('tc-highway', !!((LEVELS[lvl]?.highway||window.tcRoads?.stats) && (m==='play'||m==='crash')));
     let chipTxt = '';
     if (m === 'play' || m === 'crash') {
       const parts = [];
@@ -8316,7 +8316,7 @@ const MODES = [
       if (F.kind === 'timeattack') { const st = starTimes(); if (st) { const dlt = g.raceTime() - st.gold; parts.push(`Золото ${g.fmt(st.gold)} ${dlt <= 0 ? '−' + (-dlt).toFixed(1) : '+' + dlt.toFixed(1)}`); } }
       if (F.kind === 'endless') parts.push(`${Math.floor(g.distance())} м · рекорд ${LS.get('endless:best', 0)} м`);
       if (F.kind === 'daily') parts.push('Трасса дня');
-      if(window.tcRoads?.stats){const q=window.tcRoads.stats;parts.push('Обгоны '+q.passes+'  ·  '+q.score+' очк.')}else if (F.kind!=='arcade' && r.score > 0) parts.push(`Очки ${r.score}` + (r.combo > 1 ? ` x${r.combo}` : ''));
+      if(window.tcRoads?.stats){const q=window.tcRoads.stats;parts.push('Обгоны '+q.passes+' · '+(LEVELS[lvl]?.highway?q.score:r.score)+' очк.')}else if (F.kind!=='arcade' && r.score > 0) parts.push(`Очки ${r.score}` + (r.combo > 1 ? ` x${r.combo}` : ''));
       chipTxt = parts.join(' · ');
     } else if (m === 'menu' && F.kind === 'timeattack') chipTxt = 'Режим «На время»: цель — золото';
     if (chip._t !== chipTxt) { chip.lastChild.textContent = chipTxt; if (chip._t && chipTxt) { chip.classList.remove('bump'); void chip.offsetWidth; chip.classList.add('bump'); } chip._t = chipTxt; }
