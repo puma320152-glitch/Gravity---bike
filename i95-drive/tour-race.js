@@ -99,6 +99,18 @@ const width=env==='river'?4.15:env==='metro'?3.15:env==='ny'?4.4:5.3;
 const night=theme==='night',snow=theme==='snow',sand=theme==='desert',wet=theme==='mud',blackout=season===3&&index===5;
 const routeSky=night?[.11,.175,.31]:sand?[.99,.845,.661]:snow?[.79,.873,.963]:[.82,.895,.94];
 sky.material.fragmentShader=sky.material.fragmentShader.replace('vec3(.87,.906,.93)','vec3('+routeSky.join(',')+')').replace('vec3(.17,.52,.84)',night?'vec3(.008,.015,.081)':sand?'vec3(.15,.57,.9)':'vec3(.17,.52,.84)');
+const vistas=['river','arc','saba'].includes(env);
+if(vistas){
+ sky.material.uniforms={vista:{value:null},ready:{value:0},yaw:{value:0}};
+ sky.material.fragmentShader='uniform sampler2D vista;uniform float ready,yaw;'+sky.material.fragmentShader.replace('gl_FragColor=vec4(c+',`
+ if(ready>.5){
+  float u=.5+atan(q.x,-q.z)*.38+yaw*.38;
+  vec2 loc=vec2(1.-abs(mod(u,2.)-1.),clamp(.555+q.y*.93,.29,.993));
+  vec3 mountains=pow(max(texture2D(vista,loc).rgb,vec3(0.)),vec3(.455));
+  c=mix(c,mountains,(1.-smoothstep(.31,.53,q.y))*.94);
+ }
+ gl_FragColor=vec4(c+`);
+}
 let path=null;
 function point(u){
  const i=Math.max(0,Math.min(path.length-2,Math.floor(u))),a=path[i],b=path[i+1];
@@ -111,7 +123,7 @@ const startOffset=env==='river'?Math.min(70,(season*9+index*7)%77):env==='metro'
 function positionRoad(d){
  if(!path)return;
  const center=point(d+startOffset);
- road.rotation.y=angleAt(d+startOffset);
+ road.rotation.y=angleAt(d+startOffset);if(vistas)sky.material.uniforms.yaw.value=road.rotation.y;
  road.position.copy(center).applyAxisAngle(up,road.rotation.y).negate();road.position.z-=d;
  road.updateMatrixWorld(true);
 }
@@ -144,7 +156,7 @@ async function routes(){
   function take(n){let v=b.slice(at,at+n);at+=n;return v}
   const textures=[],loader=new T.TextureLoader(),area=new T.Group();road.add(area);
   if(tag==='kow'){area.scale.setScalar(2.55);area.position.y=2}
-  if(tag==='saba'){area.position.set(-25,0,59);area.scale.set(.93,1.05,1.04)}
+  if(tag==='saba'){area.position.set(61,1,-13);area.scale.set(1.19,1.21,1.04)}
   for(let [kind,nv,ni,len,col,texId] of parts){
    const values=new Int16Array(take(nv*12).buffer),ix=new Uint16Array(take(ni*2).buffer);
    const pos=new Float32Array(nv*3),uv=new Float32Array(nv*2),lights=new Float32Array(nv);
@@ -180,9 +192,9 @@ async function routes(){
       if(night>.5){
        vec3 emit=vec3(0.);
        if(town>.5&&p.y>3.){
-        vec2 grid=vec2((p.z+p.x)/3.15,p.y/3.45);
+        vec2 grid=vec2((p.z+p.x)/3.15,p.y/3.45)*${tag==='kow'?'2.55':'1.'};
         float room=hash(floor(grid));vec2 uv=fract(grid);
-        if(room>.68+alarm*.22&&uv.x>.23&&uv.x<.76&&uv.y>.25&&uv.y<.73)emit=mix(amber,vec3(.35,.84,1.),step(.87,room))*.64;
+        if(room>.585+alarm*.28&&uv.x>.23&&uv.x<.76&&uv.y>.25&&uv.y<.73)emit=mix(amber,vec3(.35,.84,1.),step(.846,room))*.83;
        }
        base=base*vec3(.43,.55,.78)+emit;
        if(kind==3.)base+=amber*(.12+.19*lamp)+vec3(.04,.07,.15);
@@ -205,16 +217,17 @@ function paysage(){
  const add=(geo,mat)=>{const o=new T.Mesh(geo,mat);road.add(o);return o};
  const plain=add(new T.PlaneGeometry(1400,1400),new T.MeshBasicMaterial({color:envColor(sand?0xbd8154:snow?0xc5d7e7:wet?0x5c6749:0x65885c)}));
  plain.rotation.x=-Math.PI/2;plain.position.y=env==='river'?-107:env==='metro'?-.07:-.49;
+ if(env==='river')plain.visible=false;
  let seed=197*season+index+1;
  const rand=()=>{seed=seed*16807%2147483647;return seed/2147483647};
- for(let k=0;k<3;k++){
+ for(let k=0;k<(vistas?0:3);k++){
   let verts=[],c=[],faces=[];
   const color=envColor((snow?[0x7a9fc1,0x9bb4d0,0xd7e4f4]:sand?[0x99523b,0xb77451,0xe1ad81]:[0x375960,0x588087,0x92aeb7])[k]);
   for(let i=0;i<=164;i++){
-   let a=i*Math.PI/82,dist=238+k*50,H=11+k*20+20*Math.sin(6*a+k)+7*Math.sin(19*a)+rand()*10;
+   let a=i*Math.PI/82,dist=371+k*45,H=16+k*29+20*Math.sin(6*a+k)+7*Math.sin(19*a)+rand()*10;
    for(let j=0;j<3;j++){
     const r=dist-40*(2-j);
-    verts.push(Math.sin(a)*r+25,j===0?-120:j===1?H*.25:H,Math.cos(a)*r-110);
+    verts.push(Math.sin(a)*r+25,j===0?-120:j===1?H*.25:H,Math.cos(a)*r-156);
     c.push(...color.clone().multiplyScalar(.72+.18*j+rand()*.21).toArray());
     if(i&&j){let m=i*3+j;faces.push(m-4,m-1,m-3,m-3,m-1,m)}
    }
@@ -227,29 +240,37 @@ function paysage(){
   if(!batches.has(geo))batches.set(geo,[]);
   batches.get(geo).push([new T.Matrix4().compose(vec,new T.Quaternion().setFromAxisAngle(up,rot),new T.Vector3(...scale)),new T.Color(color)])
  }
- const box=new T.BoxGeometry(),limb=new T.ConeGeometry(1,1,9),rock=new T.DodecahedronGeometry(1,0);
+ const box=new T.BoxGeometry(),limb=new T.ConeGeometry(1,1,28,1,true),rock=new T.DodecahedronGeometry(1,0);
  if(env==='river'){
-  for(let j=0;j<240;j++){
-   const t=rand()*N,side=rand()>.42?-1:1,x=side*(10+rand()*16);
+  const a=limb.getAttribute('position');
+  for(let i=0;i<a.count;i++)if(a.getY(i)<0){
+   const r=i%2?.54+rand()*.25:1+rand()*.17;
+   a.setXYZ(i,a.getX(i)*r,-.15-.42*r,a.getZ(i)*r)
+  }
+  limb.computeVertexNormals();
+  for(let j=0;j<184;j++){
+   const t=rand()*N,side=rand()>.42?-1:1,x=side*(11+rand()*9);
    const v=loc(t,x),ht=3+rand()*10;
-   batch(box,0x52362a,v.clone().add(new T.Vector3(0,-1,0)),[.26,ht+7,.26]);
-   for(let k=0;k<4;k++){
-    const y=ht*(.23+.175*k);
-    batch(limb,envColor(snow?(k%2===1?0xcddee7:0x6d8e94):(k%2===1?0x315d46:0x23483c)),v.clone().add(new T.Vector3(0,y,0)),[ht*(.21-.035*k),ht*.54,ht*(.21-.035*k)],rand())
+   if(side>0&&rand()<.75)continue;
+   batch(box,envColor(0x52362a),v.clone().add(new T.Vector3(0,-16,0)),[.22,ht*1.42+32,.22]);
+   for(let k=0;k<7;k++){
+    const y=ht*(.18+.114*k);
+    batch(limb,envColor(snow?(k%2===1?0xcddee7:0x6d8e94):(k%2===1?0x315d46:0x23483c)),v.clone().add(new T.Vector3(0,y,0)),[ht*(.21-.024*k),ht*.39,ht*(.21-.024*k)],rand())
    }
   }
  }
  if(['saba','arc'].includes(env)){
-  for(let j=0;j<190;j++){
+  for(let j=0;j<72;j++){
    const t=rand()*N,x=(rand()<.65?-1:1)*(37+rand()*85),v=loc(t,x);
-   let r=3+rand()*12;v.y=-r*.09;
-   batch(rock,envColor(sand?(rand()<.45?0xa55b3e:0xc57a4e):snow?0x9aaabd:0x6e6553),v,[r,r*(.62+rand()),r*.74],rand()*6)
+   if(env==='saba'&&v.x>-34&&v.x<108&&v.z< -60)continue;
+   let r=3+rand()*10;v.y=-r*.35;
+   batch(rock,envColor(sand?(rand()<.45?0xa55b3e:0xc57a4e):snow?0x9aaabd:0x6e6553),v,[r*1.75,r*(.46+.48*rand()),r*.86],rand()*6)
   }
  }
  if(night||env==='metro'||env==='kow'){
   for(let j=0;j<N;j+=13){
    let side=j%2===0?-1:1;
-   const w=env==='metro'?6.05:env==='river'?6.8:8.05;
+   const w=env==='metro'?6.05:env==='river'?6.8:10.75;
    const sideAt=(x,y)=>{const v=loc(j,side*x);v.y+=y;return v};
    batch(box,0x353c4d,sideAt(w,2.71),[.11,5.55,.11]);
    batch(box,0x485264,sideAt(w-.6,5.46),[1.29,.115,.16],-angleAt(j+startOffset));
@@ -332,6 +353,10 @@ window.draw=function(){
 const valleyWeight={value:1};
 function shore(group){
  for(const obj of group.children){
+  if(obj.isGroup){if(Math.min(dNow(),N-dNow())>0)obj.visible=false;continue}
+  if(vistas&&obj.renderOrder===-2100&&obj.material?.map?.image){
+   sky.material.uniforms.vista.value=obj.material.map;sky.material.uniforms.ready.value=1;
+  }
   if(!obj.material||obj.userData.at95||![-2000,-2100].includes(obj.renderOrder))continue;
   obj.userData.at95=true;
   const skyLayer=obj.renderOrder===-2100,m=obj.material;
