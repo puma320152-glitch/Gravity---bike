@@ -6538,15 +6538,17 @@ const R3 = (function () {
   };
   function curTheme() { try { const L = LEVELS[lvl]; const t = L && L.theme; return (t && THEMES[t]) ? t : 'meadow'; } catch (e) { return 'meadow'; } }
   const TB = { hazeC: HAZE.clone(), fogN: scene.fog.near, fogF: scene.fog.far, exp: renderer.toneMappingExposure, hemi: hemi.intensity, sun: sun.intensity, groundC: MAT.ground.color.clone(), rough: MAT.ground.roughness };
+  const riderKey = new THREE.DirectionalLight(0xffe4ce,2.18); riderKey.position.set(4,3,8); riderKey.visible=false; scene.add(riderKey);
   const headLight = new THREE.SpotLight(0xfff2d0, 0, 26, 0.42, 0.55, 1.2); headLight.visible = false; scene.add(headLight); scene.add(headLight.target);
   let themeNow = 'meadow';
   function applyTheme(th) {
     const T = THEMES[th] || THEMES.meadow; themeNow = th;
     if (T.haze) HAZE.setRGB(T.haze[0], T.haze[1], T.haze[2]); else HAZE.copy(TB.hazeC); scene.fog.color.copy(HAZE);
     scene.fog.near = T.fog ? T.fog[0] : TB.fogN; scene.fog.far = T.fog ? T.fog[1] : TB.fogF;
-    renderer.toneMappingExposure = T.exp || TB.exp;
-    hemi.intensity = T.night ? 0.22 : TB.hemi; sun.intensity = T.night ? 0.18 : TB.sun; sun.color.set(T.night ? 0x9fb4ff : 0xffe2b8);
-    hemi.color.set(T.night ? 0x5a6fa8 : 0xbfd8ff);
+    riderKey.visible=!!T.night;
+    renderer.toneMappingExposure = T.night ? .99 : T.exp || TB.exp;
+    hemi.intensity = T.night ? .91 : TB.hemi; sun.intensity = T.night ? 1.03 : TB.sun; sun.color.set(T.night ? 0x9fb4ff : 0xffe2b8);
+    hemi.color.set(T.night ? 0xbad6ff : 0xbfd8ff);
     headLight.visible = !!T.night; headLight.intensity = T.night ? 9 : 0;
     const g = T.ground || [1, 1, 1]; MAT.ground.color.copy(TB.groundC).multiply(new THREE.Color(g[0], g[1], g[2])); MAT.ground.roughness = T.rough || TB.rough;
     const sp = T.sprite || [1, 1, 1]; MAT.sprite.color.setRGB(sp[0], sp[1], sp[2]);
