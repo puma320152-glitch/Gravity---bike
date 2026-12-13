@@ -1049,7 +1049,7 @@ function renderStage(args,scene,view,d,shift){
  const travel=full?offset:offset*ease((d-26)/29)*ease((N-26-d)/29);
  const orbit=full?1:ease((d-26)/29)*ease((N-26-d)/29);
  const shot=window.tcReel?.shot;
- const bend=orbit*(Math.PI/2+(shot?(shot.angle?.63:-.49)*(1+.25*shot.push):0));
+ const bend=orbit*(Math.PI/2+(shot?(shot.angle?.63:-.49)*(1+.25*shot.push)+.32*(shot.photo?.x||0):0));
  const now=performance.now();
  if(fromRear!==(orbit>.5)){fromRear=orbit>.5;flash=now}
  $('flare95').style.opacity=flash>=0&&now-flash<75?.125*Math.sin(Math.PI*(now-flash)/75):0;
@@ -1072,9 +1072,9 @@ function renderStage(args,scene,view,d,shift){
   const lift=ease((nearGate-10)/14);
   const radius=7.05+orbit*(.53+v*.019);
   const targetX=mix(cx-A,d+1.55,orbit),targetY=mix(view.position.y-Y,1.03+pitch*1.5,orbit);
-  const raise=mix(targetY+1.17,shot?(shot.angle?3.65:1.52):2.25+orbit*.8,lift);
+  const raise=mix(targetY+1.17,shot?Math.max(.85,(shot.angle?3.65:1.52)+(shot.photo?.y||0)):2.25+orbit*.8,lift);
   city.aspect=a;city.near=Math.max(.16,radius-6.45);city.far=750;
-  city.fov=2*Math.atan(mix(h,shot?5.9-shot.push*.85:7.3+v*.02-2.1*(window.tcArrival||0),orbit)*.5/radius)*180/Math.PI;
+  city.fov=2*Math.atan(mix(h,shot?(5.9-shot.push*.85)/(shot?.photo?.z||1):7.3+v*.02-2.1*(window.tcArrival||0),orbit)*.5/radius)*180/Math.PI;
   city.updateProjectionMatrix();
   city.position.set(travel*.86+Math.cos(bend)*radius,ground+raise,-targetX+Math.sin(bend)*radius);
   city.lookAt(travel*.86,ground+targetY,-targetX);

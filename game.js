@@ -535,7 +535,7 @@ window.__GD_SFX7={"meta":{"bike_brake_squeal":{"gain":0.5,"loop":false,"loopEnd"
     try{sessionStorage.setItem(bagKey,JSON.stringify({prev:mixSong,rest:bag}))}catch(_){}
     return mixSong
   }
-  function shuffledRace(){return music.playing&&mode!=='menu'&&(window.gdFeatures?.state?.kind==='arcade'||SETS[setIdx]?.season===4)}
+  function shuffledRace(){return music.playing&&mode!=='menu'&&(window.gdFeatures?.state?.kind==='arcade'||SETS[setIdx]?.season===4||!!SETS[setIdx]?.levels?.[lvl]?.tcExtra)}
   function advanceQueue(target){
     if(!playlistMode||selectedSong!==target)return;
     if(shuffledRace())drawSong();
@@ -1083,7 +1083,7 @@ store.getS = (k, def) => { try { const v = localStorage.getItem(k); return v ===
 const DEFAULT_CLASSIC = 1;
 let CLASSIC = store.get('gravity-ctrl', DEFAULT_CLASSIC) === 1;
 setIdx = Math.min(SETS.length - 1, store.get('gravity-set', 0)); LEVELS = SETS[setIdx].levels;
-const recKey = (kind, i) => `gravity-${kind}-${setIdx}-${CLASSIC ? 'c' : 'e'}-${i}` + (kind==='top' && SETS[setIdx]?.season===4?'-long1':'');   // рекорды отдельно для набора и режима
+const recKey = (kind, i) => LEVELS[i]?.tcExtra?'tc-extra-'+LEVELS[i].tcExtra+'-'+kind+'-'+Number(CLASSIC):`gravity-${kind}-${setIdx}-${CLASSIC ? 'c' : 'e'}-${i}` + (kind==='top' && SETS[setIdx]?.season===4?'-long1':'');   // рекорды отдельно для набора и режима
 const topTimes = i => String(store.getS(recKey('top', i), '')).split(',').filter(Boolean).map(Number).slice(0, 5);   // v6: топ-5, мс
 const bestTime = i => topTimes(i)[0] || 0;                  // мс, 0 — нет рекорда
 const bestDist = i => store.get(recKey('dist', i), 0);      // м
@@ -7203,7 +7203,7 @@ const R3 = (function () {
     camLook.x += (tgtX - camLook.x) * (1 - Math.exp(-cdt * 6)); camLook.y += (tgtY - camLook.y) * (1 - Math.exp(-cdt * 3.5));
     if (camLook.y < by - 2.5) camLook.y = by - 2.5; if (camLook.y > by + 2.5) camLook.y = by + 2.5;
     const shot=window.tcReel?.shot;
-    if(shot){camLook.set(bx+(shot.angle?-.35:.55),by+.61,0);shake=0}
+    if(shot){camLook.set(bx+(shot.angle?-.35:.55)+(shot.photo?.x||0),by+.61+(shot.photo?.y||0),0);shake=0}
     else if(window.tcArrival&&!LEVELS[lvl]?.highway){const t=Math.min(1,window.tcArrival*2);camLook.lerp(new THREE.Vector3(bx+.08,by+.55,0),t*t*(3-2*t))}
     camPos.copy(camLook).add(off);
     shake *= Math.exp(-dt * 6);
@@ -7257,7 +7257,7 @@ window.tcReel=(()=>{
  #tcCinema footer{bottom:max(18px,env(safe-area-inset-bottom))}
  #tcCinema output{font-weight:800;font-size:clamp(16px,2.8vw,27px);text-shadow:0 2px 6px #000}
  #tcCinema small{color:#ffcb63;letter-spacing:.12em;display:block;margin-bottom:4px}
- #tcCinema progress{position:absolute;bottom:0;left:0;width:100%;height:4px;appearance:none;border:none;background:#ffffff38}
+ #tcCinema:not(.still) [data-sub],#tcCinema:not(.still) [data-add],#tcCinema.still b{display:none}#tcCinema.clean{background:transparent}#tcCinema.clean>*{visibility:hidden}#tcCinema.still small{font-size:0}#tcCinema.still small:after{content:'Сдвиг пальцем · касание скрывает кнопки';font-size:12px;letter-spacing:0} @media(max-width:650px){#tcCinema footer{gap:4px;flex-wrap:wrap}#tcCinema button{padding:10px 9px}} #tcCinema progress{position:absolute;bottom:0;left:0;width:100%;height:4px;appearance:none;border:none;background:#ffffff38}
  #tcCinema progress::-webkit-progress-bar{background:#ffffff38}
  #tcCinema progress::-webkit-progress-value{background:#ffc448}
  #tcCinema button{background:#07132ccb;min-height:42px}
@@ -7269,7 +7269,7 @@ window.tcReel=(()=>{
  @media(orientation:landscape) and (max-width:680px){#tcReelOpen{font-size:12px;padding:9px;left:max(5px,env(safe-area-inset-left));max-width:24vw}}
  `;
  open.id='tcReelOpen';hud.id='tcCinema';open.hidden=hud.hidden=true;
- hud.innerHTML='<header><div><small></small><output></output></div><button data-close>Закрыть ×</button></header><footer><button data-view>Камера</button><b></b><button data-next>Дальше ▸</button></footer><progress max="1" value="0"></progress>';
+ hud.innerHTML='<header><div><small></small><output></output></div><button data-close>Закрыть ×</button></header><footer><button data-view>Камера</button><button data-photo>Фото</button><button data-sub>−</button><button data-add>+</button><b></b><button data-next>Дальше ▸</button></footer><progress max="1" value="0"></progress>';
  document.head.append(style);document.body.append(open,hud);
  const el=s=>hud.querySelector(s),reduce=window.matchMedia?.('(prefers-reduced-motion: reduce)');
  let serial=-1,ring=[],best=[],air=null,clock=0,crashAt=null,lastStats=0,clip=null,queue=[],part=0,at=0,angle=0,wait=0;
@@ -7328,14 +7328,42 @@ window.tcReel=(()=>{
      open.hidden=!best.length
    }
  }
+  let photo=null,drag=null;
+ function framing(enabled){
+   photo=enabled?{x:0,y:0,z:1}:null;drag=null;
+   hud.classList.toggle('still',enabled);hud.classList.remove('clean');
+   el('[data-photo]').textContent=enabled?'▶ Пуск':'Фото';
+ }
+ el('[data-photo]').onclick=()=>framing(!photo);
+ el('[data-add]').onclick=()=>{if(photo)photo.z=Math.min(2.5,photo.z*1.16)};
+ el('[data-sub]').onclick=()=>{if(photo)photo.z=Math.max(.85,photo.z/1.16)};
+ hud.addEventListener('pointerdown',e=>{
+   if(!photo||e.target.closest('button'))return;
+   drag={id:e.pointerId,x:e.clientX,y:e.clientY,a:photo.x,b:photo.y,moved:false};
+   hud.setPointerCapture(e.pointerId)
+ });
+ hud.addEventListener('pointermove',e=>{
+   if(!photo||drag?.id!==e.pointerId)return;
+   const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+   if(Math.hypot(dx,dy)>4)drag.moved=true;
+   const limit=(v,m)=>Math.max(-m,Math.min(m,v));
+   photo.x=limit(drag.a-dx*9/innerWidth/photo.z,3.5);
+   photo.y=limit(drag.b+dy*5/innerHeight/photo.z,1.7)
+ });
+ hud.addEventListener('pointercancel',()=>drag=null);
+ hud.addEventListener('pointerup',e=>{
+   if(drag?.id!==e.pointerId)return;
+   if(!drag.moved)hud.classList.toggle('clean');
+   drag=null
+ });
  function stop(){
    if(!clip)return;
-   clip=null;api.shot=null;queue=[];document.body.classList.remove('tcMovie');hud.hidden=true;
+   framing(false);clip=null;api.shot=null;queue=[];document.body.classList.remove('tcMovie');hud.hidden=true;
    if(mode==='crash')crashTimer=Math.min(crashTimer,1.55);
    last=performance.now()
  }
  function next(){
-   clip=queue[part++];
+   framing(false);clip=queue[part++];
    if(!clip){clip=true;stop();return}
    at=clip.seq[0].t;wait=0;
    el('small').textContent='TILT CREST   /   '+part+' ИЗ '+queue.length;
@@ -7364,7 +7392,7 @@ window.tcReel=(()=>{
    const f=(x,y)=>lerp(x,y,u),point=(x,y)=>({x:f(x.x,y.x),y:f(x.y,y.y)});
    const blend=(x,y)=>x+wrapAngle(y-x)*u;
    const near=Math.max(0,1-Math.abs(at-clip.mark)/.93),rate=reduce?.matches?1:1-.63*Math.min(1,near*1.75);
-   const shot=api.shot={...a,angle,push:reduce?.matches?0:near,progress:(at-seq[0].t)/(end-seq[0].t)};
+   const shot=api.shot={...a,angle,photo,push:reduce?.matches?0:near,progress:(at-seq[0].t)/(end-seq[0].t)};
    const saved={...bike},state=[raceTime,gdPose,tcFrame,wheelSpin,leanVis,rag,mode,paused,tIdx];
    try{
      for(const k of ['x','y','vx','vy','w'])bike[k]=f(a[k],b[k]);
@@ -7376,7 +7404,7 @@ window.tcReel=(()=>{
      if(a.road&&b.road)shot.road=a.road.map((v,i)=>f(v,b.road[i]));
      api.waiting=false;R3.replayRender();
      if(api.waiting){wait+=dt;if(wait>5)at=end+.1}
-     else{wait=0;at+=Math.min(.07,dt)*rate}
+     else{wait=0;if(!photo)at+=Math.min(.07,dt)*rate}
      el('b').textContent=api.waiting?'Загрузка…':rate.toFixed(2)+'×';
      el('progress').value=shot.progress
    }finally{
@@ -7424,6 +7452,7 @@ function loop(now) {
   if (mode === 'crash' && !paused && crashTimer > CRASH_AUTO) restart();   // как в оригинале: автоперезапуск после аварии
   updateCamera(dt);
   draw();
+  if(mode==='finish'||window.tcClubSerial!==window.tcRaceSerial){window.tcClubSerial=window.tcRaceSerial;try{window.tcClub?.mark()}catch(e){console.warn('Career',e)}}
   if(!window.tcReel.disabled)try{window.tcReel.capture(dt,loadingTrack)}catch(e){window.tcReel.disabled=true;console.warn("Highlights disabled",e)}
   requestAnimationFrame(loop);
 }
@@ -7829,6 +7858,7 @@ const trafficStats=window.tcRoads?.stats;const results=window.tcArcade?.order;if
   const emit = (ev, data) => { (F.listeners[ev] || []).forEach(cb => { try { cb(data); } catch (e) { console.error(e); } }); };
 
   function levelKey() {
+    if (F.kind==='extra')return 'extra'+LEVELS[lvl].tcExtra;
     if (F.kind === 'daily') return 'd' + F.dailySeed;
     if (F.kind === 'endless') return 'endless';
     return g.setIdx() + '-' + g.lvl();
@@ -8037,6 +8067,7 @@ html.gd-pt .gdf-crashbar{top:calc(112px + var(--sat,0px))}
   function onFinish() {
     const r = F.run; if (r.finished) return; r.finished = true;
     const t = g.raceTime(), key = levelKey(), st = starTimes(), s = calcStars(t, st), prev = getStars(key);
+    if(LEVELS[lvl]?.training)return;
     if (s > prev) LS.set('stars:' + key, s);
     const bestTricks = LS.get('tricks:' + key, 0); if (r.score > bestTricks) LS.set('tricks:' + key, r.score);
     // призрак: сохраняем, если время лучше сохранённого
@@ -8058,7 +8089,7 @@ html.gd-pt .gdf-crashbar{top:calc(112px + var(--sat,0px))}
   // звёзды на экране выбора уровня (канвас-меню игры): рисуем поверх кнопок уровней
   function drawMenuStars() {
     return;   // v6: звёзды рисует новое меню (ui_v6.js)
-    if (g.mode() !== 'menu' || F.kind === 'daily' || F.kind === 'endless') return;
+    if (g.mode() !== 'menu' || F.kind === 'daily' || F.kind === 'endless' || F.kind === 'extra') return;
     const L = g.levels(), btns = safe(() => uiBtns, null); if (!btns || btns.length !== 4 + L.length) return;
     const c = safe(() => ctx, null), u = safe(() => U, 1); if (!c) return;
     c.save(); c.textBaseline = 'middle';
@@ -8366,13 +8397,14 @@ function pickSkill(){
  card.append(grid,btn('Назад',openModes,'gdf-close'));modalModes.append(card);modalModes.classList.add('open')
 }
 const MODES = [
+    ['club','Карьера','кубки, турнир, краски и трассы'],
     ['arcade','Аркада','ты и три соперницы · заезд на место'],
     ['authored', 'Авторские', 'уровни ручной работы'],
     ['timeattack', 'На время', 'побей золотое время'],
     ['daily', 'Трасса дня', 'новая трасса каждый день'],
     ['endless', 'Бесконечная', 'едь, пока не упадёшь']
   ];
-  const MODE_UI = { arcade:['trophy','#ffba55','#ff4a35','#9d2033'], authored: ['map', '#ffe35c', '#ff8a1c', '#a73a0a'], timeattack: ['timer', '#7fe9ff', '#1f9ad8', '#0e5a8a'], daily: ['calendar-days', '#8dffb8', '#1fbf70', '#0a6a3a'], endless: ['infinity', '#d9a6ff', '#8a4be0', '#44207a'] };
+  const MODE_UI = { club:['trophy','#ffe363','#f9a021','#b9470f'],arcade:['trophy','#ffba55','#ff4a35','#9d2033'], authored: ['map', '#ffe35c', '#ff8a1c', '#a73a0a'], timeattack: ['timer', '#7fe9ff', '#1f9ad8', '#0e5a8a'], daily: ['calendar-days', '#8dffb8', '#1fbf70', '#0a6a3a'], endless: ['infinity', '#d9a6ff', '#8a4be0', '#44207a'] };
   function openModes() {
     closeAll(); modalModes.innerHTML = ''; const c = el('div', 'gdf-card'); c.append(...head('layers', 'Режимы'));
     const gr = el('div', 'gdf-grid');
@@ -8382,13 +8414,13 @@ const MODES = [
       if (k === 'endless') { const bd = LS.get('endless:best', 0); if (bd) extra = ` · рекорд ${bd} м`; }
       const u = MODE_UI[k] || MODE_UI.authored;
       const b = el('button', 'gdf-mode' + (F.kind === k ? ' cur' : ''), `<span class="mic" style="--c1:${u[1]};--c2:${u[2]};--c3:${u[3]}">${ic(u[0])}</span><span class="mt"><span>${name}</span><small>${note}${extra}</small></span>`); b.type = 'button'; b.dataset.mode = k;
-      b.onclick = () => { safe(() => Sound.click()); if(k==="arcade")pickSkill();else selectMode(k); }; gr.append(b); });
+      b.onclick = () => { safe(() => Sound.click()); if(k==="club"){closeAll();window.tcClub.open()}else if(k==="arcade")pickSkill();else selectMode(k); }; gr.append(b); });
     c.append(gr, el('div', 'gdf-note', `<span class="gdf-tot">${ic('star', 1)}${totalStars()}</span><span>звёзд всего</span>`), btn(ic('x') + '<span>Закрыть</span>', closeAll, 'gdf-close'));
     modalModes.append(c); modalModes.classList.add('open');
   }
   const authoredIdx = () => { const s = g.sets(); const i = s.findIndex(x => x && x.name === 'Авторские' && !x.gdfHidden); return i >= 0 ? i : 0; };
   function leaveCustom() {
-    if (F.kind === 'daily' || F.kind === 'endless') { const back = F.prevSet == null ? authoredIdx() : F.prevSet; F.prevSet = null; F.kind = 'authored'; safe(() => origFns.setSet(back)); }
+    if (F.kind === 'daily' || F.kind === 'endless' || F.kind === 'extra') { const back = F.prevSet == null ? authoredIdx() : F.prevSet; F.prevSet = null; F.kind = 'authored'; safe(() => origFns.setSet(back)); }
   }
   function selectMode(k) {
     closeAll();
@@ -8447,7 +8479,7 @@ const MODES = [
     const sets = g.sets(); if (!sets.length) return;
     if (F.kind !== 'daily' && F.kind !== 'endless') F.prevSet = g.setIdx();
     let i = sets.findIndex(s => s.gdfHidden === kind);
-    if (i < 0) { sets.push({ name: kind === 'daily' ? 'Трасса дня' : 'Бесконечная', levels: [def], gdfHidden: kind }); i = sets.length - 1; } else sets[i].levels = [def];
+    if (i < 0) { sets.push({ name: kind==='extra'?'Вне серии':kind === 'daily' ? 'Трасса дня' : 'Бесконечная', levels: [def], gdfHidden: kind }); i = sets.length - 1; } else sets[i].levels = [def];
     F.kind = kind; ghostCache.key = null;
     safe(() => { setIdx = i; LEVELS = sets[i].levels; });   // без store.set: при перезапуске игра вернётся к обычному набору
     safe(() => startLevel(0));
@@ -8467,10 +8499,10 @@ const MODES = [
     wrap('restart', f => function () {   // автоперезапуск после аварии и «Заново»: при пройденном чекпоинте — возврат к нему
       if (g.mode() === 'crash' && F.run.cp && F.kind !== 'endless') return respawn();
       return f.apply(this, arguments); });
-    wrap('toMenu', f => function () { const r = f.apply(this, arguments); if (F.kind === 'daily' || F.kind === 'endless') { leaveCustom(); safe(() => { mode = 'menu'; }); } return r; });
+    wrap('toMenu', f => function () { const r = f.apply(this, arguments); if (F.kind === 'daily' || F.kind === 'endless' || F.kind === 'extra') { leaveCustom(); safe(() => { mode = 'menu'; }); } return r; });
     wrap('setSet', f => function (k) { const s = g.sets(), n = s.length; let t = ((k % n) + n) % n, dir = k < g.setIdx() ? -1 : 1, guard = 0;
       while (s[t] && s[t].gdfHidden && guard++ < n) t = ((t + dir) % n + n) % n;
-      if (F.kind === 'daily' || F.kind === 'endless') F.kind = 'authored';
+      if (F.kind === 'daily' || F.kind === 'endless' || F.kind === 'extra') F.kind = 'authored';
       return f.call(this, t); });
     wrap('physicsStep', f => function () { const r = f.apply(this, arguments); if (mode === 'play' && started) pushSample(false); return r; });
     wrap('drawOverlays', f => function () { const r = f.apply(this, arguments); safe(drawMenuStars); return r; });
@@ -8504,6 +8536,7 @@ const MODES = [
       if(F.kind==='arcade')parts.push(started?('Место '+(window.tcArcade?.rank||1)+' / 4'):'Аркада · '+arcadeOptions[window.arcadeSkill][0]);
       if (F.kind === 'timeattack') { const st = starTimes(); if (st) { const dlt = g.raceTime() - st.gold; parts.push(`Золото ${g.fmt(st.gold)} ${dlt <= 0 ? '−' + (-dlt).toFixed(1) : '+' + dlt.toFixed(1)}`); } }
       if (F.kind === 'endless') parts.push(`${Math.floor(g.distance())} м · рекорд ${LS.get('endless:best', 0)} м`);
+      if (F.kind === 'extra') parts.push(LEVELS[lvl].training?'Тренировка':'Секретная трасса');
       if (F.kind === 'daily') parts.push('Трасса дня');
       if(window.tcRoads?.stats){const q=window.tcRoads.stats;parts.push('Обгоны '+q.passes+' · '+(LEVELS[lvl]?.highway?q.score:r.score)+' очк.')}else if (F.kind!=='arcade' && r.score > 0) parts.push(`Очки ${r.score}` + (r.combo > 1 ? ` x${r.combo}` : ''));
       chipTxt = parts.join(' · ');
@@ -8533,6 +8566,7 @@ const MODES = [
 
   window.gdFeatures = {
     __loaded: true, version: VERSION,
+    startExtra(def){closeAll();leaveCustom();playCustom('extra',def)},
     registerDailyGenerator(fn) { if (typeof fn === 'function') { F.dailyGen = fn; return true; } return false; },
     registerEndlessGenerator(fn) { if (typeof fn === 'function') { F.endlessGen = fn; return true; } return false; },
     dailySeed: dateSeed,
@@ -9177,7 +9211,7 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
   const saveDay = r => LSs('gdq:day:' + today(), r);
   const coins = () => +LSg('gdq:coins', 0) || 0;
   const addCoins = n => LSs('gdq:coins', coins() + n);
-  function progressQuest(type, fn) {   // fn(q) -> новое значение прогресса (или true = выполнено)
+  function progressQuest(type, fn) { if(LEVELS[lvl]?.training)return;   // fn(q) -> новое значение прогресса (или true = выполнено)
     const r = dayRec(); let changed = false;
     r.quests.forEach(q => { if (q.type !== type || q.done) return; const v = fn(q); if (v === undefined || v === null || v === false) return;
       const tgt = TARGET(q), nv = v === true ? tgt : Math.max(q.progress || 0, v); if (nv !== q.progress) { q.progress = nv; changed = true; }
@@ -9247,16 +9281,19 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
     const c = modal('v6-quests', 'list-checks', 'Задания дня'), r = dayRec(), st = LSg('gdq:streak', { current: 0, best: 0 });
     const live = st.lastAnyDoneDate === today() || st.lastAnyDoneDate === n2d(d2n(today()) - 1) ? st.current : 0;
     c.append(el('div', 'v6-row', `<span class="v6-pill">${svg('coins')}${coins()}</span><span class="v6-pill">${svg('flame', { fill: 1 })}серия ${live} ${plural(live, 'день', 'дня', 'дней')}</span><span class="v6-pill">${svg('trophy', { fill: 1 })}лучшая ${st.best || 0}</span>`));
+    const task=window.tcClub.daily();
+    c.append(el('div','v6-q'+(task.paid?' done':''),'<div class="qi" style="--c1:#ffc143;--c2:#ec673a;--c3:#913421">'+svg(task.paid?'check':'trophy')+'</div><div class="qt"><b>'+task.trial[0]+'</b><small>Испытание дня · '+task.n+' / '+task.trial[2]+(task.paid?' · выполнено':'')+'</small></div><div class="rw">'+svg('coins')+'+35</div>'));
+    const link=el('button','tcEntry','Карьера · награды и турнир');link.onclick=()=>{closeModal();window.tcClub.open()};c.append(link);
     r.quests.forEach(q => { const t = TIER[q.tier] || TIER.easy, tgt = TARGET(q), pr = Math.min(1, (q.progress || 0) / tgt), rw = safe(() => CAT.types.find(x => x.id === q.type).rewards[q.tier], 20);
       const showN = tgt > 1 && !q.done ? ` · ${(+(q.progress || 0)).toFixed(Number.isInteger(tgt) ? 0 : 1)}/${tgt}` : '';
       const e = el('div', 'v6-q' + (q.done ? ' done' : ''), `<div class="qi" style="--c1:${t[1]};--c2:${t[2]};--c3:${t[3]}">${svg(q.done ? 'check' : (QIC[q.type] || 'target'))}</div>
         <div class="qt"><b></b><small>${t[0]}${showN}${q.done ? ' · выполнено' : ''}</small><div class="v6-prog"><i style="width:${Math.round(pr * 100)}%"></i></div></div><div class="rw">${svg('coins')}+${rw}</div>`);
       e.querySelector('b').textContent = questText(q); c.append(e); });
     const all = r.quests.every(q => q.done);
-    c.append(el('div', 'v6-why', svg('sparkles') + `<span>${all ? 'Все 3 задания выполнены: бонус +50 получен!' : 'Выполни все 3 — бонус +50 монет. Серия от 2 дней — до +70 за первое задание дня.'}</span>`));
+    c.append(el('div', 'v6-why', svg('sparkles') + `<span>${all ? 'Три основных задания выполнены · бонус +50 получен!' : 'Выполни все 3 — бонус +50 монет. Серия от 2 дней — до +70 за первое задание дня.'}</span>`));
     c.append(el('div', 'v6-why', svg('clock') + '<span>Новые задания в полночь по местному времени</span>'));
   }
-  const questsLeft = () => safe(() => dayRec().quests.filter(q => !q.done).length, 0);
+  const questsLeft = () => safe(() => dayRec().quests.filter(q => !q.done).length+(window.tcClub?.daily().paid?0:1), 0);
 
   // ======================= 6. РЕКОРДЫ И «ПОДЕЛИТЬСЯ» =======================
   function shareText() {
@@ -14325,6 +14362,7 @@ async function makeFour(model){
   }
   function prep(g) {
     const root = g.scene, nodes = {}; root.traverse(o => { if (o.name) nodes[o.name] = o; if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
+    window.tcClub?.coat(root);
     const mixer = new THREE.AnimationMixer(root), acts = {};
     for (const clip of g.animations) { const a = mixer.clipAction(clip); a.play(); a.paused = true; acts[clip.name] = { a, d: clip.duration }; }
     root.visible = false; return { root, nodes, mixer, acts, added: false };
@@ -14879,7 +14917,7 @@ function pitPanel(id){
         g.scene.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; } });
         const enamel=new T.MeshStandardMaterial({vertexColors:true,roughness:.44,metalness:.26,side:T.DoubleSide});
         g.scene.traverse(o=>{if(o.isMesh&&/^ev/.test(o.name)&&o.material.isMeshBasicMaterial)o.material=enamel;});
-        g.scene.updateMatrixWorld(true); const box = new THREE.Box3().setFromObject(g.scene); root.add(g.scene); root.userData = { m: g.scene, nodes: (() => { const n = {}; g.scene.traverse(o => { if (o.name) n[o.name] = o; }); return n; })() };
+        window.tcClub?.coat(g.scene);g.scene.updateMatrixWorld(true); const box = new THREE.Box3().setFromObject(g.scene); root.add(g.scene); root.userData = { m: g.scene, nodes: (() => { const n = {}; g.scene.traverse(o => { if (o.name) n[o.name] = o; }); return n; })() };
         const size=box.getSize(new T.Vector3()),center=box.getCenter(new T.Vector3());
         root.scale.setScalar(1.98/Math.max(size.x,size.z,size.y*1.62,.1));
         root.position.set(-center.x,-box.min.y,-center.z).multiplyScalar(root.scale.x);
@@ -14898,7 +14936,7 @@ function pitPanel(id){
       document.getElementById('v7gs').textContent = (sel + 1) + ' / ' + GAR_FLEET.length + ' · + ' + v.plus + ' · − ' + v.minus + (ok ? '' : ' · ' + lockText(f.gid));
       const kit=el.querySelector('#kitSwitch');
       if(kit){const on=gearOn(DRV_ID);kit.textContent=on?'Шлем №'+crewKit[DRV_ID][4]+'  ✓':'Без шлема';kit.style.borderColor=crewKit[DRV_ID][0];kit.setAttribute('aria-pressed',String(on));kit.title='Сменить экипировку'}
-      el.querySelectorAll('#pitCrew button:not(#kitSwitch)').forEach((b,i)=>b.setAttribute('aria-pressed',String('ABCD'[i]===DRV_ID)));
+      el.querySelectorAll('#pitCrew button:has(i)').forEach((b,i)=>b.setAttribute('aria-pressed',String('ABCD'[i]===DRV_ID)));
       go.className = 'u b go' + (ok && cur ? ' off' : ''); go.textContent = ok ? (cur ? '✓ Выбрано' : 'ВЫБРАТЬ') : (price(f.gid) ? 'Купить · ' + price(f.gid) : '🔒 Закрыто');
  const tuning=el.querySelector('#pitMode');tuning.hidden=f.gid==='unicycle';tuning.style.display=tuning.hidden?'none':'flex';tuning.classList.toggle('active',Object.values(tcPit.get(f.gid)).some(Boolean));
     }
@@ -14935,6 +14973,7 @@ function pitPanel(id){
       const group=document.createElement('div');group.id='pitCrew';el.appendChild(group);
       const gear=document.createElement('button');gear.id='kitSwitch';gear.type='button';group.appendChild(gear);
       gear.onclick=()=>{LSs('tc:gear:'+DRV_ID,!gearOn(DRV_ID));label();seatDrivers()};
+      const paintBtn=document.createElement('button');paintBtn.type='button';paintBtn.textContent='Раскраски';paintBtn.style.cssText='grid-column:1/-1;min-height:31px';paintBtn.onclick=()=>window.tcClub.open(3);group.append(paintBtn);
       const zoom=document.createElement('button');zoom.id='crewClose';zoom.hidden=true;el.appendChild(zoom);
       zoom.onclick=()=>zoom.hidden=true;
       names.forEach((name,i)=>{
@@ -15890,7 +15929,7 @@ window.firstGasMaster = (() => {
       release(); reveal(); unavailable.clear();
       current = courseIndex; generated=custom; route=LEVELS[lvl];
       const kind=SETS[setIdx].gdfHidden;
-      biome=kind==='endless'?1:kind==='daily'?({snow:4,night:20,desert:10}[route.theme]||1):[1,10,4,20][lvl%4];
+      biome=kind==='endless'?1:kind==='extra'?route.land:kind==='daily'?({snow:4,night:20,desert:10}[route.theme]||1):[1,10,4,20][lvl%4];
       course = courses[custom?biome:current];
       if(custom&&route.theme==="mud")course=courses[17]; failed = false; entering = true;
     }
@@ -16046,7 +16085,7 @@ window.firstGasMaster = (() => {
       const classicWidth = Math.min(26, a <= 1 ? Math.min(8, 15*a) : Math.max(13, 4.82*a));
       const wideWidth = Math.min(26, 15 * a, Math.max(a * 10.8, a < 1 ? 9 : 18)) / zoom;
       const shot=window.tcReel?.shot;
-      const width = 2 / (1 / classicWidth + 1 / wideWidth) * (shot?(shot.angle?.87:.67)-shot.push*.115:1-(window.tcArrival||0)*.53);
+      const width = 2 / (1 / classicWidth + 1 / wideWidth) * (shot?((shot.angle?.87:.67)-shot.push*.115)/(shot.photo?.z||1):1-(window.tcArrival||0)*.53);
       const offsetY = width * (.075 / classicWidth + .39 / wideWidth);
       const height = width / a;
       const cx = Math.min(generated?Infinity:42*course.tiles.length-16-width/2,Math.max(width/2-16,camLook.x+camera.position.x-camPos.x+(mode==="menu" && a>1 ? width*.105 : 0)));
@@ -16116,7 +16155,7 @@ window.firstGasMaster = (() => {
  #at4Dash span,#at4Dash small,#at4Dash .rpm{font-size:.72em;letter-spacing:.04em;color:#c7d6eb}
  #at4Dash b{margin-left:auto;font-size:1.33em}#at4Dash .segments{display:flex;gap:2px;height:.47em;transform:skewX(-14deg);margin:.29em 0}
  #at4Dash i{flex:1;background:#445775;border-radius:1px}#at4Dash i.lit{background:var(--ink)}
- #at4Dash .rpm{text-align:right}#at4Dash.shift .gear{background:#8cffe2}
+ #at4Dash[data-skin]{border-bottom:2px solid var(--dash);border-radius:var(--round);background:linear-gradient(155deg,var(--shade),#071424f7 85%)}#at4Dash[data-skin] .gear{background:linear-gradient(#fffffa,var(--dash));border-color:var(--dash)}#at4Dash[data-skin] i.lit:nth-child(-n+14){background:var(--dash)}#at4Dash[data-skin] .segments{transform:skewX(var(--lean))}#at4Dash[data-skin].shift:not(.ev) .gear{background:#fff} #at4Dash .rpm{text-align:right}#at4Dash.shift .gear{background:#8cffe2}
  @media(max-aspect-ratio: 6/5){#at4Dash{top:calc(env(safe-area-inset-top,0px) + 74px);font-size:10px}}
  `;
  document.head.appendChild(css);document.body.appendChild(hud);
@@ -16130,7 +16169,17 @@ window.firstGasMaster = (() => {
   last=t;
   hud.querySelector('.values span').textContent=window.tcFour?(window.tcFour==='quad'?'ATV 4×4':'V8 4×4'):box.electric?(window.tcElectric==='naked'?'NAKED EV':window.tcElectric==='trail'?'E-TRAIL':'E-MOTO'):window.tcYellow?'YL • AT4':[140,175,220][GD_LEAGUE]+' • AT4';
   gear.textContent=box.electric?(box.reverse?'R':'⚡'):box.gear===-1?'R':String(box.gear);
-  hud.classList.toggle('shift',box.electric||box.shift>0);
+  hud.classList.toggle('shift',box.shift>0);
+  const id=window.gdRC?.current()||'moto140';
+  if(hud.dataset.skin!==id){
+    const [ink,tint,round,lean]=({
+     moto140:['#ffae69','#472327',12,-14],moto175:['#89bdff','#1b3460',16,-18],moto220:['#ff776e','#602133',6,-26],
+     yellow:['#ffdc45','#3b3317',8,-31],quad:['#bcf275','#27432e',4,0],buggy:['#ff9443','#563129',5,-10],
+     naked:['#b6ff3a','#304822',20,13],trail:['#5ae9ff','#124762',18,0],electric:['#a598ff','#312369',25,17]
+    })[id]||(box.electric?['#a598ff','#312369',25,17]:['#ff9dd8','#4b2557',23,12]);
+    hud.dataset.skin=id;hud.classList.toggle('ev',!!box.electric);
+    for(const [p,v] of Object.entries({dash:ink,shade:tint,round:round+'px',lean:lean+'deg'}))hud.style.setProperty('--'+p,v)
+  }
   speed.textContent=started ? Math.round(3.6*Math.abs(box.road)) : 0;
   rpm.textContent=box.electric?'ТЯГА '+Math.round(100*box.load)+'%':(Math.round(box.rpm/50)*50).toLocaleString('ru-RU')+' ОБ/МИН';
   const fill=Math.round(box.electric?box.load*20:box.rpm/500);
@@ -16139,3 +16188,217 @@ window.firstGasMaster = (() => {
  requestAnimationFrame(tick)
 })();
 
+
+// Device-local career. Existing star keys are authoritative, including pre-update wins.
+window.tcClub=(()=>{
+ const key='tc:career:v1',crew=['Alice','Riley','Zoe','Suzanne'],levels=['Лёгкий','Средний','Сложный'],names=['Первые горы','Пустыня и лёд','Чёрная гравитация','Шоссе'];
+ function read(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}}
+ function write(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch{return false}}
+ const data=Object.assign({results:{},stats:{},paint:0},read(key,{}));
+ const save=()=>write(key,data),pilot=()=>Math.max(0,'ABCD'.indexOf(read('gdv7:driver','A')));
+ const day=()=>{const d=new Date();return d.getFullYear()*10000+100*(d.getMonth()+1)+d.getDate()};
+ const trials=[['Финишируй в аркаде','arcade',1],['Выполни три трюка','trick',3],['Заверши заезд без падений','clean',1],['Доедь до двух чекпоинтов','cp',2],['Заработай 5 очков за заезд','score',5]];
+ function daily(){
+  const stamp=day();if(data.day?.stamp!==stamp)data.day={stamp,n:0,paid:false};
+  return {...data.day,trial:trials[stamp%trials.length]}
+ }
+ function advance(type,n=1){
+  if(LEVELS[lvl]?.training||window.tcReel?.active)return;
+  const {trial,paid}=daily();if(paid||type!==trial[1])return;
+  const q=data.day;q.n=Math.min(trial[2],type==='score'?Math.max(q.n,n):q.n+n);
+  if(q.n>=trial[2]){
+    q.paid=true;
+    if(save()&&write('gdq:coins',(+read('gdq:coins',0)||0)+35))window.gdFeatures?.popup('Испытание дня · +35 монет','#ffe395');
+    else q.paid=false
+  }
+  save()
+ }
+ function cups(){
+  return names.map((name,i)=>{
+    const idx=SETS.findIndex(s=>s.season===i+1);
+    const stars=Array.from({length:10},(_,j)=>idx>=0?window.gdFeatures.getStars(idx+'-'+j):0);
+    return {name,n:stars.filter(Boolean).length,total:stars.reduce((a,b)=>a+Number(b),0)}
+  })
+ }
+ const rankPoints=[10,6,4,2];
+ function table(s,d){
+   const races=Object.values(data.results[s+'-'+d]||{});
+   return {rounds:races.length,rows:crew.map((name,i)=>{
+     const pos=races.map(order=>order.indexOf(i));
+     return {name,i,pts:pos.reduce((a,j)=>a+rankPoints[j],0),wins:pos.filter(j=>j===0).length}
+   }).sort((a,b)=>b.pts-a.pts||b.wins-a.wins||a.i-b.i)}
+ }
+ let recorded=-1,crashed=false,run=-1;
+ function stat(){const i=pilot();return data.stats[i]??={runs:0,wins:0,crashes:0,metres:0,best:0,stunts:0,passes:0,arc:0}}
+ function mark(){
+   if(run!==window.tcRaceSerial){run=window.tcRaceSerial;crashed=false}
+   if(mode!=='finish'||recorded===run||LEVELS[lvl]?.training)return;
+   recorded=run;
+   const s=SETS[setIdx]?.season,arc=window.gdFeatures.state.kind==='arcade',q=stat();
+   const r=window.gdFeatures._internal.F.run;
+   q.runs++;q.metres+=Math.round(LEVELS[lvl].len||0);q.best=Math.max(q.best,r.score||0);q.passes+=window.tcRoads?.stats?.passes||0;
+   if(!crashed&&!r.respawns)advance('clean');
+   advance('score',r.score||0);
+   if(arc){
+     q.arc++;advance('arcade');
+     const order=window.tcArcade?.order?.map(p=>crew.indexOf(p.name));
+     if(order?.length===4&&!order.includes(-1)&&new Set(order).size===4){
+       if(order[0]===pilot())q.wins++;
+       if(s>=1&&s<=4&&lvl<10){
+        const k=s+'-'+window.arcadeSkill;
+        const stages=data.results[k]??={};
+        stages[lvl]=order
+       }
+     }
+   }
+   save()
+ }
+ function hook(){
+   const gf=window.gdFeatures;if(!gf)return setTimeout(hook,300);
+   gf.on('trick',()=>{if(!LEVELS[lvl]?.training){stat().stunts++;advance('trick');save()}});
+   gf.on('crash',()=>{if(!LEVELS[lvl]?.training){crashed=true;stat().crashes++;save()}});
+   gf.on('checkpoint',()=>advance('cp'))
+ }
+ hook();
+ const paints=[['Заводская','#a3b4ce','#c9d9e9'],['Янтарь','#ff891d','#fff291'],['Полярное сияние','#15efde','#6549ff'],['Чёрное золото','#241c36','#ffd959']];
+ const tones={tcCoat:{value:0},tcBase:{value:new THREE.Color()},tcFlake:{value:new THREE.Color()}};
+ function selectPaint(i){
+   data.paint=i;tones.tcCoat.value=i;
+   tones.tcBase.value.set(paints[i][1]).convertSRGBToLinear();tones.tcFlake.value.set(paints[i][2]).convertSRGBToLinear()
+ }
+ selectPaint(paints[data.paint]?data.paint:0);
+ const seen=new WeakSet();
+ function coat(root){
+   root.traverse(o=>{
+    if(!o.isMesh)return;
+    for(const m of [o.material].flat()){
+     if(!m||seen.has(m)||!m.color)continue;
+     seen.add(m);
+     const compile=m.onBeforeCompile,cache=m.customProgramCacheKey();
+     m.onBeforeCompile=function(sh,r){
+       compile.call(this,sh,r);
+       if(!sh.fragmentShader.includes('#include <color_fragment>'))return;
+       Object.assign(sh.uniforms,tones);
+       sh.vertexShader='varying vec3 tcPanel;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ntcPanel=position;');
+       sh.fragmentShader='varying vec3 tcPanel; uniform float tcCoat; uniform vec3 tcBase,tcFlake;\n'+sh.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+         if(tcCoat>.5){
+           vec3 c=diffuseColor.rgb;
+           float peak=max(c.r,max(c.g,c.b)),sat=peak-min(c.r,min(c.g,c.b));
+           float band=fract(dot(tcPanel,vec3(1.9,-1.14,.08)));
+           float mask=smoothstep(.04,.17,sat)*smoothstep(.08,.26,peak);
+           vec3 enamel=mix(tcBase,tcFlake,tcCoat<1.5?smoothstep(.6,.96,band):tcCoat<2.5?.5+.5*sin(tcPanel.x*5.+tcPanel.y*3.):step(.71,band));
+           diffuseColor.rgb=mix(c,enamel*(.54+.69*peak),mask);
+         }`)
+     };m.customProgramCacheKey=()=>cache+'/tc-enamel-1';m.needsUpdate=true
+    }
+   })
+ }
+
+function extraTrack(i){
+ const defs=[
+ ['Учебный круг','meadow',360,1],
+ ['Хребет сокола','meadow',510,1],
+ ['Дорога миражей','desert',640,10],
+ ['Северный склон','snow',730,4],
+ ['Звёздный каскад','night',860,20]
+ ];
+ const [name,theme,len,land]=defs[i],start=6,finish=start+len,pts=[[-25,0],[0,0]];
+ const fade=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)};
+ const bumps=(x,d,h)=>h*Math.pow(.5-.5*Math.cos(2*Math.PI*x/d),2);
+ for(let x=1;x<=finish+30;x++){
+   const t=x-start,u=t/len,f=fade((t-8)/23)*fade((len-t-6)/27);
+   const s=Math.sin,loop=t%116;
+   let y;
+   if(i===0)y=.72*s(t*.13)+bumps(t,38,u<.35?.6:u<.7?1.5:2.3);
+   if(i===1)y=4.8*s(t*.059)+1.2*s(t*.18)+bumps(t,44,1.7);
+   if(i===2)y=3.2*s(t*.047)+bumps(t,52,4.3)+bumps(t,19,.76)*(.5+.5*s(t*.032));
+   if(i===3)y=5.8*s(t*.039)+1.3*s(t*.138)+bumps(t,29,2.05);
+   if(i===4)y=4*s(t*.061)+bumps(t,58,3.9)+bumps(t,23,1.64)*fade((loop-48)/24)*fade((116-loop)/14);
+   pts.push([x,y*f])
+ }
+ const checkpoints=[.26,.52,.79].map(q=>Math.round(start+q*len));
+ return {name,theme,len,start,finish,pts,checkpoints,objects:[],land,tcExtra:i+1,training:i===0,stars:{gold:Math.ceil(len/10.7),silver:Math.ceil(len/7.6)}}
+}
+ const box=document.createElement('dialog'),css=document.createElement('style');
+ box.id='tcClub';box.setAttribute('aria-label','Карьера');
+ css.textContent=`
+ #tcClub{width:min(780px,94vw);max-width:95vw;max-height:92dvh;box-sizing:border-box;border:1px solid #87aeed70;border-radius:22px;background:linear-gradient(135deg,#203765,#101d3e 60%,#0d1831);box-shadow:0 12px 48px #050e28b0;color:white;padding:14px 18px;font:700 14px GDText,system-ui;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}
+ #tcClub::backdrop{background:#040d23c9}
+ #tcClub header,#tcClub nav,#tcClub .line{display:flex;gap:7px;align-items:center}
+ #tcClub header{justify-content:space-between}
+ #tcClub nav{overflow:auto;touch-action:pan-x;padding:9px 0 12px}
+ #tcClub section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ #tcClub article,#tcClub .line{background:#0817369c;border:1px solid #95baef36;border-radius:13px;padding:10px;text-align:left}
+ #tcClub article strong,#tcClub header strong{font-size:18px}
+ #tcClub small,#tcClub p{font:600 13px/1.4 GDText,system-ui;color:#bfd1ee;margin:6px 0;display:block}
+ #tcClub button,#tcClub select,.tcEntry{border:1px solid #698cca;background:#233e74;color:white;padding:9px 12px;border-radius:12px;font:700 14px GDText,system-ui;cursor:pointer;white-space:nowrap;min-height:37px;touch-action:manipulation}
+ #tcClub button[aria-pressed=true],#tcClub .go,.tcEntry{color:#1f2240;border-color:#ffcc68;background:linear-gradient(#ffdf78,#ff932b)}
+ #tcClub button:disabled{opacity:.65;cursor:default}
+ #tcClub .gold{color:#ffcc56}#tcClub .line{margin:5px 0;padding:7px 12px}#tcClub .line strong{flex:1}
+ #tcClub .line span{width:25%;text-align:right}
+ #tcClub .bar{height:6px;border-radius:8px;background:#364974;margin:8px 0 2px;overflow:hidden}
+ #tcClub .bar i{display:block;background:linear-gradient(90deg,#ff8c29,#ffe483);height:100%}
+ #tcClub .photo{background:url('./living/roster.jpg') 0 0/200% 200%;height:53px;width:53px;border-radius:10px;float:left;margin-right:10px}
+ #tcClub .swatch{height:24px;border-radius:7px;margin:4px 0 10px}
+ #tcClub select{max-width:49%}#tcClub svg{width:27px;height:27px;vertical-align:middle;margin-right:8px}
+ #tcClub .run{display:flex;align-items:center;gap:10px;justify-content:space-between;background:#0b1a36;padding:8px;border-radius:14px}
+ #tcClub .run b{padding-left:6px}#tcClub header .close{font-size:18px;line-height:1}
+ .tcEntry{pointer-events:auto}
+ @media(max-width:535px){#tcClub section{grid-template-columns:1fr}#tcClub{padding:12px}#tcClub nav{gap:4px}#tcClub button{font-size:13px;padding:8px}}
+ @media(max-height:450px){#tcClub{padding:9px 14px}#tcClub article{padding:7px 10px}#tcClub nav{padding:6px 0 9px}#tcClub small{margin:3px 0}}
+ `;
+ document.head.append(css);document.body.append(box);
+ const tabs=['Кубки','Турнир','Трассы','Краски','Гонщицы'];
+ let tab=0,season=1,skill=1;
+ const cup='<svg viewBox="0 0 32 32" fill="currentColor"><path d="M8 3h16v3h6c0 8-3 11-9 12-1 2-2 3-4 3v4h6v4H9v-4h6v-4c-2 0-3-1-4-3C5 17 2 14 2 6h6zm0 6H5q0 4 4 6zm16 0-1 6q4-2 4-6z"/><path fill="#24355b" d="m16 6 1.6 3.1 3.6.6-2.6 2.5.6 3.5-3.2-1.6-3.2 1.6.6-3.5-2.6-2.5 3.6-.6z"/></svg>';
+ const needs=[0,1,3,6,10];
+ const options=(a,v)=>a.map((name,j)=>'<option value="'+j+'" '+(j===v?'selected':'')+'>'+name+'</option>').join('');
+ function render(){
+   const list=cups(),won=list.filter(c=>c.n===10).length,count=list.reduce((a,b)=>a+b.n,0),stars=list.reduce((a,b)=>a+b.total,0);
+   const ok=[true,count>=1,stars>=12,won>0],rules=['Базовое покрытие','Финиш на одной трассе','12 звёзд кампании','Кубок любого сезона'];
+   let html='<header><strong>Карьера　<span class="gold">'+stars+' ★</span></strong><button class="close" aria-label="Закрыть карьеру" data-exit>×</button></header><nav>'+tabs.map((t,i)=>'<button aria-pressed="'+(tab===i)+'" data-page="'+i+'">'+t+'</button>').join('')+'</nav>';
+   if(tab===0){
+     html+='<section>'+list.map(({name,n,total},i)=>'<article><strong style="color:'+(n===10?'#ffcc56':'#a6bcdb')+'">'+cup+name+'</strong><small>'+(n===10?'Кубок получен':n+' из 10 финишей')+'　·　'+total+' / 30 ★</small><div class="bar"><i style="width:'+n*10+'%"></i></div></article>').join('')+'</section><p>Для кубка пройди все 10 разных трасс сезона.</p><button data-tasks>Задания дня</button>'
+   }
+   if(tab===1){
+     const t=table(season,skill);
+     html+='<select aria-label="Сезон" id="tcSeason">'+options(names,season-1)+'</select> <select aria-label="Сложность" id="tcSkill">'+options(levels,skill)+'</select><p>Аркада · '+t.rounds+' / 10 этапов · зачёт на этом устройстве</p>';
+     html+=t.rows.map((r,j)=>'<div class="line"><b class="gold">'+(t.rounds?j+1:'–')+'</b><strong>'+r.name+(r.i===pilot()?' · ты':'')+'</strong><span>'+r.wins+' побед</span><span class="gold">'+r.pts+' очк.</span></div>').join('');
+     html+='<p>За места с 1-го по 4-е начисляется 10, 6, 4 и 2 очка. Учитывается последний финиш на каждой карте. При равенстве важны победы.</p><button data-arc>Выбрать сложность аркады</button>'
+   }
+   if(tab===2){
+     html+='<div class="run"><b>Учебный круг · 360 м</b><button class="go" data-stage="0">Тренировка</button></div><p>Секретные трассы · пройдено разных карт кампании — '+count+'</p><section>';
+     for(let i=1;i<=4;i++){
+       const route=extraTrack(i),free=count>=needs[i];
+       html+='<article><strong>'+(free?route.name:'Секрет №'+i)+'</strong><small>'+route.len+' м · '+(free?'открыто　'+('★'.repeat(window.gdFeatures.getStars('extra'+(i+1)))):'нужно пройти '+needs[i]+' из 40')+'</small><button '+(free?'class="go"':'disabled')+' data-stage="'+i+'">'+(free?'На старт':'Закрыто')+'</button></article>'
+     }
+     html+='</section>'
+   }
+   if(tab===3){
+    html+='<section>'+paints.map(([name,a,b],i)=>'<article><div class="swatch" style="background:linear-gradient(113deg,'+a+' 0% 48%,'+b+' 49% 56%,'+a+' 57% 60%,'+b+' 61%)"></div><strong>'+name+'</strong><small>'+rules[i]+'</small><button data-paint="'+i+'" aria-pressed="'+(data.paint===i)+'" '+(ok[i]?'':'disabled')+'>'+(ok[i]?(data.paint===i?'✓ Выбрано':'Применить'):'Закрыто')+'</button></article>').join('')+'</section><p>Покрытие меняет цвет окрашенных деталей всей техники. Заводской вид можно вернуть в любой момент.</p>'
+   }
+   if(tab===4)html+='<section>'+crew.map((name,i)=>{
+     const q=data.stats[i]||{};
+     return '<article><i class="photo" style="background-position:'+i%2*100+'% '+(i>1?100:0)+'%"></i><strong>'+name+'</strong><small>Финиши '+(q.runs||0)+' · '+((q.metres||0)/1000).toFixed(1)+' км<br>Победы в аркаде '+(q.wins||0)+' / '+(q.arc||0)+'</small><small>Трюки '+(q.stunts||0)+' · обгоны '+(q.passes||0)+' · падения '+(q.crashes||0)+'</small></article>'
+   }).join('')+'</section><p>Личные результаты с момента обновления. Дистанция учитывается на финише.</p>';
+   box.innerHTML=html;
+   box.querySelectorAll('button').forEach(b=>b.onclick=()=>{
+     const d=b.dataset;
+     if(d.exit!=null)return box.close();
+     if(d.page!=null){tab=+d.page;render();return}
+     if(d.tasks!=null){box.close();window.gdV6.openQuests();return}
+     if(d.arc!=null){box.close();window.gdFeatures.openModes();document.querySelector('[data-mode="arcade"]')?.click();return}
+     if(d.stage!=null&&count>=needs[+d.stage]){box.close();window.gdFeatures.startExtra(extraTrack(+d.stage));return}
+     if(d.paint!=null&&ok[+d.paint]){selectPaint(+d.paint);save();render()}
+   });
+   if(tab===1){
+     box.querySelector('#tcSeason').onchange=e=>{season=+e.target.value+1;render()};
+     box.querySelector('#tcSkill').onchange=e=>{skill=+e.target.value;render()}
+   }
+   box.scrollTop=0;
+   box.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest'})
+ }
+ function open(i=0){season=SETS[setIdx].season||1;skill=window.arcadeSkill??1;tab=i;render();if(!box.open)box.showModal()}
+ for(const k of ['pointerdown','pointerup','click','touchstart','touchend'])box.addEventListener(k,e=>e.stopPropagation());
+ return {open,coat,mark,daily,table,cups,extraTrack}
+})();
