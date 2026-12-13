@@ -14467,7 +14467,7 @@ async function makeFour(model){
               if(chevron<.032 || stripe2<.021 || abs(y-.195)<.013) panel=team1;
               if(y>.985 || (y<.19&&restKit.x<0.) || (restKit.x>.14&&y<.83)) panel=team2;
               if(w>.114&&y<.63&&y>.21&&restKit.x>-.06)panel=team0;
-              float seam=.035*step(.5,fract((y+restKit.x)*142.));
+              float seam=.03*step(.5,fract((y+restKit.x)*142.));
               float rim=pow(1.-abs(clamp(normal.z,-1.,1.)),3.);
               float form=clamp(.63+.41*dot(normal,normalize(vec3(.41,.8,.45))),.29,1.);
               outgoingLight=panel*(form+seam)*(.65+.35*min(1.,value*2.2))+.12*outgoingLight+.075*rim*team1;
@@ -14478,7 +14478,7 @@ async function makeFour(model){
       }
     });
     const helmet=makeHelmet(id);helmet.quaternion.copy(b.head.getWorldQuaternion(new THREE.Quaternion())).invert();
-    b.head.add(helmet);
+    helmet.position.y=-.012;helmet.scale.setScalar(id==='B'?1:.96);b.head.add(helmet);
     return enabled=>{helmet.visible=enabled;uniform.value=enabled?1:0;for(const o of hair)o.visible=!enabled}
   }
   function makeDriver(g,driverId=DRV_ID) {
@@ -14564,8 +14564,8 @@ async function makeFour(model){
     });
     // Reach with the torso before solving the elbows. All rotations are relative to the bike.
     if(!tg.noLean){
-      const shoulder=dpos(D,'upperarm_R'),pivot=dpos(D,'spine'),arm=(D.len.upperarm_R+D.len.forearm_R)*k*.97;
-      const ray=shoulder.clone().sub(pivot),delta=wrists[1].clone().sub(pivot);
+      const shoulder=dpos(D,'upperarm_L'),pivot=dpos(D,'spine'),arm=(D.len.upperarm_L+D.len.forearm_L)*k*.97;
+      const ray=shoulder.clone().sub(pivot),delta=wrists[0].clone().sub(pivot);
       const r=Math.hypot(ray.x,ray.y),d=Math.hypot(delta.x,delta.y);
       const angle=Math.atan2(ray.y*delta.x-ray.x*delta.y,ray.x*delta.x+ray.y*delta.y);
       const maxAngle=Math.acos(Math.min(1,Math.max(-1,(r*r+d*d+(ray.z-delta.z)**2-arm*arm)/Math.max(1e-6,2*r*d))));
@@ -14575,6 +14575,7 @@ async function makeFour(model){
     for(let i=0;i<2;i++){
       const side=DSIDE[i],upper='upperarm_'+side,fore='forearm_'+side,hand='hand_'+side;
       const P=dpos(D,upper),T=wrists[i],a=D.len[upper]*k,b=D.len[fore]*k;
+      if(i&&tg.waving&&P.distanceTo(T)>(a+b)*.994)T.sub(P).setLength((a+b)*.994).add(P);
       const reach=Math.max(1,P.distanceTo(T)/((a+b)*.992));
       const pole=new THREE.Vector3(-.38,-.67,i?1:-1).applyAxisAngle(_Z,az);
       const [elbow]=twoBone(P,T,a*reach,b*reach,pole);
@@ -14607,7 +14608,7 @@ async function makeFour(model){
     const motion=(started?sin(t)*.006:sin(performance.now()*.003+who)*.009)*e;
     tg.bow=(tg.noLean?.4:1)*(-.22*swing-.18*fall+.12*wave+motion-work*1.35);
     tg.nod=.08*swing-.26*fall+.16*wave+motion*1.4;
-    let lift=motion+.37*work;
+    let lift=motion+.37*work-(tg.vid==='trail'?.045:0);
     if(!tg.four&&intro>0&&tg.feet?.every(Boolean)){
       const arc=stage*stage*(3-2*stage);
       const far=tg.feet[0],near=tg.feet[1];
@@ -14616,10 +14617,11 @@ async function makeFour(model){
       lift+=.014*intro+.069*swing
     }
     if(wave&&tg.hands?.[1]&&!tg.noLean){
+      tg.waving=true;
       const hand=hip.clone().add(offset(-.037+.085*sin(finishTimer*8)*wave,.716-.016*who,.22));
       tg.hands[1].lerp(hand,wave)
     }
-    return hip.clone().add(offset(-.012*intro*(tg.four?0:1),lift,tg.four?0:.17*intro))
+    return hip.clone().add(offset(.024*intro*(tg.four?0:tg.vid==='trail'?3:1),lift,tg.four?0:.128*intro))
   }
   function placeRider(D, hip, lean, k, tg) {
     if (!D) return; const ok = hip && isFinite(hip.x) && isFinite(hip.y) && isFinite(hip.z) && isFinite(lean) && isFinite(k) && k > 0.2;
