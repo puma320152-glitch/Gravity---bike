@@ -1,0 +1,16 @@
+<!doctype html><html lang=ru><meta charset=utf-8><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover"><title>Tilt Crest • Нью-Йорк I‑95</title>
+<style>
+*{box-sizing:border-box;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+body{margin:0;background:#102433;color:white;font:600 14px system-ui;overflow:hidden}
+canvas{display:block}aside,footer{position:fixed;left:max(3vw,env(safe-area-inset-left));right:max(3vw,env(safe-area-inset-right));display:flex;align-items:center;gap:9px;pointer-events:none}
+aside{top:4vh}footer{bottom:max(5vh,env(safe-area-inset-bottom))}
+button,section{background:#0b1c2ce6;color:white;border:1px solid #ffffff55;border-radius:18px;padding:12px 18px;font:inherit;box-shadow:0 4px 12px #06142330}
+button{pointer-events:auto;cursor:pointer;min-height:46px}footer button{font-size:clamp(13px,2vw,19px);height:clamp(60px,17vh,96px);min-width:clamp(55px,10vw,106px)}
+.gap{margin-left:auto}#gas{background:#ff7235;color:#180f0e}#stop{background:#a62737}button.on{transform:scale(.94);filter:brightness(1.35)}
+section{font-size:12px;letter-spacing:.07em;padding:8px 16px}b{font-size:23px}small{color:#94ebff}#tip{position:fixed;bottom:68%;width:100%;text-align:center;pointer-events:none;text-shadow:0 1px 5px black}#tip span{display:inline-block;background:#0b1c2cda;padding:9px 16px;border-radius:20px}
+progress{position:fixed;bottom:1.5vh;left:4%;width:92%;height:5px;accent-color:#ff8033} @media(max-width:520px){button,section{padding:9px}footer{gap:5px}}
+</style>
+<div id="light" style="position:fixed;inset:0;background:linear-gradient(100deg,#fee3a2,white 55%,#fff3cd);opacity:0;pointer-events:none"></div><aside><section><small id=route>I‑95　 /　 НЬЮ-ЙОРК</small><br><b id=v>0</b> км/ч　<span id=m>0</span> м</section><button class=gap id=cam>Камера</button><button id=reset>↻</button></aside>
+<div id=tip><span id=msg>Загрузка I‑95…</span><br><a style="pointer-events:auto;display:inline-block;margin-top:4px;font-size:11px;color:white;background:#091f33b3;border-radius:10px;padding:3px 10px" href="https://sketchfab.com/3d-models/fixed-new-york-highway-interstate-95-f668f36f01d44a6cae4b6bfa2f9b3021" target="_blank" rel="noopener">I‑95 · 99.Miles ↗</a></div>
+<footer><button id=L>◀</button><button id=R>▶</button><button class=gap id=stop>Тормоз</button><button id=gas>ГАЗ</button></footer><progress id=bar max=300 value=0></progress>
+<script src="ny-launch.js"></script></html>
