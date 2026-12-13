@@ -5958,6 +5958,7 @@ function gdV7Lerp(a, b, t) {
 }
 const GD_V7_NAMES = { moto: ['frame', 'frontWheel', 'rearWheel', 'handlebar', 'seat', 'head'] };
 function getPose() {                                  // per-frame pose for the renderer (game units, y down, radians clockwise = like bike.a)
+  if(window.tcReel?.shot?.vehicle)return window.tcReel.shot.vehicle;
   if (!gdSim || !gdPose) return null;
   const d = gdVehDef(), names = d ? d.masses.slice().sort((a, b) => a.i - b.i).map(m => m.name) : GD_V7_NAMES.moto, s = gdSim.state(), R = gdSim.params.radius;
   const P = gdPose, rear = P[2], front = P[1];
@@ -7201,6 +7202,8 @@ const R3 = (function () {
     window.__camDt = (window.__camDt || dt); window.__camDt += (Math.min(dt, 0.05) - window.__camDt) * 0.1; const cdt = window.__camDt;   // v8.3: сглаженное время кадра — камера без дрожи
     camLook.x += (tgtX - camLook.x) * (1 - Math.exp(-cdt * 6)); camLook.y += (tgtY - camLook.y) * (1 - Math.exp(-cdt * 3.5));
     if (camLook.y < by - 2.5) camLook.y = by - 2.5; if (camLook.y > by + 2.5) camLook.y = by + 2.5;
+    const shot=window.tcReel?.shot;
+    if(shot){camLook.set(bx+(shot.angle?-.35:.55),by+.61,0);shake=0}
     camPos.copy(camLook).add(off);
     shake *= Math.exp(-dt * 6);
     camera.position.copy(camPos).add(tv.set((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake, 0));
@@ -7219,7 +7222,7 @@ const R3 = (function () {
   let closeup = null;
   window.addEventListener('resize', () => { lastW = 0; });
   loadSkyPhoto();
-  return { render, ok: true, setQuality, get drawInfo() { return renderer.info; }, setCloseup(v) { closeup = v; }, get fps() { return fps; }, get pr() { return pr; }, get qLvl() { return qLvl; }, setPreset, get preset() { return qPreset; }, setDiag, get diag() { return diagOn; }, renderer, scene, camera };
+  return { render,replayRender:render, ok: true, setQuality, get drawInfo() { return renderer.info; }, setCloseup(v) { closeup = v; }, get fps() { return fps; }, get pr() { return pr; }, get qLvl() { return qLvl; }, setPreset, get preset() { return qPreset; }, setDiag, get diag() { return diagOn; }, renderer, scene, camera };
 })();
 
 function draw() {
@@ -7240,9 +7243,156 @@ function draw() {
 // ===================== Главный цикл: фиксированный шаг физики 240 Гц =====================
 let last = performance.now(), acc = 0, engOn = false;
 const CRASH_AUTO = 4.5;          // авто-перезапуск после аварии, с
+// Tilt Crest • in-memory highlight reel. No image capture or physics re-simulation.
+window.tcReel=(()=>{
+ const open=document.createElement('button'),hud=document.createElement('section'),style=document.createElement('style');
+ style.textContent=`
+ #tcReelOpen,#tcCinema button{border:1px solid #fff6;border-radius:25px;font:800 clamp(13px,1.7vw,17px) GDText,system-ui;color:white;background:linear-gradient(#283f69,#0e1b36);padding:11px 17px;box-shadow:0 4px 12px #02081c66;cursor:pointer;touch-action:manipulation}
+ #tcReelOpen{position:fixed;left:max(12px,env(safe-area-inset-left));bottom:max(14px,env(safe-area-inset-bottom));z-index:5000;background:linear-gradient(120deg,#17314b,#0b535d);border-color:#7ae2dc}
+ #tcReelOpen::before{content:'▶';color:#ffbf48;margin-right:8px}
+ #tcCinema{position:fixed;inset:0;z-index:2147483647;touch-action:none;pointer-events:auto;background:linear-gradient(#031025a8,transparent 24%,transparent 72%,#020a19e0);color:white;font:700 14px GDText,system-ui;--edge:max(16px,env(safe-area-inset-left))}
+ #tcCinema header,#tcCinema footer{position:absolute;left:var(--edge);right:max(16px,env(safe-area-inset-right));display:flex;align-items:center;gap:10px}
+ #tcCinema header{top:max(12px,env(safe-area-inset-top));justify-content:space-between}
+ #tcCinema footer{bottom:max(18px,env(safe-area-inset-bottom))}
+ #tcCinema output{font-weight:800;font-size:clamp(16px,2.8vw,27px);text-shadow:0 2px 6px #000}
+ #tcCinema small{color:#ffcb63;letter-spacing:.12em;display:block;margin-bottom:4px}
+ #tcCinema progress{position:absolute;bottom:0;left:0;width:100%;height:4px;appearance:none;border:none;background:#ffffff38}
+ #tcCinema progress::-webkit-progress-bar{background:#ffffff38}
+ #tcCinema progress::-webkit-progress-value{background:#ffc448}
+ #tcCinema button{background:#07132ccb;min-height:42px}
+ #tcCinema [data-next]{margin-left:auto}
+ #tcCinema b{color:#ffca63}
+ body.tcMovie #game,body.tcMovie #gdf-root,body.tcMovie #atFree,body.tcMovie #flare95{visibility:hidden!important}
+ #tcCinema[hidden],#tcReelOpen[hidden]{display:none!important}
+ @media(orientation:portrait){#tcReelOpen{left:50%;transform:translateX(-50%);white-space:nowrap}#tcCinema button{padding:9px}}
+ @media(orientation:landscape) and (max-width:680px){#tcReelOpen{font-size:12px;padding:9px;left:max(5px,env(safe-area-inset-left));max-width:24vw}}
+ `;
+ open.id='tcReelOpen';hud.id='tcCinema';open.hidden=hud.hidden=true;
+ hud.innerHTML='<header><div><small></small><output></output></div><button data-close>Закрыть ×</button></header><footer><button data-view>Камера</button><b></b><button data-next>Дальше ▸</button></footer><progress max="1" value="0"></progress>';
+ document.head.append(style);document.body.append(open,hud);
+ const el=s=>hud.querySelector(s),reduce=window.matchMedia?.('(prefers-reduced-motion: reduce)');
+ let serial=-1,ring=[],best=[],air=null,clock=0,crashAt=null,lastStats=0,clip=null,queue=[],part=0,at=0,angle=0,wait=0;
+ const api={capture,play,stop,get active(){return !!clip},shot:null,waiting:false};
+ function clear(){for(const b of best)b.end=clock;ring=[];air=null;crashAt=null;lastStats=0}
+ function keep(kind,score,mark,label){
+   if(ring.length<3)return;
+   const prev=best.find(b=>b.kind===kind);
+   if(prev&&prev.score>=score)return;
+   const seq=ring.filter(s=>s.t>=mark-2.35);
+   if(seq.length<3)return;
+   best=best.filter(b=>b!==prev);
+   best.push({kind,score,mark,label,seq,end:mark+(kind==='crash'?1.18:.98)})
+ }
+ function capture(dt,loading){
+   if(serial!==window.tcRaceSerial||mode==='menu'){
+     if(serial!==window.tcRaceSerial||best.length||ring.length){clear();clock=0;best=[];serial=window.tcRaceSerial}
+     open.hidden=true
+   }
+   if(!R3.ok||loading||paused||mode==='menu')return;
+   if(mode==='play')open.hidden=true;
+   if(mode==='play'&&started||mode==='crash'&&crashTimer<1.38||mode==='finish'&&finishTimer<.16){
+     clock+=Math.min(.1,Math.max(0,dt));
+     let last=ring.at(-1);
+     if(last&&(Math.abs(last.x-bike.x)>370||last.fall&&mode==='play'||raceTime<last.time-.03)){clear();last=null}
+     if(!last||clock-last.t>=.032||mode==='crash'&&crashAt===null){
+       const fall=mode==='crash',road=window.tcRoads?.snapshot?.(),s={t:clock,time:raceTime,...bike,fall,road,spin:wheelSpin,lean:leanVis,
+         pose:gdPose,frame:tcFrame,vehicle:gdVeh?getPose():null,pack:window.tcArcade?.snapshot?.(),
+         pts:fall&&rag?Object.fromEntries(Object.entries(rag.pts).map(([k,v])=>[k,{x:v.x,y:v.y}])):null};
+       ring.push(s);while(ring.length>150||ring[0].t<clock-4.3)ring.shift();
+       for(const b of best)if(clock<=b.end&&b.seq.at(-1).t<s.t)b.seq.push(s);
+       if(fall){
+         if(crashAt===null){crashAt=clock;keep('crash',100+clock,clock,'Момент падения')}
+       }else{
+         const ground=wheelGround[0]||wheelGround[1];
+         if(!ground&&!air)air={t:clock,a:s.a,rot:0};
+         if(air){
+           air.rot+=wrapAngle(s.a-air.a);air.a=s.a;
+           if(ground||mode==='finish'){
+             const duration=clock-air.t,rot=Math.abs(air.rot);
+             if(duration>.27)keep('air',duration+rot*.36,clock-Math.min(.73,duration*.45),rot>5.35?'Сальто':duration>.8?'Большой прыжок':'В полёте');
+             air=null
+           }
+         }
+         const stats=window.tcRoads?.stats;
+         if(stats&&stats.score>lastStats)keep('pass',stats.score-lastStats+Math.abs(s.vx)/5000,clock,'Обгон');
+         lastStats=stats?.score||0;
+         if(ring.length>16)keep('speed',Math.floor(Math.abs(s.vx)*.072),clock,'На скорости')
+       }
+     }
+   }
+   if(mode==='finish'&&finishTimer>.72||mode==='crash'&&crashTimer>1.22){
+     if(!best.length&&ring.length>2)keep('end',1,clock,'Финиш');
+     const label=mode==='crash'?'Повтор падения':'Лучшие моменты';
+     if(open.textContent!==label)open.textContent=label;
+     open.hidden=!best.length
+   }
+ }
+ function stop(){
+   if(!clip)return;
+   clip=null;api.shot=null;queue=[];document.body.classList.remove('tcMovie');hud.hidden=true;
+   if(mode==='crash')crashTimer=Math.min(crashTimer,1.55);
+   last=performance.now()
+ }
+ function next(){
+   clip=queue[part++];
+   if(!clip){clip=true;stop();return}
+   at=clip.seq[0].t;wait=0;
+   el('small').textContent='TILT CREST   /   '+part+' ИЗ '+queue.length;
+   el('output').textContent=clip.label;
+   el('[data-next]').textContent=part===queue.length?'Пропустить':'Дальше ▸'
+ }
+ open.onclick=()=>{
+   if(serial!==window.tcRaceSerial||!['finish','crash'].includes(mode))return;
+   queue=best.filter(b=>b.kind!=='speed'||!best.some(c=>c.kind!=='speed'&&Math.abs(c.mark-b.mark)<2.3))
+      .sort((a,b)=>a.mark-b.mark);
+   if(mode==='crash')queue=queue.filter(b=>b.kind==='crash').slice(-1);
+   if(!queue.length)queue=best.slice(-1);
+   angle=0;part=0;next();if(!clip)return;
+   open.hidden=true;hud.hidden=false;document.body.classList.add('tcMovie')
+ };
+ el('[data-close]').onclick=stop;el('[data-next]').onclick=next;el('[data-view]').onclick=()=>{angle=1-angle};
+ for(const e of [open,hud])for(const name of ['pointerdown','pointerup','touchstart','touchend','click'])e.addEventListener(name,event=>event.stopPropagation());
+ window.addEventListener('keydown',e=>{if(!clip)return;e.preventDefault();e.stopImmediatePropagation();if(e.key==='Escape')stop();if(e.key==='ArrowRight')next() },true);
+ const lerp=(a,b,u)=>a+(b-a)*u;
+ function play(dt){
+   if(serial!==window.tcRaceSerial||!['finish','crash'].includes(mode)){stop();return}
+   const seq=clip.seq,end=seq.at(-1).t;
+   if(at>end){next();return}
+   let j=1;while(j<seq.length-1&&seq[j].t<at)j++;
+   const a=seq[j-1],b=seq[j],u=Math.max(0,Math.min(1,(at-a.t)/(b.t-a.t)));
+   const f=(x,y)=>lerp(x,y,u),point=(x,y)=>({x:f(x.x,y.x),y:f(x.y,y.y)});
+   const blend=(x,y)=>x+wrapAngle(y-x)*u;
+   const near=Math.max(0,1-Math.abs(at-clip.mark)/.93),rate=reduce?.matches?1:1-.63*Math.min(1,near*1.75);
+   const shot=api.shot={...a,angle,push:reduce?.matches?0:near,progress:(at-seq[0].t)/(end-seq[0].t)};
+   const saved={...bike},state=[raceTime,gdPose,tcFrame,wheelSpin,leanVis,rag,mode,paused,tIdx];
+   try{
+     for(const k of ['x','y','vx','vy','w'])bike[k]=f(a[k],b[k]);
+     bike.a=blend(a.a,b.a);wheelSpin=f(a.spin,b.spin);leanVis=f(a.lean,b.lean);
+     raceTime=f(a.time,b.time);paused=true;mode=a.fall?'crash':'play';
+     gdPose=a.pose&&b.pose?a.pose.map((p,i)=>point(p,b.pose[i])):a.pose;
+     tcFrame=a.frame&&b.frame?{...a.frame,angle:blend(a.frame.angle,b.frame.angle),compression:a.frame.compression.map((v,i)=>f(v,b.frame.compression[i]))}:a.frame;
+     rag=a.pts?{pts:Object.fromEntries(Object.entries(a.pts).map(([k,p])=>[k,b.pts?.[k]?point(p,b.pts[k]):p]))}:null;
+     if(a.road&&b.road)shot.road=a.road.map((v,i)=>f(v,b.road[i]));
+     api.waiting=false;R3.replayRender();
+     if(api.waiting){wait+=dt;if(wait>5)at=end+.1}
+     else{wait=0;at+=Math.min(.07,dt)*rate}
+     el('b').textContent=api.waiting?'Загрузка…':rate.toFixed(2)+'×';
+     el('progress').value=shot.progress
+   }finally{
+     Object.assign(bike,saved);[raceTime,gdPose,tcFrame,wheelSpin,leanVis,rag,mode,paused,tIdx]=state;
+     api.shot=null
+   }
+ }
+ return api
+})();
+
 function loop(now) {
   let dt = (now - last) / 1000; last = now;
   if (dt > 0.1) dt = 0.1;                                 // защита от скачков после сворачивания вкладки
+  if(window.tcReel.active){
+    try{window.tcReel.play(dt)}catch(e){window.tcReel.stop();console.warn('Replay',e)}
+    requestAnimationFrame(loop);return
+  }
   const loadingTrack = window.firstGasLoading?.(R3.ok && LEVELS[lvl] != null);
   if(mode==='play'&&!paused&&LEVELS[lvl]?.infinite){
     const route=LEVELS[lvl];route.drove=true;
@@ -7268,6 +7418,7 @@ function loop(now) {
   if (mode === 'crash' && !paused && crashTimer > CRASH_AUTO) restart();   // как в оригинале: автоперезапуск после аварии
   updateCamera(dt);
   draw();
+  if(!window.tcReel.disabled)try{window.tcReel.capture(dt,loadingTrack)}catch(e){window.tcReel.disabled=true;console.warn("Highlights disabled",e)}
   requestAnimationFrame(loop);
 }
 
@@ -14821,7 +14972,21 @@ function advance(b,dt,t,px,pv,end){
    f.tag.position.set(0,1.83,0);const w=clamp(1.26+gap*.038,1.1,2.45);f.tag.scale.set(w,w/4,1);stunt(b,f,b.x,true)
   }
  }
- return {update,highway,get order(){return order},get rank(){return rank},reset(){def=null;order=null;rank=1}}
+ function snapshot(){
+  if(!group.visible||!def)return null;
+  return pack.map(b=>{const f=fleet[b.i];return f?.shell.visible?[b.i,...f.shell.position.toArray(),...f.shell.quaternion.toArray(),f.model.rotation.y,f.model.rotation.z,f.n.evFront.rotation.z]:[b.i]})
+ }
+ function replay(rows){
+  group.visible=!!rows;
+  if(!rows)return;
+  for(const r of rows){
+   const f=fleet[r[0]];if(!f)continue;
+   f.shell.visible=r.length>1;if(!f.shell.visible)continue;
+   f.shell.position.fromArray(r,1);f.shell.quaternion.fromArray(r,4);
+   f.model.rotation.y=r[8];f.model.rotation.z=r[9];f.n.evRear.rotation.z=f.n.evFront.rotation.z=r[10];f.tag.visible=false
+  }
+ }
+ return {snapshot,replay,update,highway,get order(){return order},get rank(){return rank},reset(){def=null;order=null;rank=1}}
 })();
 window.tcArcade=gridRace;
 
@@ -15015,7 +15180,7 @@ function drawFour(c){
       const id = curId(); if (id !== cur) switchTo(id);
       const four=id==='quad'||id==='buggy', moto = four|| isMoto(id)||id==="yellow"||id==="electric"||id==="naked"||id==="trail";
       const model=want(id);if(model&&!M3[model])loadGLB(model);ensureGameDriver(c.scene);window.tcReady=!moto||!!heroFactory||!!(gameDrv&&(!model||M3[model])); if (gameDrv) gameDrv.wrap.visible = false;
-      gridRace.update(c);
+      if(window.tcReel?.shot)gridRace.replay(window.tcReel.shot.pack);else gridRace.update(c);
       for (const o of c.riderParts) o.visible = moto && !heroFactory && !gameDrv;
       if (moto) {
         const useEV=four?drawFour(c):(id==="yellow"||id==="electric"||id==="naked"||id==="trail")&&drawElectric(c);
@@ -15679,7 +15844,8 @@ window.firstGasMaster = (() => {
       const a = camera.aspect;
       const classicWidth = Math.min(26, a <= 1 ? Math.min(8, 15*a) : Math.max(13, 4.82*a));
       const wideWidth = Math.min(26, 15 * a, Math.max(a * 10.8, a < 1 ? 9 : 18)) / zoom;
-      const width = 2 / (1 / classicWidth + 1 / wideWidth);
+      const shot=window.tcReel?.shot;
+      const width = 2 / (1 / classicWidth + 1 / wideWidth) * (shot?(shot.angle?.87:.67)-shot.push*.115:1);
       const offsetY = width * (.075 / classicWidth + .39 / wideWidth);
       const height = width / a;
       const cx = Math.min(generated?Infinity:42*course.tiles.length-16-width/2,Math.max(width/2-16,camLook.x+camera.position.x-camPos.x+(mode==="menu" && a>1 ? width*.105 : 0)));
@@ -15690,15 +15856,16 @@ window.firstGasMaster = (() => {
       view.updateProjectionMatrix();
       const bg = generated?scenic(cx,width,ground,xs,ys):prepare(cx, width, preferHD && renderer.capabilities.maxTextureSize >= Math.max(3040, ...course.tiles.map(t => t[1]*72)));
       // During cold start keep the opaque cover until the selected bank is drawn.
-      if (!bg || (mode!=='menu' && window.tcReady===false)) { if(mode==='menu')return true; if(!cover){entering=true;window.firstGasLoading(true)}return true; }
+      if (!bg || (mode!=='menu' && window.tcReady===false)) { if(shot){window.tcReel.waiting=true;return true} if(mode==='menu')return true; if(!cover){entering=true;window.firstGasLoading(true)}return true; }
       const span = Math.max(1.36 * width, 2.12 * height);
       bg.scale.set(span, span / 2, 1);
       bg.position.set(cx + (.5 - Math.max(0, Math.min(1, (generated ? .5-.48*Math.cos(cx/52) : cx / (current === 0 ? 300 : course.end))))) * (span - width) * .95,
         cy - (current === 0 ? Math.min(.02 * height, .08 * cy) : .02 * height), -9);
       hidden = [trackG, skyMesh, skyGroup, photoMesh].filter(o => o && o.visible);
       for (const o of hidden) o.visible = false;
-      hillside(cx,width,ground,finishX/PX_PER_M,generated?biome:current);
-      if(!LEVELS[lvl]?.highway)roadside(cx,width,ground,quality,finishX/PX_PER_M,generated?biome:current);
+      if(!shot)hillside(cx,width,ground,finishX/PX_PER_M,generated?biome:current);
+      else {visitors.visible=false;flock();for(const rock of stones)rock.visible=false}
+      if(!shot&&!LEVELS[lvl]?.highway)roadside(cx,width,ground,quality,finishX/PX_PER_M,generated?biome:current);
       scene.add(group);
       renderer.render(scene, view);
       reveal();

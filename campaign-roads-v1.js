@@ -999,7 +999,7 @@ function positionItem(car,x,z,reverse){
 }
 function highwayTraffic(d,lat){
  if(!flow.length){if(!full&&d>N-14)return;createFlow()}
- if(!raceTime&&lastD>0)resetFlow();
+ if(!window.tcReel?.shot&&!raceTime&&lastD>0)resetFlow();
  for(const {gate,dist} of flags){gate.visible=dist-d<180&&dist-d>-10;if(gate.visible)positionItem(gate,0,dist,false)}
  for(const f of flow){
   const z=f.z+(full?raceTime:trafficTime)*f.v,delta=z-d,car=f.car;
@@ -1032,7 +1032,7 @@ function highwayTraffic(d,lat){
   const x=f.lane+f.swerve*ease((5-delta)/3);
   positionItem(car,x,z,f.v<0)
  }
- lastD=d
+ if(!window.tcReel?.shot)lastD=d
 }
 
 const shade=new T.Mesh(new T.CircleGeometry(1,24),new T.MeshBasicMaterial({color:0x080e18,transparent:true,opacity:.39}));
@@ -1048,7 +1048,8 @@ function renderStage(args,scene,view,d,shift){
  const onRoad=nearGate>=-21;
  const travel=full?offset:offset*ease((d-26)/29)*ease((N-26-d)/29);
  const orbit=full?1:ease((d-26)/29)*ease((N-26-d)/29);
- const bend=orbit*Math.PI/2;
+ const shot=window.tcReel?.shot;
+ const bend=orbit*(Math.PI/2+(shot?(shot.angle?.63:-.49)*(1+.25*shot.push):0));
  const now=performance.now();
  if(fromRear!==(orbit>.5)){fromRear=orbit>.5;flash=now}
  $('flare95').style.opacity=flash>=0&&now-flash<75?.125*Math.sin(Math.PI*(now-flash)/75):0;
@@ -1071,9 +1072,9 @@ function renderStage(args,scene,view,d,shift){
   const lift=ease((nearGate-10)/14);
   const radius=7.05+orbit*(.53+v*.019);
   const targetX=mix(cx-A,d+1.55,orbit),targetY=mix(view.position.y-Y,1.03+pitch*1.5,orbit);
-  const raise=mix(targetY+1.17,2.25+orbit*.8,lift);
+  const raise=mix(targetY+1.17,shot?(shot.angle?3.65:1.52):2.25+orbit*.8,lift);
   city.aspect=a;city.near=Math.max(.16,radius-6.45);city.far=750;
-  city.fov=2*Math.atan(mix(h,7.3+v*.02,orbit)*.5/radius)*180/Math.PI;
+  city.fov=2*Math.atan(mix(h,shot?5.9-shot.push*.85:7.3+v*.02,orbit)*.5/radius)*180/Math.PI;
   city.updateProjectionMatrix();
   city.position.set(travel*.86+Math.cos(bend)*radius,ground+raise,-targetX+Math.sin(bend)*radius);
   city.lookAt(travel*.86,ground+targetY,-targetX);
@@ -1093,7 +1094,7 @@ function renderStage(args,scene,view,d,shift){
   bikeToGame.multiplyMatrices(roadToGame,city.matrixWorld);
   riderView.copy(city);bikeToGame.decompose(riderView.position,riderView.quaternion,riderView.scale);
   riderView.updateMatrixWorld(true);
-  window.tcArcade?.highway(roadToGame,A,N,wheelAt,d,orbit,travel);
+  if(!window.tcReel?.shot)window.tcArcade?.highway(roadToGame,A,N,wheelAt,d,orbit,travel);
   r.render(scene,riderView);window.tcWeather.camera(riderView,orbit,true);
  }finally{
   terrain.visible=wasVisible;terrain.position.copy(pos);view.position.x=vx;
@@ -1104,13 +1105,15 @@ function renderStage(args,scene,view,d,shift){
 function render(args){
  if(!inStage()||mode==='menu')return master(args);
  if(!ready)return true;
- const d=dNow();laneUpdate(d);
+ const d=dNow(),shot=window.tcReel?.shot,saved=shot?[offset,sideSpeed,trafficTime,fromRear,flash,flyStart,flyId]:null;
+ if(shot){if(shot.road)[offset,sideSpeed,trafficTime]=shot.road}else laneUpdate(d);
  const shift=d<N/2?0:N;
  const camLook=args.camLook.clone();
  camLook.x=camLook.x-shift;
  if(d>=0&&d<N)camLook.x=A+Math.max(-10,Math.min(10,camLook.x-A));
  const ground=x=>args.ground(x+shift);
- return master({...args,camLook,ground,renderer:{capabilities:args.renderer.capabilities,render:(scene,view)=>renderStage(args,scene,view,d,shift)}});
+ try{return master({...args,camLook,ground,renderer:{capabilities:args.renderer.capabilities,render:(scene,view)=>renderStage(args,scene,view,d,shift)}})}
+ finally{if(saved)[offset,sideSpeed,trafficTime,fromRear,flash,flyStart,flyId]=saved}
 };
 
 
@@ -1170,7 +1173,7 @@ async function prepare(){
   ready=true
 }
 const task=prepare();
-return {get stats(){return full||(dNow()>24&&dNow()<N-24)?{passes,hits,score,closeCalls}:null},get slowed(){return raceTime>0&&raceTime<slowUntil},plan,render,readSteering,drawSteering,release,task,get ready(){return ready},get fallback(){return simple}}
+return {snapshot:()=>[offset,sideSpeed,trafficTime],get stats(){return full||(dNow()>24&&dNow()<N-24)?{passes,hits,score,closeCalls}:null},get slowed(){return raceTime>0&&raceTime<slowUntil},plan,render,readSteering,drawSteering,release,task,get ready(){return ready},get fallback(){return simple}}
 }
 // A tag owns its payload even if the player changes stages while a request is in flight.
 window.rideZone=window.mountRoute=(...args)=>document.currentScript?.onPacket?.(...args);
@@ -1185,6 +1188,6 @@ window.firstGasLoading=function(enabled){
 window.firstGasMaster=args=>active&&active.plan===currentPlan()?active.render(args):master(args);
 window.readInput=()=>active?active.readSteering():read();
 window.draw=function(){draw();active?.drawSteering()};
-window.tcRoads={version:'3.3',get stats(){return active?.stats},get arcadePlan(){return currentPlan()},get route(){return currentPlan()?.label},get ready(){return !!active?.ready}};
+window.tcRoads={version:'3.4',snapshot:()=>active?.snapshot(),get stats(){return active?.stats},get arcadePlan(){return currentPlan()},get route(){return currentPlan()?.label},get ready(){return !!active?.ready}};
 if(mode==='menu'&&currentPlan()){gdSim=null;gdCur=null;gdLevelKey='';loadLevel(lvl)}
 })();
