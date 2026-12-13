@@ -517,18 +517,49 @@ window.__GD_SFX7={"meta":{"bike_brake_squeal":{"gain":0.5,"loop":false,"loopEnd"
   // Keep one HTMLAudioElement for iOS. Loop the entire season library in Endless.
   var endlessSong=1, playlistMode=false, playlistFailures=0, playlistRetry=0;
   function inEndless(){return music.playing && mode!=='menu' && SETS[setIdx]?.gdfHidden==='endless'}
+  // One shuffled bag per browser tab, shared by Arcade and the Highway tour.
+  var mixRun=-1,mixSong=0,bag=[],bagKey='tc-shuffle-30-v1';
+  try {
+    var savedBag=JSON.parse(sessionStorage.getItem(bagKey));
+    if(savedBag&&Array.isArray(savedBag.rest)&&savedBag.rest.length<=30&&new Set(savedBag.rest).size===savedBag.rest.length&&savedBag.rest.every(n=>Number.isInteger(n)&&n>0&&n<=30)){
+      bag=savedBag.rest;mixSong=savedBag.prev||0
+    }
+  }catch(_){}
+  function drawSong(){
+    if(!bag.length){
+      bag=Array.from({length:30},(_,i)=>i+1);
+      for(let i=29;i>0;i--){const j=Math.floor(Math.random()*(i+1));[bag[i],bag[j]]=[bag[j],bag[i]]}
+      if(bag[29]===mixSong)[bag[0],bag[29]]=[bag[29],bag[0]]
+    }
+    mixSong=bag.pop();
+    try{sessionStorage.setItem(bagKey,JSON.stringify({prev:mixSong,rest:bag}))}catch(_){}
+    return mixSong
+  }
+  function shuffledRace(){return music.playing&&mode!=='menu'&&(window.gdFeatures?.state?.kind==='arcade'||SETS[setIdx]?.season===4)}
+  function advanceQueue(target){
+    if(!playlistMode||selectedSong!==target)return;
+    if(shuffledRace())drawSong();
+    else if(inEndless())endlessSong=target%30+1;
+    else return;
+    syncSong()
+  }
   function syncSong() {
     var target = 0, queue=false;
     try {
       if (music.playing && mode === 'menu') target = -1;
+      else if (shuffledRace()){
+        queue=true;
+        if(mixRun!==window.tcRaceSerial||!mixSong){mixRun=window.tcRaceSerial;drawSong()}
+        target=mixSong
+      }
       else if (inEndless()) { queue=true;target=endlessSong; }
       else if (music.playing && mode !== 'menu' && setIdx === 1 && lvl >= 0 && lvl < 10) target = lvl+1;
       else if (music.playing && mode !== 'menu' && setIdx === 2 && lvl >= 0 && lvl < 10) target = lvl+11;
       else if (music.playing && mode !== 'menu' && setIdx === 3 && lvl >= 0 && lvl < 10) target = lvl+21;
-    else if(music.playing&&mode!=='menu'&&SETS[setIdx]?.season===4)target=[12,23,5,16,24,14,9,27,19,29][lvl];
+
     } catch (_) {}
     if(target===selectedSong&&playlistMode===queue)return queue||!!target&&blockedSong!==target;
-    clearTimeout(playlistRetry);
+    clearTimeout(playlistRetry);playlistRetry=0;
     if(!queue)playlistFailures=0;
     playlistMode=queue;
     selectedSong = target; blockedSong = 0; gestureRetry = false;
@@ -542,8 +573,7 @@ window.__GD_SFX7={"meta":{"bike_brake_squeal":{"gain":0.5,"loop":false,"loopEnd"
         if(playlistRetry)return;
         playlistRetry=setTimeout(function(){
           playlistRetry=0;
-          if(!playlistMode||!inEndless()||selectedSong!==target)return;
-          endlessSong=target%30+1;syncSong()
+          advanceQueue(target)
         },++playlistFailures>=3?10000:650);
       }
       blockedSong = target;
@@ -561,8 +591,7 @@ window.__GD_SFX7={"meta":{"bike_brake_squeal":{"gain":0.5,"loop":false,"loopEnd"
       soundtrack.loop=!queue;
       soundtrack.onplaying=function(){playlistFailures=0};
       soundtrack.onended=queue?function(){
-        if(!playlistMode||selectedSong!==target||!inEndless())return;
-        endlessSong=target%30+1;syncSong()
+        advanceQueue(target)
       }:null;
       soundtrack.onerror = fallback;
       soundtrack.src = './music/' + String(target).padStart(2,'0') + '.mp3?v=cuts30';
@@ -1138,6 +1167,7 @@ function saveDist() {                                    // рекорд дис�
   const k = recKey('dist', lvl); if (distance > store.get(k, 0)) store.set(k, Math.floor(distance));
 }
 function loadLevel(i) {
+  window.tcRaceSerial=(window.tcRaceSerial||0)+1;
   lvl = Math.max(0, Math.min(LEVELS.length - 1, i));
   const def = LEVELS[lvl];
   if(def.infinite&&def.drove){def.resetRoad();def.drove=false}
@@ -15250,6 +15280,39 @@ SFX7.meta.mxIdle={gain:4.15,loop:true};SFX7.meta.mxRev={gain:6,loop:true};SFX7.m
 
 
 // Campaign Master. Each 42 m tile has its own projected centre height and vertical span.
+// Folded primaries, swept wings, fanned tail. One dynamic mesh per camera.
+window.tcFlock=function(T,parent,side){
+ const data=new Float32Array(5*9*9),geo=new T.BufferGeometry(),pos=new T.BufferAttribute(data,3);
+ geo.setAttribute('position',pos);
+ const mat=new T.MeshBasicMaterial({side:T.DoubleSide,transparent:side,depthWrite:!side,toneMapped:false});
+ const mesh=new T.Mesh(geo,mat);mesh.visible=false;mesh.frustumCulled=false;
+ if(side)mesh.renderOrder=-1910;
+ parent.add(mesh);
+ let c=0;
+ function tri(a,b,d){for(const p of [a,b,d]){data[c++]=p[0];data[c++]=p[1];data[c++]=p[2]}}
+ function bird(x,y,z,size,phase,dir){
+   const lift=.56*Math.sin(phase),tip=lift+.5*Math.sin(phase-.84);
+   function pt(u,v,w){
+    const dx=dir*(u*.82+w*.56)*size,dz=(u*.56-w*.82)*size;
+    return [x+dx,y+v*size,z+dz]
+   }
+   const head=pt(.51,.04,0),tail=pt(-.4,0,0);
+   for(let s of [-1,1]){
+    const root=pt(.16,.018,s*.11),elbow=pt(.14,lift,s*.61),end=pt(-.23,tip,s*1.13),back=pt(-.21,lift-.04,s*.56);
+    tri(head,root,tail);tri(root,elbow,tail);tri(elbow,back,tail);tri(elbow,end,back)
+   }
+   tri(pt(-.16,0,0),pt(-.55,.07,-.16),pt(-.55,.07,.16))
+ }
+ return function(x,y,z,t,dir,night,count){
+  mesh.visible=!!count;if(!count)return;
+  c=0;mat.color.setHex(night?0xb0b9c4:0x172333);
+  for(let i=0;i<count;i++){
+   let k=i%2?1:-1,f=Math.ceil(i/2);
+   bird(x-dir*f*(side?1.18:2.44),y+k*f*(side?.39:.75)+.16*Math.sin(t*3+i),z+k*f*(side?.34:2), (side?.48:1.02)*(1-.056*i),t*(10+i*.55)+i*1.7,dir)
+  }
+  pos.needsUpdate=true;geo.setDrawRange(0,c/3)
+ }
+};
 window.firstGasMaster = (() => {
   const T = window.THREE;
   if (!T) return null;
@@ -15281,6 +15344,54 @@ window.firstGasMaster = (() => {
   function billboard(map,order){
     const p=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map,transparent:true,depthWrite:false,fog:false,toneMapped:false}));
     p.renderOrder=order;return p;
+  }
+  const flock=window.tcFlock(T,group,true),stones=[],alerts=new Map();
+  let seenRun=-1;
+  function hillside(cx,width,ground,end,seed){
+    visitors.visible=false;
+    for(const s of stones)s.visible=false;
+    flock();
+    if(mode!=='play'||LEVELS[lvl]?.highway)return;
+    if(seenRun!==window.tcRaceSerial){seenRun=window.tcRaceSerial;alerts.clear()}
+    const night=LEVELS[lvl].theme==='night',snow=LEVELS[lvl].theme==='snow';
+    const plan=window.tcRoads?.arcadePlan;
+    const x=bike.x/PX_PER_M-(plan&&bike.x/PX_PER_M>plan.A+plan.N/2?plan.N:0);
+    if(Math.abs(x-cx)>width||plan&&bike.x/PX_PER_M>plan.A&&bike.x/PX_PER_M<plan.A+plan.N)return;
+    if(alerts.size>96)alerts.delete(alerts.keys().next().value);
+    const b=Math.round((x-14-seed%6)/58)*58+14+seed%6;
+    if(b>0&&b<end&&Math.abs(x-b)<27){
+      const key='b'+b;
+      if(x>=b-10&&!alerts.has(key))alerts.set(key,raceTime);
+      if(alerts.has(key)){
+        const t=raceTime-alerts.get(key);
+        if(t>=0&&t<4)flock(b+4.6*t,ground(b)+.98+1.44*t,-3,raceTime,1,night,3+seed%3)
+      }
+    }
+    // Trigger scree once per steep bank. Keep all fragments behind the rider.
+    let edge=Math.round((x-29-seed%7)/44)*44+29+seed%7;
+    if(edge<6||edge>end-4)return;
+    const key='r'+edge;
+    if(!alerts.has(key)&&x>=edge-12&&x<edge+3){
+      let best=.87,at=null;
+      for(let a=edge-5;a<=edge+5;a++){
+        const h=ground(a+1.5)-ground(a-1.5);
+        if(Math.abs(h)>best){best=Math.abs(h);at={a,dir:-Math.sign(h),time:raceTime}}
+      }
+      alerts.set(key,at)
+    }
+    const hit=alerts.get(key);if(!hit)return;
+    for(let i=0;i<6;i++){
+      const t=raceTime-hit.time-i*.074;if(t<0||t>1.56)continue;
+      if(!stones[i]){
+        const stone=new T.Mesh(new T.DodecahedronGeometry(1,0),new T.MeshBasicMaterial({transparent:true,depthWrite:false,toneMapped:false}));
+        stone.renderOrder=-1890;group.add(stone);stones.push(stone)
+      }
+      const s=stones[i],size=.061+.026*(i%4),u=hit.a+hit.dir*(t*(1.6+i*.23)-1.5);
+      const h=t<.71?2.6*(1-(t/.71)**2):t<1.14?.51*Math.sin((t-.71)*7.306):.16*Math.abs(Math.sin((t-1.14)*11));
+      s.material.color.setHex((snow?[0x8c969e,0x586470,0xb0b7ba]:[0x5c5045,0xa38a72,0x433934])[i%3]);
+      s.material.opacity=Math.min(1,t*9,(1.56-t)*4);
+      s.position.set(u,ground(u)+size+h,-1.8);s.scale.set(size,size*.78,size*.9);s.rotation.set(t*4,i,-hit.dir*t*8);s.visible=true
+    }
   }
   function roadside(cx,width,ground,quality,end,seed){
     if(!atlas){
@@ -15317,6 +15428,20 @@ window.firstGasMaster = (() => {
       if(slope>2.2){if(!night)continue;id=5}
       const t=clock+phase*8;
       if(id===5){show(5,anchor+2.4*Math.sin(t),phase,false,1,2.25+.36*Math.sin(t*3));continue;}
+      const key='a'+i,dxBike=anchor-cx+1.35;
+      if(mode==='play'&&started&&dxBike<6.5&&dxBike>-2&&!alerts.has(key)){
+        const dist=(t*(id===1?2.45:id===2?1.45:.94))%12;
+        alerts.set(key,{start:raceTime,x:id===3?anchor:anchor+3-Math.abs(6-dist)})
+      }
+      if(alerts.has(key)){
+        const flee=alerts.get(key),dt=Math.max(0,raceTime-flee.start);
+        if(dt<1.68){
+          const u=flee.x+dt*(id===4?3.7:5.8),size=Math.min(1,(1.68-dt)*2)*(.98-.29*dt);
+          show(id,u,phase+dt*1.65,false,size,.29*Math.abs(Math.sin(dt*10)));
+          if(quality>.5&&id===4)show(4,u-1.24,phase+dt*1.65+.28,false,size*.71,.17*Math.abs(Math.sin(dt*11)))
+        }
+        continue
+      }
       if(id===3){show(id,anchor,phase);continue;}
       const d=(t*(id===1?2.45:id===2?1.45:.94))%12,back=d>6;
       const x=anchor+3-Math.abs(6-d);
@@ -15572,7 +15697,8 @@ window.firstGasMaster = (() => {
         cy - (current === 0 ? Math.min(.02 * height, .08 * cy) : .02 * height), -9);
       hidden = [trackG, skyMesh, skyGroup, photoMesh].filter(o => o && o.visible);
       for (const o of hidden) o.visible = false;
-if(!LEVELS[lvl]?.highway)      roadside(cx,width,ground,quality,finishX/PX_PER_M,generated?biome:current);
+      hillside(cx,width,ground,finishX/PX_PER_M,generated?biome:current);
+      if(!LEVELS[lvl]?.highway)roadside(cx,width,ground,quality,finishX/PX_PER_M,generated?biome:current);
       scene.add(group);
       renderer.render(scene, view);
       reveal();

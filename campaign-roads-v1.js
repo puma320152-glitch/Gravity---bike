@@ -280,6 +280,16 @@ function angleAt(t){
  const v=point(t+2.4).sub(point(t-2.4));return Math.atan2(v.x,-v.z)
 }
 const startOffset=0;
+const birds=window.tcFlock?window.tcFlock(T,S,false):()=>{};
+let flyStart=-1,flyId=-1;
+function flight(d,ground,orbit){
+ const flightId=Math.floor((d+6)/205),ahead=flightId*205+(full||flightId?52:99)-d;
+ if(orbit<.75||ahead<0||ahead>54){birds();flyStart=-1;return}
+ if(flyStart<0||flightId!==flyId||raceTime<flyStart){flyStart=raceTime;flyId=flightId}
+ const t=raceTime-flyStart,dir=(index+flightId)%2?1:-1;
+ if(t>3.6){birds();return}
+ birds(dir*(-12+8.5*t),ground+4.8+1.38*t,-d-ahead-3*t,raceTime,dir,theme==='night',3+(flightId+index)%3)
+}
 function positionRoad(d){
  xlPosition(d);
  if(!path)return;
@@ -1069,7 +1079,7 @@ function renderStage(args,scene,view,d,shift){
   city.lookAt(travel*.86,ground+targetY,-targetX);
   city.updateMatrixWorld(true);
   sky.position.copy(city.position);
-  highwayTraffic(d,travel);
+  highwayTraffic(d,travel);flight(d,ground,orbit);
   shade.visible=nearGate>0;shade.material.opacity=.39*ease(nearGate/1.8);shade.position.set(travel+.05,ground+.024,-d);shade.rotation.x=-Math.PI/2+pitch;
   r.render(S,city);
   r.autoClear=false;r.clearDepth();scene.background=null;
