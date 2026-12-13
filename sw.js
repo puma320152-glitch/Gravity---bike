@@ -15,7 +15,7 @@ const ASSETS = [
   './icons/favicon-32.png',
   './game.js',
   './atv.dat', './buggy.dat',
-  './campaign-roads-v1.js',
+  './campaign-roads-v1.js', './alpine.webp',
   './living/cast.webp',
   './first-gas/valley.webp',
   ...[0,1,2,3].map(i => './first-gas/bank' + i + '.webp'),
@@ -37,8 +37,8 @@ self.addEventListener('install', e=>{
    return r;
   };
   const moduleName='./campaign-roads-v1.js';
-  const [page,module,game,quad,buggy]=await Promise.all([get('./index.html'),get(moduleName),get('./game.js?v=990grip'),get('./atv.dat'),get('./buggy.dat')]);
-  if(!(await page.clone().text()).includes('990grip')||!(await game.clone().text()).includes('TCWheelFX')||!(await module.clone().text()).includes('highwayTraffic'))throw Error('Waiting for surface bundle');
+  const [page,module,game,quad,buggy]=await Promise.all([get('./index.html'),get(moduleName+'?v=991tour'),get('./game.js?v=991tour'),get('./atv.dat'),get('./buggy.dat')]);
+  if(!(await page.clone().text()).includes('991tour')||!(await game.clone().text()).includes('tc-highway')||!(await module.clone().text()).includes('xlArchitecture'))throw Error('Waiting for highway tour');
   await Promise.all([cache.put('./game.js',game),cache.put('./atv.dat',quad),cache.put('./buggy.dat',buggy)]);
   if(!(await page.clone().text()).includes('campaign-roads-v1.js')||!/javascript/i.test(module.headers.get('Content-Type')||''))throw Error('Incomplete rollout');
   await cache.put(moduleName,module);

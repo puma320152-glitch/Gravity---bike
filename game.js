@@ -1054,7 +1054,7 @@ store.getS = (k, def) => { try { const v = localStorage.getItem(k); return v ===
 const DEFAULT_CLASSIC = 1;
 let CLASSIC = store.get('gravity-ctrl', DEFAULT_CLASSIC) === 1;
 setIdx = Math.min(SETS.length - 1, store.get('gravity-set', 0)); LEVELS = SETS[setIdx].levels;
-const recKey = (kind, i) => `gravity-${kind}-${setIdx}-${CLASSIC ? 'c' : 'e'}-${i}`;   // рекорды отдельно для набора и режима
+const recKey = (kind, i) => `gravity-${kind}-${setIdx}-${CLASSIC ? 'c' : 'e'}-${i}` + (kind==='top' && SETS[setIdx]?.season===4?'-long1':'');   // рекорды отдельно для набора и режима
 const topTimes = i => String(store.getS(recKey('top', i), '')).split(',').filter(Boolean).map(Number).slice(0, 5);   // v6: топ-5, мс
 const bestTime = i => topTimes(i)[0] || 0;                  // мс, 0 — нет рекорда
 const bestDist = i => store.get(recKey('dist', i), 0);      // м
@@ -7731,6 +7731,20 @@ const trafficStats=window.tcRoads?.stats;const results=window.tcArcade?.order;if
 .gdf-chip{position:fixed;left:50%;transform:translateX(-50%);top:calc(6px + var(--sat,0px));display:none;align-items:center;gap:8px;padding:7px 16px 7px 12px;border-radius:99px;background:linear-gradient(180deg,rgba(255,176,46,.96),rgba(255,112,16,.96));box-shadow:0 4px 0 #a73a0a,0 8px 16px rgba(0,5,30,.35),inset 0 2px 0 rgba(255,255,255,.55);font:400 16px/1 GDDisplay,Russo One,Impact,sans-serif;white-space:nowrap;color:#fff;text-shadow:0 2px 0 rgba(130,45,0,.55)}
 .gdf-chip .gdi{font-size:18px}
 .gdf-chip.show{display:flex}
+/* Give the vanishing point back to the road. CSS logical dimensions also work under gd-rot. */
+body.tc-highway #gdf-chip.show,body.tc-highway #gdf-pops{
+ left:calc(var(--sal,0px) + 12px)!important;right:auto!important;transform:none!important;
+ top:calc(var(--sat,0px) + clamp(97px,28vh,115px))!important;animation:none!important;
+ text-align:left;justify-content:flex-start;max-width:min(27vw,204px);box-sizing:border-box;pointer-events:none;
+}
+body.tc-highway #gdf-chip.show{font:700 clamp(11px,1.47vw,15px)/1.22 GDText,sans-serif;padding:6px 9px;gap:5px;color:#fdfcff;border:1px solid #99c9ff61;background:linear-gradient(115deg,#102440ee,#10203cdd);border-radius:10px;white-space:normal;box-shadow:0 3px 10px #07132940;text-shadow:0 1px 2px #091838}
+body.tc-highway #gdf-chip.show .gdi{font-size:13px;color:#ffb945}
+body.tc-highway #gdf-pops{top:calc(var(--sat,0px) + clamp(97px,28vh,115px) + 34px)!important;flex-direction:column;align-items:flex-start}
+body.tc-highway #gdf-pops .gdf-pop{max-width:100%;box-sizing:border-box;font:700 clamp(11px,1.5vw,14px)/1.22 GDText,sans-serif;white-space:normal;border-radius:8px;padding:5px 8px;gap:4px;background:#09253de8;color:#84ffe2;box-shadow:0 2px 7px #091c3844;animation:none}
+body.tc-highway #gdf-pops .gdf-pop.bad{color:#ffb48d}
+body.tc-highway #gdf-pops .gdf-pop:not(:last-child){display:none}
+@media(max-height:340px){body.tc-highway #gdf-chip.show{top:calc(var(--sat,0px) + 91px)!important;padding:4px 6px}body.tc-highway #gdf-pops{top:calc(var(--sat,0px) + 117px)!important}}
+@media(max-aspect-ratio:6/5){body.tc-highway #gdf-chip.show,body.tc-highway #gdf-pops{max-width:36vw;left:calc(var(--sal,0px) + 7px)!important}body.tc-highway #gdf-pops{margin-top:15px}}
 .gdf-chip.bump{animation:gdfbump .28s ease-out}
 @keyframes gdfbump{0%{transform:translateX(-50%) scale(1)}35%{transform:translateX(-50%) scale(1.14)}100%{transform:translateX(-50%) scale(1)}}
 /* попапы трюков: v6 — стопка под верхним бейджем */
@@ -8294,6 +8308,7 @@ const MODES = [
     bar.style.display = (m === 'menu' && !anyModal()) ? 'flex' : 'none';
     finCard.style.display = (m === 'finish' && g.finishTimer() > 0.7 && F.run.finished) ? 'block' : 'none';
     crashBar.style.display = (m === 'crash' && r.cp && F.kind !== 'endless' && g.crashTimer() > 0.6) ? 'flex' : 'none';
+    document.body.classList.toggle('tc-highway', !!(LEVELS[lvl]?.highway && (m==='play'||m==='crash')));
     let chipTxt = '';
     if (m === 'play' || m === 'crash') {
       const parts = [];
@@ -8301,7 +8316,7 @@ const MODES = [
       if (F.kind === 'timeattack') { const st = starTimes(); if (st) { const dlt = g.raceTime() - st.gold; parts.push(`Золото ${g.fmt(st.gold)} ${dlt <= 0 ? '−' + (-dlt).toFixed(1) : '+' + dlt.toFixed(1)}`); } }
       if (F.kind === 'endless') parts.push(`${Math.floor(g.distance())} м · рекорд ${LS.get('endless:best', 0)} м`);
       if (F.kind === 'daily') parts.push('Трасса дня');
-      if(window.tcRoads?.stats){const q=window.tcRoads.stats;parts.push('Обгоны '+q.passes+' · '+q.score+' очк.')}else if (F.kind!=='arcade' && r.score > 0) parts.push(`Очки ${r.score}` + (r.combo > 1 ? ` x${r.combo}` : ''));
+      if(window.tcRoads?.stats){const q=window.tcRoads.stats;parts.push('Обгоны '+q.passes+'  ·  '+q.score+' очк.')}else if (F.kind!=='arcade' && r.score > 0) parts.push(`Очки ${r.score}` + (r.combo > 1 ? ` x${r.combo}` : ''));
       chipTxt = parts.join(' · ');
     } else if (m === 'menu' && F.kind === 'timeattack') chipTxt = 'Режим «На время»: цель — золото';
     if (chip._t !== chipTxt) { chip.lastChild.textContent = chipTxt; if (chip._t && chipTxt) { chip.classList.remove('bump'); void chip.offsetWidth; chip.classList.add('bump'); } chip._t = chipTxt; }
@@ -13819,19 +13834,19 @@ window.GD_RC_VEHICLES = [
 
 // Append after challenges to keep all pre-existing save keys.
 const highways=[
- ['Свободная полоса','ny','meadow',620,6],
- ['Городской поток','metro','meadow',660,8],
- ['Медный серпантин','arc','desert',705,9],
- ['Ледяная река','river','snow',740,9],
- ['Порт Коулун','kow','meadow',770,11],
- ['Монастырская дорога','saba','desert',805,12],
- ['Синие сумерки','river','night',830,13],
- ['Ночная развязка','ny','night',870,15],
- ['Час пик','metro','night',920,17],
- ['Огни Гонконга','kow','night',1000,19]
+ ['Свободная полоса','ny','meadow',2400,22],
+ ['Городской поток','metro','meadow',2650,28],
+ ['Медный серпантин','arc','desert',2900,33],
+ ['Ледяная река','river','snow',3050,36],
+ ['Порт Коулун','kow','meadow',3250,43],
+ ['Монастырская дорога','saba','desert',3400,48],
+ ['Синие сумерки','river','night',3600,54],
+ ['Ночная развязка','ny','night',3800,62],
+ ['Час пик','metro','night',4100,71],
+ ['Огни Гонконга','kow','night',4500,83]
 ].map(([name,env,theme,len,density],index)=>{
  const start=14,finish=start+len,N=finish+88;
- const times=v=>({gold:Math.ceil(len/v+5.2),silver:Math.ceil(len/v*1.24+8)});
+ const times=v=>({gold:Math.ceil(len/v+6+index*1.2),silver:Math.ceil(len/v*1.24+8)});
  return {name,start,finish,len,theme,pts:Array.from({length:Math.ceil((N+24)/8)+1},(_,i)=>[i*8,0]),objects:[],checkpoints:[],stars:times(25),stars140:times(23),stars220:times(26.7),
  highway:{name,label:name,index,season:4,A:0,Y:0,N,env,theme,density,full:true}}
 });
