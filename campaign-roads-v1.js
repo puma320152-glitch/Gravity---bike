@@ -4,9 +4,10 @@
 if(!window.THREE||!window.firstGasMaster||!window.gdRC||!window.TCPhysics||window.tcRoads)return;
 const plans=[{"env":"ny","N":508,"A":123,"Y":-0.726,"label":"I‑95","start":121.8,"name":"Первый газ","theme":"meadow","season":1,"index":0},{"env":"metro","N":412,"A":131.409,"Y":-4.019,"label":"Сити","start":86.816,"name":"Четверть трубы","theme":"meadow","season":1,"index":1},{"env":"arc","N":412,"A":142.48,"Y":-2.428,"label":"Медный вираж","start":133.152,"name":"Ступени и петля","theme":"desert","season":1,"index":2},{"env":"saba","N":421,"A":87.498,"Y":-10.11,"label":"Ущелье","start":56.792,"name":"Узкие полки","theme":"desert","season":1,"index":3},{"env":"river","N":430,"A":168.802,"Y":-13.258,"label":"Снежная река","start":128.969,"name":"Каньон","theme":"snow","season":1,"index":4},{"env":"arc","N":415,"A":125.658,"Y":-10.661,"label":"Северная дуга","start":74.697,"name":"Пила","theme":"snow","season":1,"index":5},{"env":"ny","N":458,"A":265.972,"Y":-25.99,"label":"Эстакада","start":212.471,"name":"Карниз","theme":"mud","season":1,"index":6},{"env":"river","N":456,"A":234.82,"Y":-11.977,"label":"Скальный спуск","start":174.728,"name":"Обвал","theme":"mud","season":1,"index":7},{"env":"river","N":491,"A":165.334,"Y":-13.045,"label":"Звёздный склон","start":120.011,"name":"Горный перевал","theme":"night","season":1,"index":8},{"env":"kow","N":430,"A":229.252,"Y":-15.176,"label":"Гавань","start":188.02,"name":"Гравитация","theme":"meadow-mountain","season":1,"index":9},{"env":"arc","N":427,"A":115.339,"Y":-0.83,"label":"Дюны","start":114.139,"name":"Барханы","theme":"desert","season":2,"index":0},{"env":"saba","N":427,"A":187.999,"Y":-7.728,"label":"Мар-Саба","start":149.119,"name":"Сухое русло","theme":"desert","season":2,"index":1},{"env":"river","N":459,"A":235.03,"Y":-0.347,"label":"Белый склон","start":184.328,"name":"Ледяные ступени","theme":"snow","season":2,"index":2},{"env":"arc","N":400,"A":250.883,"Y":-9.776,"label":"Охра","start":221.712,"name":"Глиняный склон","theme":"mud","season":2,"index":3},{"env":"ny","N":474,"A":274.06,"Y":-23.817,"label":"Огни I‑95","start":244.63,"name":"Ночной каньон","theme":"night","season":2,"index":4},{"env":"saba","N":424,"A":220.89,"Y":-16.079,"label":"Песчаная гряда","start":177.538,"name":"Столовые горы","theme":"desert","season":2,"index":5},{"env":"river","N":500,"A":181.466,"Y":-24.466,"label":"Снежный спуск","start":129.897,"name":"Лавина","theme":"snow","season":2,"index":6},{"env":"river","N":424,"A":195.355,"Y":-0.148,"label":"Речная долина","start":156.813,"name":"Болото","theme":"mud","season":2,"index":7},{"env":"kow","N":430,"A":333.221,"Y":-24.432,"label":"Гонконг","start":304.486,"name":"Фонари","theme":"night","season":2,"index":8},{"env":"river","N":490,"A":363.351,"Y":-24.907,"label":"Верхняя дорога","start":330.141,"name":"Перевал ветров","theme":"snow","season":2,"index":9},{"env":"metro","N":484,"A":232.417,"Y":-24.447,"label":"Полночный город","start":179.815,"name":"Полночь","theme":"night","season":3,"index":0},{"env":"saba","N":433,"A":341.84,"Y":-30.656,"label":"Мираж","start":289.514,"name":"Миражи","theme":"desert","season":3,"index":1},{"env":"river","N":491,"A":230.437,"Y":-16.541,"label":"Ледяная река","start":186.86,"name":"Ледник","theme":"snow","season":3,"index":2},{"env":"ny","N":492,"A":348.183,"Y":-22.994,"label":"Мокрый мост","start":337.84,"name":"Трясина","theme":"mud","season":3,"index":3},{"env":"arc","N":430,"A":333.239,"Y":-21.261,"label":"Жаркий вираж","start":288.32,"name":"Скорпион","theme":"desert","season":3,"index":4},{"env":"metro","N":453,"A":389.47,"Y":-34.204,"label":"Чёрный квартал","start":347.121,"name":"Затмение","theme":"night","season":3,"index":5},{"env":"river","N":510,"A":381.15,"Y":-17.351,"label":"Горное озеро","start":337.952,"name":"Сераки","theme":"snow","season":3,"index":6},{"env":"arc","N":403,"A":229.658,"Y":-30.463,"label":"Крутой съезд","start":184.664,"name":"Оползень","theme":"mud","season":3,"index":7},{"env":"saba","N":421,"A":330.916,"Y":-27.143,"label":"Красные скалы","start":320.098,"name":"Пекло","theme":"desert","season":3,"index":8},{"env":"kow","N":433,"A":403.233,"Y":-45.82,"label":"Неоновый порт","start":376.02,"name":"Чёрная гравитация","theme":"night","season":3,"index":9}];
 const byLevel=new Map();
+const tourSet=SETS.find(s=>s.season===4);if(tourSet)for(const def of tourSet.levels)plans.push(def.highway);
 for(const plan of plans){
- const {A,Y,N,season,index}=plan, def=SETS[season]?.levels?.[index];
- if(!def||def.name!==plan.name||!def.pts?.length||A<def.start||A>=def.finish)return;
+ const {A,Y,N,season,index}=plan, def=(plan.full?tourSet:SETS[season])?.levels?.[index];
+ if(!def||def.name!==plan.name||!def.pts?.length||(!plan.full&&A<def.start)||A>=def.finish)return;
  byLevel.set(def,plan);
 }
 function extend(def,plan){
@@ -23,7 +24,7 @@ for(const key of ['stars','stars100','stars140','stars220'])if(def[key])def[key]
   return next
  });
 }
-for(const [def,p] of byLevel)extend(def,p);
+for(const [def,p] of byLevel)if(!p.full)extend(def,p);
 const currentPlan=()=>byLevel.get(LEVELS[lvl]);
 const clamp=n=>Math.min(1,Math.max(0,n)),mix=(a,b,k)=>a+(b-a)*k,ease=t=>{let u=clamp(t);return u*u*(3-2*u)};
 // Longer routes have their own leaderboard and compatible replay data.
@@ -64,15 +65,15 @@ TCPhysics.createBike=function(track,config){
    return step(input)
   }
   const {N}=plan;boosted=true;
-  const high=ease((d-8)/48)*ease((N-12-d)/Math.min(79,N*.37));
+  const high=plan.full?1:ease((d-8)/48)*ease((N-12-d)/Math.min(79,N*.37));
   if(!p.electric)p.ratios=ratios.map((v,i)=>i<2?v:v/(1+high*(i===2?.48:Math.max(.2,vmax*v/(8.45*r)-1))));
   p.maxWheelOmega=mix(maxOmega,vmax/r,high);
-  const out=step(d>=55&&d<=N-55?{...input,lean:0}:input);
+  const out=step(plan.full||d>=55&&d<=N-55?{...input,lean:0}:input);
   if((s.onGround[0]||s.onGround[1])&&s.vx>0){
    const limit=8+high*(vmax-8);
    let force=input.gas&&!input.brake&&!input.reverse?high*3.9*clamp((limit-s.vx)/3):0;
    if(d>N-Math.min(92,N*.45)&&s.vx>limit)force-=Math.min(7.5,(s.vx-limit)*1.6);
-   let dv=force*p.dt;
+   if(plan.full&&active?.slowed&&s.vx>6)force=-14;   let dv=force*p.dt;
    s.vx+=dv;
    for(let i=0;i<2;i++){s.wvx[i]+=dv;s.ww[i]-=dv/r}
   }
@@ -83,9 +84,9 @@ TCPhysics.createBike=function(track,config){
 
 function createStage(plan){
 const T=window.THREE,S=new T.Scene(),$=id=>document.getElementById(id);
-const {env,A,N,Y,index,season,label,theme}=plan,def=SETS[season].levels[index],inStage=()=>LEVELS[lvl]===def;
+const {env,A,N,Y,index,season,label,theme}=plan,full=!!plan.full,def=(full?tourSet:SETS[season]).levels[index],inStage=()=>LEVELS[lvl]===def;
 const curved=['arc','saba','kow'].includes(env);
-const lengthFactor=curved?N/162:env==='river'?1.39:env==='metro'?1.7:1.72;
+const lengthFactor=curved?N/162:full?N/(env==='river'?296:env==='metro'?279:297):env==='river'?1.39:env==='metro'?1.7:1.72;
 let cancelled=false,ready=false;
 const cancelJobs=new Set();
 function packet(filename,accept){
@@ -227,7 +228,7 @@ function point(u){
 function angleAt(t){
  const v=point(t+2.4).sub(point(t-2.4));return Math.atan2(v.x,-v.z)
 }
-const startOffset=env==='river'?Math.min(70,(season*9+index*7)%77):env==='metro'?(index*5)%24:0;
+const startOffset=full?0:env==='river'?Math.min(70,(season*9+index*7)%77):env==='metro'?(index*5)%24:0;
 function positionRoad(d){
  if(!path)return;
  const center=point(d+startOffset);
@@ -414,7 +415,7 @@ function paysage(){
 
 let offset=0,sideSpeed=0,trafficTime=0,turn=0,prev=0,flash=-1,fromRear=false;
 const dNow=()=>bike.x/PX_PER_M-A;
-const steering=d=>d>=55&&d<=N-55;
+const steering=d=>full||d>=55&&d<=N-55;
 
 function readSteering(){
  const input=read();
@@ -539,7 +540,102 @@ function sedan(color){
  S.add(group);return group
 }
 S.add(new T.HemisphereLight(0xffffff,0x8090a0,1.03));let keyLight=new T.DirectionalLight(0xfff4d7,1.33);keyLight.position.set(8,10,4);S.add(keyLight);
-const cars=blackout?[]:[[sedan(0xffac20),N*.225,-width*.8,4.3],[sedan(0x2962ad),N*.43,width*.8,5.3],[sedan(0xc9d3de),N*.595,-width*.8,4.1]];
+
+// Traffic uses race time, so pausing cannot move the pack or re-award a pass.
+let lastD=-1,chain=0,closeCalls=0,passes=0,hits=0,score=0,lastPass=-9,slowUntil=-1;
+const flow=[],flags=[];
+function resetFlow(){
+ lastD=-1;chain=closeCalls=passes=hits=score=0;lastPass=-9;slowUntil=-1;
+ for(const f of flow){f.decided=false;f.swerve=0;f.gap=Infinity}
+}
+function createFlow(){
+ const palette=[0xfabe27,0xf24a3e,0x59a6f5,0xf2f1f0,0x29c7b4,0x7d73af,0x394b61],templates=[];
+ for(let j=0;j<palette.length;j++){
+  const car=sedan(palette[j]);car.visible=false;
+  for(const side of [-1,1]){
+   const lamp=new T.Mesh(new T.BoxGeometry(.47,.135,.08),new T.MeshBasicMaterial({color:0xfff5c9}));
+   lamp.position.set(side*.6,.76,-2.08);car.add(lamp)
+  }
+  templates.push(car)
+ }
+ const add=(z,lane,v,j)=>{
+  const car=templates[(j+index)%templates.length].clone();S.add(car);
+  if(j%4===1)car.scale.y=1.24;
+  flow.push({car,z,lane,v})
+ };
+ const count=plan.density, laneW=width*.74;
+ for(let j=0;j<count;j++){
+  const z=58+j*(def.len-114)/count;
+  add(z*.71+13,[0,laneW,laneW,0,0][(j+index)%5],5.3+(j%3)*.6,j);
+ }
+ for(let j=0;j<Math.floor(count*.75);j++){
+  add(177+j*(def.len*1.65-170)/Math.floor(count*.75),-laneW, -9-(index%4),2*j+3)
+ }
+ // Checkerboard finish and split markers follow the same road tangent as the vehicles.
+ for(const ratio of [.5,1]){
+  const gate=new T.Group(),dist=def.start+ratio*def.len,w=width+1.12;
+  const box=(x,y,dx,dy,color)=>{
+   const o=new T.Mesh(new T.BoxGeometry(dx,dy,.2),new T.MeshBasicMaterial({color}));o.position.set(x,y,0);gate.add(o)
+  };
+  for(const side of [-1,1])box(side*w,2.1,.19,5.8,0x142638);
+  box(0,4.97,w*2+.24,1.05,0x142638);
+  const board=document.createElement('canvas');board.width=1024;board.height=112;
+  const p=board.getContext('2d');p.fillStyle=ratio===1?'#ff6a0c':'#1564a2';p.fillRect(0,0,1024,112);
+  for(let side of [0,800])for(let y=0;y<4;y++)for(let x=0;x<8;x++){p.fillStyle=(x+y)%2?'#fff':'#11192b';p.fillRect(side+28*x,28*y,28,28)}
+  p.font='italic 900 74px Arial';p.fillStyle='#fff';p.textAlign='center';p.fillText(ratio===1?'ФИНИШ':'½  •  '+Math.round(def.len/2)+' М',512,83);
+  const tex=new T.CanvasTexture(board);tex.encoding=T.sRGBEncoding;
+  const face=new T.Mesh(new T.PlaneGeometry(w*2,.93),new T.MeshBasicMaterial({map:tex}));face.position.set(0,4.96,.12);gate.add(face);
+  S.add(gate);flags.push({gate,dist})
+ }
+ resetFlow()
+}
+function positionItem(car,x,z,reverse){
+ if(path){
+  car.position.copy(loc(z,x)).applyMatrix4(road.matrixWorld);
+  car.rotation.order='YXZ';car.rotation.y=road.rotation.y-angleAt(z+startOffset);
+  car.rotation.x=Math.atan2(point(z+startOffset+1).y-point(z+startOffset-1).y,2)
+ }else{car.position.set(x,simple?0:groundAt(x,z),-z);car.rotation.set(0,0,0)}
+ if(reverse)car.rotateY(Math.PI)
+}
+function highwayTraffic(d,lat){
+ if(!flow.length)createFlow();
+ if(!raceTime&&lastD>0)resetFlow();
+ for(const {gate,dist} of flags){gate.visible=dist-d<180&&dist-d>-10;if(gate.visible)positionItem(gate,0,dist,false)}
+ for(const f of flow){
+  const z=f.z+raceTime*f.v,delta=z-d,car=f.car;
+  car.visible=delta<151&&delta>-14&&z<N-16&&z>3;
+  if(!car.visible)continue;
+  const gap=Math.abs(lat-f.lane),limit=window.tcFour?1.84:1.18;
+  if(!f.decided&&delta<5&&delta>-2&&d>lastD&&started&&mode==='play'&&!paused){
+   f.gap=Math.min(f.gap,gap);
+   const hit=gap<limit&&delta<4.3;
+   if(hit||delta<.45){
+    f.decided=true;
+    if(hit){
+     hits++;chain=0;slowUntil=raceTime+.88;
+     f.swerve=(lat>f.lane?-1:1)*(limit+.55);
+     gdFeatures.popup('Контакт · потеря скорости','#ff8065')
+    }else{
+     const near=f.gap<limit+.95;
+     if(f.v>0)passes++;
+     if(near)closeCalls++;
+     if(near||f.v>0){
+      chain=near?(raceTime-lastPass<4?Math.min(4,chain+1):1):0;
+      if(near)lastPass=raceTime;
+      const bonus=near?(f.v<0?5:3)*chain:1;
+      score+=bonus;gdFeatures._internal.F.run.score+=bonus;
+      if(near)gdFeatures.popup((f.v<0?'Встречная':'Впритирку')+(chain>1?' ×'+chain:'')+'  +'+bonus,'#79ffe6')
+     }
+    }
+   }
+  }
+  const x=f.lane+f.swerve*ease((5-delta)/3);
+  positionItem(car,x,z,f.v<0)
+ }
+ lastD=d
+}
+
+const cars=full||blackout?[]:[[sedan(0xffac20),N*.225,-width*.8,4.3],[sedan(0x2962ad),N*.43,width*.8,5.3],[sedan(0xc9d3de),N*.595,-width*.8,4.1]];
 function traffic(d,lat){
  for(const [car,base,lane,speed] of cars){
   const z=base+trafficTime*speed;
@@ -563,16 +659,16 @@ let signs;
 function renderStage(args,scene,view,d,shift){
  const r=args.renderer,terrain=scene.children[scene.children.length-1];
  const vx=view.position.x,cx=args.camLook.x+args.camera.position.x-args.camPos.x;
- const a=args.camera.aspect, h=view.top-view.bottom, nearGate=Math.min(d,N-d);
+ const a=args.camera.aspect, h=view.top-view.bottom, nearGate=full?100:Math.min(d,N-d);
  const onRoad=nearGate>=-21;
- const travel=offset*ease((d-26)/29)*ease((N-26-d)/29);
- const orbit=ease((d-26)/29)*ease((N-26-d)/29);
+ const travel=full?offset:offset*ease((d-26)/29)*ease((N-26-d)/29);
+ const orbit=full?1:ease((d-26)/29)*ease((N-26-d)/29);
  const bend=orbit*Math.PI/2;
  const now=performance.now();
  if(fromRear!==(orbit>.5)){fromRear=orbit>.5;flash=now}
  $('flare95').style.opacity=flash>=0&&now-flash<75?.125*Math.sin(Math.PI*(now-flash)/75):0;
- if(!signs)signs=[roadSigns(false),roadSigns(true)];
- const sign=d<N/2?signs[0]:signs[1];
+ if(!full&&!signs)signs=[roadSigns(false),roadSigns(true)];
+ const sign=full?null:d<N/2?signs[0]:signs[1];
  if(nearGate>-17&&nearGate<26)scene.add(sign);
  shore(terrain);
  valleyWeight.value=1-ease((nearGate-8)/16);
@@ -598,7 +694,7 @@ function renderStage(args,scene,view,d,shift){
   city.lookAt(travel*.86,ground+targetY,-targetX);
   city.updateMatrixWorld(true);
   sky.position.copy(city.position);
-  traffic(d,travel);
+  if(full)highwayTraffic(d,travel);else traffic(d,travel);
   shade.visible=nearGate>0;shade.material.opacity=.39*ease(nearGate/1.8);shade.position.set(travel+.05,ground+.024,-d);shade.rotation.x=-Math.PI/2+pitch;
   r.render(S,city);
   r.autoClear=false;r.clearDepth();scene.background=null;
@@ -616,7 +712,7 @@ function renderStage(args,scene,view,d,shift){
   r.render(scene,riderView);
  }finally{
   terrain.visible=wasVisible;terrain.position.copy(pos);view.position.x=vx;
-  if(sign.parent)scene.remove(sign);
+  if(sign?.parent)scene.remove(sign);
   r.autoClear=auto;scene.background=background;
  }
 }
@@ -686,7 +782,7 @@ async function prepare(){
  }finally{clearTimeout(timer);ready=true}
 }
 const task=prepare();
-return {plan,render,readSteering,drawSteering,release,task,get ready(){return ready},get fallback(){return simple}}
+return {get stats(){return full?{passes,hits,score,closeCalls}:null},get slowed(){return raceTime>0&&raceTime<slowUntil},plan,render,readSteering,drawSteering,release,task,get ready(){return ready},get fallback(){return simple}}
 }
 // A tag owns its payload even if the player changes stages while a request is in flight.
 window.rideZone=window.mountRoute=(...args)=>document.currentScript?.onPacket?.(...args);
@@ -701,6 +797,6 @@ window.firstGasLoading=function(enabled){
 window.firstGasMaster=args=>active&&active.plan===currentPlan()?active.render(args):master(args);
 window.readInput=()=>active?active.readSteering():read();
 window.draw=function(){draw();active?.drawSteering()};
-window.tcRoads={version:'1.0',get arcadePlan(){return currentPlan()},get route(){return currentPlan()?.label},get ready(){return !!active?.ready}};
+window.tcRoads={version:'2.0',get stats(){return active?.stats},get arcadePlan(){return currentPlan()},get route(){return currentPlan()?.label},get ready(){return !!active?.ready}};
 if(mode==='menu'&&currentPlan()){gdSim=null;gdCur=null;gdLevelKey='';loadLevel(lvl)}
 })();

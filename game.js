@@ -525,6 +525,7 @@ window.__GD_SFX7={"meta":{"bike_brake_squeal":{"gain":0.5,"loop":false,"loopEnd"
       else if (music.playing && mode !== 'menu' && setIdx === 1 && lvl >= 0 && lvl < 10) target = lvl+1;
       else if (music.playing && mode !== 'menu' && setIdx === 2 && lvl >= 0 && lvl < 10) target = lvl+11;
       else if (music.playing && mode !== 'menu' && setIdx === 3 && lvl >= 0 && lvl < 10) target = lvl+21;
+    else if(music.playing&&mode!=='menu'&&SETS[setIdx]?.season===4)target=[12,23,5,16,24,14,9,27,19,29][lvl];
     } catch (_) {}
     if(target===selectedSong&&playlistMode===queue)return queue||!!target&&blockedSong!==target;
     clearTimeout(playlistRetry);
@@ -7363,8 +7364,8 @@ window.__game = {
       const cp = H < 460, hasTricks = fin.score > 0;
       // v6.1 (V6-4): топ-5 с местом игрока — чипы переносятся на 2-ю строку, ничего не отбрасывается; своё место подсвечено
       const chipItems = tops.slice(0, 5).map((t, i) => ({ s: (i + 1) + '. ' + formatTime(t / 1000), ic: 'medal', col: ['#ffd23a', '#d4dcef', '#e0975a', '#9fb4e8', '#9fb4e8'][i], mine: newRank === i + 1 }));
-const results=window.tcArcade?.order;if(results){chipItems.length=0;results.forEach((b,j)=>chipItems.push({s:(j+1)+'. '+(b.me?'Ты':b.name),ic:'medal',col:b.color,mine:b.me}))}else       if (hasTricks) chipItems.push({ s: String(fin.score), ic: 'zap', col: C.yel, fill: true });
-      const chipW = chipItems.map(it => tw(it.s, 12, false, 700) + 34 * U), chipPw = Math.min(W - dMetrics().pl - dMetrics().pr, 400 * U) - 24 * U, chipRows = [];
+const trafficStats=window.tcRoads?.stats;const results=window.tcArcade?.order;if(results){chipItems.length=0;results.forEach((b,j)=>chipItems.push({s:(j+1)+'. '+(b.me?'Ты':b.name),ic:'medal',col:b.color,mine:b.me}))}else       if (hasTricks) chipItems.push({ s: String(fin.score), ic: 'zap', col: C.yel, fill: true });
+      if(trafficStats&&!results){chipItems.length=0;for(const [key,label] of [['passes','Обгоны'],['closeCalls','Рядом'],['hits','Контакты']])chipItems.push({s:label+' '+trafficStats[key],ic:'zap',col:'#87e6ff'})} const chipW = chipItems.map(it => tw(it.s, 12, false, 700) + 34 * U), chipPw = Math.min(W - dMetrics().pl - dMetrics().pr, 400 * U) - 24 * U, chipRows = [];
       { let cur = [], cw = -6 * U; chipItems.forEach((it, i) => { const w = chipW[i]; if (cur.length && cw + 6 * U + w > chipPw) { chipRows.push(cur); cur = []; cw = -6 * U; } cur.push(i); cw += w + 6 * U; }); if (cur.length) chipRows.push(cur); }
       const bodyH = ((cp ? 156 : 182) + Math.max(0, chipRows.length - 1) * 32) * U;
       modal(results?('АРКАДА · '+window.tcArcade.rank+' / 4'):'ФИНИШ!', 'green', bodyH, (y, cx, pw) => {
@@ -7373,7 +7374,7 @@ const results=window.tcArcade?.order;if(results){chipItems.length=0;results.forE
           ctx.save(); ctx.translate(sx, sy); ctx.scale(Math.max(0.001, sc), Math.max(0.001, sc)); star(0, 0, R * (i === 1 ? 1.2 : 1), i < nStars); ctx.restore(); }
         const tsz = cp ? 30 : 34, ts = formatTime(raceTime), ty = y + (cp ? 70 : 88) * U, tww = tw(ts, tsz, true);
         icon('timer', cx - tww / 2 - 20 * U, ty, 24 * U, { color: C.or2, lw: 2.6 }); txt(ts, cx + 8 * U, ty + 1, { d: 1, size: tsz, align: 'center', color: '#fff', shadow: 2.5 });
-        const rk = results?(window.tcArcade.rank===1?'ПОБЕДА!':'Победа — '+results[0].name):newRank === 1 ? 'НОВЫЙ РЕКОРД!' : newRank ? `${newRank} место в топ-5` : `рекорд уровня ${formatTime(bt / 1000)}`;
+        const rk = trafficStats?((results?('Победа — '+results[0].name+' · '):'')+trafficStats.score+' очк. за трафик'):results?(window.tcArcade.rank===1?'ПОБЕДА!':'Победа — '+results[0].name):newRank === 1 ? 'НОВЫЙ РЕКОРД!' : newRank ? `${newRank} место в топ-5` : `рекорд уровня ${formatTime(bt / 1000)}`;
         const rw = tw(rk, 13, true) + 40 * U, ry = y + (cp ? 92 : 112) * U; ctx.fillStyle = newRank === 1 ? 'rgba(255,170,30,.95)' : 'rgba(255,255,255,.12)'; rr(cx - rw / 2, ry, rw, 26 * U, 13 * U); ctx.fill();
         icon(newRank === 1 ? 'trophy' : 'medal', cx - rw / 2 + 16 * U, ry + 13 * U, 15 * U, { color: newRank === 1 ? '#fff' : C.yel, fill: newRank === 1, lw: 2.4 }); txt(rk, cx + 10 * U, ry + 14 * U, { d: 1, size: 13, align: 'center', color: newRank === 1 ? '#fff' : '#dbe6ff', shadow: newRank === 1 ? 1.2 : 0 });
         chipRows.forEach((row, ri) => { const tot = row.reduce((a, i) => a + chipW[i] + 6 * U, -6 * U), py = y + (cp ? 124 : 150) * U + ri * 32 * U; let px = cx - tot / 2;
@@ -7828,7 +7829,7 @@ html.gd-pt .gdf-crashbar{top:calc(112px + var(--sat,0px))}
     return grp;
   }
   function updateGhost() {
-    const show = F.kind!=='arcade' && F.ghostOn && g.mode() !== 'menu' && F.kind !== 'endless';
+    const show = F.kind!=='arcade' && !LEVELS[lvl]?.highway && F.ghostOn && g.mode() !== 'menu' && F.kind !== 'endless';
     const gd = show ? ghostData() : null;
     if (!gd) { if (ghostObj) { ghostObj.visible = false; ghostWheels.forEach(w => (w.visible = false)); } return; }
     const G = ensureGhost(); if (!G) return;
@@ -8195,7 +8196,7 @@ const MODES = [
       if (F.kind === 'timeattack') { const st = starTimes(); if (st) { const dlt = g.raceTime() - st.gold; parts.push(`Золото ${g.fmt(st.gold)} ${dlt <= 0 ? '−' + (-dlt).toFixed(1) : '+' + dlt.toFixed(1)}`); } }
       if (F.kind === 'endless') parts.push(`${Math.floor(g.distance())} м · рекорд ${LS.get('endless:best', 0)} м`);
       if (F.kind === 'daily') parts.push('Трасса дня');
-      if (F.kind!=='arcade' && r.score > 0) parts.push(`Очки ${r.score}` + (r.combo > 1 ? ` x${r.combo}` : ''));
+      if(window.tcRoads?.stats){const q=window.tcRoads.stats;parts.push('Обгоны '+q.passes+' · '+q.score+' очк.')}else if (F.kind!=='arcade' && r.score > 0) parts.push(`Очки ${r.score}` + (r.combo > 1 ? ` x${r.combo}` : ''));
       chipTxt = parts.join(' · ');
     } else if (m === 'menu' && F.kind === 'timeattack') chipTxt = 'Режим «На время»: цель — золото';
     if (chip._t !== chipTxt) { chip.lastChild.textContent = chipTxt; if (chip._t && chipTxt) { chip.classList.remove('bump'); void chip.offsetWidth; chip.classList.add('bump'); } chip._t = chipTxt; }
@@ -8733,7 +8734,7 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
   function openMap() {
     const c = modal('v6-map', 'map', 'Кампания');
     const curSeason = safe(() => SETS[setIdx].season, 0);
-    for (const s of [1, 2, 3]) {
+    for (const s of [1, 2, 3, 4]) {
       const si = seasonSet(s); if (si < 0) continue;
       const unl = seasonUnlocked(s), st = starsIn(s), S = SETS[si];
       const box = el('div', 'v6-season' + (unl ? '' : ' locked') + (s === curSeason ? ' cur' : ''));
@@ -13710,6 +13711,29 @@ window.GD_RC_VEHICLES = [
   // ---------- набор трасс «Испытания» (18 трасс Физики, раунд 8) ----------
   const CH_SET = SETS.length;
   SETS.push({ name: 'Испытания', v7: true, levels: CH.map(c => Object.assign({}, c, { name: (CHN[c.v7vehicle] || c.v7vehicle) + ' · ' + c.name.split('_')[1], v7id: c.name, len: Math.round(c.finish - c.start) })) });
+
+// Append after challenges to keep all pre-existing save keys.
+const highways=[
+ ['Свободная полоса','ny','meadow',620,6],
+ ['Городской поток','metro','meadow',660,8],
+ ['Медный серпантин','arc','desert',705,9],
+ ['Ледяная река','river','snow',740,9],
+ ['Порт Коулун','kow','meadow',770,11],
+ ['Монастырская дорога','saba','desert',805,12],
+ ['Синие сумерки','river','night',830,13],
+ ['Ночная развязка','ny','night',870,15],
+ ['Час пик','metro','night',920,17],
+ ['Огни Гонконга','kow','night',1000,19]
+].map(([name,env,theme,len,density],index)=>{
+ const start=14,finish=start+len,N=finish+88;
+ const times=v=>({gold:Math.ceil(len/v+5.2),silver:Math.ceil(len/v*1.24+8)});
+ return {name,start,finish,len,theme,pts:Array.from({length:Math.ceil((N+24)/8)+1},(_,i)=>[i*8,0]),objects:[],checkpoints:[],stars:times(25),stars140:times(23),stars220:times(26.7),
+ highway:{name,label:name,index,season:4,A:0,Y:0,N,env,theme,density,full:true}}
+});
+CAMPAIGN_MAP.seasons.push({id:4,name:'Сезон 4 «Шоссе»',unlock:{type:'always'},levels:highways.map((h,i)=>({id:'s4_'+(i+1),name:h.name,unlock:i?{type:'finish',level:'s4_'+i}:{type:'always'}}))});
+const highwaySet=SETS.length;SETS.push({season:4,name:'Сезон 4',levels:highways});
+if(store.get('gravity-set',0)===highwaySet&&mode==='menu')setSet(highwaySet);
+
   gdObjects.onLevel(({ set, level }) => {                 // объекты испытаний: зарядки самоката, брёвна
     if (set !== CH_SET) return; const c = CH[level]; if (!c) return;
     for (const ob of c.v7objects || []) { if (ob.type === 'charger') continue;
@@ -14516,7 +14540,7 @@ const gridRace=(()=>{
 function advance(b,dt,t,px,pv,end){
   if(b.done)return;
   const {i,x,seed}=b,d=road?x-road.A:-1;
-  const fast=d>=0&&d<=road.N?clamp(Math.min((d-8)/43,(road.N-d-12)/72),0,1):0;
+  const fast=road?.full?1:d>=0&&d<=road.N?clamp(Math.min((d-8)/43,(road.N-d-12)/72),0,1):0;
   style(b,t,end,d);const climb=height(x+1.6)-height(x),rough=Math.abs(climb);
   const pace=b.stylePace+[8.76,8.39,9.18,8.55][i]+Math.sin(t*1.18+seed)*1.12+Math.cos(x*.21+seed)*.64;
   const roadPace=b.stylePace*1.7+[25.2,23.8,26.9,25.5][i]+Math.sin(t*.76+seed)*1.9;
@@ -15093,7 +15117,7 @@ window.firstGasMaster = (() => {
   window.firstGasLoading = active => {
     if (!active) { failed=false; unavailable.clear(); entering = true; reveal(); return false; }
     const custom = !SETS[setIdx].season || lvl>=10;
-    const courseIndex = custom ? 30 : (setIdx-1)*10+lvl;
+    const courseIndex = SETS[setIdx].season===4 ? [0,1,10,4,2,11,20,21,22,23][lvl] : custom ? 30 : (setIdx-1)*10+lvl;
     if (current !== courseIndex || (custom && route!==LEVELS[lvl])) {
       release(); reveal(); unavailable.clear();
       current = courseIndex; generated=custom; route=LEVELS[lvl];
@@ -15126,7 +15150,7 @@ window.firstGasMaster = (() => {
         <path fill="#102f3e" d="M0 128L116 193 198 144 278 200 426 251 611 212 684 163 731 187 900 100V320H0Z"/>
         <path fill="#071725" d="M0 192L126 252 242 236 365 283 583 271 721 225 768 245 900 163V320H0Z"/>
       </svg>
-      <div style="color:#ffc168;font:800 clamp(10px,3vmin,14px) system-ui;letter-spacing:.2em;margin-bottom:3vmin">${generated?SETS[setIdx].name.toUpperCase():"СЕЗОН 0"+setIdx+"　/　ЭТАП "+String(lvl+1).padStart(2,"0")}</div>
+      <div style="color:#ffc168;font:800 clamp(10px,3vmin,14px) system-ui;letter-spacing:.2em;margin-bottom:3vmin">${generated?SETS[setIdx].name.toUpperCase():"СЕЗОН 0"+SETS[setIdx].season+"　/　ЭТАП "+String(lvl+1).padStart(2,"0")}</div>
       <svg aria-hidden="true" class="tcRotor" viewBox="-60 -60 120 120" fill="none">
         <circle r="50" stroke="#060e17" stroke-width="13"/><circle r="55" stroke="#111f2c" stroke-width="7" stroke-dasharray="6 2.64"/>
         <circle r="47" stroke="#425b6b" stroke-width="1.5"/><circle r="41" stroke="#ff9b29" stroke-width="5"/><circle r="38" stroke="#ffe4ba" stroke-width="1.3"/>
@@ -15271,7 +15295,7 @@ window.firstGasMaster = (() => {
         cy - (current === 0 ? Math.min(.02 * height, .08 * cy) : .02 * height), -9);
       hidden = [trackG, skyMesh, skyGroup, photoMesh].filter(o => o && o.visible);
       for (const o of hidden) o.visible = false;
-      roadside(cx,width,ground,quality,finishX/PX_PER_M,generated?biome:current);
+if(!LEVELS[lvl]?.highway)      roadside(cx,width,ground,quality,finishX/PX_PER_M,generated?biome:current);
       scene.add(group);
       renderer.render(scene, view);
       reveal();
