@@ -1,6 +1,6 @@
 const at4Storage=(()=>{const m=new Map();return {get length(){return m.size},key:i=>Array.from(m.keys())[i]??null,getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,String(v)),removeItem:k=>m.delete(k),clear:()=>m.clear()}})();
 window.tcMix=(()=>{let silent=false;const gates=[];return {output(ctx,to){const node=ctx.createGain();node.gain.value=silent?0:1;node.connect(to);gates.push(node);return node},loading(on){if(silent===on)return;silent=on;for(const node of gates){let p=node.gain,t=node.context.currentTime;p.cancelScheduledValues(t);if(on){p.value=0;p.setValueAtTime(0,t);}else p.setTargetAtTime(1,t,.07)}}}})();
-window.__gdModelBuf=(function(){var singles={},CORE={bike140_mobile:1,driver_A_rigged:1},packs={},warmed=false;function load(url){if(!packs[url])packs[url]=fetch(url).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.arrayBuffer();}).then(function(buf){var n=new DataView(buf).getUint32(0,true);var idx=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,4,n)));return{buf:buf,base:4+n,idx:idx};}).catch(function(e){delete packs[url];throw e;});return packs[url];}function cut(m,name){var e=m.idx[name];if(!e)throw new Error('нет модели '+name);return m.buf.slice(m.base+e[0],m.base+e[0]+e[1]);}function warm(){if(warmed)return;warmed=true;setTimeout(function(){try{if(!(navigator.connection&&navigator.connection.saveData))load('./models.bin').catch(function(){});}catch(e){}},20000);}return function(name){if(['driver_B_rigged','bike175_mobile','bike220_mobile'].includes(name)&&!packs['./models.bin']){if(!singles[name])singles[name]=fetch('./race-models/'+name+'.glb').then(function(r){if(!r.ok)throw Error(r.status);return r.arrayBuffer()}).then(function(b){var h=new DataView(b);if(h.getUint32(0,true)!==0x46546c67||h.getUint32(8,true)!==b.byteLength)throw Error(name);return b}).catch(function(){delete singles[name];return load('./models.bin').then(function(m){return cut(m,name)})});return singles[name].then(function(b){return b.slice(0)})}if(CORE[name])return load('./models-core.bin').then(function(m){return cut(m,name);}).catch(function(){return load('./models.bin').then(function(m){return cut(m,name);});});return load('./models.bin').then(function(m){return cut(m,name);});};})();
+window.__gdModelBuf=(function(){var singles={},CORE={bike140_mobile:1,driver_A_rigged:1},packs={},warmed=false;function load(url){if(!packs[url])packs[url]=fetch(url).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.arrayBuffer();}).then(function(buf){var n=new DataView(buf).getUint32(0,true);var idx=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,4,n)));return{buf:buf,base:4+n,idx:idx};}).catch(function(e){delete packs[url];throw e;});return packs[url];}function cut(m,name){var e=m.idx[name];if(!e)throw new Error('нет модели '+name);return m.buf.slice(m.base+e[0],m.base+e[0]+e[1]);}function warm(){if(warmed)return;warmed=true;setTimeout(function(){try{if(!(navigator.connection&&navigator.connection.saveData))load('./models.bin').catch(function(){});}catch(e){}},20000);}return function(name){if(name==='driver_A_rigged'){if(!singles[name])singles[name]=fetch('./first-gas-test/auto140/Alice.glb').then(r=>{if(!r.ok)throw Error(r.status);return r.arrayBuffer()}).catch(()=>{delete singles[name];return load('./models-core.bin').then(m=>cut(m,name))});return singles[name].then(b=>b.slice(0))}if(['driver_B_rigged','bike175_mobile','bike220_mobile'].includes(name)&&!packs['./models.bin']){if(!singles[name])singles[name]=fetch('./race-models/'+name+'.glb').then(function(r){if(!r.ok)throw Error(r.status);return r.arrayBuffer()}).then(function(b){var h=new DataView(b);if(h.getUint32(0,true)!==0x46546c67||h.getUint32(8,true)!==b.byteLength)throw Error(name);return b}).catch(function(){delete singles[name];return load('./models.bin').then(function(m){return cut(m,name)})});return singles[name].then(function(b){return b.slice(0)})}if(CORE[name])return load('./models-core.bin').then(function(m){return cut(m,name);}).catch(function(){return load('./models.bin').then(function(m){return cut(m,name);});});return load('./models.bin').then(function(m){return cut(m,name);});};})();
 
 ;
 /*! three.js r149 | MIT License | https://threejs.org */
@@ -5278,6 +5278,24 @@ let gdWorld = GDObjects.createWorld(), gdLevelKey = null, gdLevelCbs = [], gdLea
       crashed: false, onGround: [false, false], motor: 0, t: 0
     };
 
+    // Height of a wheel centre above the solid polyline, including rounded crests.
+    function floorAt(x,r) {
+      const a=track.segs;let lo=0,hi=a.length-1,y=-Infinity;
+      while(lo<hi){const m=(lo+hi)>>1;if(a[m].x1<x-r)lo=m+1;else hi=m}
+      for(let i=lo;i<a.length && a[i].x0<=x+r;i++){
+        const s=a[i],u=Math.max(s.x0,Math.min(s.x1,x+r*s.dy)),dx=x-u;
+        if(Math.abs(dx)<=r&&s.dx>1e-7)y=Math.max(y,s.y0+(u-s.x0)*s.dy/s.dx+Math.sqrt(Math.max(0,r*r-dx*dx)));
+      }
+      return y;
+    }
+    function liftWheels(initial){
+      let lift=0;
+      for(let i=0;i<2;i++)lift=Math.max(lift,floorAt(st.wx[i],P.wheelRadius)-st.wy[i]);
+      if(lift<=(initial ? .04:.16))return;
+      if(!initial)lift-=.12;
+      st.y+=lift;
+      for(let i=0;i<2;i++){st.wy[i]+=lift;if(!initial&&st.wvy[i]<0)st.wvy[i]*=.35}
+    }
     function place(x, groundY, angle) {
       angle = angle || 0;
       st.x = x; st.a = angle; st.vx = st.vy = st.w = 0; st.crashed = false; st.motor = 0; st.t = 0; st.box=P.automatic ? resetBox() : null;
@@ -5288,6 +5306,7 @@ let gdWorld = GDObjects.createWorld(), gdLevelKey = null, gdLevelCbs = [], gdLea
         st.wvx[i] = st.wvy[i] = 0; st.wa[i] = 0; st.ww[i] = 0;
       }
       st.y = groundY + P.wheelRadius + P.restLen + 0.1;
+      liftWheels(true);
     }
 
     // положение креплений колёс относительно корпуса
@@ -5376,6 +5395,7 @@ let gdWorld = GDObjects.createWorld(), gdLevelKey = null, gdLevelCbs = [], gdLea
         st.wvx[i] += fxW[i] / P.wheelMass * dt; st.wvy[i] += fyW[i] / P.wheelMass * dt; st.ww[i] += tqW[i] / P.wheelInertia * dt;
         st.wx[i] += st.wvx[i] * dt; st.wy[i] += st.wvy[i] * dt; st.wa[i] += st.ww[i] * dt;
       }
+      liftWheels(false);
       st.t += dt;
 
       // авария: голова касается земли
@@ -5415,6 +5435,16 @@ const TCCompat = (function () {
     build(trackGD); bike = TCPhysics.createBike(track, BIKE);
     const R = bike.P.wheelRadius / K;
     const api = {
+      recover(){
+        const s=bike.state,x=s.x,min=Math.min(x,startX/GD_S*K);
+        let best=Math.max(min,x-3),cost=Infinity;
+        for(let t=Math.max(min,x-9);t<=x-1.55;t+=.12){
+          const l=groundAt(t-.65),r=groundAt(t+.65),h=groundAt(t);
+          const c=Math.abs(l-r)*2+Math.max(0,l+r-2*h)*5+Math.abs(x-t-3)*.135-.22*(h-groundAt(x));
+          if(c<cost){cost=c;best=t}
+        }
+        bike.place(best,groundAt(best),Math.atan2(groundAt(best+.65)-groundAt(best-.65),1.3));forced=null;
+      },
       get transmission(){return bike.state.box},
       params: { tick: bike.P.dt * TS, radius: [0.1, R, R, 0.1, 0.1, 0.1] },
       setWorld() {}, setObjectDt() {}, setTrack(tg) { build(tg); const st = bike.state; const old = bike.state; bike = TCPhysics.createBike(track, BIKE); Object.assign(bike.state, old); },
@@ -13837,7 +13867,7 @@ window.GD_RC_VEHICLES = [
     }
     function label() {
       const f = GAR_FLEET[sel], v = byId(f.gid), ok = unlocked(f.gid), cur = curId() === f.gid, go = document.getElementById('v7gg');
-      document.getElementById('v7gt').textContent = v.name; document.getElementById('v7gd').textContent = 'Гонщица: ' + (DRV_ID === 'A' ? 'Ruby' : 'Riley');
+      document.getElementById('v7gt').textContent = v.name; document.getElementById('v7gd').textContent = 'Гонщица: ' + (DRV_ID === 'A' ? 'Alice' : 'Riley');
       document.getElementById('v7gs').textContent = (sel + 1) + ' / ' + GAR_FLEET.length + ' · + ' + v.plus + ' · − ' + v.minus + (ok ? '' : ' · ' + lockText(f.gid));
       go.className = 'u b go' + (ok && cur ? ' off' : ''); go.textContent = ok ? (cur ? '✓ Выбрано' : 'ВЫБРАТЬ') : (price(f.gid) ? 'Купить · ' + price(f.gid) : '🔒 Закрыто');
     }
@@ -14448,6 +14478,10 @@ window.firstGasMaster = (() => {
  button.type='button';button.id='atPick';button.innerHTML='<svg width="17" height="15" viewBox="0 0 24 20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M2 17h20M2 13l6-7 4 4 6-8 4 6"/></svg> Трассы';
  dash.appendChild(button);
  const style=document.createElement('style');style.textContent=`
+ #gdf-chip.show{top:calc(env(safe-area-inset-top,0px) + 71px);font-size:13px;padding:4px 10px;pointer-events:none}
+ #atFree:not([hidden]){position:fixed;top:calc(env(safe-area-inset-top,0px) + 108px);left:50%;transform:translateX(-50%);color:white;background:#163857ed;border:1px solid #8df6ef;border-radius:18px;padding:9px 15px;font:bold 14px system-ui;z-index:50;touch-action:manipulation}
+ @media(max-aspect-ratio:6/5){#gdf-chip.show{top:142px}#atFree:not([hidden]){top:181px}}
+ @media(max-width:520px){#atCourses header{flex-wrap:wrap}#atCourses header span{display:none}}
  #at4Dash{pointer-events:auto;cursor:pointer;touch-action:manipulation}
  #at4Dash #atPick{background:#203f5c;color:#e2f5ff;cursor:pointer;border:1px solid #6691aa88;border-radius:.6em;font:800 1em system-ui;display:grid;justify-items:center;gap:.05em;padding:.2em .45em;min-height:3em}
  #atCourses{position:fixed;inset:0;z-index:2147483645;display:grid;place-items:center;background:#041121cf;color:white;font:600 clamp(12px,3.2vmin,16px) system-ui;touch-action:manipulation}
@@ -14469,7 +14503,7 @@ window.firstGasMaster = (() => {
  @media(max-height:380px){#atCourses section{gap:.4em;padding:.6em}#atCourses main button{min-height:5.6em}#atCourses svg{height:1.3em}}
  `;document.head.appendChild(style);
  const panel=document.createElement('div');panel.id='atCourses';panel.hidden=true;
- panel.innerHTML='<section role="dialog" aria-label="Выбор трассы и физики" aria-modal="true"><header><span>AT4</span><button data-cc="140">140 cc</button><button data-cc="175">175 cc</button><button data-cc="220">220 cc</button><button id="atClose" aria-label="Закрыть">×</button></header><nav></nav><main></main><footer><button id="atPlus">Лайт+</button><button id="atLite">Лайт</button><button id="atOld">Стандарт</button><button id="atGo">Старт →</button></footer></section>';
+ panel.innerHTML='<section role="dialog" aria-label="Выбор трассы и физики" aria-modal="true"><header><span>AT4</span><button data-cc="140">140 cc</button><button data-cc="175">175 cc</button><button data-cc="220">220 cc</button><button id="atRescue">Выбраться</button><button id="atClose" aria-label="Закрыть">×</button></header><nav></nav><main></main><footer><button id="atPlus">Лайт+</button><button id="atLite">Лайт</button><button id="atOld">Стандарт</button><button id="atGo">Старт →</button></footer></section>';
  document.body.appendChild(panel);
  const get=q=>panel.querySelector(q),tab=get('nav'),list=get('main');
  let bike;
@@ -14493,6 +14527,21 @@ window.firstGasMaster = (() => {
  for(let i=1;i<=3;i++){const b=document.createElement('button');b.textContent='Сезон '+i;b.onclick=()=>show(i);tab.append(b)}
  function close(){panel.hidden=true;if(!wasPaused&&mode==='play'&&paused)togglePause()}
  function open(){if(!panel.hidden||mode!=='play')return;wasPaused=paused;if(!paused)togglePause();window.gdV7?.releaseAll?.();chooseBike((['175','220'].includes(GD_Q.get('bike'))?GD_Q.get('bike'):'140'));settings(old);show(setIdx>=1&&setIdx<=3?setIdx:1);panel.hidden=false;get('#atClose').focus({preventScroll:true})}
+ const help=document.createElement('button');help.id='atFree';help.textContent='Вернуть на трассу';help.hidden=true;document.body.appendChild(help);
+ let anchor=0,held=0;
+ function free(){
+   if(mode!=='play'||!gdSim?.recover)return;
+   gdSim.recover();gdAcc=gdLeanAcc=0;gdCur=gdSnap();gdPrev=gdCur;gdApply(1);maxX=bike.x;stuckT=0;cam.x=null;GDTricks.detector.reset();
+   held=0;help.hidden=true;close()
+ }
+ get('#atRescue').onclick=free;help.onclick=free;
+ for(const ev of ['pointerdown','pointerup','touchstart','touchend','click'])help.addEventListener(ev,e=>e.stopPropagation());
+ setInterval(()=>{
+  if(mode!=='play'||paused||!started||!gdSim?.transmission){held=0;help.hidden=true;return}
+  if(!gdCur)return;const x=gdCur[0].x;
+  if(!held||Math.abs(x-anchor)>48){anchor=x;held=1}else held++;
+  help.hidden=held<10;
+ },200);
  dash.onclick=open;
  for(const el of [panel,dash])for(const ev of ['pointerdown','pointerup','touchstart','touchend','click'])el.addEventListener(ev,e=>e.stopPropagation());
  get('#atClose').onclick=close;panel.onclick=e=>{if(e.target===panel)close()};
