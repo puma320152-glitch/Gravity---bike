@@ -6831,7 +6831,7 @@ const R3 = (function () {
     if (photoMesh) { photoMesh.position.set(camera.position.x, camera.position.y - 430 * Math.tan(SKY_DROP), camera.position.z); photoMesh.rotation.y = -camera.position.x * 0.0007; }
     if (closeup) { camera.position.set(bx + closeup[0], by + closeup[1], closeup[2]); camera.lookAt(bx + (closeup[3] || 0.1), by + 0.3, 0); sun.position.set(bx - 3, by + 8, 7); sun.target.position.set(bx, by, 0); }
     if (window.__rcHook) { try { window.__rcHook({ scene, camera, M, dt, bikeG, bikeParts: __rcBikeParts, riderParts: __rcRiderParts }); } catch (e) { if (!window.__rcHookErr) { window.__rcHookErr = String(e); console.error('v7_rc hook', e); } } }   // v7_rc
-    if (setIdx === 1 && lvl >= 0 && lvl < 10 && mode !== 'menu' && !closeup && window.firstGasMaster &&
+    if ((setIdx === 1 || (setIdx === 2 && lvl < 1)) && lvl >= 0 && lvl < 10 && mode !== 'menu' && !closeup && window.firstGasMaster &&
       window.firstGasMaster({ scene, renderer, camera, camLook, trackG, skyMesh, skyGroup, photoMesh, camPos })) return;
     renderer.render(scene, camera);
   }
@@ -6860,7 +6860,7 @@ const CRASH_AUTO = 4.5;          // авто-перезапуск после а�
 function loop(now) {
   let dt = (now - last) / 1000; last = now;
   if (dt > 0.1) dt = 0.1;                                 // защита от скачков после сворачивания вкладки
-  const loadingTrack = window.firstGasLoading?.(R3.ok && mode !== 'menu' && setIdx === 1 && lvl >= 0 && lvl < 10);
+  const loadingTrack = window.firstGasLoading?.(R3.ok && mode !== 'menu' && (setIdx === 1 || (setIdx === 2 && lvl < 1)) && lvl >= 0 && lvl < 10);
   const inp = readInput();
   if (!loadingTrack && mode !== 'menu' && !paused) {
     acc += dt;
@@ -14113,7 +14113,7 @@ const SFX7 = window.__GD_SFX7;
 })();
 
 
-// Season 1 Master. Each 42 m tile has its own projected centre height and vertical span.
+// Campaign Master. Each 42 m tile has its own projected centre height and vertical span.
 window.firstGasMaster = (() => {
   const T = window.THREE;
   if (!T) return null;
@@ -14124,7 +14124,7 @@ window.firstGasMaster = (() => {
   const loader = new T.TextureLoader();
   const valley = 'valley';
   const highKey = i => 'master72-' + i;
-  const courses = [{"tiles":[[0,25],[0,25],[0,25],[0,25],[0,25],[0,25],[0,25],[0,25]],"end":285.8,"folder":"./first-gas/"},{"tiles":[[2.5,25],[1,28],[-0.5,33],[-7,34],[-12.5,33],[-15,30],[-13.5,27]],"end":247.6,"folder":"./season1/2/"},{"tiles":[[2,28],[1.5,29],[-0.5,33],[-3.5,29],[-5,32],[-7,28],[-10.5,39],[-16.5,27]],"end":285.9,"folder":"./season1/3/"},{"tiles":[[-0.5,27],[-5.5,37],[-7,34],[-9,38],[-12.5,31],[-17.5,43],[-23,32],[-24,24]],"end":298.6,"folder":"./season1/4/"},{"tiles":[[2.5,29],[2.5,29],[-1.5,33],[-4.5,35],[-9,30],[-18,44],[-25,30],[-27.5,33],[-27.5,33]],"end":331.299,"folder":"./season1/5/"},{"tiles":[[0,26],[3,32],[0.5,37],[-10,34],[-17.5,35],[-17.5,29],[-19,28],[-18,30],[-15,24]],"end":327.4,"folder":"./season1/6/"},{"tiles":[[2,30],[-3,40],[-9,32],[-10,28],[-14.5,37],[-18.5,31],[-21,30],[-25.5,37],[-29,36],[-33.5,33]],"end":386,"folder":"./season1/7/"},{"tiles":[[0.5,25],[1.5,27],[-3.5,37],[-6,32],[-5.5,31],[-11,30],[-15,34],[-16,32],[-17.5,29],[-20,34],[-23,24]],"end":390.2,"folder":"./season1/8/"},{"tiles":[[4,28],[3.5,29],[-3.5,35],[-8.5,33],[-11.5,27],[-10,28],[-9.5,27],[-11.5,31],[-17.5,39],[-24,34],[-29,24]],"end":408.6,"folder":"./season1/9/"},{"tiles":[[0,26],[3.5,33],[-1,42],[-7.5,29],[-5.5,33],[-8.5,35],[-11,30],[-9,28],[-12,32],[-19.5,33],[-21.5,29],[-18.5,35],[-20.5,39],[-28,24]],"end":528,"folder":"./season1/10/"}];
+  const courses = [{"tiles":[[0,25],[0,25],[0,25],[0,25],[0,25],[0,25],[0,25],[0,25]],"end":285.8,"folder":"./first-gas/"},{"tiles":[[2.5,25],[1,28],[-0.5,33],[-7,34],[-12.5,33],[-15,30],[-13.5,27]],"end":247.6,"folder":"./season1/2/"},{"tiles":[[2,28],[1.5,29],[-0.5,33],[-3.5,29],[-5,32],[-7,28],[-10.5,39],[-16.5,27]],"end":285.9,"folder":"./season1/3/"},{"tiles":[[-0.5,27],[-5.5,37],[-7,34],[-9,38],[-12.5,31],[-17.5,43],[-23,32],[-24,24]],"end":298.6,"folder":"./season1/4/"},{"tiles":[[2.5,29],[2.5,29],[-1.5,33],[-4.5,35],[-9,30],[-18,44],[-25,30],[-27.5,33],[-27.5,33]],"end":331.299,"folder":"./season1/5/"},{"tiles":[[0,26],[3,32],[0.5,37],[-10,34],[-17.5,35],[-17.5,29],[-19,28],[-18,30],[-15,24]],"end":327.4,"folder":"./season1/6/"},{"tiles":[[2,30],[-3,40],[-9,32],[-10,28],[-14.5,37],[-18.5,31],[-21,30],[-25.5,37],[-29,36],[-33.5,33]],"end":386,"folder":"./season1/7/"},{"tiles":[[0.5,25],[1.5,27],[-3.5,37],[-6,32],[-5.5,31],[-11,30],[-15,34],[-16,32],[-17.5,29],[-20,34],[-23,24]],"end":390.2,"folder":"./season1/8/"},{"tiles":[[4,28],[3.5,29],[-3.5,35],[-8.5,33],[-11.5,27],[-10,28],[-9.5,27],[-11.5,31],[-17.5,39],[-24,34],[-29,24]],"end":408.6,"folder":"./season1/9/"},{"tiles":[[0,26],[3.5,33],[-1,42],[-7.5,29],[-5.5,33],[-8.5,35],[-11,30],[-9,28],[-12,32],[-19.5,33],[-21.5,29],[-18.5,35],[-20.5,39],[-28,24]],"end":528,"folder":"./season1/10/"},{"tiles":[[0.5,23],[1,24],[0.5,25],[0.5,25],[-1.5,33],[-9.5,31],[-13.5,31],[-16,28],[-18,36],[-22,28],[-22,24]],"end":425.1,"folder":"./season2/1/"}];
   let current = -1, course = courses[0];
   const lowKey = i => 'bank' + (current === 0 ? Math.floor(i / 2) : i);
   const indexAt = x => Math.max(0, Math.min(course.tiles.length-1, Math.floor((x + 16) / 42)));
@@ -14136,9 +14136,10 @@ window.firstGasMaster = (() => {
   }
   window.firstGasLoading = active => {
     if (!active) { entering = true; reveal(); return false; }
-    if (current !== lvl) {
+    const courseIndex = (setIdx - 1) * 10 + lvl;
+    if (current !== courseIndex) {
       release(); reveal(); unavailable.clear();
-      current = lvl; course = courses[current]; failed = false; entering = true;
+      current = courseIndex; course = courses[current]; failed = false; entering = true;
     }
     if (cover && performance.now() - since > 15000) { failed = true; reveal(); }
     if (!failed && entering) {
@@ -14159,7 +14160,7 @@ window.firstGasMaster = (() => {
         <path fill="#102f3e" d="M0 128L116 193 198 144 278 200 426 251 611 212 684 163 731 187 900 100V320H0Z"/>
         <path fill="#071725" d="M0 192L126 252 242 236 365 283 583 271 721 225 768 245 900 163V320H0Z"/>
       </svg>
-      <div style="color:#ffc168;font:800 clamp(10px,3vmin,14px) system-ui;letter-spacing:.2em;margin-bottom:3vmin">СЕЗОН 01　/　ЭТАП ${String(lvl+1).padStart(2,'0')}</div>
+      <div style="color:#ffc168;font:800 clamp(10px,3vmin,14px) system-ui;letter-spacing:.2em;margin-bottom:3vmin">СЕЗОН 0${setIdx}　/　ЭТАП ${String(lvl+1).padStart(2,'0')}</div>
       <svg aria-hidden="true" class="tcRotor" viewBox="-60 -60 120 120" fill="none">
         <circle r="50" stroke="#060e17" stroke-width="13"/><circle r="55" stroke="#111f2c" stroke-width="7" stroke-dasharray="6 2.64"/>
         <circle r="47" stroke="#425b6b" stroke-width="1.5"/><circle r="41" stroke="#ff9b29" stroke-width="5"/><circle r="38" stroke="#ffe4ba" stroke-width="1.3"/>
@@ -14190,7 +14191,7 @@ window.firstGasMaster = (() => {
   function idle() {
     const left = lastUse + 6000 - performance.now();
     // A suspended phone tab can go seconds without animation frames mid-race.
-    if (!failed && mode !== 'menu' && setIdx === 1 && lvl >= 0 && lvl < 10) timer = setTimeout(idle, 6000);
+    if (!failed && mode !== 'menu' && (setIdx === 1 || (setIdx === 2 && lvl < 1)) && lvl >= 0 && lvl < 10) timer = setTimeout(idle, 6000);
     else if (left > 0) timer = setTimeout(idle, Math.ceil(left));
     else { release(); timer = 0; }
   }
