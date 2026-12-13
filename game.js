@@ -8308,7 +8308,7 @@ const MODES = [
     bar.style.display = (m === 'menu' && !anyModal()) ? 'flex' : 'none';
     finCard.style.display = (m === 'finish' && g.finishTimer() > 0.7 && F.run.finished) ? 'block' : 'none';
     crashBar.style.display = (m === 'crash' && r.cp && F.kind !== 'endless' && g.crashTimer() > 0.6) ? 'flex' : 'none';
-    document.body.classList.toggle('tc-highway', !!((LEVELS[lvl]?.highway||window.tcRoads?.stats) && (m==='play'||m==='crash')));
+    document.body.classList.toggle('tc-highway', !!((LEVELS[lvl]?.highway||window.tcRoads?.arcadePlan) && (m==='play'||m==='crash')));
     let chipTxt = '';
     if (m === 'play' || m === 'crash') {
       const parts = [];

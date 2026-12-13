@@ -596,7 +596,7 @@ function xlArchitecture(){
  const urban=env==='ny'||env==='metro',port=env==='kow',cliff=env==='saba',valley=env==='river',curve=env==='arc';
  const span=urban?304:port?221:cliff?972:valley?314:180;
  const blocks=new T.Group();kit.add(blocks);
- const worldVertex=`attribute float lum;varying vec2 st;varying float value,dist;varying vec3 site;
+ const worldVertex=`attribute float lum;varying vec2 st;varying float value,dist;varying vec3 site,roadSpace;
  uniform float mode;
  void main(){
   vec3 p=position;vec3 q=(modelMatrix*vec4(p,1.)).xyz;
@@ -608,12 +608,19 @@ function xlArchitecture(){
   vec3 world=vec3(b+x,q.y,-t+x*a);
   // Geometry is in road space, rebase it in the same way as the player camera.
   vec4 v=viewMatrix*course*vec4(world,1.);
-  site=p;dist=length(v.xyz);value=lum;st=uv;gl_Position=projectionMatrix*v;
+  roadSpace=world;site=p;dist=length(v.xyz);value=lum;st=uv;gl_Position=projectionMatrix*v;
  }`.replace('uniform float mode;','uniform mat4 course;');
- const worldFragment=`varying vec2 st;varying float value,dist;varying vec3 site;uniform sampler2D paint;uniform float dark,cold,urban,interval;
+ const worldFragment=`varying vec2 st;varying float value,dist;varying vec3 site,roadSpace;uniform sampler2D paint;uniform float dark,cold,urban,interval;
  uniform vec3 mist;
  float hash(vec2 p){vec3 v=fract(vec3(p.xyx)*.1031);v+=dot(v,v.yzx+33.33);return fract((v.x+v.y)*v.z);}
  void main(){if(-site.z>interval||site.z>0.)discard;
+ // A long straight span from the source scan can otherwise cut across the inside of a bend.
+ if(roadSpace.y<4.7){
+  float arcT=-roadSpace.z;
+  float phase=${index.toFixed(1)};
+  float centerX=${xlAmp.toFixed(3)}*(sin(arcT*.0113+phase*.73)+.47*sin(arcT*.0171-phase)+.18*sin(arcT*.023+2.1*phase));
+  if(abs(roadSpace.x-centerX)<7.45)discard;
+ }
  vec4 a=texture2D(paint,st);if(a.a<.5)discard;
  vec3 c=a.rgb*(value*1.06);c=mix(c,vec3(.796,.843,.88),cold*.39);
  if(dark>.5){
@@ -649,6 +656,7 @@ function xlArchitecture(){
    for(let i=0;i<a.length;i+=3){
     const u=a[i],v=a[i+1],w=a[i+2],l=side[u],r=side[v],x=side[w];
     let low=Math.min(attr.getY(u),attr.getY(v),attr.getY(w)),high=Math.max(attr.getY(u),attr.getY(v),attr.getY(w));
+    if(low<4.7&&Math.max(attr.getZ(u),attr.getZ(v),attr.getZ(w))-Math.min(attr.getZ(u),attr.getZ(v),attr.getZ(w))>52&&Math.min(Math.abs(l),Math.abs(r),Math.abs(x))<14)continue;
     if(high<-.4||(!curve&&high<.23)||Math.max(attr.getZ(u),attr.getZ(v),attr.getZ(w))< -span||Math.min(attr.getZ(u),attr.getZ(v),attr.getZ(w))>0)continue;
     if(!(Math.min(l,r,x)>7.24||Math.max(l,r,x)<-7.24||urban&&low>5.12))continue;
     if(curve&&Math.max(l,r,x)-Math.min(l,r,x)>7)continue;
@@ -1034,6 +1042,6 @@ window.firstGasLoading=function(enabled){
 window.firstGasMaster=args=>active&&active.plan===currentPlan()?active.render(args):master(args);
 window.readInput=()=>active?active.readSteering():read();
 window.draw=function(){draw();active?.drawSteering()};
-window.tcRoads={version:'3.2',get stats(){return active?.stats},get arcadePlan(){return currentPlan()},get route(){return currentPlan()?.label},get ready(){return !!active?.ready}};
+window.tcRoads={version:'3.3',get stats(){return active?.stats},get arcadePlan(){return currentPlan()},get route(){return currentPlan()?.label},get ready(){return !!active?.ready}};
 if(mode==='menu'&&currentPlan()){gdSim=null;gdCur=null;gdLevelKey='';loadLevel(lvl)}
 })();

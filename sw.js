@@ -37,8 +37,8 @@ self.addEventListener('install', e=>{
    return r;
   };
   const moduleName='./campaign-roads-v1.js';
-  const [page,module,game,quad,buggy]=await Promise.all([get('./index.html'),get(moduleName+'?v=993roads'),get('./game.js?v=993roads'),get('./atv.dat'),get('./buggy.dat')]);
-  if(!(await page.clone().text()).includes('993roads')||!(await game.clone().text()).includes('LEVELS[lvl]?.highway||window.tcRoads?.stats')||!(await module.clone().text()).includes('30 campaign road transitions'))throw Error('Waiting for highway tour');
+  const [page,module,game,quad,buggy]=await Promise.all([get('./index.html'),get(moduleName+'?v=994roads'),get('./game.js?v=994roads'),get('./atv.dat'),get('./buggy.dat')]);
+  if(!(await page.clone().text()).includes('994roads')||!(await game.clone().text()).includes('LEVELS[lvl]?.highway||window.tcRoads?.arcadePlan')||!(await module.clone().text()).includes('roadSpace.x-centerX'))throw Error('Waiting for highway tour');
   await Promise.all([cache.put('./game.js',game),cache.put('./atv.dat',quad),cache.put('./buggy.dat',buggy)]);
   if(!(await page.clone().text()).includes('campaign-roads-v1.js')||!/javascript/i.test(module.headers.get('Content-Type')||''))throw Error('Incomplete rollout');
   await cache.put(moduleName,module);
