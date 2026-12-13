@@ -2,6 +2,126 @@
 (()=>{
 'use strict';
 if(!window.THREE||!window.firstGasMaster||!window.gdRC||!window.TCPhysics||window.tcRoads)return;
+
+// Weather is driven by race time. No simulation forces or independent animation timers.
+window.tcWeather=(()=>{
+ const clamp=x=>Math.min(1,Math.max(0,x)),fract=x=>x-Math.floor(x);
+ const reduce=window.matchMedia?.('(prefers-reduced-motion: reduce)');
+ let seed=49153;const rand=()=>{seed=seed*16807%2147483647;return seed/2147483647};
+ const drops=Array.from({length:208},()=>[rand(),rand(),rand(),rand()]);
+ const spray=Array.from({length:54},()=>({life:0}));
+ const projected=new THREE.Vector3(),spots=[{},{}];
+ let last=null,time=0,dt=0,age=0,camView=null,rear=0,cursor=0,road=false,theme='',storm=false,day=false;
+ const state={rain:0,snow:0,flash:0,wet:0,wind:0,begin,camera,draw};
+ function begin(){
+  const level=LEVELS[lvl],t=raceTime||0;
+  camView=null;rear=0;road=false;
+  if(!level||mode!=='play'){last=null;state.rain=state.snow=state.wet=state.flash=0;return}
+  if(level!==last||t<time){
+   for(const p of spray)p.life=0;
+   time=t;last=level;age=0;cursor=0
+  }
+  dt=paused?0:Math.min(.075,Math.max(0,t-time));time=t;age+=dt;
+  const season=SETS[setIdx]?.season||0,idx=season*11+lvl;
+  theme=level.infinite?['meadow','desert','snow','night'][Math.floor(Math.max(0,bike.x/50)/360)%4]:level.theme;
+  const highway=!!level.highway;
+  day=theme!=='night';
+  const snow=theme==='snow'||(highway&&lvl===6),mud=theme==='mud';
+  storm=(mud&&(season===2||season===3||lvl===7))||(highway&&(lvl===7||lvl===9));
+  let wave=.49+.24*Math.sin(t*.207+idx*2.16)+.21*Math.cos(t*.113+idx)+.09*Math.sin(t*.77+idx*.3);
+  const rain=mud||(!day&&!snow)||highway&&lvl===1;
+  const squall=clamp((wave-.23)*2.05);
+  state.wind=.53*Math.sin(t*.53+idx)+.37*Math.sin(t*.136+idx*2);
+  state.snow=snow?.32+.63*clamp(wave):0;
+  state.rain=rain?(storm?.47+.51*clamp(wave):mud?.26+.6*clamp(wave):.7*squall):0;
+  state.wet=rain?.38+.62*state.rain:0;
+  const pulse=(t+idx%6+14)%23;
+  state.flash=storm&&!reduce?.matches&&t>1?Math.sin(Math.PI*clamp(pulse/.76))**2:0;
+ }
+ function camera(view,orbit=0,asphalt=false){camView=view;rear=orbit;road=asphalt}
+ function foot(i){
+  const w=wheelDrawPos(i===0?-1:1),p=spots[i];
+  const y=terrainY(w.x);
+  if(camView){
+   projected.set(w.x/PX_PER_M,-y/PX_PER_M,0).project(camView);
+   p.x=(projected.x+1)*W*.5;p.y=(1-projected.y)*H*.5
+  }else{p.x=sx(w.x);p.y=sy(y)}
+  return p
+ }
+ function wheels(speed){
+  if(!gdPose||!gdSim||!started)return;
+  const mud=theme==='mud'&&!road,sand=theme==='desert'&&!road;
+  const powder=state.snow>.01,water=state.wet>.02&&!mud;
+  const hit=gdSim.flags().ground;
+  const scale=Math.min(W/800,H/370),v=clamp(speed/(road?22:8));
+  const front=foot(1);
+  if(!day&&rear<.65){
+   const beam=ctx.createRadialGradient(front.x,front.y-12*scale,0,front.x,front.y-12*scale,148*scale);
+   beam.addColorStop(0,'rgba(255,241,186,.31)');beam.addColorStop(.45,'rgba(255,223,153,.125)');beam.addColorStop(1,'rgba(255,228,183,0)');
+   ctx.fillStyle=beam;ctx.globalAlpha=1-rear;ctx.beginPath();ctx.moveTo(front.x-3*scale,front.y-25*scale);
+   ctx.lineTo(front.x+155*scale,front.y-43*scale);ctx.lineTo(front.x+155*scale,front.y+38*scale);ctx.closePath();ctx.fill()
+  }
+  if(!mud&&!sand&&!powder&&!water&&!spray.some(p=>p.life>0))return;
+  const sideDir=Math.sign(bike.vx)||1;
+  for(let i=0;i<2;i++){
+   const p=foot(i);
+   if(!hit[i?1:2]||!dt||speed<1||(!mud&&!sand&&!water&&!powder))continue;
+   const amount=dt*(i?19:64)*v*(reduce?.matches?.36:1);
+   for(let n=0;n<Math.floor(amount+rand());n++){
+    const q=spray[cursor++%spray.length],s=rand()>.5?1:-1;
+    q.x=p.x+rear*s*scale*(window.tcFour?49:5);q.y=p.y;
+    q.vx=scale*(.38+v*.62)*(-(1-rear)*sideDir*(66+rand()*177)+rear*s*(57+rand()*132));
+    q.vy=scale*(-32-rand()*112+rear*75);q.g=scale*(410+rear*195);
+    q.r=scale*(.73+rand()*(mud?2.15:1.54));q.life=q.total=.16+rand()*.23;
+    q.color=mud?(rand()>.43?'#78401e':'#bd8550'):sand?'#e8b16c':powder?'#f4fbff':day?'#cdf1ff':'#93c8eb'
+   }
+  }
+  for(const q of spray)if(q.life>0){
+   q.life-=dt;q.x+=q.vx*dt;q.y+=q.vy*dt;q.vy+=q.g*dt;
+   ctx.globalAlpha=clamp(q.life/q.total)*(water?.74:.96);ctx.fillStyle=q.color;
+   ctx.beginPath();ctx.ellipse(q.x,q.y,q.r*(water?1.9:1.22),q.r,Math.atan2(q.vy,q.vx),0,6.284);ctx.fill()
+  }
+ }
+ function draw(){
+  if(mode!=='play'||paused||!last)return;
+  const speed=Math.abs(bike.vx/PX_PER_M),v=clamp(speed/26),snow=state.snow>0,amount=snow?state.snow:state.rain;
+  ctx.save();
+  try{
+   if(amount>.01){
+    ctx.globalAlpha=amount;let haze=ctx.createLinearGradient(0,0,0,H*.82);
+    haze.addColorStop(0,snow?'rgba(200,222,245,.26)':'rgba(19,35,62,.31)');
+    haze.addColorStop(.46,snow?'rgba(191,217,239,.10)':'rgba(66,96,131,.084)');haze.addColorStop(1,'rgba(120,151,191,0)');
+    ctx.fillStyle=haze;ctx.fillRect(0,0,W,H);
+    if(state.flash>.001){
+     ctx.globalAlpha=state.flash;let glow=ctx.createRadialGradient(W*.69,0,0,W*.69,0,W*.49);
+     glow.addColorStop(0,'rgba(208,229,255,.43)');glow.addColorStop(1,'rgba(161,190,255,0)');
+     ctx.fillStyle=glow;ctx.fillRect(0,0,W,H);
+     ctx.strokeStyle='rgba(231,245,255,.8)';ctx.lineWidth=1.4;ctx.beginPath();
+     for(let j=0;j<15;j++)ctx.lineTo(W*(.69-.0038*j+.026*(drops[j][0]-.5)),H*j*.016);
+     ctx.stroke()
+    }
+    const count=Math.min(drops.length,Math.round((reduce?.matches?68:188)*amount*clamp(W*H/240000)));
+    for(let k=0;k<3;k++){
+     ctx.beginPath();ctx.lineWidth=(snow?1.1:.57)+k*(snow?.88:.28);ctx.lineCap='round';
+     ctx.globalAlpha=(snow?.43:.23)+k*(snow?.135:.055);
+     ctx.strokeStyle=snow?'#f0f8ff':day?'#e2effa':'#b9defe';
+     for(let i=k;i<count;i+=3){
+      const [a,b,c,h]=drops[i],drift=state.wind*.06;
+      const y=fract(b+age*(snow?.095+.13*c:.96+c*.73))*(H+24)-12;
+      const x=fract(a-age*(snow?.037:.13)+drift+Math.sin(age*(.56+c)+h*13)*(snow?.017:.001))*W;
+      const len=snow?.85+k*.42:6+k*3+v*2;
+      const dx=len*((snow?-.24:-.165)+.15*state.wind-.38*v*(1-rear)+rear*(x/W-.5)*v*1.96);
+      ctx.moveTo(x,y);ctx.lineTo(x+dx,y+len)
+     }
+     ctx.stroke()
+    }
+   }
+   ctx.globalAlpha=1;wheels(speed)
+  }finally{ctx.restore()}
+ }
+ return state
+})();
+
 const plans=[{"env":"ny","N":1020,"A":123,"Y":-0.726,"label":"I‑95","start":121.8,"name":"Первый газ","theme":"meadow","season":1,"index":0,"density":9},{"env":"metro","N":820,"A":131.409,"Y":-4.019,"label":"Сити","start":86.816,"name":"Четверть трубы","theme":"meadow","season":1,"index":1,"density":7},{"env":"arc","N":820,"A":142.48,"Y":-2.428,"label":"Медный вираж","start":133.152,"name":"Ступени и петля","theme":"desert","season":1,"index":2,"density":7},{"env":"saba","N":840,"A":87.498,"Y":-10.11,"label":"Ущелье","start":56.792,"name":"Узкие полки","theme":"desert","season":1,"index":3,"density":8},{"env":"river","N":860,"A":168.802,"Y":-13.258,"label":"Снежная река","start":128.969,"name":"Каньон","theme":"snow","season":1,"index":4,"density":8},{"env":"arc","N":830,"A":125.658,"Y":-10.661,"label":"Северная дуга","start":74.697,"name":"Пила","theme":"snow","season":1,"index":5,"density":8},{"env":"ny","N":920,"A":265.972,"Y":-25.99,"label":"Эстакада","start":212.471,"name":"Карниз","theme":"mud","season":1,"index":6,"density":9},{"env":"river","N":910,"A":234.82,"Y":-11.977,"label":"Скальный спуск","start":174.728,"name":"Обвал","theme":"mud","season":1,"index":7,"density":9},{"env":"river","N":980,"A":165.334,"Y":-13.045,"label":"Звёздный склон","start":120.011,"name":"Горный перевал","theme":"night","season":1,"index":8,"density":11},{"env":"kow","N":860,"A":229.252,"Y":-15.176,"label":"Гавань","start":188.02,"name":"Гравитация","theme":"meadow-mountain","season":1,"index":9,"density":9},{"env":"arc","N":920,"A":115.339,"Y":-0.83,"label":"Дюны","start":114.139,"name":"Барханы","theme":"desert","season":2,"index":0,"density":9},{"env":"saba","N":920,"A":187.999,"Y":-7.728,"label":"Мар-Саба","start":149.119,"name":"Сухое русло","theme":"desert","season":2,"index":1,"density":9},{"env":"river","N":980,"A":235.03,"Y":-0.347,"label":"Белый склон","start":184.328,"name":"Ледяные ступени","theme":"snow","season":2,"index":2,"density":10},{"env":"arc","N":870,"A":250.883,"Y":-9.776,"label":"Охра","start":221.712,"name":"Глиняный склон","theme":"mud","season":2,"index":3,"density":9},{"env":"ny","N":1010,"A":274.06,"Y":-23.817,"label":"Огни I‑95","start":244.63,"name":"Ночной каньон","theme":"night","season":2,"index":4,"density":11},{"env":"saba","N":910,"A":220.89,"Y":-16.079,"label":"Песчаная гряда","start":177.538,"name":"Столовые горы","theme":"desert","season":2,"index":5,"density":10},{"env":"river","N":1070,"A":181.466,"Y":-24.466,"label":"Снежный спуск","start":129.897,"name":"Лавина","theme":"snow","season":2,"index":6,"density":13},{"env":"river","N":910,"A":195.355,"Y":-0.148,"label":"Речная долина","start":156.813,"name":"Болото","theme":"mud","season":2,"index":7,"density":11},{"env":"kow","N":930,"A":333.221,"Y":-24.432,"label":"Гонконг","start":304.486,"name":"Фонари","theme":"night","season":2,"index":8,"density":11},{"env":"river","N":1050,"A":363.351,"Y":-24.907,"label":"Верхняя дорога","start":330.141,"name":"Перевал ветров","theme":"snow","season":2,"index":9,"density":14},{"env":"metro","N":1100,"A":232.417,"Y":-24.447,"label":"Полночный город","start":179.815,"name":"Полночь","theme":"night","season":3,"index":0,"density":13},{"env":"saba","N":1000,"A":341.84,"Y":-30.656,"label":"Мираж","start":289.514,"name":"Миражи","theme":"desert","season":3,"index":1,"density":12},{"env":"river","N":1110,"A":230.437,"Y":-16.541,"label":"Ледяная река","start":186.86,"name":"Ледник","theme":"snow","season":3,"index":2,"density":14},{"env":"ny","N":1120,"A":348.183,"Y":-22.994,"label":"Мокрый мост","start":337.84,"name":"Трясина","theme":"mud","season":3,"index":3,"density":14},{"env":"arc","N":990,"A":333.239,"Y":-21.261,"label":"Жаркий вираж","start":288.32,"name":"Скорпион","theme":"desert","season":3,"index":4,"density":13},{"env":"metro","N":1040,"A":389.47,"Y":-34.204,"label":"Чёрный квартал","start":347.121,"name":"Затмение","theme":"night","season":3,"index":5,"density":14},{"env":"river","N":1150,"A":381.15,"Y":-17.351,"label":"Горное озеро","start":337.952,"name":"Сераки","theme":"snow","season":3,"index":6,"density":16},{"env":"arc","N":940,"A":229.658,"Y":-30.463,"label":"Крутой съезд","start":184.664,"name":"Оползень","theme":"mud","season":3,"index":7,"density":13},{"env":"saba","N":970,"A":330.916,"Y":-27.143,"label":"Красные скалы","start":320.098,"name":"Пекло","theme":"desert","season":3,"index":8,"density":14},{"env":"kow","N":1000,"A":403.233,"Y":-45.82,"label":"Неоновый порт","start":376.02,"name":"Чёрная гравитация","theme":"night","season":3,"index":9,"density":14}];
 const byLevel=new Map();
 const tourSet=SETS.find(s=>s.season===4);if(tourSet)for(const def of tourSet.levels)plans.push(def.highway);
@@ -313,7 +433,7 @@ function roadSigns(exit){
 // Long, camera-relative road. Keep the same lane coordinates for the tyres, cars and gates.
 const xlUrban=['ny','kow','metro'].includes(env),xlPort=env==='kow',xlAlps=env==='river';
 const xlHaze=night?xlAlps?[.17,.28,.42]:xlPort?[.235,.18,.34]:[.135,.203,.337]:sand?[.978,.784,.578]:snow?[.74,.843,.913]:xlPort?[.988,.748,.55]:[.823,.859,.909];
-const xlU={mist:{value:new T.Vector3(...xlHaze)},dark:{value:+night},odometer:{value:0},driver:{value:0},sunset:{value:+(xlPort||sand)},cold:{value:+snow},dry:{value:+sand},mountain:{value:+xlAlps},urban:{value:+xlUrban}};
+const xlU={weather:{value:new T.Vector3()},mist:{value:new T.Vector3(...xlHaze)},dark:{value:+night},odometer:{value:0},driver:{value:0},sunset:{value:+(xlPort||sand)},cold:{value:+snow},dry:{value:+sand},mountain:{value:+xlAlps},urban:{value:+xlUrban}};
 const xlChunks=[],xlKit=new T.Group();
 const xlAmp=env==='metro'?6:env==='ny'?8.5:sand?21:xlAlps?16:13;
 function axisX(t){return xlAmp*(Math.sin(t*.0113+index*.73)+.47*Math.sin(t*.0171-index)+.18*Math.sin(t*.023+2.1*index))}
@@ -322,6 +442,8 @@ function xyz(x,y,t){
  let k=axisSlope(t),w=x/Math.sqrt(1+k*k);return [axisX(t)+w,y,-t+w*k]
 }
 function xlPosition(d){
+ const weather=window.tcWeather;
+ xlU.weather.value.set(weather.wet,weather.snow,weather.flash);
  xlU.odometer.value=d;xlU.driver.value=offset;
  for(const c of xlChunks){
   c.visible=c.userData.end>d-32&&c.userData.start<d+244;
@@ -338,7 +460,7 @@ function xlSky(){
  Object.assign(mat.uniforms,xlU);
  mat.uniforms.yaw??={value:0};mat.uniforms.vista??={value:null};mat.uniforms.ready??={value:0};
  mat.fragmentShader=`
- varying vec3 dir;uniform vec3 mist;uniform float dark,sunset,mountain,cold,dry,ready,yaw;uniform sampler2D vista;
+ varying vec3 dir;uniform vec3 mist,weather;uniform float dark,sunset,mountain,cold,dry,ready,yaw;uniform sampler2D vista;
  float rand(vec2 p){vec3 a=fract(vec3(p.xyx)*.1031);a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}
  float n(vec2 p){vec2 f=fract(p),i=floor(p);f=f*f*(3.-2.*f);
  return mix(mix(rand(i),rand(i+vec2(1.,0)),f.x),mix(rand(i+vec2(0,1.)),rand(i+1.),f.x),f.y);}
@@ -361,6 +483,9 @@ function xlSky(){
  float r=length(delta);
  c+=vec3(.99,.615,.27)*(exp(-r*5.1)*.64+exp(-r*19.)*.66+.61*(1.-smoothstep(.023,.026,r)))*(1.-dark);
  c+=vec3(.29,.47,.7)*(.76*(1.-smoothstep(.026,.029,r))+exp(-r*9.)*.26)*dark*mountain;
+ c=mix(c,vec3(.238,.327,.43)+f*.31,weather.x*(.67-.49*dark));
+ c=mix(c,vec3(.686,.765,.855)+f*.143,weather.y*.57);
+ c+=vec3(.15,.19,.235)*weather.z;
  gl_FragColor=vec4(mix(mist,c,smoothstep(-.062,.011,v.y)),1.);
  }`;mat.needsUpdate=true;
 }
@@ -388,7 +513,7 @@ const xlVert=`varying vec3 local;varying vec2 st;varying float dist;void main(){
 function xlSurface(){
  const mat=new T.ShaderMaterial({extensions:{derivatives:true},side:T.DoubleSide,uniforms:{...xlU,aggregate:{value:xlGrain()}},
  vertexShader:xlVert,
- fragmentShader:`uniform vec3 mist;uniform sampler2D aggregate;uniform float dark,odometer,driver,sunset,cold,dry,mountain,urban;
+ fragmentShader:`uniform vec3 mist,weather;uniform sampler2D aggregate;uniform float dark,odometer,driver,sunset,cold,dry,mountain,urban;
  varying vec3 local;varying vec2 st;varying float dist;
  void main(){
   float x=st.x,t=st.y,ax=abs(x),g=t-odometer;
@@ -435,6 +560,14 @@ function xlSurface(){
    c+=vec3(1.,.75,.414)*(.07+.12*sunset)*spec*exp(-abs(x+2.7)*.123)*(1.24-track*.33);
    c=mix(c,vec3(.785,.84,.93)+grain*.29,cold*.92*smoothstep(5.5,6.9,ax+a.g*.54));
   }
+  float pools=smoothstep(.39,.78,m*.65+a.g*.35);
+  float rainWet=weather.x*(.38+.62*pools);
+  c*=1.-rainWet*.24*(1.-stripes);
+  float ribbon=exp(-abs(ax-4.28)*1.54);
+  vec3 shine=mix(vec3(.22,.33,.48),mix(vec3(.17,.51,.91),vec3(.81,.37,.11),step(0.,x)),dark);
+  c+=rainWet*shine*(.19+.79*ribbon)*(.27+spec)*(.56+a.g);
+  c+=weather.z*vec3(.074,.095,.123)*spec;
+  c=mix(c,vec3(.724,.793,.865)+grain*.15,weather.y*(1.-track)*smoothstep(4.2,6.32,ax+a.g)*.66);
   gl_FragColor=vec4(mix(c,mist,smoothstep(54.,253.,dist)),1.);
  }`});
  return mat
@@ -919,7 +1052,7 @@ function renderStage(args,scene,view,d,shift){
  try{
   if(!onRoad){
    view.position.x=cx;terrain.position.x=shift;
-   r.render(scene,view);return
+   r.render(scene,view);window.tcWeather.camera(view);return
   }
   terrain.visible=nearGate<25;terrain.position.x=shift;view.position.x=cx;
   positionRoad(d);
@@ -940,7 +1073,7 @@ function renderStage(args,scene,view,d,shift){
   shade.visible=nearGate>0;shade.material.opacity=.39*ease(nearGate/1.8);shade.position.set(travel+.05,ground+.024,-d);shade.rotation.x=-Math.PI/2+pitch;
   r.render(S,city);
   r.autoClear=false;r.clearDepth();scene.background=null;
-  if(nearGate<24){r.render(scene,view);return}
+  if(nearGate<24){r.render(scene,view);window.tcWeather.camera(view,0,d>=0&&d<N);return}
   // Same rig and wheels in both passes. Move the viewpoint into the original physics coordinate system.
   roadToGame.makeTranslation(A+d,Y,0);
   roadToGame.multiply(temp.makeRotationX(-sideSpeed*.05*orbit));
@@ -951,7 +1084,7 @@ function renderStage(args,scene,view,d,shift){
   riderView.copy(city);bikeToGame.decompose(riderView.position,riderView.quaternion,riderView.scale);
   riderView.updateMatrixWorld(true);
   window.tcArcade?.highway(roadToGame,A,N,wheelAt,d,orbit,travel);
-  r.render(scene,riderView);
+  r.render(scene,riderView);window.tcWeather.camera(riderView,orbit,true);
  }finally{
   terrain.visible=wasVisible;terrain.position.copy(pos);view.position.x=vx;
   if(sign?.parent)scene.remove(sign);

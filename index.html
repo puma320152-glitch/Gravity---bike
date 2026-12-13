@@ -102,12 +102,12 @@
 <canvas id="gl"></canvas>
 <canvas id="game"></canvas>
 <!-- PWA: регистрация service worker (офлайн-режим) -->
-<script src="game.js?v=994roads"></script>
-<script src="campaign-roads-v1.js?v=994roads"></script>
+<script src="game.js?v=995weather"></script>
+<script src="campaign-roads-v1.js?v=995weather"></script>
 <script>
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
   window.addEventListener('load', function () {
-    (function(){ var had = !!navigator.serviceWorker.controller; navigator.serviceWorker.addEventListener('controllerchange', function () { try { if (had && !sessionStorage.getItem('gd_sw_reload_994roads')) { sessionStorage.setItem('gd_sw_reload_994roads', '1'); location.reload(); } } catch (e) {} }); })(); navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(function (reg) { try { reg.update().catch(function () {}); } catch (e) {} }).catch(function (e) { console.warn('SW не зарегистрирован:', e); });
+    (function(){ var had = !!navigator.serviceWorker.controller; navigator.serviceWorker.addEventListener('controllerchange', function () { try { if (had && !sessionStorage.getItem('gd_sw_reload_995weather')) { sessionStorage.setItem('gd_sw_reload_995weather', '1'); location.reload(); } } catch (e) {} }); })(); navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(function (reg) { try { reg.update().catch(function () {}); } catch (e) {} }).catch(function (e) { console.warn('SW не зарегистрирован:', e); });
   });
 }
 </script>

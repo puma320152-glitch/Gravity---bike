@@ -7193,12 +7193,14 @@ const R3 = (function () {
 })();
 
 function draw() {
+  window.tcWeather?.begin();
   uiBtns.length = 0;
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   ctx.clearRect(0, 0, W, H);
   if (R3.ok) R3.render();
   else { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H); drawTerrain(); drawBike(mode !== 'crash'); if (mode === 'crash') drawRagdoll(); }
   if (mode !== 'menu') {
+    window.tcWeather?.draw();
     drawHUD();
     if (ctlActive()) drawControls();
   }
