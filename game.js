@@ -514,15 +514,22 @@ window.__GD_SFX7={"meta":{"bike_brake_squeal":{"gain":0.5,"loop":false,"loopEnd"
       riff.start();
     }).catch(function () { riffBuffer = null; fallback(); });
   }
+  // Keep one HTMLAudioElement for iOS. Loop the entire season library in Endless.
+  var endlessSong=1, playlistMode=false, playlistFailures=0, playlistRetry=0;
+  function inEndless(){return music.playing && mode!=='menu' && SETS[setIdx]?.gdfHidden==='endless'}
   function syncSong() {
-    var target = 0;
+    var target = 0, queue=false;
     try {
       if (music.playing && mode === 'menu') target = -1;
+      else if (inEndless()) { queue=true;target=endlessSong; }
       else if (music.playing && mode !== 'menu' && setIdx === 1 && lvl >= 0 && lvl < 10) target = lvl+1;
       else if (music.playing && mode !== 'menu' && setIdx === 2 && lvl >= 0 && lvl < 10) target = lvl+11;
       else if (music.playing && mode !== 'menu' && setIdx === 3 && lvl >= 0 && lvl < 10) target = lvl+21;
     } catch (_) {}
-    if (target === selectedSong) return !!target && blockedSong !== target;
+    if(target===selectedSong&&playlistMode===queue)return queue||!!target&&blockedSong!==target;
+    clearTimeout(playlistRetry);
+    if(!queue)playlistFailures=0;
+    playlistMode=queue;
     selectedSong = target; blockedSong = 0; gestureRetry = false;
     fadeRiff();
     if (soundtrack) soundtrack.pause();
@@ -530,6 +537,14 @@ window.__GD_SFX7={"meta":{"bike_brake_squeal":{"gain":0.5,"loop":false,"loopEnd"
     function fallback(error) {
       if (target !== selectedSong) return;
       gestureRetry = !!error && error.name === 'NotAllowedError';
+      if(queue&&!gestureRetry){
+        if(playlistRetry)return;
+        playlistRetry=setTimeout(function(){
+          playlistRetry=0;
+          if(!playlistMode||!inEndless()||selectedSong!==target)return;
+          endlessSong=target%30+1;syncSong()
+        },++playlistFailures>=3?10000:650);
+      }
       blockedSong = target;
       music.nextTime = now()+.05;
     }
@@ -542,6 +557,12 @@ window.__GD_SFX7={"meta":{"bike_brake_squeal":{"gain":0.5,"loop":false,"loopEnd"
         mediaNode.connect(buses.music);
       }
       if (!mediaNode) { fallback(); return false; }
+      soundtrack.loop=!queue;
+      soundtrack.onplaying=function(){playlistFailures=0};
+      soundtrack.onended=queue?function(){
+        if(!playlistMode||selectedSong!==target||!inEndless())return;
+        endlessSong=target%30+1;syncSong()
+      }:null;
       soundtrack.onerror = fallback;
       soundtrack.src = './music/' + String(target).padStart(2,'0') + '.mp3?v=cuts30';
       var play = soundtrack.play();
@@ -550,7 +571,7 @@ window.__GD_SFX7={"meta":{"bike_brake_squeal":{"gain":0.5,"loop":false,"loopEnd"
     } catch (_) { fallback(); return false; }
   }
   function musicTick() {
-    if (!music.playing || !ready() || syncSong()) return;
+    if (!music.playing || !ready() || syncSong() || playlistMode) return;
     // планируем всё, что попадает в ближайшие 150 мс
     while (music.nextTime < now() + 0.15) {
       scheduleStep(music.step, music.nextTime);
@@ -8732,7 +8753,7 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
     const hOk = safe(() => gdHaptics.isSupported(), false), hOn = safe(() => gdHaptics.isEnabled(), false);
     row('vibrate', 'Вибрация', hOk ? 'приземления, аварии, финиш' : 'не поддерживается этим браузером (iPhone)', '', hOn && hOk, () => { if (hOn) safe(() => gdHaptics.disable()); else { safe(() => gdHaptics.enable()); safe(() => gdHaptics.finish()); } openSettings(); });
     // v8: качество графики и диагностика
-    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · Студия Ворон · v9.5.4 · AT4</small></div>`);
+    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · Студия Ворон · v9.5.5 · AT4</small></div>`);
     let vtm = null; const vOn = () => { vtm = setTimeout(() => { vtm = null; const on = !LSg('gdv6:unlockAll', false); LSs('gdv6:unlockAll', on); pop(on ? 'Режим тестера: всё открыто' : 'Режим тестера выключен', on ? '#7dff7d' : '#ffd166'); setTimeout(() => location.reload(), 900); }, 10000); }, vOff = () => { if (vtm) { clearTimeout(vtm); vtm = null; } };
     vr.addEventListener('pointerdown', vOn); ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => vr.addEventListener(ev, vOff)); c.append(vr); }
     { const cur = safe(() => R3.preset, 'auto'), names = [['auto', 'Авто'], ['high', 'Высокое'], ['med', 'Среднее'], ['low', 'Низкое']];
@@ -14658,26 +14679,25 @@ window.firstGasMaster = (() => {
       p.scale.set(160*k,120*k,1);p.visible=true;
       p.material.color.setRGB(...(night?[.66,.75,.89]:[.69,.69,.69]));
     }
-    show(6,6.6,0);
-    show(0,end-3.2,.36,true);
+    // Wildlife only. No marshals, walkers or waving robot.
     const wet=LEVELS[lvl].theme==='mud',desert=LEVELS[lvl].theme==='desert'||(generated&&biome===10);
-    const roles=night?[5,7,1,0,5,8]:wet?[4,3,8,7,4,1]:desert?[0,8,7,1,2,8]:[8,1,7,2,0,4];
+    const roles=night?[5,1,2,5,3,4]:wet?[4,3,2,4,1,3]:desert?[2,1,3,1,2,4]:[1,2,4,3,1,2];
     for(let i=Math.max(0,Math.floor((cx-width/2-39)/29));i<=(cx+width/2-15)/29;i++){
       const phase=((i*137+seed*53)%101)/101;
       const anchor=24+i*29+phase*6;
       if(anchor>end-10)continue;
       let id=roles[(i+seed)%roles.length];
       const slope=Math.abs(ground(anchor+1.6)-ground(anchor-1.6));
-      if(slope>2.2)id=night?5:7;
+      if(slope>2.2){if(!night)continue;id=5}
       const t=clock+phase*8;
       if(id===5){show(5,anchor+2.4*Math.sin(t),phase,false,1,2.25+.36*Math.sin(t*3));continue;}
-      if(id===7||id===0||id===3){show(id,anchor,phase,id===0);continue;}
-      const d=(t*(id===1?2.45:id===8?1.25:.94))%12,back=d>6;
+      if(id===3){show(id,anchor,phase);continue;}
+      const d=(t*(id===1?2.45:id===2?1.45:.94))%12,back=d>6;
       const x=anchor+3-Math.abs(6-d);
       show(id,x,phase,back);
-      if(quality>.5 && (id===8||id===4)){
+      if(quality>.5 && id===4){
         const dx=-1.24;
-        show(id===8?2:4,x+dx,phase+.28,back,id===8?.92:.71);
+        show(4,x+dx,phase+.28,back,.71);
       }
     }
     for(let i=used;i<actors.length;i++)actors[i].visible=false;
