@@ -1074,7 +1074,7 @@ function renderStage(args,scene,view,d,shift){
   const targetX=mix(cx-A,d+1.55,orbit),targetY=mix(view.position.y-Y,1.03+pitch*1.5,orbit);
   const raise=mix(targetY+1.17,shot?(shot.angle?3.65:1.52):2.25+orbit*.8,lift);
   city.aspect=a;city.near=Math.max(.16,radius-6.45);city.far=750;
-  city.fov=2*Math.atan(mix(h,shot?5.9-shot.push*.85:7.3+v*.02,orbit)*.5/radius)*180/Math.PI;
+  city.fov=2*Math.atan(mix(h,shot?5.9-shot.push*.85:7.3+v*.02-2.1*(window.tcArrival||0),orbit)*.5/radius)*180/Math.PI;
   city.updateProjectionMatrix();
   city.position.set(travel*.86+Math.cos(bend)*radius,ground+raise,-targetX+Math.sin(bend)*radius);
   city.lookAt(travel*.86,ground+targetY,-targetX);
