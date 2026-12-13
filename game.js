@@ -7031,8 +7031,8 @@ const R3 = (function () {
     if (photoMesh) { photoMesh.position.set(camera.position.x, camera.position.y - 430 * Math.tan(SKY_DROP), camera.position.z); photoMesh.rotation.y = -camera.position.x * 0.0007; }
     if (closeup) { camera.position.set(bx + closeup[0], by + closeup[1], closeup[2]); camera.lookAt(bx + (closeup[3] || 0.1), by + 0.3, 0); sun.position.set(bx - 3, by + 8, 7); sun.target.position.set(bx, by, 0); }
     if (window.__rcHook) { try { window.__rcHook({ scene, camera, M, dt, bikeG, bikeParts: __rcBikeParts, riderParts: __rcRiderParts }); } catch (e) { if (!window.__rcHookErr) { window.__rcHookErr = String(e); console.error('v7_rc hook', e); } } }   // v7_rc
-    if ((setIdx === 1 || setIdx === 2 || (setIdx === 3 && lvl < 10)) && lvl >= 0 && lvl < 10 && !closeup && window.firstGasMaster &&
-      window.firstGasMaster({ scene, renderer, camera, camLook, trackG, skyMesh, skyGroup, photoMesh, camPos })) return;
+    if (LEVELS[lvl] != null && !closeup && window.firstGasMaster &&
+      window.firstGasMaster({ scene, renderer, camera, camLook, trackG, skyMesh, skyGroup, photoMesh, camPos,ground:hY,xs:TX,ys:TYY,quality:qualityScale })) return;
     renderer.render(scene, camera);
   }
   let closeup = null;
@@ -7060,7 +7060,7 @@ const CRASH_AUTO = 4.5;          // авто-перезапуск после а�
 function loop(now) {
   let dt = (now - last) / 1000; last = now;
   if (dt > 0.1) dt = 0.1;                                 // защита от скачков после сворачивания вкладки
-  const loadingTrack = window.firstGasLoading?.(R3.ok && (setIdx === 1 || setIdx === 2 || (setIdx === 3 && lvl < 10)) && lvl >= 0 && lvl < 10);
+  const loadingTrack = window.firstGasLoading?.(R3.ok && LEVELS[lvl] != null);
   const inp = readInput();
   if (!loadingTrack && mode !== 'menu' && !paused) {
     acc += dt;
@@ -8675,7 +8675,7 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
     const hOk = safe(() => gdHaptics.isSupported(), false), hOn = safe(() => gdHaptics.isEnabled(), false);
     row('vibrate', 'Вибрация', hOk ? 'приземления, аварии, финиш' : 'не поддерживается этим браузером (iPhone)', '', hOn && hOk, () => { if (hOn) safe(() => gdHaptics.disable()); else { safe(() => gdHaptics.enable()); safe(() => gdHaptics.finish()); } openSettings(); });
     // v8: качество графики и диагностика
-    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · Студия Ворон · v9.4.2 · AT4</small></div>`);
+    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · Студия Ворон · v9.5.0 · AT4</small></div>`);
     let vtm = null; const vOn = () => { vtm = setTimeout(() => { vtm = null; const on = !LSg('gdv6:unlockAll', false); LSs('gdv6:unlockAll', on); pop(on ? 'Режим тестера: всё открыто' : 'Режим тестера выключен', on ? '#7dff7d' : '#ffd166'); setTimeout(() => location.reload(), 900); }, 10000); }, vOff = () => { if (vtm) { clearTimeout(vtm); vtm = null; } };
     vr.addEventListener('pointerdown', vOn); ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => vr.addEventListener(ev, vOff)); c.append(vr); }
     { const cur = safe(() => R3.preset, 'auto'), names = [['auto', 'Авто'], ['high', 'Высокое'], ['med', 'Среднее'], ['low', 'Низкое']];
@@ -14326,6 +14326,119 @@ window.firstGasMaster = (() => {
   const indexAt = x => Math.max(0, Math.min(course.tiles.length-1, Math.floor((x + 16) / 42)));
   let failed = false, lastUse = 0, timer = 0;
   let cover = null, since = 0, entering = true;
+  // Animated roadside cast. One shared sheet, bounded pool, no colliders or input handlers.
+  const visitors = new T.Group(), actors = [];
+  group.add(visitors);
+  let atlas, clock=0, lastTick=0;
+  const heights=[1.52,.82,.64,1.19,.48,.54,1.46,1.46,1.48];
+  const foot=[105,105,105,105,105,105,110,110,110];
+  const pixels=[81,51,68,68,68,68,88,88,88];
+  function paint(plane,u,v,w,h,flip){
+    const uv=plane.geometry.attributes.uv, a=flip?u+w:u,b=flip?u:u+w;
+    uv.setXY(0,a,1-v);uv.setXY(1,b,1-v);uv.setXY(2,a,1-v-h);uv.setXY(3,b,1-v-h);
+    uv.needsUpdate=true;
+  }
+  function billboard(map,order){
+    const p=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map,transparent:true,depthWrite:false,fog:false,toneMapped:false}));
+    p.renderOrder=order;return p;
+  }
+  function roadside(cx,width,ground,quality,end,seed){
+    if(!atlas){
+      atlas=loader.load('./living/cast.webp',m=>{m.encoding=T.sRGBEncoding;m.minFilter=T.LinearFilter;m.generateMipmaps=false;},undefined,()=>{const bad=atlas;setTimeout(()=>{if(atlas===bad){bad.dispose();atlas=null;}},15000)});
+    }
+    const now=performance.now();
+    if(!paused)clock+=Math.min(.08,(now-lastTick)/1000);
+    lastTick=now;
+    visitors.visible=!!atlas.image;
+    if(!visitors.visible)return;
+    let used=0;
+    const night=LEVELS[lvl].theme==='night'||(generated&&biome===20);
+    function show(id,x,phase,flip=false,size=1,air=0){
+      if(Math.abs(cx-x)>width/2+2)return;
+      if(used===actors.length){
+        const p=billboard(atlas,-1900);visitors.add(p);actors.push(p);
+      }
+      const p=actors[used++], k=heights[id]*size/pixels[id];
+      const frame=Math.floor((clock*([.55,1.4,1.5,.78,1.42,1.65,.72,.64,.94][id])+phase)*12)%12;
+      paint(p,frame/12,id/9,1/12,1/9,flip);
+      p.position.set(x,ground(x)+.08+(foot[id]-60)*k+air,-2.1);
+      p.scale.set(160*k,120*k,1);p.visible=true;
+      p.material.color.setRGB(...(night?[.66,.75,.89]:[.69,.69,.69]));
+    }
+    show(6,6.6,0);
+    show(0,end-3.2,.36,true);
+    const wet=LEVELS[lvl].theme==='mud',desert=LEVELS[lvl].theme==='desert'||(generated&&biome===10);
+    const roles=night?[5,7,1,0,5,8]:wet?[4,3,8,7,4,1]:desert?[0,8,7,1,2,8]:[8,1,7,2,0,4];
+    for(let i=Math.max(0,Math.floor((cx-width/2-39)/29));i<=(cx+width/2-15)/29;i++){
+      const phase=((i*137+seed*53)%101)/101;
+      const anchor=24+i*29+phase*6;
+      if(anchor>end-10)continue;
+      let id=roles[(i+seed)%roles.length];
+      const slope=Math.abs(ground(anchor+1.6)-ground(anchor-1.6));
+      if(slope>2.2)id=night?5:7;
+      const t=clock+phase*8;
+      if(id===5){show(5,anchor+2.4*Math.sin(t),phase,false,1,2.25+.36*Math.sin(t*3));continue;}
+      if(id===7||id===0||id===3){show(id,anchor,phase,id===0);continue;}
+      const d=(t*(id===1?2.45:id===8?1.25:.94))%12,back=d>6;
+      const x=anchor+3-Math.abs(6-d);
+      show(id,x,phase,back);
+      if(quality>.5 && (id===8||id===4)){
+        const dx=-1.24;
+        show(id===8?2:4,x+dx,phase+.28,back,id===8?.92:.71);
+      }
+    }
+    for(let i=used;i<actors.length;i++)actors[i].visible=false;
+  }
+  let generated=false,biome=1,route=null;
+  // Wrap the baked shoulder over the exact vertices of today's procedural track.
+  function ribbon(xs,ys){
+    const pos=[],uv=[],ids=[],period=1920/72;
+    function column(x,y,u){
+      pos.push(x,y+6/72,-4,x,y-1018/72,-4,x,y-110,-4);
+      uv.push(u,1,u,0,u,0);
+    }
+    for(let i=1;i<xs.length;i++){
+      const a=xs[i-1],b=xs[i];if(b<=a)continue;
+      for(let x=a;x<b;){
+        const tile=Math.floor(x/period+1e-7),stop=Math.min(b,(tile+1)*period);
+        const first=pos.length/3;
+        for(const t of [x,stop])column(t,ys[i-1]+(ys[i]-ys[i-1])*((t-a)/(b-a)),Math.max(0,Math.min(1,t/period-tile)));
+        for(let j=first;j<first+2;j++)ids.push(j,j+1,j+3,j+3,j+1,j+4);
+        x=stop;
+      }
+    }
+    const geo=new T.BufferGeometry();
+    geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+    geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(ids);return geo;
+  }
+  function scenic(cx,width,ground,xs,ys){
+    lastUse=performance.now();if(!timer)timer=setTimeout(idle,6000);
+    const bg=request(valley).mesh,road=request('road'+biome).mesh;
+    const trees=request('grove'+biome).mesh;
+    if(!bg||!road)return null;
+    if(road.userData.path!==xs){
+      road.geometry.dispose();road.geometry=ribbon(xs,ys);road.userData.path=xs;
+    }
+    road.visible=bg.visible=true;
+    if(trees){
+      const w=biome===10?6:biome===4?10:13;
+      const start=biome===10?22:biome===4?5.5:0;
+      paint(trees,start*36/1024,0,w*36/1024,1,false);
+      for(let j=0;j<4;j++){
+        if(!trees.children[j]){
+          const p=new T.Mesh(trees.geometry,trees.material);p.renderOrder=-2050;trees.add(p);
+        }
+        const i=Math.floor(cx/18)+j-1;
+        const x=i*18+7+3*Math.sin(i*31);
+        const p=trees.children[j],s=.8+.19*Math.cos(i*7.2);
+        p.position.set(x,Math.min(ground(x),ground(x-w*s*.36),ground(x+w*s*.36))+5.33*s-.38,-6);
+        p.scale.set((i%2?-1:1)*w*s,10.66*s,1);
+      }
+      trees.layers.set(1);
+      trees.visible=true;
+    }
+    return bg;
+  }
   function reveal() {
     cover?.remove();
     cover = null;
@@ -14333,10 +14446,15 @@ window.firstGasMaster = (() => {
   }
   window.firstGasLoading = active => {
     if (!active) { failed=false; unavailable.clear(); entering = true; reveal(); return false; }
-    const courseIndex = (setIdx - 1) * 10 + lvl;
-    if (current !== courseIndex) {
+    const custom = !SETS[setIdx].season || lvl>=10;
+    const courseIndex = custom ? 30 : (setIdx-1)*10+lvl;
+    if (current !== courseIndex || (custom && route!==LEVELS[lvl])) {
       release(); reveal(); unavailable.clear();
-      current = courseIndex; course = courses[current]; failed = false; entering = true;
+      current = courseIndex; generated=custom; route=LEVELS[lvl];
+      const kind=SETS[setIdx].gdfHidden;
+      biome=kind==='endless'?1:kind==='daily'?({snow:4,night:20,desert:10}[route.theme]||1):[1,10,4,20][lvl%4];
+      course = courses[custom?biome:current];
+      if(custom&&route.theme==="mud")course=courses[17]; failed = false; entering = true;
     }
     if(mode==='menu'){
       if(cover)reveal();
@@ -14362,7 +14480,7 @@ window.firstGasMaster = (() => {
         <path fill="#102f3e" d="M0 128L116 193 198 144 278 200 426 251 611 212 684 163 731 187 900 100V320H0Z"/>
         <path fill="#071725" d="M0 192L126 252 242 236 365 283 583 271 721 225 768 245 900 163V320H0Z"/>
       </svg>
-      <div style="color:#ffc168;font:800 clamp(10px,3vmin,14px) system-ui;letter-spacing:.2em;margin-bottom:3vmin">СЕЗОН 0${setIdx}　/　ЭТАП ${String(lvl+1).padStart(2,'0')}</div>
+      <div style="color:#ffc168;font:800 clamp(10px,3vmin,14px) system-ui;letter-spacing:.2em;margin-bottom:3vmin">${generated?SETS[setIdx].name.toUpperCase():"СЕЗОН 0"+setIdx+"　/　ЭТАП "+String(lvl+1).padStart(2,"0")}</div>
       <svg aria-hidden="true" class="tcRotor" viewBox="-60 -60 120 120" fill="none">
         <circle r="50" stroke="#060e17" stroke-width="13"/><circle r="55" stroke="#111f2c" stroke-width="7" stroke-dasharray="6 2.64"/>
         <circle r="47" stroke="#425b6b" stroke-width="1.5"/><circle r="41" stroke="#ff9b29" stroke-width="5"/><circle r="38" stroke="#ffe4ba" stroke-width="1.3"/>
@@ -14393,7 +14511,7 @@ window.firstGasMaster = (() => {
   function idle() {
     const left = lastUse + 6000 - performance.now();
     // A suspended phone tab can go seconds without animation frames mid-race.
-    if (!failed && mode !== 'menu' && (setIdx === 1 || setIdx === 2 || (setIdx === 3 && lvl < 10)) && lvl >= 0 && lvl < 10) timer = setTimeout(idle, 6000);
+    if (!failed && mode !== 'menu' && LEVELS[lvl] != null) timer = setTimeout(idle, 6000);
     else if (left > 0) timer = setTimeout(idle, Math.ceil(left));
     else { release(); timer = 0; }
   }
@@ -14408,7 +14526,7 @@ window.firstGasMaster = (() => {
       else {entry.retry=true;entry.start=performance.now()}
     }
     const index = Number(key.split(hd ? 'master72-' : 'bank')[1]);
-    loader.load(course.folder + key + '.webp', map => {
+    loader.load((generated&&!bg?'./living/':course.folder) + key + '.webp', map => {
       if (cache.get(key) !== entry) { map.dispose(); return; }
       if (hd && (map.image.width !== 3040 || map.image.height !== course.tiles[index][1]*72)) {
         map.dispose(); error(); return;
@@ -14418,14 +14536,14 @@ window.firstGasMaster = (() => {
       map.minFilter = map.magFilter = T.LinearFilter;
       const mat = new T.MeshBasicMaterial({map, transparent: !bg, depthWrite: false, fog: false, toneMapped: false});
       const geo = new T.PlaneGeometry(1, 1);
-      if (!bg && (hd || current > 0)) {
+      if (!generated && !bg && (hd || current > 0)) {
         // Crop the guard pixels in UV space, never stretch them over the track.
         map.offset.x = 8 / 3040;
         map.repeat.x = 3024 / 3040;
       }
       const plane = new T.Mesh(geo, mat);
       plane.renderOrder = bg ? -2100 : -2000;
-      if (!bg) {
+      if (!generated && !bg) {
         const metres = hd || current > 0 ? 42 : 84;
         const [altitude, span] = course.tiles[index];
         plane.scale.set(metres, span / Math.cos(Math.PI / 45), 1);
@@ -14479,7 +14597,7 @@ window.firstGasMaster = (() => {
     }
     return complete ? bg.mesh : null;
   }
-  return ({scene,renderer,camera,camLook,trackG,skyMesh,skyGroup,photoMesh,camPos}) => {
+  return ({scene,renderer,camera,camLook,trackG,skyMesh,skyGroup,photoMesh,camPos,ground,xs,ys,quality}) => {
     if (failed || renderer.capabilities.maxTextureSize < (current===0?3024:2048)) {
       reveal();
       return false;
@@ -14492,21 +14610,22 @@ window.firstGasMaster = (() => {
       const width = 2 / (1 / classicWidth + 1 / wideWidth);
       const offsetY = width * (.075 / classicWidth + .39 / wideWidth);
       const height = width / a;
-      const cx = Math.min(42*course.tiles.length-16-width/2,Math.max(width/2-16,camLook.x+camera.position.x-camPos.x+(mode==="menu" && a>1 ? width*.105 : 0)));
+      const cx = Math.min(generated?Infinity:42*course.tiles.length-16-width/2,Math.max(width/2-16,camLook.x+camera.position.x-camPos.x+(mode==="menu" && a>1 ? width*.105 : 0)));
       const cy = Math.max(current===0 ? height/2-12.45 : -Infinity,camLook.y+offsetY+camera.position.y-camPos.y);
       view.position.set(cx, cy, 16);
       view.left = -width / 2; view.right = width / 2;
       view.top = height / 2; view.bottom = -height / 2;
       view.updateProjectionMatrix();
-      const bg = prepare(cx, width, preferHD && renderer.capabilities.maxTextureSize >= Math.max(3040, ...course.tiles.map(t => t[1]*72)));
+      const bg = generated?scenic(cx,width,ground,xs,ys):prepare(cx, width, preferHD && renderer.capabilities.maxTextureSize >= Math.max(3040, ...course.tiles.map(t => t[1]*72)));
       // During cold start keep the opaque cover until the selected bank is drawn.
       if (!bg || (mode!=='menu' && window.tcReady===false)) { if(mode==='menu')return true; if(!cover){entering=true;window.firstGasLoading(true)}return true; }
       const span = Math.max(1.36 * width, 2.12 * height);
       bg.scale.set(span, span / 2, 1);
-      bg.position.set(cx + (.5 - Math.max(0, Math.min(1, cx / (current === 0 ? 300 : course.end)))) * (span - width) * .95,
+      bg.position.set(cx + (.5 - Math.max(0, Math.min(1, (generated ? .5-.48*Math.cos(cx/52) : cx / (current === 0 ? 300 : course.end))))) * (span - width) * .95,
         cy - (current === 0 ? Math.min(.02 * height, .08 * cy) : .02 * height), -9);
       hidden = [trackG, skyMesh, skyGroup, photoMesh].filter(o => o && o.visible);
       for (const o of hidden) o.visible = false;
+      roadside(cx,width,ground,quality,finishX/PX_PER_M,generated?biome:current);
       scene.add(group);
       renderer.render(scene, view);
       reveal();
