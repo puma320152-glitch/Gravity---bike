@@ -14,6 +14,7 @@ const ASSETS = [
   './icons/icon-maskable-512.png',
   './icons/favicon-32.png',
   './game.js',
+  './atv.dat', './buggy.dat',
   './campaign-roads-v1.js',
   './living/cast.webp',
   './first-gas/valley.webp',
@@ -36,7 +37,9 @@ self.addEventListener('install', e=>{
    return r;
   };
   const moduleName='./campaign-roads-v1.js';
-  const [page,module]=await Promise.all([get('./index.html'),get(moduleName)]);
+  const [page,module,game,quad,buggy]=await Promise.all([get('./index.html'),get(moduleName),get('./game.js?v=960offroad'),get('./atv.dat'),get('./buggy.dat')]);
+  if(!(await page.clone().text()).includes('960offroad')||!(await game.clone().text()).includes('rockV8'))throw Error('Waiting for offroad bundle');
+  await Promise.all([cache.put('./game.js',game),cache.put('./atv.dat',quad),cache.put('./buggy.dat',buggy)]);
   if(!(await page.clone().text()).includes('campaign-roads-v1.js')||!/javascript/i.test(module.headers.get('Content-Type')||''))throw Error('Incomplete rollout');
   await cache.put(moduleName,module);
   await Promise.all(ASSETS.filter(f=>!['./','./index.html',moduleName].includes(f)).map(async f=>{
