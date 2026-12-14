@@ -1083,7 +1083,7 @@ store.getS = (k, def) => { try { const v = localStorage.getItem(k); return v ===
 const DEFAULT_CLASSIC = 1;
 let CLASSIC = store.get('gravity-ctrl', DEFAULT_CLASSIC) === 1;
 setIdx = Math.min(SETS.length - 1, store.get('gravity-set', 0)); LEVELS = SETS[setIdx].levels;
-const recKey = (kind, i) => LEVELS[i]?.loops?'tc-loop1-'+i+'-'+kind+'-'+Number(CLASSIC):LEVELS[i]?.tcExtra?'tc-extra-'+LEVELS[i].tcExtra+'-'+kind+'-'+Number(CLASSIC):`gravity-${kind}-${setIdx}-${CLASSIC ? 'c' : 'e'}-${i}` + (kind==='top' && SETS[setIdx]?.season===4?'-long1':'');   // рекорды отдельно для набора и режима
+const recKey = (kind, i) => LEVELS[i]?.passes&&['top','dist','time','best'].includes(kind)?'tc-tour3-'+setIdx+'-'+i+'-'+kind+'-'+Number(CLASSIC):LEVELS[i]?.loops?'tc-loop1-'+i+'-'+kind+'-'+Number(CLASSIC):LEVELS[i]?.tcExtra?'tc-extra-'+LEVELS[i].tcExtra+'-'+kind+'-'+Number(CLASSIC):`gravity-${kind}-${setIdx}-${CLASSIC ? 'c' : 'e'}-${i}` + (kind==='top' && SETS[setIdx]?.season===4?'-long1':'');   // рекорды отдельно для набора и режима
 const topTimes = i => String(store.getS(recKey('top', i), '')).split(',').filter(Boolean).map(Number).slice(0, 5);   // v6: топ-5, мс
 const bestTime = i => topTimes(i)[0] || 0;                  // мс, 0 — нет рекорда
 const bestDist = i => store.get(recKey('dist', i), 0);      // м
@@ -5788,12 +5788,13 @@ function tcSurfaceSetup(P,setup){
  const unit=.183*PX_PER_M/GD_S;
  P.regions=level.infinite?[P.dirtTrack,compound(TC_SURFACES.desert),compound(TC_SURFACES.snow),P.dirtTrack]:null;
  P.regionStart=4*unit;P.regionLength=360*unit;
+ P.tarmacSecond=plan?.B!=null?plan.B*unit:Infinity;P.tarmacSecondEnd=plan?.B!=null?(plan.B+plan.N)*unit:-Infinity;
  P.tarmacBegin=plan?plan.A*unit:Infinity;
  P.tarmacEnd=plan?(plan.A+plan.N)*unit:-Infinity;
 }
 function tcContactSurface(P,x){
  if(P.regions)return P.regions[Math.max(0,Math.floor((x-P.regionStart)/P.regionLength))%4];
- return x>=P.tarmacBegin&&x<=P.tarmacEnd?P.tarmac:P.dirtTrack
+ return x>=P.tarmacBegin&&x<=P.tarmacEnd||x>=P.tarmacSecond&&x<=P.tarmacSecondEnd?P.tarmac:P.dirtTrack
 }
 // ---- end surface setup
 const TCCompat = (function () {
@@ -15595,7 +15596,7 @@ const gridRace=(()=>{
  }
 function advance(b,dt,t,px,pv,end){
   if(b.done)return;
-  const {i,x,seed}=b,d=road?x-road.A:-1;
+  const {i,x,seed}=b,d=road?x-(x>road.turnAt?road.B:road.A):-1;
   const fast=road?.mixed||d>=0&&d<=road?.N?1:0;
   style(b,t,end,d);const climb=height(x+1.6)-height(x),rough=Math.abs(climb);
   const pace=b.stylePace+[8.76,8.39,9.18,8.55][i]+Math.sin(t*1.18+seed)*1.12+Math.cos(x*.21+seed)*.64;
@@ -16252,8 +16253,8 @@ window.firstGasMaster = (() => {
     if(seenRun!==window.tcRaceSerial){seenRun=window.tcRaceSerial;alerts.clear()}
     const night=LEVELS[lvl].theme==='night',snow=LEVELS[lvl].theme==='snow';
     const plan=window.tcRoads?.arcadePlan;
-    const x=bike.x/PX_PER_M-(plan&&bike.x/PX_PER_M>plan.A+plan.N/2?plan.N:0);
-    if(Math.abs(x-cx)>width||plan&&bike.x/PX_PER_M>plan.A&&bike.x/PX_PER_M<plan.A+plan.N)return;
+    const worldX=bike.x/PX_PER_M,at=plan&&(worldX>plan.turnAt?plan.B:plan.A);const x=worldX-(plan&&!plan.full&&worldX<LEVELS[lvl].tourStart&&worldX>plan.A+plan.N/2?plan.N:0);
+    if(Math.abs(x-cx)>width||plan&&worldX>at&&worldX<at+plan.N)return;
     if(alerts.size>96)alerts.delete(alerts.keys().next().value);
     const b=Math.round((x-14-seed%6)/58)*58+14+seed%6;
     if(b>0&&b<end&&Math.abs(x-b)<27){
@@ -16290,10 +16291,14 @@ window.firstGasMaster = (() => {
       s.position.set(u,ground(u)+size+h,-1.8);s.scale.set(size,size*.78,size*.9);s.rotation.set(t*4,i,-hit.dir*t*8);s.visible=true
     }
   }
-  function roadside(cx,width,ground,quality,end,seed){
+  window.tcTrailAtlas=()=>{
     if(!atlas){
       atlas=loader.load('./living/cast.webp',m=>{m.encoding=T.sRGBEncoding;m.minFilter=T.LinearFilter;m.generateMipmaps=false;},undefined,()=>{const bad=atlas;setTimeout(()=>{if(atlas===bad){bad.dispose();atlas=null;}},15000)});
     }
+    return atlas
+  };
+  function roadside(cx,width,ground,quality,end,seed){
+    window.tcTrailAtlas();
     const now=performance.now();
     if(!paused)clock+=Math.min(.08,(now-lastTick)/1000);
     lastTick=now;
@@ -16422,7 +16427,7 @@ window.firstGasMaster = (() => {
       current = courseIndex; generated=custom; route=LEVELS[lvl];
       const kind=SETS[setIdx].gdfHidden;
       biome=route.loops?({night:20,snow:4,desert:10}[route.theme]||1):kind==='endless'?1:kind==='extra'?route.land:kind==='daily'?({snow:4,night:20,desert:10}[route.theme]||1):[1,10,4,20][lvl%4];
-      course = courses[custom?biome:current];
+      if(!custom&&route.tourStart)biome=({night:20,snow:4,desert:10,mud:17}[route.theme]||1);course = courses[custom?biome:current];
       if(custom&&route.theme==="mud")course=courses[17]; failed = false; entering = true;
     }
     if(mode==='menu'){
@@ -16489,14 +16494,14 @@ window.firstGasMaster = (() => {
     const previous=cache.get(key); if(previous && (previous.mesh || performance.now()-previous.start < (previous.retry?1300:18000)))return previous;
     const entry = {mesh:null, start:performance.now()};
     cache.set(key, entry);
-    const hd = key.startsWith('master72-'), bg = key === valley || key.startsWith("sky");
+    const live=generated||/^(road|grove)/.test(key),hd = key.startsWith('master72-'), bg = key === valley || key.startsWith("sky");
     function error() {
       if (cache.get(key) !== entry) return;
       if (hd) unavailable.add(key);
       else {entry.retry=true;entry.start=performance.now()}
     }
     const index = Number(key.split(hd ? 'master72-' : 'bank')[1]);
-    loader.load(key.startsWith('sky')?courses[+key.slice(3)].folder+'valley.webp':(generated&&!bg?'./living/':course.folder) + key + '.webp', map => {
+    loader.load(key.startsWith('sky')?courses[+key.slice(3)].folder+'valley.webp':(live&&!bg?'./living/':course.folder) + key + '.webp', map => {
       if (cache.get(key) !== entry) { map.dispose(); return; }
       if (hd && (map.image.width !== 3040 || map.image.height !== course.tiles[index][1]*72)) {
         map.dispose(); error(); return;
@@ -16506,14 +16511,14 @@ window.firstGasMaster = (() => {
       map.minFilter = map.magFilter = T.LinearFilter;
       const mat = new T.MeshBasicMaterial({map, transparent: !bg, depthWrite: false, fog: false, toneMapped: false});
       const geo = new T.PlaneGeometry(1, 1);
-      if (!generated && !bg && (hd || current > 0)) {
+      if (!live && !bg && (hd || current > 0)) {
         // Crop the guard pixels in UV space, never stretch them over the track.
         map.offset.x = 8 / 3040;
         map.repeat.x = 3024 / 3040;
       }
       const plane = new T.Mesh(geo, mat);
       plane.renderOrder = bg ? -2100 : -2000;
-      if (!generated && !bg) {
+      if (!live && !bg) {
         const metres = hd || current > 0 ? 42 : 84;
         const [altitude, span] = course.tiles[index];
         plane.scale.set(metres, span / Math.cos(Math.PI / 45), 1);
@@ -16538,7 +16543,7 @@ window.firstGasMaster = (() => {
     if (!timer) timer = setTimeout(idle, 6000);
     const mid = indexAt(cx), left = indexAt(cx - width / 2), right = indexAt(cx + width / 2);
     const bg = request(valley);
-    const keep = new Set([valley]);
+    const keep = new Set([valley]);if(route?.tourStart){for(const k of ['road'+biome,'grove'+biome]){keep.add(k);request(k)}}
     function want(key) { keep.add(key); return request(key); }
     // Decode the current tile and its neighbours. Only visible meshes reach WebGL.
     let ready = hd, fallback = !hd;
@@ -16575,7 +16580,7 @@ window.firstGasMaster = (() => {
     }
     return complete ? bg.mesh : null;
   }
-  return ({scene,renderer,camera,camLook,trackG,skyMesh,skyGroup,photoMesh,camPos,ground,xs,ys,quality}) => {
+  return ({scene,renderer,camera,camLook,trackG,skyMesh,skyGroup,photoMesh,camPos,ground,xs,ys,quality,extension}) => {
     if (failed || renderer.capabilities.maxTextureSize < (current===0?3024:2048)) {
       reveal();
       return false;
@@ -16589,13 +16594,14 @@ window.firstGasMaster = (() => {
       const width = (window.tcZoomRail||1)*2 / (1 / classicWidth + 1 / wideWidth) * (shot?((shot.angle?.87:.67)-shot.push*.115)/(shot.photo?.z||1):1-(window.tcArrival||0)*.53);
       const offsetY = width * (.075 / classicWidth + .39 / wideWidth);
       const height = width / a;
-      const cx = Math.min(generated?Infinity:42*course.tiles.length-16-width/2,Math.max(width/2-16,camLook.x+camera.position.x-camPos.x+(mode==="menu" && a>1 ? width*.105 : 0)));
+      const cx = Math.min(generated||extension?Infinity:42*course.tiles.length-16-width/2,Math.max(width/2-16,camLook.x+camera.position.x-camPos.x+(mode==="menu" && a>1 ? width*.105 : 0)));
       const cy = Math.max(current===0 ? height/2-12.45 : -Infinity,camLook.y+offsetY+camera.position.y-camPos.y);
       view.position.set(cx, cy, 16);
       view.left = -width / 2; view.right = width / 2;
       view.top = height / 2; view.bottom = -height / 2;
       view.updateProjectionMatrix();
-      const bg = generated?scenic(cx,width,ground,xs,ys):prepare(cx, width, preferHD && renderer.capabilities.maxTextureSize >= Math.max(3040, ...course.tiles.map(t => t[1]*72)));
+      if(extension&&!generated)for(const [id,o] of cache)if(o.mesh&&id!==valley)o.mesh.visible=false;
+      const bg = generated||extension?scenic(cx,width,ground,xs,ys):prepare(cx, width, preferHD && renderer.capabilities.maxTextureSize >= Math.max(3040, ...course.tiles.map(t => t[1]*72)));
       // During cold start keep the opaque cover until the selected bank is drawn.
       if (!bg || (mode!=='menu' && window.tcReady===false)) { if(shot){window.tcReel.waiting=true;return true} if(mode==='menu')return true; if(!cover){entering=true;window.firstGasLoading(true)}return true; }
       const span = Math.max(1.36 * width, 2.12 * height);
@@ -16606,7 +16612,7 @@ window.firstGasMaster = (() => {
       for (const o of hidden) o.visible = false;
       if(!shot&&!LEVELS[lvl]?.loops)hillside(cx,width,ground,finishX/PX_PER_M,generated?biome:current);
       else {visitors.visible=false;flock();for(const rock of stones)rock.visible=false}
-      if(!shot&&!LEVELS[lvl]?.highway)roadside(cx,width,ground,quality,finishX/PX_PER_M,generated?biome:current);
+      if(!shot)roadside(cx,width,ground,quality,finishX/PX_PER_M,generated?biome:current);
       scene.add(group);
       renderer.render(scene, view);
       reveal();

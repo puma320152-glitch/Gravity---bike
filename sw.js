@@ -37,8 +37,8 @@ self.addEventListener('install', e=>{
    return r;
   };
   const moduleName='./campaign-roads-v1.js';
-  const [page,module,game,quad,buggy]=await Promise.all([get('./index.html'),get(moduleName+'?v=1020bar'),get('./game.js?v=1020bar'),get('./atv.dat'),get('./buggy.dat')]);
-  if(!(await page.clone().text()).includes('1020bar')||!(await game.clone().text()).includes('ОТ РУЛЯ')||!(await module.clone().text()).includes('window.tcDepot19='))throw Error('Waiting for highway tour');
+  const [page,module,game,quad,buggy]=await Promise.all([get('./index.html'),get(moduleName+'?v=1021tour'),get('./game.js?v=1021tour'),get('./atv.dat'),get('./buggy.dat')]);
+  if(!(await page.clone().text()).includes('1021tour')||!(await game.clone().text()).includes('window.tcTrailAtlas=')||!(await module.clone().text()).includes('function mountainLeg'))throw Error('Waiting for highway tour');
   await Promise.all([cache.put('./game.js',game),cache.put('./atv.dat',quad),cache.put('./buggy.dat',buggy)]);
   if(!(await page.clone().text()).includes('campaign-roads-v1.js')||!/javascript/i.test(module.headers.get('Content-Type')||''))throw Error('Incomplete rollout');
   await cache.put(moduleName,module);
