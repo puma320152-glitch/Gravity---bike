@@ -9281,7 +9281,7 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
     const hOk = safe(() => gdHaptics.isSupported(), false), hOn = safe(() => gdHaptics.isEnabled(), false);
     row('vibrate', 'Вибрация', hOk ? 'приземления, аварии, финиш' : 'не поддерживается этим браузером (iPhone)', '', hOn && hOk, () => { if (hOn) safe(() => gdHaptics.disable()); else { safe(() => gdHaptics.enable()); safe(() => gdHaptics.finish()); } openSettings(); });
     // v8: качество графики и диагностика
-    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · Студия Ворон · 10.09 · AT4</small></div>`);
+    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · Студия Ворон · 10.10 · AT4</small></div>`);
     let vtm = null; const vOn = () => { vtm = setTimeout(() => { vtm = null; const on = !LSg('gdv6:unlockAll', false); LSs('gdv6:unlockAll', on); pop(on ? 'Режим тестера: всё открыто' : 'Режим тестера выключен', on ? '#7dff7d' : '#ffd166'); setTimeout(() => location.reload(), 900); }, 10000); }, vOff = () => { if (vtm) { clearTimeout(vtm); vtm = null; } };
     vr.addEventListener('pointerdown', vOn); ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => vr.addEventListener(ev, vOff)); c.append(vr); }
     { const cur = safe(() => R3.preset, 'auto'), names = [['auto', 'Авто'], ['high', 'Высокое'], ['med', 'Среднее'], ['low', 'Низкое']];
@@ -15090,7 +15090,7 @@ function pitPanel(id,page='setup'){
     }
     async function build() {
       const canvas=el.querySelector('canvas'),T=THREE,r=new T.WebGLRenderer({canvas,antialias:true,alpha:false});
-      r.outputEncoding=T.sRGBEncoding;r.toneMapping=T.ACESFilmicToneMapping;r.toneMappingExposure=1.08;
+      r.outputEncoding=T.sRGBEncoding;r.toneMapping=T.ACESFilmicToneMapping;r.toneMappingExposure=1.16;
       r.shadowMap.enabled=true;r.shadowMap.type=T.PCFSoftShadowMap;
       const scene=new T.Scene(),camera=new T.PerspectiveCamera(31,1,.05,50),ring=new T.Group();
       const es=new T.Scene();es.background=new T.Color(.055,.071,.11);
@@ -15098,16 +15098,16 @@ function pitPanel(id,page='setup'){
         const light=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({color:new T.Color(a,b,c)}));
         light.position.set(x,y,z);light.lookAt(0,0,0);es.add(light)
       }
-      panel(0,6,1,11,2,6,6,6);panel(-4,2,4,1.3,7,2.2,3.1,5);
+      panel(0,6,1,10,1.4,9,9,9);panel(-4,2,4,1.3,7,2.2,3.1,5);
       panel(4,3,3,1,7,4,3.5,2.9);panel(-3,2,-5,8,1.4,4.5,.44,.12);
       panel(0,-5,0,6,5,.27,.23,.24);
       const pm=new T.PMREMGenerator(r);scene.environment=pm.fromScene(es,.015).texture;pm.dispose();
       es.children.forEach(o=>{o.geometry.dispose();o.material.dispose()});
-      scene.background=new T.Color(0x0b1222);scene.add(ring,new T.HemisphereLight(0xe2edff,0x63565a,.51));
+      scene.background=new T.Color(0x121721);scene.add(ring,new T.HemisphereLight(0xe1eeff,0x8c6855,.37));
       function sun(c,i,x,y,z){const l=new T.DirectionalLight(c,i);l.position.set(x,y,z);scene.add(l);return l}
-      const key=sun(0xfff4e6,1.42,3,5,3);key.castShadow=true;key.shadow.mapSize.set(1024,1024);
+      const key=sun(0xfff5e4,1.85,-2.6,5,3.4);key.castShadow=true;key.shadow.mapSize.set(1024,1024);
       Object.assign(key.shadow.camera,{left:-2,right:2,top:2,bottom:-2,near:.1,far:14});key.shadow.normalBias=.009;key.shadow.bias=-.00025;
-      sun(0x75baff,1.65,-3,2,-4);sun(0xff6339,1.24,4,1,-2);
+      sun(0x50aeff,2.22,-2,1.4,-3);sun(0xff6427,1.93,4,1.7,-2);
       function mesh(geo,mat,y){let o=new T.Mesh(geo,mat);o.position.y=y;scene.add(o);return o}
       function flat(c){return new T.MeshBasicMaterial({color:c,toneMapped:false})}
       function texture(w,h,draw){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=new T.CanvasTexture(c);t.encoding=T.sRGBEncoding;t.anisotropy=Math.min(4,r.capabilities.getMaxAnisotropy());return t}
@@ -15123,10 +15123,7 @@ function pitPanel(id,page='setup'){
         for(let side of [-1,1]){
           g.save();g.translate(1024,0);g.scale(side,1);
           pool(315,550,290,'#ff2312c0');pool(526,605,212,'#802fff9c');
-          for(let j=0;j<32;j++){
-            let peak=2+Math.floor(4*rand()+7*Math.pow(Math.sin(j*.32),4));
-            for(let k=0;k<peak;k++){g.fillStyle=k<5?'#dc3320':k<8?'#ff7224':'#ffd55b';g.fillRect(18+j*6,685-k*7,4,4)}
-          }
+          pool(190,547,265,side===1?'#ff5e1080':'#00a8ffc2');
           for(let x of [273,550,780]){
             g.fillStyle='#101013';g.fillRect(x,0,35,768);g.fillStyle='#504442';g.fillRect(x,0,2,768);
             for(let y=40;y<760;y+=40){g.fillStyle='#827878';g.fillRect(x+5,y,3,3)}
@@ -15139,7 +15136,17 @@ function pitPanel(id,page='setup'){
           g.fillStyle='#100e10';g.fillRect(0,717,1024,51);g.fillStyle='#ed311b';g.fillRect(0,716,1024,3);
           g.restore()
         }
-        g.translate(1024,532);g.transform(1,0,-.17,1,0,0);g.textAlign='center';g.font='900 59px Arial';g.fillStyle='#e1c5a779';
+        g.fillStyle='#07090e';g.fillRect(764,492,520,203);
+        for(let y=499;y<612;y+=5)for(let x=770;x<1280;x+=6){g.fillStyle='#36424a';g.fillRect(x,y,1,2)}
+        for(let side of [-1,1]){
+          const x=side<0?771:1101;g.fillStyle='#1c2026';g.fillRect(x,599,174,112);
+          for(let i=0;i<6;i++){g.fillStyle='#751d12';g.fillRect(x+3,607+i*16,167,14);g.fillStyle='#ce7660';g.fillRect(x+7,607+i*16,158,1);g.fillStyle='#b9af9f';g.fillRect(x+28,609+i*16,118,2)}
+          for(let j=0;j<19;j++){let a=x+10+j*8,b=532+Math.cos(j*.35)*5;g.fillStyle='#84919a';g.fillRect(a,b,2,16+j*1.7);g.fillRect(a-1,b+2,4,5);g.fillStyle=j%3?'#b33c1c':'#deb453';g.fillRect(a-1,b+16+j*1.7,4,12)}
+          for(let n=0;n<3;n++){g.fillStyle=['#7e2717','#a4946a','#364c5c'][n];g.fillRect(x+n*14+120,575,11,24);g.fillStyle='#c4cccf';g.fillRect(x+n*14+123,572,5,3)}
+          pool(x+83,505,105,side<0?'#0c92ff8f':'#ff47118c')
+        }
+        g.fillStyle='#b9bcc6';g.fillRect(764,596,520,3);g.fillStyle='#161719';g.fillRect(944,504,154,88);
+        g.translate(1024,532);g.transform(1,0,-.17,1,0,0);g.textAlign='center';g.font='900 59px Arial';g.fillStyle='#f1eee0';g.font='italic 900 29px Arial';g.fillText('TC  /  01',0,24);
         for(let i=-180;i<181;i+=14){g.fillStyle='#ca3222';g.fillRect(i,13,9,5)}
       });
       const cab=texture(512,700,(g,w,h)=>{
@@ -15154,7 +15161,7 @@ function pitPanel(id,page='setup'){
       });
       const amp=new T.MeshBasicMaterial({map:cab,toneMapped:false});
       for(let sign of [-1,1])for(let j=0;j<2;j++){
-        const x=sign*(2.86+1.26*j),y=.71-j*.14,z=-3.32-j*.36;
+        const x=sign*(3.35+1.28*j),y=.71-j*.14,z=-3.27-j*.36;
         const stack=mesh(new T.BoxGeometry(1.18,1.62,.6),flat(0x141215),y);stack.position.set(x,y,z);
         mesh(new T.PlaneGeometry(1.18,1.62),amp,y).position.set(x,y,z+.31)
       }
@@ -15166,16 +15173,37 @@ function pitPanel(id,page='setup'){
 
 
       mesh(new T.PlaneGeometry(15,5.625),new T.MeshBasicMaterial({map:wall,toneMapped:false}),2.59).position.z=-4.6;
-      const ground=mesh(new T.PlaneGeometry(40,40),new T.MeshBasicMaterial({map:texture(1024,1024,(g,w,h)=>{const a=g.createRadialGradient(512,512,20,512,512,160);a.addColorStop(0,'#f35624');a.addColorStop(.25,'#5c211d');a.addColorStop(.7,'#2d1722');a.addColorStop(1,'#121013');g.fillStyle=a;g.fillRect(0,0,w,h);for(let i=0;i<w;i+=26){g.fillStyle='#07070b90';g.fillRect(i,0,1,w);g.fillRect(0,i,w,1)}}),toneMapped:false}),-.105);ground.rotation.x=-Math.PI/2;
+      const metal=new T.MeshStandardMaterial({color:0x293240,roughness:.31,metalness:.82});
+      function rail(x,y,z,w,h,d,mat,tilt=0){
+       let o=mesh(new T.BoxGeometry(w,h,d),mat,y);o.position.set(x,y,z);o.rotation.z=tilt;return o
+      }
+      for(const s of [-1,1]){
+       const lamp=flat(s<0?0x87eaff:0xffac50);
+       rail(1.25*s,1.67,-4.42,1.21,.085,.28,metal);
+       rail(1.25*s,1.633,-4.26,1.17,.031,.05,lamp);
+       rail(2.21*s,1.45,-3.8,.14,3.5,.24,metal,-s*.27);
+       rail(2.21*s,1.45,-3.65,.039,3.45,.06,lamp,-s*.27);
+       rail(s*1.75,.035,-2.91,.035,.027,3.23,lamp);
+       rail(1.36*s,.046,-4.12,1.59,.077,.04,lamp)
+      }
+      const ground=mesh(new T.PlaneGeometry(40,40),new T.MeshBasicMaterial({map:texture(1024,1024,(g,w,h)=>{const a=g.createRadialGradient(512,512,20,512,512,160);a.addColorStop(0,'#f35624');a.addColorStop(.25,'#331d23');a.addColorStop(.7,'#161826');a.addColorStop(1,'#121013');g.fillStyle=a;g.fillRect(0,0,w,h);for(let i=0;i<w;i+=26){g.fillStyle='#07070b90';g.fillRect(i,0,1,w);g.fillRect(0,i,w,1)}}),toneMapped:false}),-.105);ground.rotation.x=-Math.PI/2;
       mesh(new T.CylinderGeometry(1.59,1.62,.1,128),new T.MeshStandardMaterial({color:0x332f30,metalness:.46}),-.055);
       const deck=texture(1024,1024,(g,w,h)=>{
-        const gr=g.createRadialGradient(492,475,80,512,512,515);gr.addColorStop(0,'#534f51');gr.addColorStop(.77,'#2d2827');gr.addColorStop(1,'#161517');g.fillStyle=gr;g.fillRect(0,0,w,h);
-        g.translate(512,512);for(let i=0;i<120;i++){g.rotate(Math.PI/60);g.fillStyle=i%5?'#bfb6ae':'#ff492e';g.fillRect(464,0,i%5?9:20,3)}
+        const gr=g.createRadialGradient(492,475,80,512,512,515);gr.addColorStop(0,'#373a40');gr.addColorStop(.77,'#181c22');gr.addColorStop(1,'#161517');g.fillStyle=gr;g.fillRect(0,0,w,h);
+        let seed=41;const rand=()=>((seed=seed*16807%2147483647)/2147483647);
+        for(let i=0;i<49000;i++){g.fillStyle=i%2?'#ffffff15':'#00000049';g.fillRect(rand()*1024,rand()*1024,rand()*7,.7)}
+        g.translate(512,512);
+        for(let i=0;i<600;i++){let a=rand()*6.28;g.strokeStyle=i%4?'#03040927':'#ddecff15';g.lineWidth=rand()*2;g.beginPath();g.arc(0,0,rand()*509,a,a+.06*rand());g.stroke()}
+        for(let i=0;i<120;i++){g.rotate(Math.PI/60);g.fillStyle=i%5?'#bfb6ae':'#ff492e';g.fillRect(464,0,i%5?9:20,3)}
         for(let n of [455,488,503]){g.strokeStyle=n===503?'#fe361a':'#d6c2ab';g.lineWidth=n===503?6:1;g.beginPath();g.arc(0,0,n,0,Math.PI*2);g.stroke()}
         g.scale(1,.32);const shadow=g.createRadialGradient(0,0,0,0,0,355);shadow.addColorStop(0,'#03050cef');shadow.addColorStop(1,'#03050c00');g.fillStyle=shadow;g.fillRect(-360,-360,720,720)
       });
-      let floor=mesh(new T.CircleGeometry(1.59,128),new T.MeshStandardMaterial({map:deck,roughness:.52,metalness:.33}),0);floor.receiveShadow=true;floor.rotation.x=-Math.PI/2;
+      let floor=mesh(new T.CircleGeometry(1.59,128),new T.MeshStandardMaterial({map:deck,roughness:.42,metalness:.46}),0);floor.receiveShadow=true;floor.rotation.x=-Math.PI/2;
       mesh(new T.CylinderGeometry(1.61,1.61,.017,128,1,true),flat(0xff3018),-.046);
+      const contact=texture(256,256,(g,w,h)=>{const a=g.createRadialGradient(128,128,0,128,128,125);a.addColorStop(0,'#000000fa');a.addColorStop(.34,'#000000b5');a.addColorStop(1,'#00000000');g.fillStyle=a;g.fillRect(0,0,w,h)});
+      const ao=new T.MeshBasicMaterial({map:contact,transparent:true,depthWrite:false,toneMapped:false});
+      function shadowPad(parent,x,z,w,h){const m=new T.Mesh(new T.PlaneGeometry(w,h),ao);m.position.set(x,.003,z);m.rotation.x=-Math.PI/2;parent.add(m)}
+      shadowPad(ring,0,0,2.7,.94);
       st={r,scene,camera,ring,veh:[],drv:[],orbit:{theta:0,phi:1.38,dist:4},target:new T.Vector3(),goal:new T.Vector3(),ringGoal:0};
 
 
@@ -15198,6 +15226,9 @@ function pitPanel(id,page='setup'){
         const size=box.getSize(new T.Vector3()),center=box.getCenter(new T.Vector3());
         root.scale.setScalar(1.98/Math.max(size.x,size.z,size.y*1.62,.1));
         root.position.set(-center.x,-box.min.y,-center.z).multiplyScalar(root.scale.x);
+        const footprint=new T.Group();root.add(footprint);footprint.position.copy(root.position).multiplyScalar(-1/root.scale.x);
+        const wide=f.gid==='quad'||f.gid==='buggy';
+        for(const x of f.gid==='unicycle'?[0]:[-1,1])for(const z of wide?[-.81,.81]:[0])shadowPad(footprint,x*(wide?(f.gid==='quad'?.74:1.18):.64),z,.82,wide?.62:.32);
         root.visible=GAR_FLEET[sel]===f;ring.add(root); };await st.ensure(GAR_FLEET.find(f=>f.gid===curId())||GAR_FLEET[5]);
       await seatDrivers();
       document.getElementById('v7gl').style.display = 'none'; window.__garReady = true;
@@ -15232,7 +15263,7 @@ function pitPanel(id,page='setup'){
       raf = requestAnimationFrame(loop); if (!st || !window.__garReady) return; const { r, scene, camera, ring, orbit, target, goal } = st;
       target.lerp(goal, 0.08); let dr = st.ringGoal - ring.rotation.y; dr = Math.atan2(Math.sin(dr), Math.cos(dr)); ring.rotation.y += dr * 0.08;
       orbit.phi=Math.max(1.04,Math.min(1.51,orbit.phi));
-      orbit.dist=Math.max(4.15+2.6*(1.38-orbit.phi),5.2/camera.aspect);
+      orbit.dist=Math.max(3.91+2.6*(1.38-orbit.phi),5.2/camera.aspect);
       const sp = Math.sin(orbit.phi), cp = Math.cos(orbit.phi); camera.position.set(target.x + orbit.dist * sp * Math.sin(orbit.theta), target.y + orbit.dist * cp, target.z + orbit.dist * sp * Math.cos(orbit.theta)); camera.position.y=Math.max(.46,camera.position.y);camera.lookAt(target);
       r.render(scene, camera); window.__garFrames = (window.__garFrames || 0) + 1;
     }
@@ -15292,7 +15323,7 @@ $('v7gg').onclick = () => { const f = GAR_FLEET[sel]; if (!unlocked(f.gid)) { if
           const i=GAR_FLEET.findIndex(f=>f.gid===id);
           veh.forEach((o,j)=>o.visible=j===(i<0?5:i));
           ring.rotation.y=-.32;r.setPixelRatio(1);r.setSize(1280,720,false);camera.aspect=1280/720;
-          camera.position.set(0,1.44,4.52);camera.lookAt(0,.44,0);camera.updateProjectionMatrix();r.render(scene,camera);
+          camera.position.set(0,1.26,4.36);camera.lookAt(0,.44,0);camera.updateProjectionMatrix();r.render(scene,camera);
           if(!still){still=document.createElement('canvas');still.width=1280;still.height=720}
           still.getContext('2d').drawImage(r.domElement,0,0);
           stillId=id+window.tcPaint

@@ -4,12 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="screen-orientation" content="landscape"><meta name="x5-orientation" content="landscape">
-<script id="gd-rot">/* v6.1: «всегда горизонтально». На сенсорном устройстве в портретной ориентации вся игра (оба холста и весь HTML-интерфейс) поворачивается CSS на 90°
-   и считает себя ландшафтной: низ игры = правый край телефона (CCW); игрок поворачивает телефон по часовой стрелке и получает обычный ландшафт.
-   Реальный ландшафт — без поворота, переключение на лету без перезагрузки. Десктоп не затрагивается. ?rot=1 — принудительно «сенсорный» (тесты), ?rot=0 — выкл. */
+<script id="gd-rot">/* In portrait, rotate the handset counterclockwise to play. */
 (function () {
   'use strict';
-  var CCW = true;                                                   // направление поворота (одна константа): true = верх игры слева на экране
+  var CCW = false;                                                   // направление поворота (одна константа): true = верх игры слева на экране
   var Q = location.search, FORCE = /[?&]rot=1(&|$)/.test(Q), OFF = false;
   var dW = Object.getOwnPropertyDescriptor(window, 'innerWidth'), dH = Object.getOwnPropertyDescriptor(window, 'innerHeight');
   var rW = function () { return dW && dW.get ? dW.get.call(window) : document.documentElement.clientWidth; };
@@ -78,7 +76,7 @@
   window.gdRot = G;
   // блокировка ориентации там, где поддерживается (iOS игнорирует; настоящее решение — CSS-поворот)
   var locked = false;
-  function lock() { try { var o = screen.orientation; if (o && o.lock) { var p = o.lock('landscape'); if (p && p.then) p.then(function () { locked = true; }, function () {}); } } catch (e) {} }
+  function lock() { try { var o = screen.orientation; if (o && o.lock) { var p = o.lock('landscape-primary'); if (p && p.then) p.then(function () { locked = true; }, function () {}); } } catch (e) {} }
   lock(); document.addEventListener('fullscreenchange', function () { lock(); }); try { if (matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches) { lock(); setTimeout(lock, 600); } } catch (e) {}
   ['pointerdown', 'touchend', 'click'].forEach(function (ev) { window.addEventListener(ev, function f() { if (!locked) lock(); }, { passive: true }); });
 })();
@@ -114,12 +112,12 @@
 <canvas id="gl"></canvas>
 <canvas id="game"></canvas>
 <!-- PWA: регистрация service worker (офлайн-режим) -->
-<script src="game.js?v=1009forge"></script>
-<script src="campaign-roads-v1.js?v=1009forge"></script>
+<script src="game.js?v=1010studio"></script>
+<script src="campaign-roads-v1.js?v=1010studio"></script>
 <script>
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
   window.addEventListener('load', function () {
-    (function(){ var had = !!navigator.serviceWorker.controller; navigator.serviceWorker.addEventListener('controllerchange', function () { try { if (had && !sessionStorage.getItem('gd_sw_reload_1009forge')) { sessionStorage.setItem('gd_sw_reload_1009forge', '1'); location.reload(); } } catch (e) {} }); })(); navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(function (reg) { try { reg.update().catch(function () {}); } catch (e) {} }).catch(function (e) { console.warn('SW не зарегистрирован:', e); });
+    (function(){ var had = !!navigator.serviceWorker.controller; navigator.serviceWorker.addEventListener('controllerchange', function () { try { if (had && !sessionStorage.getItem('gd_sw_reload_1010studio')) { sessionStorage.setItem('gd_sw_reload_1010studio', '1'); location.reload(); } } catch (e) {} }); })(); navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(function (reg) { try { reg.update().catch(function () {}); } catch (e) {} }).catch(function (e) { console.warn('SW не зарегистрирован:', e); });
   });
 }
 </script>
