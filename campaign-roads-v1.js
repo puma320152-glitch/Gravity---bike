@@ -1158,12 +1158,21 @@ function steeringStep(dt,d,dir){
  const angleLimit=four?.43:.52,accel=four?13:16;
  const target=dir*Math.min(.425,Math.atan2(5.6,Math.max(.1,speed)));
  const slope=axisSlope(d),curve=steering(d)&&!simple?(axisSlope(d+1)-axisSlope(d-1))*.5/Math.pow(1+slope*slope,1.5):0;
+ const lowSpeedRelease=dir===0&&speed<=6;
  const steps=Math.max(1,Math.ceil(dt*120-1e-7)),h=dt/steps;
  const limit=(v,m)=>Math.max(-m,Math.min(m,v));
  for(let i=0;i<steps;i++){
    if(launch&&launch.air!=null){
      // Once the wheels leave the ramp the rider cannot steer across the road.
      bank*=Math.exp(-h*3);fork*=Math.exp(-h*5);
+   }else if(lowSpeedRelease){
+     // At walking speed straighten the bars without countersteering to cancel residual yaw.
+     fork*=Math.exp(-h*34);
+     if(Math.abs(fork)<.001)fork=0;
+     bearing*=Math.exp(-h*12);
+     if(speed<.1||Math.abs(bearing)<.0001)bearing=0;
+     sideSpeed=speed*Math.tan(bearing);
+     bank*=Math.exp(-h*12);
    }else{
      if(launch)bearing=Math.atan2(sideSpeed,Math.max(.1,speed));
      const blocked=Math.abs(offset)>=width-1e-6&&dir*offset>0;
@@ -1180,7 +1189,7 @@ function steeringStep(dt,d,dir){
      bank+=(lean*(four?.22:1)-bank)*(1-Math.exp(-h*9));
    }
    offset=limit(offset+h*sideSpeed,width);
-   if(Math.abs(offset)>=width&&sideSpeed*offset>0){bearing=sideSpeed=0;fork=Math.atan(wheelbase*curve)}
+   if(Math.abs(offset)>=width&&sideSpeed*offset>0){bearing=sideSpeed=0;fork=lowSpeedRelease?0:Math.atan(wheelbase*curve)}
  }
 }
 function barInput(){return steerTrial?Math.tanh(fork*3.5):sideSpeed/5.6}
