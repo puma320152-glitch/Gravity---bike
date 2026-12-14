@@ -6107,7 +6107,7 @@ function gdApply(al) {
   const g = gdSim.flags().ground; wheelGround = [g[2], g[1]];
 }
 function gdReset() {
-  if(LEVELS[lvl]?.highway?.roofOnly)LEVELS[lvl].highway.drive=null;
+  if(LEVELS[lvl]?.highway?.roofOnly){LEVELS[lvl].highway.drive=null;LEVELS[lvl].highway.claimed=null;}
   window.tcFMX.reset();
   gdEnsure();
   gdV7ClearEdges();                                   // round 5: no stale 'just pressed' input across level start / reset
@@ -6177,6 +6177,7 @@ function roofDrive(p,x,v,ground,axis,dt,time,reset=false){
      if(penalty){d.penalty=.68;d.streak=0}
      else if(f===2?Math.abs(r-5.45)<1.88:f===3?true:error<(f===1?1.78:1.26)){
        d.prize=f===1?7:f===6&&t.pair?10:f===5?6:4;
+       p.claimed??=new Set();if(p.claimed.has(t.i))d.prize=0;else p.claimed.add(t.i);
        d.streak++
      }else d.streak=0;
    }
@@ -14962,17 +14963,18 @@ function roofStage([name,env,theme,pattern,light],index){
  let x=0,y=0,from=0;
  for(let i=0;i<pattern.length;i++){
    const k=+pattern[i],source=[0,2,5,1,4,3,8][(i*3+index+k)%7];
-   const feature=index===9?[0,1,4,5,2,3,8,7,6][i%9]:index;
+   const feature=+["000100260100","11160131121761","2201262017221032","33061323733135613","440844641804486418","5515565505565585515","66061666463626068666","7717367273071173672177","884688518784688428836818","01252643615780423855768136"][index][i];
    const to=Math.round(deckPaths[index][i]*[1.28,1.65,1.25,1.65,1.72,1.85,1.77,1.54,1.55,1.7][index]),center=(from+to)*.5,delta=Math.abs(to-from);
    const pair=feature===6&&delta===0,crane=feature===5&&delta===0;
    const width=crane?7.8:delta+(feature===2?25:16+2*(i%3));
-   const w=[6,7,7,8,8][k],h=[1.32,1.67,1.85,2.27,2.6][k]+(feature===8||pair?.35:0);
+   const skyJump=(feature===8||feature===6)&&!pair&&k>1;
+   const w=skyJump?10:[6,7,7,8,8][k],h=skyJump?3.45:[1.32,1.67,1.85,2.27,2.6][k]+(feature===8||pair?.35:0);
    const runway=pair?24:crane?38:Math.round(30+delta*1.45+((i*13+index*7)%13)+(feature===2||feature===7?12:0));
-   const edge=x+runway,gap=[3,4,5,6,7][k],next=edge+gap;
+   const edge=x+runway,gap=skyJump?9:[3,4,5,6,7][k],next=edge+gap;
    const level=y+[0,.35,-.54,.58,-.73][k]+(feature===8?(i%3===2?-1.95:.32):feature===2&&i%2?-.91:0),a=edge-w;
    const half=crane?2.75:index===0?3.48:feature===4?3.02:2.68;
    const gate=Math.round((x+7+a-3)*.5),side=i%2?1:-1;
-   const jump={i,source,start:x,edge,next,y,level,width,h,w,a,k,from,to,center,feature,gate,side,half,pair,crane};
+   const jump={i,source,start:x,edge,next,y,level,width,h,w,a,k,from,to,center,feature,gate,side,half,pair,crane,skyJump};
    kickers.push(jump);tiles.push(jump);
    if(i>0)checkpoints.push(x+(pair?4:7));
    for(let d=x;d<=edge;d++)pts.push([d,y+h*(Math.max(0,d-a)/w)**2]);

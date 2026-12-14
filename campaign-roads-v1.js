@@ -1383,13 +1383,23 @@ function deckCity(T,p,first,last){
      for(let j=0;j<18;j++)box(g-2.72+j*.31,y+.05,z-3+rand(j)*4,.046,.006,.63+rand(4*j),j%2?0x7ededb:0x559dbd);
      if(f===2)for(let s of [-1,1]){
        const u=m+s*(w-2.8);
-       box(g-5,y,u-1,10,.66,2,0x673f49,0x458066);
+       box(g-5,y,u-1,10,.56,2,0x49373a,0x66534a);
+       box(g-4.95,y+.56,u-.97,9.9,.09,1.94,0x263d31);
        for(let dx of [-3,3]){
-         box(g+dx,y,u,.24,4.2,.23,0x934833);
-         for(let j=0;j<7;j++){
-           const an=j*6.283/7,xx=g+dx,zz=u;
-           const leaf=(x,z,h)=>[xx+x*Math.cos(an)-z*Math.sin(an),y+h,zz+x*Math.sin(an)+z*Math.cos(an)];
-           q(leaf(0,0,4.23),leaf(1.45,.44,4.83),leaf(2.7,0,3.6),leaf(1.45,-.44,4.83),j%2?0x258155:0x49ab6d)
+         const xx=g+dx,zz=u;
+         for(let n=0;n<10;n++){
+           const v=.33-n*.012;
+           box(xx-v*.5,y+.65+n*.37,u-v*.5,v,.382,v,n%2?0x69443a:0x805438)
+         }
+         for(let j=0;j<11;j++){
+           const an=j*2.4+i*.8,cs=Math.cos(an),sn=Math.sin(an),len=2.1+.86*rand(i+j),up=j<4?2.4:1.44;
+           const leaf=(v,z,down=0)=>[xx+v*len*cs-z*sn,y+4.32+up*v*2.2-3.95*v*v-down,zz+v*len*sn+z*cs];
+           const shade=[0x28754a,0x559456,0x337347,0x366339,0x4d8e3e][j%5];
+           for(let l=0;l<8;l++){
+            const v=l/8,k=(l+1)/8,r=.09+.46*Math.sin(Math.PI*v);
+            q(leaf(v,-.042),leaf(v,.042),leaf(k,.04),leaf(k,-.04),0x75933c);
+            for(let f of [-1,1])q(leaf(v,0),leaf(v+.095,0),leaf(k+.054,f*r,.25),leaf(v+.07,f*r,.39),shade)
+           }
          }
        }
      }
@@ -1463,6 +1473,15 @@ function deckCity(T,p,first,last){
      continue
    }
    const half=t.half;
+   if(t.skyJump){
+     for(let n=0;n<3;n++){
+       const ox=b+.85+n*2.74,oy=y+t.h+1.77+Math.sin(n*1.25)*.85;
+       for(let j=0;j<24;j++){
+         const ray=(k,r)=>[ox,oy+Math.cos(k*Math.PI/12)*r,t.to-shiftZ+Math.sin(k*Math.PI/12)*r];
+         q(ray(j,3.68),ray(j+1,3.68),ray(j+1,3.55),ray(j,3.55),j%3===0?0xfffec2:0xff7325)
+       }
+     }
+   }
    // Chamfered guard edges and cast shadow to one side of the take-off.
    q([t.a,y+.015,half],[b,y+.015,half],[b+.0,y+.015,half+t.h*.62],[t.a+.65,y+.015,half+.05],0x454856);
    if((t.i+p.index)%3===0){
@@ -1504,10 +1523,10 @@ function roofRun(plan){
  }).catch(err=>{console.error('Roof materials',err);ready=true});
  // A single dynamic obstacle for the current roof, shared across camera views.
  const barrier=new T.Group();city.add(barrier);
- const pillar=new T.BoxGeometry(1,1,1),electric=new T.MeshBasicMaterial({color:0xff3628}),amber=new T.MeshBasicMaterial({color:0xffbb32});
+ const pillar=new T.BoxGeometry(1,1,1),electric=new T.MeshBasicMaterial({color:0xff3628,transparent:true,opacity:.69}),amber=new T.MeshBasicMaterial({color:0xffbb32,transparent:true,opacity:.7});
  for(let i=0;i<9;i++){
    const beam=new T.Mesh(pillar,i%2?amber:electric);
-   beam.scale.set(.16,.094,4.45);beam.position.y=.25+i*.32;barrier.add(beam)
+   beam.scale.set(.082,.048,4.45);beam.position.y=.25+i*.32;barrier.add(beam)
  }
  const paneGeo=new T.BoxGeometry(.038,3.48,3.72),paneMat=new T.MeshBasicMaterial({color:0x74ebff,transparent:true,opacity:.34,depthWrite:false});
  const pane=new T.Mesh(paneGeo,paneMat);city.add(pane);
@@ -1531,6 +1550,9 @@ function roofRun(plan){
    }
  }
  function routeHint(){
+   if(mode==='crash'&&plan.drive?.hit){
+    ctx.save();ctx.setTransform(DPR,0,0,DPR,0,0);ctx.textAlign='center';ctx.font='italic 900 '+Math.max(12,H*.027)+'px system-ui';ctx.fillStyle='#181820';ctx.fillRect(W*.32,H*.19,W*.36,H*.06);ctx.fillStyle='#ffbb67';ctx.fillText(plan.drive.hit==='girder'?'СЪЕЗД С БАЛКИ':'МИМО ТРАМПЛИНА',W*.5,H*.23);ctx.restore();return
+   }
    if(mode!=='play'||paused||!ready)return;
    const d=plan.drive;if(!d)return;
    const t=d.tile,x=d.last;if(!t||t.last)return;
@@ -1542,6 +1564,7 @@ function roofRun(plan){
    const tip=['ТРАМПЛИН','СТЕКЛО','ОБЪЕЗД','РАЗРЯД','ЛЁД','КРАН','СВЯЗКА','ЛУЖА',t.side>0?'ВЕТЕР →':'ВЕТЕР ←'][t.feature];
    if(x>=t.edge-.25)text='В ПОЛЁТЕ';
    else if(!started)text='◀  РУЛИ СТРЕЛКАМИ  ▶';
+   else if(t.skyJump&&approach)text=a+'  ДАЛЬНИЙ ПРЫЖОК  '+Math.ceil(t.edge-x)+' м';
    else if(fork)text='◀  ОБЪЕЗД  ▶';
    else if(!approach&&t.feature===3)text='ОБОЙДИ ЛУЧИ';
    else text=a+'  '+(approach&&t.feature!==4&&t.feature!==5&&t.feature!==6?'ТРАМПЛИН':tip)+'  '+Math.max(0,Math.ceil((approach?t.edge:t.gate)-x))+' м';
@@ -1647,7 +1670,7 @@ function stepDeck(step,track,s,p,plan,input){
  if(!near)return out;
  if(prevRear<=near.edge&&s.wx[0]/unit>near.edge&&s.vx>1.3){
     // Project the take-off along the ramp. A slow approach still drops into the gap.
-    const impulse=Math.max(0,(.51+near.h*.061)*s.vx-s.vy);
+    const impulse=Math.max(0,(near.skyJump?.93:.51+near.h*.061)*s.vx-s.vy);
     s.vy+=impulse;
     for(let i=0;i<2;i++)s.wvy[i]+=impulse;
  }
@@ -1766,7 +1789,7 @@ if(window.GDVehicles){
        const k=unit*GD_TIME_SCALE,v=(s.vx[1]+s.vx[2])*.5*k;
        const q=plan.kickers.find(t=>m>=t.edge-.17&&m<t.edge+.31);
        if(!q||m<q.edge-.12)ctrl.deckJump=null;
-       const rise=q&&ctrl.deckJump!==q&&m>=q.edge-.12?Math.max(0,v*.67-s.vy[1]*k):0;
+       const rise=q&&ctrl.deckJump!==q&&m>=q.edge-.12?Math.max(0,v*(q.skyJump?.96:.67)-s.vy[1]*k):0;
        if(rise)ctrl.deckJump=q;
        const dV=Math.min(Math.max(-dt*10,(plan.drive?.penalty>0?4.1:8.5)-v),input.gas&&!input.brake&&(contact[1]||contact[2])?3.3*dt:0);
        for(let i=0;i<6;i++){s.vx[i]+=dV/k;s.vy[i]+=rise/k}
