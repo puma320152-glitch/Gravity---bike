@@ -83,18 +83,29 @@ em{color:#ff773a}#controls p{margin:0;color:#b6cfdb;font-weight:500;font-size:.9
 #startTip{left:50%;width:36%;transform:translateX(-50%);text-align:center;font-size:3.1vh;bottom:9vh;color:#f7e4d1;text-shadow:0 2px 6px black}
 @media(max-aspect-ratio:16/10){#lobby header{gap:.32em}#lobby header button{padding:.64em .7em;font-size:2.9vh}#lobby b{font-size:4.4vh}#lobby small{font-size:2.54vh}#startTip{font-size:2.8vh}}
 #seek{position:absolute;width:100%;bottom:125%;accent-color:#ff5d21}#cinema{max-width:96vw;gap:1.1vh}#cinema button{font-size:min(3.25vh,1.85vw);padding:.8em}
+
+.toMenu{display:inline-flex;align-items:center;justify-content:center;gap:.4em;pointer-events:auto;touch-action:manipulation;white-space:nowrap;min-height:40px;padding:.62em .86em;color:#fff8ef;font-weight:850;background:linear-gradient(135deg,#853416,#391715);border:1px solid #ff9256;border-radius:.5em;box-shadow:inset 0 1px #ffc58d42,0 3px 8px #0005}
+.toMenu svg{width:1.18em;height:1.18em;color:#ffd2a6}
+.toMenu:active{filter:brightness(1.4)}
+#toolbar{font-size:.92em}
+#toolbar button,#toolbar .toMenu{font-size:1em;min-height:40px}
+#guide{top:21%;left:50%;max-width:55%;padding:.45em .7em}
+#lobby header{padding-left:max(0px,calc(env(safe-area-inset-left) - 3.8vw))}
+@media(max-aspect-ratio:19/10){#toolbar{font-size:min(.9em,1.65vw)}#toolbar button,#toolbar .toMenu{padding:.6em .58em}#guide{top:25%;max-width:51%}}
+@media(max-aspect-ratio:8/5){#toolbar{grid-template-columns:auto auto auto;font-size:min(2.6vh,1.92vw)}#toolbar #view{grid-column:span 2}#lobby .toMenu{font-size:2.9vh}#nav{max-width:41%}#guide{top:30%;max-width:54%}}
+@media(max-aspect-ratio:4/3){#lobby header{flex-wrap:wrap}#lobby header div{flex-basis:100%}#nav{font-size:2.4vh}#mini{display:none}#guide{top:33%;left:60%}}
 </style></head>
 <body><canvas id="gl"></canvas>
 
 <section id="lobby" hidden>
  <header><div><b>CREST <em>CLUB</em></b><small id="clubName"></small></div>
- <button id="team">Позвать всех</button><button id="baySettings">Режимы</button><button id="quickExit">На трассу ›</button></header>
+ <button id="team">Позвать всех</button><button id="baySettings">Режимы</button><button id="quickExit">На трассу ›</button><a class="toMenu" href="../" aria-label="В главное меню"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M2 11 12 3l10 8M5 9v12h5v-7h4v7h5V9"/></svg>Меню</a></header>
  <div id="steps"><button id="west" aria-label="Идти влево">‹</button><button id="east" aria-label="Идти вправо">›</button></div>
  <div id="startTip"></div><button id="ignite">К байку</button>
 </section>
 <div id="hud">
 <div id="nav"><canvas id="mini" width="174" height="174"></canvas><div><b id="title"></b><small id="subtitle"></small><span id="trip"></span><span id="engine"></span></div></div>
-<div id="toolbar"><button id="view" hidden>Снаружи</button><button id="recover">На дорогу</button><button id="audio">Звук</button><button id="open">Карта</button></div>
+<div id="toolbar"><button id="view" hidden>Снаружи</button><button id="recover">На дорогу</button><button id="audio">Звук</button><button id="open">Карта</button><a class="toMenu" href="../" aria-label="В главное меню"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M2 11 12 3l10 8M5 9v12h5v-7h4v7h5V9"/></svg>Меню</a></div>
 <div id="guide" hidden></div>
 <div id="left"><button data-key="left" class="pad"><b>‹</b><small>ВЛЕВО</small></button><button data-key="right" class="pad"><b>›</b><small>ВПРАВО</small></button></div>
 <div id="right"><button data-key="brake" id="brake" class="pad"><b>−</b><small>ТОРМОЗ</small></button><button data-key="gas" id="gas" class="pad"><b>»</b><small>ГАЗ</small></button></div>
@@ -148,7 +159,7 @@ function tcWorldPass(){
  status.textContent='Собираем 40 дорог…';
  function fail(){back.hidden=false;status.textContent='Не удалось загрузить мир. Проверь соединение и обнови страницу.'}
  window.addEventListener('error',fail,{once:true});
- for(const url of ['three149.js','profiles.js','motor.js','garage45.js','ride45.js?v=1045flow']){
+ for(const url of ['three149.js','profiles.js','motor.js','garage45.js','ride46.js?v=1046rear']){
    const file=document.createElement('script');file.async=false;file.src=url;file.onerror=fail;document.body.append(file)
  }
 })();</script></body></html>

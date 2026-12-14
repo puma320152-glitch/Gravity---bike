@@ -4,7 +4,7 @@ const VERSION = 'v9_5_5-endless-20261213';
 const CACHE = 'gravity-bike-3d7-' + VERSION;
 // v7_6: models-core.bin (≈2 МБ) — в предзагрузке; полный models.bin (11 МБ) докачивается позже и кэшируется при первом запросе. v7_5: гараж с прокачкой. v7_3: игра разбита на game.js и models.bin — все файлы в списке, чтобы работали без сети.
 // Все пути относительные — работает и в подпапке GitHub Pages
-const SHELL = 'tilt-crest-shell-1045flow';
+const SHELL = 'tilt-crest-shell-1046rear';
 const core = ['./','./index.html','./game.js','./campaign-roads-v1.js','./atv.dat','./buggy.dat'];
 const ASSETS = [
   './',
@@ -45,8 +45,11 @@ self.addEventListener('install', e=>{
   await Promise.all([cache.put('./game.js',game),cache.put('./atv.dat',quad),cache.put('./buggy.dat',buggy)]);
   if(!(await page.clone().text()).includes('campaign-roads-v1.js')||!/javascript/i.test(module.headers.get('Content-Type')||''))throw Error('Incomplete rollout');
   await cache.put(moduleName,module);
-  const world=await get('./world/index.html?v=1045flow');
-  if(!(await world.clone().text()).includes('ride45.js?v=1045flow'))throw Error('World page is not current');
+  const world=await get('./world/index.html?v=1046rear');
+  if(!(await world.clone().text()).includes('ride46.js?v=1046rear'))throw Error('World page is not current');
+  const ride=await get('./world/ride46.js?v=1046rear');
+  if(!(await ride.clone().text()).includes('Переключить на вид сзади'))throw Error('World camera is not current');
+  await cache.put('./world/ride46.js',ride);
   await cache.put('./world/index.html',world);
   await Promise.all(ASSETS.filter(f=>!core.includes(f)).map(async f=>{
     if(!await assets.match(f))await assets.add(new Request(f,{cache:'reload'})).catch(()=>{});
@@ -77,11 +80,11 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(caches.open(SHELL).then(async cache=>(await cache.match('./world/index.html'))||fetch(req)));
     return;
   }
-  if(path==='world/ride45.js'){
+  if(path==='world/ride46.js'){
     e.respondWith(caches.open(SHELL).then(async cache=>{
-      const hit=await cache.match('./world/ride45.js');if(hit)return hit;
-      const r=await fetch(new Request('./world/ride45.js?v=1045flow',{cache:'reload'}));
-      if(r.ok)await cache.put('./world/ride45.js',r.clone()).catch(()=>{});
+      const hit=await cache.match('./world/ride46.js');if(hit)return hit;
+      const r=await fetch(new Request('./world/ride46.js?v=1046rear',{cache:'reload'}));
+      if(r.ok)await cache.put('./world/ride46.js',r.clone()).catch(()=>{});
       return r;
     }));
     return;
