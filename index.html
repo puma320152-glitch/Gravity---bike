@@ -7,18 +7,21 @@
 <script id="gd-rot">/* In portrait, rotate the handset counterclockwise to play. */
 (function () {
   'use strict';
-  var CCW = false;                                                   // направление поворота (одна константа): true = верх игры слева на экране
-  var Q = location.search, FORCE = /[?&]rot=1(&|$)/.test(Q), OFF = false;
+  var CCW=false;
   var dW = Object.getOwnPropertyDescriptor(window, 'innerWidth'), dH = Object.getOwnPropertyDescriptor(window, 'innerHeight');
   var rW = function () { return dW && dW.get ? dW.get.call(window) : document.documentElement.clientWidth; };
   var rH = function () { return dH && dH.get ? dH.get.call(window) : document.documentElement.clientHeight; };
   var root = document.documentElement, ua = navigator.userAgent || '';
-  var touchDev = function () {
-    if (FORCE) return true;
-    try { if (window.matchMedia && matchMedia('(pointer: coarse)').matches) return true; } catch (e) {}
-    var mt = navigator.maxTouchPoints || 0;
-    return (mt > 0 && /Android|iPhone|iPad|iPod|Mobile/i.test(ua)) || (/Macintosh/.test(ua) && mt > 1);   // iPadOS маскируется под Mac
-  };
+  function phoneTurn(w,h){
+    var orientation=screen.orientation||{};
+    var ios=typeof window.orientation==='number'&&/iPhone|iPad|iPod|Macintosh/.test(ua);
+    var angle=ios?window.orientation:(typeof orientation.angle==='number'?orientation.angle:window.orientation||0);
+    angle=(angle+360)%360;
+    if(h>w)return angle===180?-90:90;
+    if(ios)return angle===270?180:0;
+    if(orientation.type==='landscape-secondary')return 180;
+    return !orientation.type&&angle===270?180:0;
+  }
   var G = { on: false, ccw: CCW, rw: 0, rh: 0, tiltAdd: CCW ? 270 : 90 };
   var gw = function () { return G.on ? rH() : rW(); }, gh = function () { return G.on ? rW() : rH(); };
   function defGetter(name, fn) { try { Object.defineProperty(window, name, { configurable: true, enumerable: true, get: fn, set: function () {} }); return true; } catch (e) { return false; } }
@@ -28,14 +31,16 @@
   css.textContent = 'html.gd-rot body{width:var(--gd-gw);height:var(--gd-gh)}' +
     'html.gd-rot body{position:fixed;inset:auto;left:0;top:0;right:auto;bottom:auto;transform-origin:0 0;transform:' + (CCW ? 'translateY(var(--gd-rh)) rotate(-90deg)' : 'translateX(var(--gd-rw)) rotate(90deg)') + '}' +
     'html.gd-rot canvas{width:100%;height:100%}html.gd-rot{overflow:hidden}';
+  css.textContent += 'html.gd-back body{position:fixed;inset:0;transform-origin:center;transform:rotate(180deg)}html.gd-rot.gd-up body{transform:translateY(var(--gd-rh)) rotate(-90deg)}';
   css.textContent += '@media (orientation:portrait) and (pointer:coarse){html:not(.gd-rot)::after{content:"Поверните телефон горизонтально";position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:99999;pointer-events:none;background:rgba(0,0,0,.72);color:#fff;font:600 15px system-ui,sans-serif;padding:9px 16px;border-radius:20px;white-space:nowrap}}';
   (document.head || root).appendChild(css);
   function apply() {
-    var rw = rW(), rh = rH(), want = !OFF && G.overridden && rh > rw;
-    var first = !G.rw, changed = want !== G.on || rw !== G.rw || rh !== G.rh, flip = !first && (want !== G.on || (rw > rh) !== (G.rw > G.rh));
-    G.on = want; G.rw = rw; G.rh = rh;
-    if (flip && window.gdTilt && window.gdTilt.markRecal) { try { window.gdTilt.markRecal(); } catch (e) {} }   // руль: сменилась ориентация экрана/поворот игры — нейтраль берётся заново
-    root.classList.toggle('gd-rot', want);
+    var rw=rW(),rh=rH(),turn=phoneTurn(rw,rh),want=G.overridden&&rh>rw;
+    var changed=turn!==G.turn||rw!==G.rw||rh!==G.rh;
+    G.turn=turn;G.on=want;G.rw=rw;G.rh=rh;G.ccw=CCW=turn===-90;
+    root.classList.toggle('gd-back',turn===180);
+    root.classList.toggle('gd-up',turn===-90);
+    root.classList.toggle('gd-rot',want);
     var s = root.style;
     if (want) { s.setProperty('--gd-rw', rw + 'px'); s.setProperty('--gd-rh', rh + 'px'); s.setProperty('--gd-gw', rh + 'px'); s.setProperty('--gd-gh', rw + 'px'); }
     else { s.removeProperty('--gd-rw'); s.removeProperty('--gd-rh'); s.removeProperty('--gd-gw'); s.removeProperty('--gd-gh'); }
@@ -63,22 +68,28 @@
   new MutationObserver(list=>{for(const r of list)for(const el of r.addedNodes)if(el.nodeName==='STYLE')adapt(el)}).observe(document.documentElement,{subtree:true,childList:true});
   syncStyles();window.addEventListener('resize',syncStyles);
   // реальные координаты указателя -> координаты игры
-  window.gdPX = function (e) { return G.on ? (CCW ? G.rh - e.clientY : e.clientY) : e.clientX; };
-  window.gdPY = function (e) { return G.on ? (CCW ? e.clientX : G.rw - e.clientX) : e.clientY; };
+  window.gdPX = function (e) { if(G.turn===180)return G.rw-e.clientX;return G.on ? (CCW ? G.rh - e.clientY : e.clientY) : e.clientX; };
+  window.gdPY = function (e) { if(G.turn===180)return G.rh-e.clientY;return G.on ? (CCW ? e.clientX : G.rw - e.clientX) : e.clientY; };
   // getBoundingClientRect элемента -> прямоугольник в координатах игры
   window.gdRect = function (el) {
-    var r = el.getBoundingClientRect(); if (!G.on) return r;
+    var r=el.getBoundingClientRect();
+    if(G.turn===180)return {left:G.rw-r.right,right:G.rw-r.left,top:G.rh-r.bottom,bottom:G.rh-r.top,x:G.rw-r.right,y:G.rh-r.bottom,width:r.width,height:r.height};
+    if(!G.on)return r;
     var l = CCW ? G.rh - r.bottom : r.top, t = CCW ? r.left : G.rw - r.right, w = r.height, h = r.width;
     return { left: l, top: t, width: w, height: h, right: l + w, bottom: t + h, x: l, y: t };
   };
   // безопасные зоны: реальные (t,r,b,l) -> координаты игры
-  window.gdSafe = function (o) { return !G.on ? o : (CCW ? { t: o.l, r: o.t, b: o.r, l: o.b } : { t: o.r, r: o.b, b: o.l, l: o.t }); };
+  window.gdSafe = function (o) { if(G.turn===180)return {t:o.b,r:o.l,b:o.t,l:o.r};return !G.on ? o : (CCW ? { t: o.l, r: o.t, b: o.r, l: o.b } : { t: o.r, r: o.b, b: o.l, l: o.t }); };
   window.gdRot = G;
   // блокировка ориентации там, где поддерживается (iOS игнорирует; настоящее решение — CSS-поворот)
-  var locked = false;
-  function lock() { try { var o = screen.orientation; if (o && o.lock) { var p = o.lock('landscape-primary'); if (p && p.then) p.then(function () { locked = true; }, function () {}); } } catch (e) {} }
-  lock(); document.addEventListener('fullscreenchange', function () { lock(); }); try { if (matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches) { lock(); setTimeout(lock, 600); } } catch (e) {}
-  ['pointerdown', 'touchend', 'click'].forEach(function (ev) { window.addEventListener(ev, function f() { if (!locked) lock(); }, { passive: true }); });
+  // Lock only on surfaces where the browser can grant it. The CSS fallback works without sensor access.
+  function lock(){
+    try{if(screen.orientation?.lock)screen.orientation.lock('landscape-primary').catch(()=>{})}catch{}
+  }
+  if(screen.orientation?.addEventListener)screen.orientation.addEventListener('change',again);
+  document.addEventListener('fullscreenchange',()=>{if(document.fullscreenElement)lock();again()});
+  window.addEventListener('pageshow',again);
+  if(navigator.standalone||matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches)lock();
 })();
 </script>
 <meta name="mobile-web-app-capable" content="yes">
@@ -112,12 +123,12 @@
 <canvas id="gl"></canvas>
 <canvas id="game"></canvas>
 <!-- PWA: регистрация service worker (офлайн-режим) -->
-<script src="game.js?v=1011visor"></script>
-<script src="campaign-roads-v1.js?v=1011visor"></script>
+<script src="game.js?v=1012rush"></script>
+<script src="campaign-roads-v1.js?v=1012rush"></script>
 <script>
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
   window.addEventListener('load', function () {
-    (function(){ var had = !!navigator.serviceWorker.controller; navigator.serviceWorker.addEventListener('controllerchange', function () { try { if (had && !sessionStorage.getItem('gd_sw_reload_1011visor')) { sessionStorage.setItem('gd_sw_reload_1011visor', '1'); location.reload(); } } catch (e) {} }); })(); navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(function (reg) { try { reg.update().catch(function () {}); } catch (e) {} }).catch(function (e) { console.warn('SW не зарегистрирован:', e); });
+    (function(){ var had = !!navigator.serviceWorker.controller; navigator.serviceWorker.addEventListener('controllerchange', function () { try { if (had && !sessionStorage.getItem('gd_sw_reload_1012rush')) { sessionStorage.setItem('gd_sw_reload_1012rush', '1'); location.reload(); } } catch (e) {} }); })(); navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(function (reg) { try { reg.update().catch(function () {}); } catch (e) {} }).catch(function (e) { console.warn('SW не зарегистрирован:', e); });
   });
 }
 </script>

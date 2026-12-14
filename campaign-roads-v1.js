@@ -96,19 +96,23 @@ window.tcHelmet=(()=>{
   const start=anchor-56,end=anchor+245;
   const hash=t=>{let n=Math.sin(t*172.826+4.5)*1456.76;return n-Math.floor(n)};
   const lane=2.08;
-  function groundOffset(side,d){return (Math.sin(d*.091+side)*1.62+Math.cos(d*.24)*.6+1.55)*(side===1?1.26:.47)}
+  function groundOffset(side,d){return (Math.sin(d*.091+side)*1.62+Math.cos(d*.24)*.6+1.55)*(side===1?1.07:.32)}
   function ribbon(kind,material){
-   const pos=[],colors=[],uv=[],idx=[],xs=kind?[-84,-27,-11,-5,-lane,lane,5,11,27,84]:[-lane,lane],n=xs.length;
+   const pos=[],colors=[],uv=[],idx=[],xs=kind?[-84,-27,-11,-5,-lane,lane,5,11,27,84]:[-lane,-1.8,-1.56,-1.1,-.64,-.27,0,.27,.64,1.1,1.56,1.8,lane],n=xs.length;
    let row=0;
    for(let d=start;d<=end;d+=.5){
-    const p=sample(a,d),q=Math.cos(p.angle),sin=Math.sin(p.angle);
+    const p=sample(a,d);
     for(let i=0;i<n;i++){
      const u=xs[i],sign=Math.sign(u),far=Math.abs(u),h=kind?-.026+groundOffset(sign,d)*Math.min(1,(far-lane)*.25)+(far>7?Math.sin(d*.15+u)*.78+far*.14:0):0;
      const plain=a.ground(d);
-     pos.push(u,kind?plain+h:p.y,q===1||!kind?p.z:p.z);
+     const margin=far<=2.09?.14*Math.sin(.85*d+sign)+.095*Math.sin(d*4.3):0;
+     pos.push(u+margin*Math.pow(Math.min(1,far/lane),3),kind?plain+h:p.y,p.z);
      const tint=snow?[.95,1,1]:sand?[.92,.64,.36]:theme==='mud'?[.36,.31,.16]:[.32,.46,.15];
-     const k=far<3?.55:.69+hash(i+d)*.35;colors.push(...tint.map(v=>v*k));
-     uv.push(d/(kind?3.7:4.7),kind?u/4:i);
+     const shadow=sand?1:.54+.46*clamp(.48+.47*Math.sin(d*.88+u*.46)+.22*Math.sin(d*2.77+u*1.74)+hash(17*d+i)*.27,0,1);
+     const k=far<3?.25:.39+hash(i+d)*.25;
+     const t=(far>1.8?.27:far>1.52?.53:.69+hash(d+i)*.13)*shadow;
+     colors.push(...(kind?tint.map(v=>v*k*shadow):[t,t*.92,t*.88]));
+     uv.push(d/(kind?3.7:4.7),kind?u/4:.5+u/(lane*2));
      if(row&&i&&!(kind&&i===5)){
       const j=row*n+i;idx.push(j-n-1,j-n,j,j-n-1,j,j-1)
      }
@@ -116,9 +120,10 @@ window.tcHelmet=(()=>{
     row++
    }
    const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(idx);geo.computeVertexNormals();
-   s.add(new T.Mesh(geo,material))
+   const mesh=new T.Mesh(geo,material);mesh.userData.own=!kind;s.add(mesh)
   }
-  ribbon(0,a.mat.ground);ribbon(1,a.mat.bank);
+  const road=a.mat.ground.clone();road.vertexColors=true;
+  ribbon(0,road);ribbon(1,a.mat.bank);
   const list={},signs=[],v=new T.Object3D(),color=new T.Color();
   for(let k=start;k<end;k++)for(let side of [-1,1]){
     let seed=k*3+side*.47;
@@ -126,10 +131,10 @@ window.tcHelmet=(()=>{
     if(k%5===0){const z=p.z+.39*Math.sin(q),y=p.y+.39*Math.cos(q);signs.push([side*2.05,y,z,q,k%10===0])}
     if(p.loop)continue;
     for(let j=0;j<3;j++){
-     const u=hash(seed+j),far=j===0?2.14+u*.57:j===1?3.42+u*3.1:7+u*16;
-     if(j&&hash(seed+j+6)>(sand?.075:j===2?.76:.25))continue;
+     const u=hash(seed+j),far=j===0?2.26+u*.52:j===1?3.42+u*3.1:7+u*16;
+     if(j&&hash(seed+j+6)>(sand?.075:j===2?.76:side>0?.38:.15))continue;
      const name=j===0?'grass'+(k%2?1:3):sand?'bush0':('fir'+Math.floor(3*hash(seed+j*.27)));
-     const h=(j===0?.26:sand?.77:j===1?4.1:7)*(1+hash(seed+2.7));
+     const h=(j===0?.45:sand?.77:j===1?4.1:7)*(1+hash(seed+2.7));
      const y=p.y+groundOffset(side,k)*Math.min(1,(far-lane)*.25)+(far>7?far*.14-.88:0)-.08;
      (list[name]||=[]).push([side*far,y,p.z,h,hash(seed+.132)])
     }
@@ -138,7 +143,7 @@ window.tcHelmet=(()=>{
    const R=a.spr[name];if(!R)continue;const items=list[name],g=new T.PlaneGeometry(R[4],1);g.translate(0,.5,0);
    const uv=g.attributes.uv;for(let j=0;j<4;j++)uv.setXY(j,uv.getX(j)?R[2]:R[0],uv.getY(j)?R[3]:R[1]);
    const m=new T.InstancedMesh(g,a.mat.sprite,items.length);m.frustumCulled=false;
-   items.forEach(([x,y,z,h,u],i)=>{v.position.set(x,y,z);v.rotation.set(0,u*.8-.4,0);v.scale.setScalar(h);v.updateMatrix();m.setMatrixAt(i,v.matrix);m.setColorAt(i,color.setScalar(.63+u*.48))});s.add(m)
+   items.forEach(([x,y,z,h,u],i)=>{v.position.set(x,y,z);v.rotation.set(0,u*.8-.4,0);v.scale.setScalar(h);v.updateMatrix();m.setMatrixAt(i,v.matrix);m.setColorAt(i,color.setScalar(.47+u*.4))});s.add(m)
   }
   for(let j=0;j<2;j++){
    const m=new T.InstancedMesh(new T.BoxGeometry(.078,j?.18:.67,.09),new T.MeshBasicMaterial(),signs.length);m.userData.own=true;m.frustumCulled=false;
@@ -161,7 +166,7 @@ window.tcHelmet=(()=>{
   view.rotation.set(p.loop?p.angle+.34:slope-.109,0,0);
   if(sky){sky.position.copy(view.position);sky.position.y-=29;sky.rotation.y=0}
   const lamp=terrain.userData.lamp;lamp.position.copy(view.position);lamp.target.position.set(0,base-.14,p.z-8);
-  a.renderer.render(terrain,view);window.tcWeather.camera(view,1,true);dash(a,0,Math.sin(-bike.a)*.85);
+  const draw=()=>a.renderer.render(terrain,view);if(window.tcArcade?.visor)window.tcArcade.visor(terrain,draw,u=>sample(a,u));else draw();window.tcWeather.camera(view,1,false);dash(a,0,Math.sin(-bike.a)*.85);
  }
  return {on,toggle,hills,dash,get enabled(){return enabled}}
 })();
@@ -212,7 +217,7 @@ window.tcWeather=(()=>{
   return p
  }
  function wheels(speed){
-  if(!gdPose||!gdSim||!started)return;
+  if(window.tcHelmet?.on()||!gdPose||!gdSim||!started)return;
   const mud=theme==='mud'&&!road,sand=theme==='desert'&&!road;
   const powder=state.snow>.01,water=state.wet>.02&&!mud;
   const hit=gdSim.flags().ground;
@@ -1166,20 +1171,78 @@ function convoyModel(kind,paint){
 }
 // S4 timing sheets. A carrier has a dedicated pocket behind and ahead of it.
 const card=full?[
- ['Школа полёта',99,4,0,0,6,1],
- ['Слалом в потоке',51,9,0,4,5,1],
- ['Ремонт на перевале',63,6,0,10,3,1],
- ['Встречный лёд',64,7,0,2,5,1.82],
- ['Портовые фуры',58,5,0,5,2,1],
- ['Каскад трамплинов',60,3,0,3,7,1.1],
- ['Снежный патруль',53,8,1,0,4,1.24],
- ['Погоня в ливень',53,6,2,4,5,1.15],
- ['Плотный поток',42,10,0,6,3,1.46],
- ['Финал под грозой',48,4,3,7,3,1.36]
+ ['Школа полёта',75,3,0,0,6,1],
+ ['Слалом в потоке',48,6,0,4,5,1],
+ ['Ремонт на перевале',56,5,0,10,3,1],
+ ['Встречный лёд',58,5,0,2,5,1.82],
+ ['Портовые фуры',55,4,0,5,2,1],
+ ['Каскад трамплинов',54,3,0,3,7,1.1],
+ ['Снежный патруль',51,5,1,0,4,1.24],
+ ['Погоня в ливень',50,5,2,4,5,1.15],
+ ['Плотный поток',42,6,0,6,3,1.46],
+ ['Финал под грозой',46,3,3,7,3,1.36]
 ][index]:null;
+
+// World-space slalom runs. A missed line only resets the current combo.
+const gateRoutes=[
+ [0,1,0,0,1,0], [1,0,1,0,-1,0], [0,-1,0,1,1,0], [-1,0,-1,0,1,0],
+ [1,1,0,-1,0,0], [0,0,1,1,0,1], [1,0,-1,-1,0,1], [0,1,0,-1,0,1],
+ [-1,0,1,0,1,0], [1,0,-1,0,-1,0]
+];
+let gates=[],streak=0,gateHits=0,lastGateD=-1,signal='',signalEnd=-1;
+function makeGates(){
+ const geometry=new T.BufferGeometry(),p=[],colors=[],idx=[];
+ const rect=(x,y,z,w,h,d,a,c)=>{
+   const n=p.length/3,cs=Math.cos(a),sn=Math.sin(a);
+   for(const [u,v] of [[-1,-1],[1,-1],[1,1],[-1,1]]){
+    p.push(x+u*w*cs-v*d*sn,y+v*h,z+v*d*cs+u*w*sn);colors.push(...c)
+   }
+   idx.push(n,n+1,n+2,n,n+2,n+3)
+ };
+ for(const s of [-1,1]){
+   rect(s*1.44,.82,0,.068,.82,0,0,[.04,.08,.11]);
+   rect(s*1.44,1,-.01,.048,.58,0,0,[.06,1,.87]);
+   rect(s*1.44,1,.02,.048,.58,0,0,[.06,1,.87]);
+   for(let j=0;j<3;j++)rect(s*.46,.085,j*.76,.55,0,.113,s*.6,[.08,1,.95]);
+   rect(s*1.36,.08,0,.039,0,1.8,0,[1,.83,.13])
+ }
+ geometry.setAttribute('position',new T.Float32BufferAttribute(p,3));geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));geometry.setIndex(idx);
+ const mat=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,toneMapped:false});
+ const gap=[62,54,56,65,55,53,61,59,49,52][index];
+ const pattern=gateRoutes[index],salt=Math.floor(Math.random()*pattern.length);
+ for(let i=0,z=148;z<N-125;z+=gap+(++i%3===0?49:0)){
+   const post=new T.Mesh(geometry,mat);post.visible=false;S.add(post);
+   gates.push({z,x:pattern[(i+salt)%pattern.length]*3.62,post,used:false})
+ }
+}
+function gatesAt(d,x,live){
+ let ahead;
+ for(const g of gates){
+  const gap=g.z-d;
+  g.post.visible=gap<132&&gap>-6&&!g.used;
+  if(g.post.visible)positionItem(g.post,g.x,g.z,false);
+  if(!live||g.used)continue;
+  if(gap>0&&gap<60&&!ahead)ahead=g;
+  if(gap<=0&&lastGateD>=0&&lastGateD<g.z){
+   g.used=true;
+   if(Math.abs(x-g.x)<1.36&&gap>-6){
+    gateHits++;streak++;const burst=streak===3;const pts=burst?12:streak*2;
+    reward(pts);if(burst){nitro(2);streak=0}
+    signal=(burst?'СЕРИЯ!  ':'ВОРОТА  '+streak+'/3  ')+'+'+pts;signalEnd=raceTime+.86
+   }else streak=0
+  }
+ }
+ if(live){
+  lastGateD=d;
+  if(!callout&&raceTime<signalEnd)callout=signal;
+  if(!callout&&ahead&&!chase&&!launch)callout='ВОРОТА '+(ahead.x>1?'↗':ahead.x< -1?'↖':'↑')+' '+Math.ceil(ahead.z-d)+' м'
+ }
+}
+
 const fences=[],carriers=[];
 let patrol,shards=[],boostEnd=-1,flightY=0,tilt=0,launch=null,jumps=0,escaped=0,alerts=0,broken=0,charge=0,boosts=0,chase=null,previousT=0,callout='',signalAt=0;
 function clearAction(){
+ streak=gateHits=0;lastGateD=-1;signalEnd=-1;for(const g of gates){g.used=false;g.post.visible=false}
  boostEnd=-1;flightY=tilt=jumps=escaped=alerts=broken=charge=boosts=previousT=0;launch=chase=null;callout='';
  for(const f of fences)f.burst=null;
  for(const f of carriers)f.taken=false
@@ -1188,6 +1251,7 @@ function lamp(o,x,y,z,w,col){
  const b=new T.Mesh(new T.BoxGeometry(w,.16,.12),new T.MeshBasicMaterial({color:col}));b.position.set(x,y,z);o.add(b);return b
 }
 function tourFlow(templates,rand){
+ makeGates();
  const [,spacing,every,cops,count,cargo,contra]=card;
  const truck=convoyModel('truck',0xdd4021),ramp=convoyModel('ramp',0xf95511);
  let id=0,rn=0;
@@ -1270,7 +1334,7 @@ function eventsAt(d,lat){
   for(const f of carriers){
    const z=f.z+f.v*trafficTime,gap=z-d,x=laneAt(f,t,z);
    if(f.taken||z>N-112)continue;
-   if(gap>0&&gap<76)callout='ТРАМПЛИН '+(x>1?'↗':'↑')+' '+Math.ceil(gap)+' м';
+   if(gap>0&&gap<84)callout='ТРАМПЛИН '+(x>1?'↗':'↑')+' '+Math.ceil(gap)+' м';
    if(!launch&&gap<=0&&gap>-4&&d>lastD&&Math.abs(bike.vx/PX_PER_M)>7&&Math.abs(lat-x)<(window.tcFour?.96:1.24)){
      launch={f,dist:-gap,at:t,speed:Math.max(13,Math.abs(bike.vx/PX_PER_M)-f.v)};f.taken=true
    }
@@ -1306,6 +1370,7 @@ function eventsAt(d,lat){
    }
   }
  }
+ gatesAt(d,lat,live);
  const height=replay?.road?.[3]??flightY;
  for(const f of fences){
   const gap=f.z-d;
@@ -1406,7 +1471,7 @@ function positionItem(car,x,z,reverse){
  if(reverse)car.rotateY(Math.PI)
 }
 function highwayTraffic(d,lat){
- if(full&&(d<54||d>N-55)){for(const f of flow)f.car.visible=false;for(const f of flags)f.gate.visible=false;for(const f of fences){f.car.visible=false;for(const b of f.bits)b.visible=false}if(patrol)patrol.car.visible=false;return}if(!flow.length){if(!full&&d>N-14)return;createFlow()}
+ if(full&&(d<55||d>N-55)){for(const g of gates)g.post.visible=false;for(const f of flow)f.car.visible=false;for(const f of flags)f.gate.visible=false;for(const f of fences){f.car.visible=false;for(const b of f.bits)b.visible=false}if(patrol)patrol.car.visible=false;return}if(!flow.length){if(!full&&d>N-14)return;createFlow()}
  if(!window.tcReel?.shot&&!raceTime&&lastD>0)resetFlow();
  for(const {gate,dist} of flags){gate.visible=dist-d<180&&dist-d>-10;if(gate.visible)positionItem(gate,0,dist,false)}
  for(const f of flow){
@@ -1553,7 +1618,7 @@ function helmetRoad(args,d){
  city.position.set(travel,ground+1.37+jump,-d);
  city.rotation.order='YXZ';city.rotation.set(pitch-.086+nose*.52,-sideSpeed*.015,-sideSpeed*.017,'YXZ');city.updateMatrixWorld(true);
  sky.position.copy(city.position);shade.visible=false;highwayTraffic(d,travel);flight(d,ground,1);
- $('flare95').style.opacity=0;r.render(S,city);window.tcWeather.camera(city,1,true);
+ $('flare95').style.opacity=0;const draw=()=>r.render(S,city);if(window.tcArcade?.visor)window.tcArcade.visor(S,draw,null,{A,N,position:positionItem});else draw();window.tcWeather.camera(city,1,true);
  window.tcHelmet.dash(args,sideSpeed/5.6,nose);
  return true
 }
@@ -1708,7 +1773,7 @@ async function prepare(){
   ready=true
 }
 const task=prepare();
-return {get nitro(){return full&&raceTime<boostEnd},get jumping(){return !!launch},snapshot:()=>full?[offset,sideSpeed,trafficTime,flightY,tilt,chase?.side||0,chase?.lead||0,clamp((boostEnd-raceTime)*2),raceTime-signalAt<.15&&jumps?1:0]:[offset,sideSpeed,trafficTime],get stats(){return full||(dNow()>24&&dNow()<N-24)?{passes,hits,score,closeCalls,...(full?{jumps,boosts,broken,escaped}:{} )}:null},get slowed(){return raceTime>0&&raceTime<slowUntil},plan,render,readSteering,drawSteering,release,task,get ready(){return ready},get fallback(){return simple}}
+return {get nitro(){return full&&raceTime<boostEnd},get jumping(){return !!launch},snapshot:()=>full?[offset,sideSpeed,trafficTime,flightY,tilt,chase?.side||0,chase?.lead||0,clamp((boostEnd-raceTime)*2),raceTime-signalAt<.15&&jumps?1:0]:[offset,sideSpeed,trafficTime],get stats(){return full||(dNow()>24&&dNow()<N-24)?{passes,hits,score,closeCalls,...(full?{jumps,boosts,broken,escaped,gateHits}:{} )}:null},get slowed(){return raceTime>0&&raceTime<slowUntil},plan,render,readSteering,drawSteering,release,task,get ready(){return ready},get fallback(){return simple}}
 }
 // A tag owns its payload even if the player changes stages while a request is in flight.
 window.rideZone=window.mountRoute=(...args)=>document.currentScript?.onPacket?.(...args);

@@ -5973,7 +5973,7 @@ function gdStep(inp) {                                // вызывается к
   // наклон телефона: нажатая кнопка (inp.lean != 0) всегда важнее; дробное значение — широтно-импульсная подача (доля тиков)
   let vi = null;
   if (gdVeh) { vi = gdV7Frame(mode === 'play' ? (inp || {}) : {}); if (mode === 'play') gdVeh.frameInput(vi, DT); }
-  const wantLean = vi ? vi.lean : (inp && inp.lean ? inp.lean : (mode === 'play' ? gdTilt.lean() : 0));
+  const wantLean = vi ? vi.lean : (inp && inp.lean ? inp.lean : 0);
   window.__gdWantLean = mode === 'play' ? wantLean : 0;   // v8: наклон от кнопок/телефона для позы водителя (раньше у мотоцикла он до водителя не доходил)
   const ti = vi ? { gas: vi.gas, brake: vi.brake, lean: 0 } : { gas: !!(inp && inp.gas), brake: !!(inp && inp.brake) || (mode === 'play' && bike.x < 70 && bike.vx < 0), lean: 0, reverse: !!(mode === 'play' && inp && inp.reverse && bike.x > 90) };   // v8.8: у начала трассы назад не уехать — байк тормозит
   gdAcc += DT * GD_TIME_SCALE;
@@ -6075,7 +6075,7 @@ const gdObjects = window.gdObjects = {
   reset() { gdWorld.reset(); },
 };
 // ---- Наклон и вибрация ----
-const gdTilt = window.gdTilt = GDTilt.createTilt();
+const gdTilt=window.gdTilt={recalibrate(){},lean:()=>0,isEnabled:()=>false};
 const gdHaptics = window.gdHaptics = GDHaptics.createHaptics();
 
 // ======================= v7 PROTOTYPE API: window.gdV7 =======================
@@ -6139,7 +6139,7 @@ function gdV7Frame(inp) {
   for (const k of GD_V7_FIELDS) { h.edges[k] = (h[k] && !gdV7Prev[k]) || !!gdV7Taps[k]; gdV7Prev[k] = h[k]; gdV7Taps[k] = false; }
   let lean = typeof inp.leanAxis === 'number' ? inp.leanAxis : 0;               // analog override (autopilots, custom UI)
   if (!lean) lean = scheme ? (h.leanFwd ? 1 : 0) - (h.leanBack ? 1 : 0) : (inp.lean || 0);
-  if (!lean && mode === 'play') lean = gdTilt.lean();
+
   h.lean = Math.max(-1, Math.min(1, lean));
   return h;
 }
@@ -9272,23 +9272,11 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
     const st = safe(() => Sound.getState(), {}) || {};
     row('music', 'Музыка', 'фоновая мелодия', '', !!st.musicOn, () => { safe(() => toggleMusic()); openSettings(); });
     row('volume-2', 'Звук', 'мотор, трюки, объекты', '', !st.muted, () => { safe(() => toggleMute()); openSettings(); });
-    const tiltOk = safe(() => gdTilt.isSupported(), false), tiltOn = safe(() => gdTilt.isEnabled(), false);
-    row('smartphone', 'Наклон телефона', tiltOk ? 'наклон байка поворотом телефона, как руль; кнопки наклона тоже работают' : 'на этом устройстве нет датчика наклона', '', tiltOn, async () => {
-      if (tiltOn) { safe(() => gdTilt.disable()); LSs('gdv6:tilt', false); return openSettings(); }
-      const ok = await Promise.resolve(safe(() => gdTilt.enable(), false)).catch(() => false);   // iOS: разрешение запрашивается внутри этого нажатия
-      LSs('gdv6:tilt', !!ok); if (!ok) pop(tiltOk ? 'Нет доступа к датчику наклона' : 'Датчика наклона нет', '#ff6b6b'); else pop('Наклон включён: нейтраль берётся сама при старте заезда', '#7dff7d'); openSettings();
-    });
-    if (tiltOn) { const sub = el('div', 'v6-sub'); const s0 = safe(() => gdTilt.settings(), {}) || {};
-      sub.append(tap(el('button', 'gdf-btn', svg('crosshair') + '<span>Калибровать</span>'), () => pop(safe(() => gdTilt.calibrate(), false) ? 'Нейтраль сохранена' : 'Нет сигнала датчика — покачай телефон (нейтраль возьмётся по первому сигналу)', '#7dff7d')),
-                 tap(el('button', 'gdf-btn' + (s0.invert ? ' on' : ''), svg('arrow-left-right') + '<span>Инверсия</span>'), () => { safe(() => gdTilt.setInvert(!s0.invert)); openSettings(); }));
-      c.append(sub);
-      const sv = s0.sensitivity || 1.2, sl = el('div', 'v6-sens', `<span>Чувствительность</span><input type="range" min="0.6" max="2.5" step="0.1" value="${sv}" aria-label="Чувствительность руля"><b>${sv.toFixed(1)}</b>`);
-      const rg = sl.querySelector('input'); rg.addEventListener('input', () => { const v = +rg.value; safe(() => gdTilt.setSensitivity(v)); sl.querySelector('b').textContent = v.toFixed(1); });
-      c.append(sl); }
+    row('smartphone','Вид от первого лица','Камера на руле · кнопка в гонке', '', !!window.tcHelmet?.enabled,()=>{window.tcHelmet?.toggle();openSettings()});
     const hOk = safe(() => gdHaptics.isSupported(), false), hOn = safe(() => gdHaptics.isEnabled(), false);
     row('vibrate', 'Вибрация', hOk ? 'приземления, аварии, финиш' : 'не поддерживается этим браузером (iPhone)', '', hOn && hOk, () => { if (hOn) safe(() => gdHaptics.disable()); else { safe(() => gdHaptics.enable()); safe(() => gdHaptics.finish()); } openSettings(); });
     // v8: качество графики и диагностика
-    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · Студия Ворон · 10.11 · AT4</small></div>`);
+    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · Студия Ворон · 10.12 · AT4</small></div>`);
     let vtm = null; const vOn = () => { vtm = setTimeout(() => { vtm = null; const on = !LSg('gdv6:unlockAll', false); LSs('gdv6:unlockAll', on); pop(on ? 'Режим тестера: всё открыто' : 'Режим тестера выключен', on ? '#7dff7d' : '#ffd166'); setTimeout(() => location.reload(), 900); }, 10000); }, vOff = () => { if (vtm) { clearTimeout(vtm); vtm = null; } };
     vr.addEventListener('pointerdown', vOn); ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => vr.addEventListener(ev, vOff)); c.append(vr); }
     { const cur = safe(() => R3.preset, 'auto'), names = [['auto', 'Авто'], ['high', 'Высокое'], ['med', 'Среднее'], ['low', 'Низкое']];
@@ -9299,7 +9287,7 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
     row('circle-gauge', 'Показывать FPS', 'для отладки: кадры в секунду, рывки, нагрузка', '', !!safe(() => R3.diag, false), () => { safe(() => R3.setDiag(!R3.diag)); openSettings(); });
   }
   // наклон был включён в прошлый раз: включаем по первому касанию (на iOS разрешение даётся только из жеста)
-  if (LSg('gdv6:tilt', false)) { const once = () => { window.removeEventListener('pointerdown', once, true); safe(() => gdTilt.enable()); }; window.addEventListener('pointerdown', once, true); }
+  // Button-only steering. Legacy motion preference is ignored.
 
   // ======================= 5. ЕЖЕДНЕВНЫЕ ЗАДАНИЯ (levels/quests.json + daily_quests.js) =======================
   const CAT = typeof QUESTS_CAT !== 'undefined' ? QUESTS_CAT : null;
@@ -15555,7 +15543,35 @@ function advance(b,dt,t,px,pv,end){
    f.model.rotation.y=r[8];f.model.rotation.z=r[9];f.n.evRear.rotation.z=f.n.evFront.rotation.z=r[10];f.tag.visible=false
   }
  }
- return {snapshot,replay,update,highway,get order(){return order},get rank(){return rank},reset(){def=null;order=null;rank=1}}
+  function visor(scene,draw,sample,route){
+   if(!group.visible||!def||!group.parent)return draw();
+   const home=group.parent,restore=[];
+   try{
+    for(const b of pack){
+     const f=fleet[b.i];if(!f)continue;
+     const {shell,tag,model}=f,gap=b.x-bike.x/PX_PER_M;
+     restore.push([shell,shell.visible,shell.position.clone(),shell.quaternion.clone(),tag,tag.visible,model,model.rotation.clone()]);
+     shell.visible=gap>1&&gap<75&&!b.done;
+     if(!shell.visible)continue;
+     if(route){
+      const z=b.x-route.A,lane=[-3.4,1.9,4.4][b.j]+.74*Math.sin(z*.057+b.seed);
+      if(z<0||z>route.N){shell.visible=false;continue}
+      route.position(shell,lane,z,false);shell.position.y+=.29;shell.rotateY(Math.PI/2);
+      model.rotation.y=0
+     }else{
+      const p=sample(b.x),h=b.y-height(b.x);
+      shell.position.set([-1.34,.03,1.34][b.j],p.y+h*Math.cos(p.angle),p.z+h*Math.sin(p.angle));
+      shell.rotation.set(p.angle,Math.PI/2,0,'XYZ')
+     }
+     tag.visible=gap>4
+    }
+    scene.add(group);return draw()
+   }finally{
+    home.add(group);
+    for(const [o,vis,pos,rot,tag,show,m,angles] of restore){o.visible=vis;o.position.copy(pos);o.quaternion.copy(rot);tag.visible=show;m.rotation.copy(angles)}
+   }
+ }
+ return {snapshot,replay,update,highway,visor,get order(){return order},get rank(){return rank},reset(){def=null;order=null;rank=1}}
 })();
 window.tcArcade=gridRace;
 
@@ -16465,7 +16481,7 @@ window.firstGasMaster = (() => {
  for(const ev of ['pointerdown','pointerup','touchstart','touchend','click'])help.addEventListener(ev,e=>e.stopPropagation());
  setInterval(()=>{
   if(mode!=='play'||paused||!started||!gdSim?.transmission){held=0;help.hidden=true;return}
-  if(!gdCur)return;const x=gdCur[0].x;
+  if(!gdCur)return;const x=bike.x;if(Math.abs(bike.vx)>PX_PER_M*1.4){held=0;help.hidden=true;return}
   if(!held||Math.abs(x-anchor)>48){anchor=x;held=1}else held++;
   help.hidden=held<10;
  },200);
