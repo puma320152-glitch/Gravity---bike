@@ -15652,6 +15652,7 @@ function pitPanel(id,page='setup'){
       orbit.phi=Math.max(1.04,Math.min(1.51,orbit.phi));
       orbit.dist=Math.max(3.91+2.6*(1.38-orbit.phi),5.2/camera.aspect);
       const sp = Math.sin(orbit.phi), cp = Math.cos(orbit.phi); camera.position.set(target.x + orbit.dist * sp * Math.sin(orbit.theta), target.y + orbit.dist * cp, target.z + orbit.dist * sp * Math.cos(orbit.theta)); camera.position.y=Math.max(.46,camera.position.y);camera.lookAt(target);
+      camera.near=Math.max(.08,orbit.dist-3.18);camera.updateProjectionMatrix();
       r.render(scene, camera); window.__garFrames = (window.__garFrames || 0) + 1;
     }
     function bind() {
@@ -15712,6 +15713,23 @@ $('v7gg').onclick = () => { const f = GAR_FLEET[sel]; if (!unlocked(f.gid)) { if
           const glb=await parseGLB('driver_'+who+'_rigged'),D=makeDriver(glb,who);
           if(!D)continue;
           D.dress(false);
+          // Lift midtones selectively for dark eyes, restore contrast on very light skin.
+          D.wrap.traverse(o=>{
+            if(!o.isSkinnedMesh||!o.material.map)return;
+            const mat=o.material,name=mat.name;
+            if(!/^(Face|Eyes|Skin|face_002|Eye_Blue_03_001)$/.test(name))return;
+            const stage=mat.clone(),base=mat.onBeforeCompile;
+            const light=who==='A',eye=/^Eye/.test(name);
+            stage.customProgramCacheKey=()=> 'Club face 38 '+who+name;
+            stage.onBeforeCompile=shader=>{
+              base.call(mat,shader);
+              const grade=eye?'suit=pow(max(suit,vec3(0.)),vec3(1.16))*1.03;':
+                  light?'suit=pow(max(suit,vec3(0.)),vec3(1.27))*vec3(.95,.81,.77);':
+                        'suit=pow(max(suit,vec3(0.)),vec3(.94))*vec3(1.05,.99,.98);';
+              shader.fragmentShader=shader.fragmentShader.replace('float edge = pow(1.0-clamp(abs(normal.z)',grade+'\nfloat edge = pow(1.0-clamp(abs(normal.z)');
+            };
+            o.material=stage;
+          });
           const group=new THREE.Group();group.add(D.wrap);st.scene.add(group);group.visible=false;
           const sm=new THREE.Mesh(new THREE.PlaneGeometry(.83,.47),new THREE.MeshBasicMaterial({transparent:true,opacity:.48,map:st.footMap,depthWrite:false}));
           sm.rotation.x=-Math.PI/2;sm.position.y=.006;group.add(sm);
@@ -15737,10 +15755,10 @@ $('v7gg').onclick = () => { const f = GAR_FLEET[sel]; if (!unlocked(f.gid)) { if
         const smooth=x=>{x=Math.min(1,Math.max(0,x));return x*x*(3-2*x)};
         const phase=x=>smooth(x/.295)-smooth((x-.5)/.295);
         const f=phase(u),rate=(phase(u+.0005)-phase(u-.0005))*1000/period;
-        const path=lead?[1.23,-1.34,1.36,.13]:slot===1?[-2.76,-2.28,2.64,-2.28]:slot===2?[2.83,-1.63,3.88,-.14]:[-3.97,-.34,-1.89,-1.5];
+        const path=lead?[1.21,-1.45,1.29,-.045]:slot===1?[-2.76,-2.28,2.64,-2.28]:slot===2?[2.83,-1.63,3.88,-.14]:[-3.97,-.34,-1.89,-1.5];
         const [x0,z0,x1,z1]=path,dx=x1-x0,dz=z1-z0,dist=Math.hypot(dx,dz);
         const x=x0+dx*f,z=z0+dz*f,direction=rate<0?-1:1;
-        const angle=Math.atan2(-dz*direction,dx*direction),idle=lead?-2.13:-1.57-.39*Math.sign(x);
+        const angle=Math.atan2(-dz*direction,dx*direction),idle=lead?-.642+.68*Math.atan2(z-st.camera.position.z,st.camera.position.x-x)+.08*Math.sin(t*.86):-1.57-.39*Math.sign(x);
         const q=Math.min(1,Math.abs(rate)*dist*1.17),orient=idle+Math.atan2(Math.sin(angle-idle),Math.cos(angle-idle))*q;
         group.position.set(0,0,0);group.quaternion.identity();group.updateMatrixWorld(true);
         const stride=f*dist*(4.52+.15*n),s=Math.sin(stride)*direction,c=Math.cos(stride),breathe=Math.sin(t*2.18+n);
@@ -15756,10 +15774,11 @@ $('v7gg').onclick = () => { const f = GAR_FLEET[sel]; if (!unlocked(f.gid)) { if
         if(id==='A')hands[1].lerp(vec(.17,1.21+.13*breathe,.13),pause);
         restDriver(D);
         poseDriver(D,hip,vec(.045+.093*q,1.63,.035*breathe),hands,feet,null,1.14);
-        bendWorldZ(D,'neck',.046*breathe-.073*drink);
+        bendWorldZ(D,'neck',.042*breathe+.10*drink);
+        bendWorldZ(D,'head',[-.337,-.212,-.33,-.356][n]+.036*Math.sin(t*.73+n));
         cup.visible=id==='C';
         if(cup.visible)D.b.hand_R.getWorldPosition(cup.position);
-        const floor=x*x+z*z<2.52?0:-.096;sm.position.y=.008;
+        const floor=-.096*(1-smooth((1.75-Math.hypot(x,z))/.32));sm.position.y=.008;
         group.position.set(x,floor,z);group.rotation.y=orient;
       }
     }
@@ -15798,8 +15817,10 @@ $('v7gg').onclick = () => { const f = GAR_FLEET[sel]; if (!unlocked(f.gid)) { if
       camera.clearViewOffset();camera.fov=live?41:31;camera.aspect=width/height;
       const k=t%16,shot=k<5.6?0:k<10.6?1:2;
       const a=shot===0?-.32+k*.098:shot===1?.71-(k-5.6)*.084:-.47+(k-10.6)*.081;
-      const radius=live?Math.max(4.84+Math.cos(t*.52)*.25,7.78/ratio):4.36;
+      const radius=live?Math.max(4.98+Math.cos(t*.52)*.19,7.84/ratio):4.36;
       ring.rotation.y=live?-.18:-.32;
+      // Keep the facade and concrete columns behind the near plane in all three shots.
+      camera.near=Math.max(.08,radius-3.35);
       if(live){
         camera.setViewOffset(width,height,-width*.216,height*.062,width,height);
         camera.position.set(radius*Math.sin(a),shot===1?.82+.075*Math.sin(t):1.14+.29*Math.sin(t*.43),radius*Math.cos(a));
