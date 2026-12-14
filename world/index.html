@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover"><meta name="theme-color" content="#09141d"><title>Tilt Crest • Открытый мир</title>
+<style>
+*{box-sizing:border-box;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:#0a151f;color:#fff;font:600 clamp(12px,3.25vh,19px)/1.2 system-ui,sans-serif;overflow:hidden;touch-action:none}
+button,select,a{font:inherit;color:inherit;cursor:pointer;text-decoration:none}button,select{border:1px solid #ffffff46;border-radius:8px;background:linear-gradient(145deg,#203242ef,#0a141efa);padding:.84em 1em;box-shadow:0 3px 8px #0004;font-weight:800}
+button:active,.down{filter:brightness(1.45);transform:translateY(2px)}
+#gl,.full{position:fixed;inset:0;width:100%;height:100%;display:block}
+#hud{position:fixed;inset:3% max(2.4%,env(safe-area-inset-right)) 5% max(2.4%,env(safe-area-inset-left));pointer-events:none;text-shadow:0 2px 6px #0008}
+#hud button{pointer-events:auto}
+#nav{background:#091621ee;border-left:.35em solid #ff5e27;border-radius:6px;padding:.7em 1em;display:inline-flex;align-items:center;gap:.86em;position:relative}
+#nav b{font-size:1.19em}#nav small,#trip{display:block;font-size:.81em;color:#c0d2dc;margin-top:.25em}#mini{width:5.3em;height:5.3em;border-radius:50%;border:1px solid #88a3aa80;background:#0b1c27}
+#toolbar{display:flex;gap:.55em;position:absolute;top:0;right:0}
+#guide{position:absolute;top:0;left:50%;transform:translateX(-50%);border-radius:6px;padding:.64em .95em;background:#0c3432f0;border:1px solid #91e9d3c0;font-size:.94em;text-align:center;white-space:pre-line;max-width:35%}
+[hidden]{display:none!important}
+#left,#right{position:absolute;bottom:0;display:flex;align-items:flex-end;gap:2.3vh}#left{left:0}#right{right:0}
+.pad{display:flex;justify-content:center;align-items:center;flex-direction:column;background:linear-gradient(145deg,#203344dc,#06121bea);height:20vh;width:21vh;border-radius:3vh;border:1.5px solid #ffffff7a;box-shadow:inset 0 0 0 3px #14171c4a,0 4px 9px #0006;font-weight:900}
+.pad b{font:900 9vh/.81 system-ui}.pad small{margin-top:1.5vh;font-size:2.35vh;letter-spacing:.06em}
+#gas,.hot{background:linear-gradient(158deg,#ffac30,#f24716 72%);color:white}#gas{height:25vh;width:25vh;border-radius:50%}#brake{background:linear-gradient(145deg,#cf393b,#751920)}
+#sheet,#wait{background:radial-gradient(ellipse at 25% 20%,#1a3943,#09141e 64%);padding:4vh max(5%,env(safe-area-inset-left));display:flex;align-items:center;justify-content:space-around;gap:4%}
+#map{height:88vh;width:min(40vw,76vh);background:#0d1e29;border-radius:1.4em;border:1px solid #87bfce55}
+#controls{flex:1;max-width:36em;display:grid;gap:2.45vh}
+h1{font:italic 1000 clamp(21px,7.8vh,64px)/1 system-ui;margin:0;letter-spacing:-.05em}
+em{color:#ff773a}#controls p{margin:0;color:#b6cfdb;font-weight:500;font-size:.92em}
+#controls select{color:#ecf6f9;width:100%;background:#1b3241;padding:.69em}
+.actions{display:flex;gap:1.5vh}.actions>*{flex:1;white-space:nowrap;padding:.82em .5em}
+#controls a{color:#94c8de;font-size:.84em;text-decoration:underline}
+#wait{flex-direction:column;justify-content:center;gap:4vh}
+#wait b{color:#ff7937;letter-spacing:.15em}
+#bar{width:min(72%,380px);height:5px;background:#ffffff20}#bar i{display:block;background:#ff6b25;height:100%;transition:width .18s;width:3%}
+#portrait{display:none}
+@media(orientation:portrait){#portrait{display:flex;position:fixed;inset:0;align-items:center;justify-content:center;background:#0a1721;text-align:center;font-size:4vw}}
+</style></head>
+<body><canvas id="gl"></canvas>
+<div id="hud">
+<div id="nav"><canvas id="mini" width="174" height="174"></canvas><div><b id="title"></b><small id="subtitle"></small><span id="trip"></span></div></div>
+<div id="toolbar"><button id="recover">На дорогу</button><button id="audio">Звук</button><button id="open">Карта</button></div>
+<div id="guide" hidden></div>
+<div id="left"><button data-key="left" class="pad"><b>‹</b><small>ВЛЕВО</small></button><button data-key="right" class="pad"><b>›</b><small>ВПРАВО</small></button></div>
+<div id="right"><button data-key="brake" id="brake" class="pad"><b>−</b><small>ТОРМОЗ</small></button><button data-key="gas" id="gas" class="pad"><b>»</b><small>ГАЗ</small></button></div>
+</div>
+<div id="sheet" class="full" hidden>
+<canvas id="map" width="720" height="854"></canvas>
+<div id="controls">
+<h1>TILT <em>CREST</em></h1><p>Открытый мир　•　40 трасс　/　224,8 км</p>
+<select id="track" aria-label="Трасса"></select>
+<select id="sector" aria-label="Участок"></select>
+<div class="actions"><button id="jump" class="hot">К точке</button><button id="ride">Продолжить</button></div>
+<p>Коснись линии на карте или выбери трассу. На перекрёстке сбрось скорость. Для заднего хода удерживай тормоз.</p>
+<div><a href="map.png" target="_blank">Обзор</a>　<a rel="ar" href="World-40.usdz"><img alt="3D-карта" src="map.png" style="display:none">USDZ</a>　<a href="credits.html" target="_blank">Авторы</a>　<a href="../">В игру</a></div>
+</div></div>
+<div id="wait" class="full"><h1>TILT <em>CREST</em></h1><b>ОТКРЫТЫЙ МИР</b><div id="bar"><i></i></div><div id="status">Готовим 40 дорог…</div></div><div id="portrait">Поверни телефон горизонтально</div>
+<script src="three149.js"></script><script src="profiles.js"></script><script src="motor.js"></script><script src="ride.js"></script></body></html>
