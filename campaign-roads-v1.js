@@ -3,6 +3,7 @@
 'use strict';
 if(!window.THREE||!window.firstGasMaster||!window.gdRC||!window.TCPhysics||window.tcRoads)return;
 
+const steerTrial=new URLSearchParams(window.location?.search||'').get('steer')==='1';
 window.tcHelmet=(()=>{
  const T=window.THREE,clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),tau=Math.PI*2;
  let enabled=false;
@@ -142,7 +143,7 @@ window.tcHelmet=(()=>{
     if(fit){
       fit.rim.rotation.z=-(args.spin||0)*.30/fit.radius;
       fit.rim.position.copy(fit.rest).addScaledVector(new T.Vector3(-.44,.89,0),clamp(args.sag||0,0,.13));
-      fit.top.rotation.y=Math.PI/2+steer*.11;
+      fit.top.rotation.y=Math.PI/2+(steerTrial?0:steer*.11);
     }
   }
   const canvas=document.createElement('canvas');canvas.width=256;canvas.height=108;
@@ -182,9 +183,10 @@ window.tcHelmet=(()=>{
   let prev='',id='';
   function draw(speed,args,steer){
    const pilot=window.gdRC.pilot||'A';gloves.color.set({A:0xf279aa,B:0x7546c7,C:0xe24e21,D:0x0088ac}[pilot]);trim.color.set(pilot==='D'?0x63fff1:0xfff4fa);
-   tyre.front.visible=window.gdRC.current()!=='quad';tyre.spin.rotation.x=-(args.spin??bike.x/(PX_PER_M*.3));tyre.front.position.y=-.113-(args.touchDeck?.045:0)+clamp(args.sag||0,0,.075)*.42;tyre.front.rotation.y=steer*.16;
+   tyre.front.visible=window.gdRC.current()!=='quad';tyre.spin.rotation.x=-(args.spin??bike.x/(PX_PER_M*.3));tyre.front.position.y=-.113-(args.touchDeck?.045:0)+clamp(args.sag||0,0,.075)*.42;tyre.front.rotation.y=steerTrial?0:steer*.16;
    const actual=window.gdRC.current(),wide=actual==='buggy';
    install(actual,args,steer);
+   if(steerTrial){bars.rotation.y=-steer*.245;wheel.rotation.z=-steer*.74}
    if(actual!==id){
      id=actual;bars.visible=!wide;wheel.visible=wide;
      const deep={electric:.276,trail:.185,yellow:.174,naked:.106}[id]||0;
@@ -213,7 +215,7 @@ window.tcHelmet=(()=>{
    cam.aspect=aspect;cam.fov=2*Math.atan(Math.max(.435,.75/aspect))*180/Math.PI;cam.updateProjectionMatrix();
    const touchLift=args.touchDeck?.061:0;deck.scale.x=args.touchDeck?.85:1;
    draw(v,args,steer);deck.position.set(-steer*.009,touchLift-Math.max(.435,.75/aspect)*.704+.018*Math.sin(raceTime*8)*Math.min(.32,v*.026)+air*.086,-1+.065*air);
-   deck.rotation.set(air*.26,steer*.055,-steer*.063);
+   deck.rotation.set(air*.26,steerTrial?0:steer*.055,-steer*.063);
    const old=r.autoClear;
    try{r.autoClear=false;r.clearDepth();r.render(scene,cam)}finally{r.autoClear=old}
  }
@@ -1147,6 +1149,41 @@ async function routes(){
 
 
 let offset=0,sideSpeed=0,trafficTime=0,turn=0,prev=0,flash=-1,fromRear=false;
+// Road-relative bicycle model. Positive yaw points toward the right shoulder.
+// The centreline supplies the bend, the rider asks for a heading relative to it.
+let bearing=0,fork=0,bank=0;
+function steeringStep(dt,d,dir){
+ const speed=Math.abs(bike.vx/PX_PER_M),four=window.tcFour;
+ const wheelbase=four==='buggy'?2.36:four?1.48:1.30;
+ const angleLimit=four?.43:.52,accel=four?13:16;
+ const target=dir*Math.min(.425,Math.atan2(5.6,Math.max(.1,speed)));
+ const slope=axisSlope(d),curve=steering(d)&&!simple?(axisSlope(d+1)-axisSlope(d-1))*.5/Math.pow(1+slope*slope,1.5):0;
+ const steps=Math.max(1,Math.ceil(dt*120-1e-7)),h=dt/steps;
+ const limit=(v,m)=>Math.max(-m,Math.min(m,v));
+ for(let i=0;i<steps;i++){
+   if(launch&&launch.air!=null){
+     // Once the wheels leave the ramp the rider cannot steer across the road.
+     bank*=Math.exp(-h*3);fork*=Math.exp(-h*5);
+   }else{
+     if(launch)bearing=Math.atan2(sideSpeed,Math.max(.1,speed));
+     const blocked=Math.abs(offset)>=width-1e-6&&dir*offset>0;
+     const error=(blocked?0:target)-bearing;
+     const want=limit(error*10/Math.max(.35,speed),accel/Math.max(1,speed*speed));
+     const command=limit(Math.atan(wheelbase*(curve+want)),angleLimit);
+     fork+=(command-fork)*(1-Math.exp(-h*24));
+     const yawRate=limit(speed*(Math.tan(fork)/wheelbase-curve),accel/Math.max(1,speed));
+     bearing+=yawRate*h;
+     if(speed<1.2||!steering(d))bearing*=Math.exp(-h*10);
+     bearing=limit(bearing,Math.min(.44,Math.atan2(5.65,Math.max(.1,speed))));
+     sideSpeed=speed*Math.tan(bearing);
+     const lean=limit(Math.atan((speed*speed*curve+speed*yawRate*.48+sideSpeed*.46)/9.81),.54);
+     bank+=(lean*(four?.22:1)-bank)*(1-Math.exp(-h*9));
+   }
+   offset=limit(offset+h*sideSpeed,width);
+   if(Math.abs(offset)>=width&&sideSpeed*offset>0){bearing=sideSpeed=0;fork=Math.atan(wheelbase*curve)}
+ }
+}
+function barInput(){return steerTrial?Math.tanh(fork*3.5):sideSpeed/5.6}
 const dNow=()=>bike.x/PX_PER_M-A;
 let banked=null;const secondView={...plan,A:plan.B,Y:0};
 const numbers=()=>({passes,hits,score,closeCalls,jumps,boosts,broken,escaped,gateHits});
@@ -1156,7 +1193,7 @@ function leg(x,shot){
  second=next;A=next?plan.B:plan.A;Y=next?0:plan.Y;
  if(shot)return;
  banked=next?numbers():null;
- offset=sideSpeed=trafficTime=turn=0;prev=raceTime;resetFlow();
+ offset=sideSpeed=trafficTime=turn=bearing=fork=bank=0;prev=raceTime;resetFlow();
  for(const f of flow){
    if(f.origLane==null)f.origLane=f.lane;
    if(f.origLane>=0)f.lane=next?3.62-f.origLane:f.origLane
@@ -1177,10 +1214,11 @@ function readSteering(){
 function laneUpdate(d){
  const dt=clamp((raceTime-prev)*10)/10;prev=raceTime;
  if(flow.length&&(!raceTime||flowRun!==gdFeatures._internal.F.run)&&lastD>=0){banked=null;resetFlow()}
- if(d<0||d>N||raceTime===0){offset=sideSpeed=0;if(d<0||!raceTime)trafficTime=0}
+ if(d<0||d>N||raceTime===0){offset=sideSpeed=bearing=fork=bank=0;if(d<0||!raceTime)trafficTime=0}
  if(paused||mode!=='play'||!dt)return;
  if(d>=55&&d<N-55)trafficTime+=dt;
  let dir=turn;if(!CLASSIC&&steering(d))dir=(held.fwd||keys.ArrowRight?1:0)-(held.back||keys.ArrowLeft?1:0);
+ if(steerTrial)return steeringStep(dt,d,steering(d)?dir:0);
  const target=steering(d)?dir*Math.min(5.6,Math.abs(bike.vx/PX_PER_M)*.45):0;
  sideSpeed+=(target-sideSpeed)*(1-Math.exp(-dt*8));
  offset=Math.min(width,Math.max(-width,offset+dt*sideSpeed));
@@ -2177,7 +2215,7 @@ function helmetRoad(args,d,shared){
  const jump=full?flightY:0,nose=full?tilt:0,v=Math.abs(bike.vx/PX_PER_M);
  city.aspect=a;city.near=.06;city.far=750;city.fov=Math.max(46,Math.min(69,100/a))+12*Math.tanh(v/20)+(full&&boostEnd>raceTime?4:0);city.updateProjectionMatrix();
  city.position.set(travel,ground+1.37+jump,-d);
- city.rotation.order='YXZ';city.rotation.set(pitch-.086+nose*.52,-sideSpeed*.015,-sideSpeed*.017,'YXZ');city.updateMatrixWorld(true);
+ city.rotation.order='YXZ';city.rotation.set(pitch-.086+nose*.52,steerTrial?-bearing*.55*k:-sideSpeed*.015,steerTrial?-bank*.31*k:-sideSpeed*.017,'YXZ');city.updateMatrixWorld(true);
  const weight=1-ease(edge/25),onRoad=d>=0&&d<N;
  if(shared){
    city.near=shared.near;city.far=shared.far;city.fov=mix(city.fov,shared.fov,weight);
@@ -2196,9 +2234,9 @@ function helmetRoad(args,d,shared){
  }
  sky.position.copy(city.position);shade.visible=false;highwayTraffic(d,travel);if(onRoad)flight(d,ground,1);else birds();
  $('flare95').style.opacity=0;const draw=()=>r.render(S,city);if(onRoad&&window.tcArcade?.visor)window.tcArcade.visor(S,draw,null,{A,N,position:positionItem});else draw();
- if(shared)return {turn:sideSpeed/5.6,nose,weight,onRoad,haze:new T.Color(...xlHaze),mix:d<N/2?1-ease((d+54)/98):ease((d-N+185)/163)};
+ if(shared)return {turn:barInput(),nose,weight,onRoad,haze:new T.Color(...xlHaze),mix:d<N/2?1-ease((d+54)/98):ease((d-N+185)/163)};
  window.tcWeather.camera(city,1,true);
- window.tcHelmet.dash(args,sideSpeed/5.6,nose);
+ window.tcHelmet.dash(args,barInput(),nose);
  return true
 }
 function renderStage(args,scene,view,d,shift){
@@ -2251,9 +2289,9 @@ function renderStage(args,scene,view,d,shift){
   if(nearGate<24){r.render(scene,view);window.tcWeather.camera(view,0,d>=0&&d<N);return}
   // Same rig and wheels in both passes. Move the viewpoint into the original physics coordinate system.
   roadToGame.makeTranslation(A+d,Y,0);
-  roadToGame.multiply(temp.makeRotationX(-sideSpeed*.05*orbit));
+  roadToGame.multiply(temp.makeRotationX(-(steerTrial?bank:sideSpeed*.05)*orbit));
   roadToGame.multiply(temp.makeRotationZ(-pitch-nose));
-  roadToGame.multiply(temp.makeRotationY(-Math.PI/2+Math.atan2(sideSpeed,v+1)*orbit));
+  roadToGame.multiply(temp.makeRotationY(-Math.PI/2+(steerTrial?bearing:Math.atan2(sideSpeed,v+1))*orbit));
   roadToGame.multiply(temp.makeTranslation(-travel,-ground-jump,d));
   bikeToGame.multiplyMatrices(roadToGame,city.matrixWorld);
   riderView.copy(city);bikeToGame.decompose(riderView.position,riderView.quaternion,riderView.scale);
@@ -2269,8 +2307,8 @@ function renderStage(args,scene,view,d,shift){
 function render(args){
  if(!inStage()||mode==='menu')return master(args);
  if(!ready)return true;
- const shot=window.tcReel?.shot,oldLeg=second;leg(bike.x/PX_PER_M,shot);const d=dNow(),saved=shot?[offset,sideSpeed,trafficTime,fromRear,flash,flyStart,flyId]:null;
- if(shot){if(shot.road)[offset,sideSpeed,trafficTime]=shot.road}else laneUpdate(d);
+ const shot=window.tcReel?.shot,oldLeg=second;leg(bike.x/PX_PER_M,shot);const d=dNow(),saved=shot?[offset,sideSpeed,trafficTime,fromRear,flash,flyStart,flyId,bearing,fork,bank]:null;
+ if(shot){if(shot.road){[offset,sideSpeed,trafficTime]=shot.road;if(steerTrial)[bearing,fork,bank]=shot.road.slice(-3)}}else laneUpdate(d);
  if(window.tcHelmet.on()){
   if(d>=0&&d<N&&(simple||d>=45&&d<N-190))return helmetRoad(args,d);
   if(!simple&&d>=-202&&d<N){
@@ -2296,7 +2334,7 @@ function render(args){
    camLook.y=mix(camLook.y,-bike.y/PX_PER_M+.24,(focus.zoom-1)*.86)
  }
  try{return master({...args,extension,camLook,ground,renderer:{capabilities:args.renderer.capabilities,render:(scene,view)=>renderStage(args,scene,view,d,shift)}})}
- finally{window.tcZoomRail=1;if(shot&&oldLeg!==second){second=oldLeg;A=second?plan.B:plan.A;Y=second?0:plan.Y}if(saved)[offset,sideSpeed,trafficTime,fromRear,flash,flyStart,flyId]=saved}
+ finally{window.tcZoomRail=1;if(shot&&oldLeg!==second){second=oldLeg;A=second?plan.B:plan.A;Y=second?0:plan.Y}if(saved)[offset,sideSpeed,trafficTime,fromRear,flash,flyStart,flyId,bearing,fork,bank]=saved}
 };
 
 
@@ -2356,7 +2394,7 @@ async function prepare(){
   ready=true
 }
 const task=prepare();
-return {get nitro(){return full&&raceTime<boostEnd},get jumping(){return !!launch},snapshot:()=>full?[offset,sideSpeed,trafficTime,flightY,tilt,chase?.side||0,chase?.lead||0,clamp((boostEnd-raceTime)*2),raceTime-signalAt<.15&&jumps?1:0]:[offset,sideSpeed,trafficTime],get stats(){if(plan.action)return roadStats();return full||(dNow()>24&&dNow()<N-24)?{passes,hits,score,closeCalls,...(full?{jumps,boosts,broken,escaped,gateHits}:{} )}:null},get slowed(){return raceTime>0&&raceTime<slowUntil},plan,render,readSteering,drawSteering,release,task,get ready(){return ready},get fallback(){return simple}}
+return {get nitro(){return full&&raceTime<boostEnd},get jumping(){return !!launch},snapshot:()=>{const values=full?[offset,sideSpeed,trafficTime,flightY,tilt,chase?.side||0,chase?.lead||0,clamp((boostEnd-raceTime)*2),raceTime-signalAt<.15&&jumps?1:0]:[offset,sideSpeed,trafficTime];if(steerTrial)values.push(bearing,fork,bank);return values},get stats(){if(plan.action)return roadStats();return full||(dNow()>24&&dNow()<N-24)?{passes,hits,score,closeCalls,...(full?{jumps,boosts,broken,escaped,gateHits}:{} )}:null},get slowed(){return raceTime>0&&raceTime<slowUntil},plan,render,readSteering,drawSteering,release,task,get ready(){return ready},get fallback(){return simple}}
 }
 // A tag owns its payload even if the player changes stages while a request is in flight.
 window.rideZone=window.mountRoute=(...args)=>document.currentScript?.onPacket?.(...args);
