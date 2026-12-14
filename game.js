@@ -5712,6 +5712,7 @@ if(st.box&&st.onGround[1]&&!st.onGround[0]&&!lean&&gas&&!brake&&!rev&&pitch<-.74
 
 // Values relative to the original packed trail. Authored mud grip already includes its penalty.
 const TC_SURFACES={
+ roof:{id:'roof',name:'Крыша',mu:1,rolling:0,slip:6,soil:0,tint:[.23,.27,.31]},
  meadow:{id:'meadow',name:'Грунт',mu:1,rolling:0,slip:6,soil:.0019,tint:[.224,.117,.048]},
  desert:{id:'desert',name:'Песок',mu:.875,rolling:.048,slip:4.6,soil:.0059,tint:[.55,.325,.122]},
  snow:{id:'snow',name:'Снег',mu:.655,rolling:.012,slip:3.45,soil:.0047,tint:[.64,.77,.86]},
@@ -5883,7 +5884,7 @@ const tcPit=(()=>{
 function tcSurfaceSetup(P,setup){
  const level=LEVELS[lvl]||{},plan=level.highway||window.tcRoads?.arcadePlan;
  const ground=level.v7id?['meadow','desert','snow','meadow'][lvl%4]:level.theme;
- const base=TC_SURFACES[ground]||TC_SURFACES.meadow;
+ const base=plan?.season===5&&ground!=='snow'?TC_SURFACES.roof:TC_SURFACES[ground]||TC_SURFACES.meadow;
  function compound(row){
    const custom=+level.grip;
    const mu=row.id!=='asphalt'&&custom>0&&custom<=2?(row.id==='mud'?custom:row.mu*custom):row.mu;
@@ -7882,6 +7883,8 @@ window.__game = {
     // слева: дистанция + рекорд
     const ds = String(dist); ctx.font = fD(28); const w1 = ctx.measureText(ds).width; ctx.font = fD(14); const w2 = ctx.measureText(' м').width;
     const pw = Math.max(138 * U, 46 * U + w1 + w2 + 12 * U), ph = 62 * U;
+    const labelBottom=Math.ceil(pt+ph+(tcFrame?.tyres?46:29)*U)+'px';
+    if(window.tcHudEdge!==labelBottom){window.tcHudEdge=labelBottom;document.body.style.setProperty('--tc-hud-edge',labelBottom)}
     glass(pl, pt, pw, ph, 18 * U);
     icon('route', pl + 24 * U, pt + 21 * U, 21 * U, { color: C.or2, lw: 2.6 });
     txt(ds, pl + 42 * U, pt + 21 * U, { d: 1, size: 28, shadow: 1.5 }); txt(' м', pl + 42 * U + w1, pt + 25 * U, { d: 1, size: 14, color: C.mut });
@@ -8437,16 +8440,16 @@ const trafficStats=window.tcRoads?.stats;const results=window.tcArcade?.order;if
 /* Give the vanishing point back to the road. CSS logical dimensions also work under gd-rot. */
 body.tc-highway #gdf-chip.show,body.tc-highway #gdf-pops{
  left:calc(var(--sal,0px) + 12px)!important;right:auto!important;transform:none!important;
- top:calc(var(--sat,0px) + clamp(97px,28vh,115px))!important;animation:none!important;
+ top:var(--tc-hud-edge,calc(var(--sat,0px) + 28vh))!important;animation:none!important;
  text-align:left;justify-content:flex-start;max-width:min(27vw,204px);box-sizing:border-box;pointer-events:none;
 }
 body.tc-highway #gdf-chip.show{font:700 clamp(11px,1.47vw,15px)/1.22 GDText,sans-serif;padding:6px 9px;gap:5px;color:#fdfcff;border:1px solid #99c9ff61;background:linear-gradient(115deg,#102440ee,#10203cdd);border-radius:10px;white-space:normal;box-shadow:0 3px 10px #07132940;text-shadow:0 1px 2px #091838}
 body.tc-highway #gdf-chip.show .gdi{font-size:13px;color:#ffb945}
-body.tc-highway #gdf-pops{top:calc(var(--sat,0px) + clamp(97px,28vh,115px) + 34px)!important;flex-direction:column;align-items:flex-start}
+body.tc-highway #gdf-pops{top:calc(var(--tc-hud-edge,28vh) + 34px)!important;flex-direction:column;align-items:flex-start}
 body.tc-highway #gdf-pops .gdf-pop{max-width:100%;box-sizing:border-box;font:700 clamp(11px,1.5vw,14px)/1.22 GDText,sans-serif;white-space:normal;border-radius:8px;padding:5px 8px;gap:4px;background:#09253de8;color:#84ffe2;box-shadow:0 2px 7px #091c3844;animation:none}
 body.tc-highway #gdf-pops .gdf-pop.bad{color:#ffb48d}
 body.tc-highway #gdf-pops .gdf-pop:not(:last-child){display:none}
-@media(max-height:340px){body.tc-highway #gdf-chip.show{top:calc(var(--sat,0px) + 91px)!important;padding:4px 6px}body.tc-highway #gdf-pops{top:calc(var(--sat,0px) + 117px)!important}}
+@media(max-height:340px){body.tc-highway #gdf-chip.show{top:var(--tc-hud-edge,91px)!important;padding:4px 6px}body.tc-highway #gdf-pops{top:calc(var(--sat,0px) + 117px)!important}}
 @media(max-aspect-ratio:6/5){body.tc-highway #gdf-chip.show,body.tc-highway #gdf-pops{max-width:36vw;left:calc(var(--sal,0px) + 7px)!important}body.tc-highway #gdf-pops{margin-top:15px}}
 .gdf-chip.bump{animation:gdfbump .28s ease-out}
 @keyframes gdfbump{0%{transform:translateX(-50%) scale(1)}35%{transform:translateX(-50%) scale(1.14)}100%{transform:translateX(-50%) scale(1)}}
@@ -9292,7 +9295,7 @@ function tcWorldPass(){
       if (F.kind === 'endless') parts.push(`${Math.floor(g.distance())} м · рекорд ${LS.get('endless:best', 0)} м`);
       if (F.kind === 'extra') parts.push(LEVELS[lvl].training?'Тренировка':'Секретная трасса');
       if (F.kind === 'daily') parts.push('Трасса дня');
-      if(window.tcRoads?.stats){const q=window.tcRoads.stats;parts.push('Обгоны '+q.passes+' · '+(LEVELS[lvl]?.highway?q.score:r.score)+' очк.')}else if (F.kind!=='arcade' && r.score > 0) parts.push(`Очки ${r.score}` + (r.combo > 1 ? ` x${r.combo}` : ''));
+      if(window.tcRoads?.stats){const q=window.tcRoads.stats,p=window.tcRoads.arcadePlan||{},d=p.season===5?bike.x/PX_PER_M-p.A:0;const points=LEVELS[lvl]?.highway?q.score:r.score;if(p.season!==5||d>=0&&d<=p.N)parts.push('Обгоны '+q.passes+' · '+points+' очк.');else if(points)parts.push('Очки '+points)}else if (F.kind!=='arcade' && r.score > 0) parts.push(`Очки ${r.score}` + (r.combo > 1 ? ` x${r.combo}` : ''));
       chipTxt = parts.join(' · ');
     } else if (m === 'menu' && !mainHome.active && F.kind === 'timeattack') chipTxt = 'Режим «На время»: цель — золото';
     if (chip._t !== chipTxt) { chip.lastChild.textContent = chipTxt; if (chip._t && chipTxt) { chip.classList.remove('bump'); void chip.offsetWidth; chip.classList.add('bump'); } chip._t = chipTxt; }

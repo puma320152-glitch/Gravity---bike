@@ -1041,6 +1041,9 @@ function roofCity(T,plan,beg,end,ground,visor,sample){
      q([x,y,z],[x+w,y,z],[x+w,y,t],[x,y,t],iced?0xe6f0f8:0x495066)
    }
    panel(x,y-.27,z+.02,w,.29,0x202e40);
+   // Window mullions and raised floor slabs help riders read the drop at speed.
+   for(let k=1;k<=7;k++)panel(x,y-k*2.72,z+.025,w,.105,night?0x1b2940:0x526478);
+   for(let k=1;k<=6;k++)panel(x+k*w/7,y-20,z+.035,.083,20,night?0x253549:0x728797);
    if(night)for(let k=0;k<18;k++){
      let u=hash(x+k),v=hash(x*2+k);panel(x+Math.floor(u*7)*w/7+.28,y-1.8-2.65*Math.floor(v*9),z+.04,.87,.54,k%3?0xffbc63:0x81d9ff)
    }
@@ -1058,6 +1061,12 @@ function roofCity(T,plan,beg,end,ground,visor,sample){
     let y0=0;for(let j=0;j<w;j+=1)y0=Math.min(y0,ground(real(x+j)));y0-=.68;
     tower(x,y0,-.85,w,31,Math.floor(hash(i+63)*8),true);
     panel(x+.15,y0-1,-.7,w-.3,.15,hue);
+    for(let j=.35;j<w-.12;j+=2.4){
+     const a=x+j,b=Math.min(x+w,x+j+2.4);
+     const top=ground(real(a))-.38,endY=ground(real(b))-.38;
+     panel(a,y0-.14,-.6,.14,Math.max(.2,top-y0+.14),0x233048);
+     if(top>y0+.45)q([a,y0,-.61],[a+.15,y0,-.61],[b,endY,-.61],[b-.14,endY,-.61],0x45586c)
+    }
     if(hash(i+36)>.53){
       const top=hash(i+24)*9-.6,z=-6;
       tower(x,top,z,w,33,Math.floor(hash(i+1)*7));
@@ -1074,6 +1083,7 @@ function roofCity(T,plan,beg,end,ground,visor,sample){
    if(prev&&!(visor&&t>plan.A&&t<=plan.A+plan.N)){
     const a=-prev.z,b=-cur.z,y=prev.y,h=cur.y;
     if(Math.abs(b-a)>.00001||visor){
+     if(visor&&j%12===0&&!cur.loop){for(const i of [-1,1])tower(a,Math.min(y-1,-1),i*2.6,6,32,Math.floor(hash(a)*7))}
      if(visor)q([a,y,-2.42],[a,y,2.42],[b,h,2.42],[b,h,-2.42],j%10===0?0x525b69:0x343e4d);
      for(const s of visor?[-1,1]:[1]){
       const z=s*(visor?2.42:.28);
