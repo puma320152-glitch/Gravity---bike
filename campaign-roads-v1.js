@@ -221,7 +221,7 @@ window.tcHelmet=(()=>{
     for(let n=0;n<2;n++)box(palm,trim,s*.006,-.025-n*.014,.096,.052,.005,.006).rotation.z=-s*.29
    }
    const face=new T.Group();dash.add(face);
-   face.position.set(0,buggy?-.211:mono?-.25:-.223,buggy?-.963:-.94);
+   face.position.set(0,buggy?-.219:mono?-.25:-.223,buggy?-.963:-.94);
    face.scale.setScalar(buggy?.845:mono?1.01:.95);
    box(face,black,0,0,-.014,.287,.139,.061);
    box(face,al,0,.002,.018,.265,.116,.014);
@@ -315,6 +315,24 @@ window.tcHelmet=(()=>{
      }
     }
    }else{
+     // Anchor the controls to the lower cradle. Keep both returns beyond the top of the visor.
+     box(nose,black,0,-.422,-1.03,.536,.183,.238);
+     box(nose,lacquer,0,-.349,-.989,.434,.056,.128);
+     box(nose,carbon,0,-.311,-.975,.198,.148,.16);
+     for(let s of [-1,1]){
+       hose(nose,black,[[s*.753,-.289,-1.033],[s*.667,-.353,-1.014],[s*.453,-.398,-1.012],[s*.155,-.369,-1.021]],.062);
+       hose(nose,al,[[s*.753,-.289,-.997],[s*.662,-.349,-.978],[s*.453,-.394,-.974],[s*.155,-.365,-.986]],.033);
+       hose(nose,black,[[s*.754,.292,-1.033],[s*.811,.371,-1.049],[s*.93,.527,-1.095]],.074);
+       hose(nose,edge,[[s*.753,.292,-.964],[s*.811,.371,-.98],[s*.93,.527,-1.026]],.008);
+       tube(nose,steel,[s*.446,-.391,-1.031],[s*.188,-.299,-1.087],.024);
+       tube(nose,black,[s*.419,-.382,-1.037],[s*.261,-.326,-1.072],.031);
+       for(let side of [-1,1]){
+        const x=s*.735,y=side*.286;
+        round(nose,carbon,x,y,-.965,.081,.061);round(nose,steel,x,y,-.93,.055,.016);
+        round(nose,black,x,y,-.918,.046,.017);round(nose,edge,x,y,-.905,.027,.013);
+        round(nose,carbon,x,y,-.895,.019,.01)
+       }
+     }
      // Split the outer casing into two side guides. The centre is an optical cutaway.
      for(const s of [-1,1]){
       const rail=new T.Group();rig.add(rail);rail.position.set(s*.99,0,-1.03);
