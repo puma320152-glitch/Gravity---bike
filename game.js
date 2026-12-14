@@ -7315,7 +7315,7 @@ window.tcReel=(()=>{
            }
          }
          const stats=window.tcRoads?.stats;
-         if(stats&&stats.score>lastStats)keep('pass',stats.score-lastStats+Math.abs(s.vx)/5000,clock,'Обгон');
+         if(stats&&stats.score>lastStats)keep('pass',stats.score-lastStats+Math.abs(s.vx)/5000,clock,s.road?.[8]>0?'Прыжок с автовоза':'Обгон');
          lastStats=stats?.score||0;
          if(ring.length>16)keep('speed',Math.floor(Math.abs(s.vx)*.072),clock,'На скорости')
        }
@@ -7688,7 +7688,7 @@ window.__game = {
       // v6.1 (V6-4): топ-5 с местом игрока — чипы переносятся на 2-ю строку, ничего не отбрасывается; своё место подсвечено
       const chipItems = tops.slice(0, 5).map((t, i) => ({ s: (i + 1) + '. ' + formatTime(t / 1000), ic: 'medal', col: ['#ffd23a', '#d4dcef', '#e0975a', '#9fb4e8', '#9fb4e8'][i], mine: newRank === i + 1 }));
 const trafficStats=window.tcRoads?.stats;const results=window.tcArcade?.order;if(results){chipItems.length=0;results.forEach((b,j)=>chipItems.push({s:(j+1)+'. '+(b.me?'Ты':b.name),ic:'medal',col:b.color,mine:b.me}))}else       if (hasTricks) chipItems.push({ s: String(fin.score), ic: 'zap', col: C.yel, fill: true });
-      if(trafficStats&&!results){chipItems.length=0;for(const [key,label] of [['passes','Обгоны'],['closeCalls','Рядом'],['hits','Контакты']])chipItems.push({s:label+' '+trafficStats[key],ic:'zap',col:'#87e6ff'})} const chipW = chipItems.map(it => tw(it.s, 12, false, 700) + 34 * U), chipPw = Math.min(W - dMetrics().pl - dMetrics().pr, 400 * U) - 24 * U, chipRows = [];
+      if(trafficStats&&!results){chipItems.length=0;for(const [key,label] of (trafficStats.jumps!=null?[['passes','Обгоны'],['jumps','Прыжки'],['boosts','Нитро'],...(trafficStats.escaped?[['escaped','Отрывы']]:[])]:[['passes','Обгоны'],['closeCalls','Рядом'],['hits','Контакты']]))chipItems.push({s:label+' '+trafficStats[key],ic:'zap',col:'#87e6ff'})} const chipW = chipItems.map(it => tw(it.s, 12, false, 700) + 34 * U), chipPw = Math.min(W - dMetrics().pl - dMetrics().pr, 400 * U) - 24 * U, chipRows = [];
       { let cur = [], cw = -6 * U; chipItems.forEach((it, i) => { const w = chipW[i]; if (cur.length && cw + 6 * U + w > chipPw) { chipRows.push(cur); cur = []; cw = -6 * U; } cur.push(i); cw += w + 6 * U; }); if (cur.length) chipRows.push(cur); }
       const bodyH = ((cp ? 156 : 182) + Math.max(0, chipRows.length - 1) * 32) * U;
       modal(results?('АРКАДА · '+window.tcArcade.rank+' / 4'):'ФИНИШ!', 'green', bodyH, (y, cx, pw) => {
@@ -14920,7 +14920,7 @@ function pitPanel(id){
           g.fillStyle='#100e10';g.fillRect(0,717,1024,51);g.fillStyle='#ed311b';g.fillRect(0,716,1024,3);
           g.restore()
         }
-        g.translate(1024,532);g.transform(1,0,-.17,1,0,0);g.textAlign='center';g.font='900 59px Arial';g.fillStyle='#e1c5a779';g.fillText('TILT CREST',0,0,372);
+        g.translate(1024,532);g.transform(1,0,-.17,1,0,0);g.textAlign='center';g.font='900 59px Arial';g.fillStyle='#e1c5a779';
         for(let i=-180;i<181;i+=14){g.fillStyle='#ca3222';g.fillRect(i,13,9,5)}
       });
       const cab=texture(512,700,(g,w,h)=>{

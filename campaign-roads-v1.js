@@ -185,15 +185,17 @@ TCPhysics.createBike=function(track,config){
    return step(input)
   }
   const {N}=plan;boosted=true;
+  const boost=plan.full&&active?.nitro?1:0,airborne=plan.full&&active?.jumping;
   const high=plan.full?1:ease((d-8)/48)*ease((N-12-d)/Math.min(79,N*.37));
-  if(!p.electric)p.ratios=ratios.map((v,i)=>i<2?v:v/(1+high*(i===2?.48:Math.max(.2,vmax*v/(8.45*r)-1))));
-  p.maxWheelOmega=mix(maxOmega,vmax/r,high);
-  const out=step(plan.full||d>=55&&d<=N-55?{...input,lean:0}:input);
+  if(!p.electric)p.ratios=ratios.map((v,i)=>i<2?v:v/(1+high*(i===2?.48:Math.max(.2,(vmax+boost*6)*v/(8.45*r)-1))));
+  p.maxWheelOmega=mix(maxOmega,(vmax+boost*6)/r,high);
+  const out=step(airborne?{...input,brake:false,reverse:false,lean:0}:plan.full||d>=55&&d<=N-55?{...input,lean:0}:input);
   if((s.onGround[0]||s.onGround[1])&&s.vx>0){
-   const limit=8+high*(vmax-8);
-   let force=input.gas&&!input.brake&&!input.reverse?high*3.9*clamp((limit-s.vx)/3):0;
+   const limit=8+high*(vmax-8)+boost*6;
+   let force=input.gas&&!input.brake&&!input.reverse?high*(3.9+boost*6)*clamp((limit-s.vx)/3):0;
    if(d>N-Math.min(92,N*.45)&&s.vx>limit)force-=Math.min(7.5,(s.vx-limit)*1.6);
    if((plan.full||d>=62&&d<=N-86)&&active?.slowed&&s.vx>6)force=-14;   let dv=force*p.dt;
+   if(airborne)dv=Math.max(dv,Math.min(28*p.dt,19-s.vx));
    s.vx+=dv;
    for(let i=0;i<2;i++){s.wvx[i]+=dv;s.ww[i]-=dv/r}
   }
@@ -369,6 +371,7 @@ function laneUpdate(d){
 }
 
 function drawSteering(){
+ raceBadge();
  if(!inStage()||mode!=='play'||paused||!steering(dNow())||!ctlActive())return;
  ctx.save();ctx.setTransform(DPR,0,0,DPR,0,0);
  for(const key of ['back','fwd']){
@@ -943,8 +946,244 @@ function coachwork(hex,type){
 // Traffic uses race time, so pausing cannot move the pack or re-award a pass.
 let flowRun=null,lastD=-1,chain=0,closeCalls=0,passes=0,hits=0,score=0,lastPass=-9,slowUntil=-1;
 const flow=[],flags=[];
+// tourAction: batched hard-surface props in road coordinates. Nose points to -Z.
+function convoyModel(kind,paint){
+ const group=new T.Group(),pos=[],rgb=[];
+ function slab(x,y,z,w,h,l,c,tilt=0,roll=0){
+  const box=new T.BoxGeometry(w,h,l).toNonIndexed();box.rotateX(tilt);box.rotateZ(roll);box.translate(x,y,z);
+  const a=box.attributes.position,ns=box.attributes.normal,col=new T.Color(c);
+  for(let i=0;i<a.count;i++){const k=.77+.23*ns.getY(i)+.13*ns.getZ(i)-.08*ns.getX(i);pos.push(a.getX(i),a.getY(i),a.getZ(i));rgb.push(k*col.r,k*col.g,k*col.b)}
+  box.dispose()
+ }
+ const steel=0x48505a,light=0xfdf5e2,dark=0x151820,orange=0xff6215;
+ if(kind==='fence'){
+   slab(0,.73,0,2.75,.68,.18,light);
+   for(let i=-2;i<=2;i++)slab(i*.51,.73,.101,.26,.69,.02,orange,0,-.42);
+   for(let i of [-1,1]){
+    slab(i, .46,-.1,.13,.93,.15,steel);slab(i,.05,0,.45,.1,.57,dark);slab(i,1.16,0,.18,.19,.2,0xffb512)
+   }
+ }else{
+  const ramp=kind==='ramp',z=ramp?-13:-4;
+  slab(0,.61,z,2.46,.46,2.52,dark);slab(0,1.26,z,2.48,1.05,2.44,paint);
+  slab(0,1.96,z,2.37,.78,2.26,0x1c2a39);slab(0,2.39,z,2.49,.14,2.42,paint);
+  slab(0,1.01,z-1.25,2.38,.42,.09,dark);
+  for(let side of [-1,1]){
+   slab(side*1.27,1.89,z-.71,.29,.41,.14,steel);slab(side*.95,1.03,z-1.32,.42,.19,.1,light);
+   for(let wheel of [z-.57,ramp?-9:2.86,ramp?-7.65:4.14]){
+    slab(side*1.04,.45,wheel,.43,.87,.93,dark);slab(side*1.263,.46,wheel,.045,.5,.49,steel)
+   }
+  }
+  if(ramp){
+    const ang=Math.atan(2.75/12),len=Math.hypot(12,2.75);
+    slab(0,1.295,-6,3.07,.165,len,steel,ang);
+    for(let side of [-1,1]){
+     slab(side*.91,1,-8,.14,1.66,4,dark);
+     slab(side*1.45,1.41,-6,.14,.09,len,0xffbb18,ang);
+     for(let i=0;i<5;i++)slab(side*1.452,.44+i*.43,-1.8-i*1.85,.19,.13,.42,light,ang)
+    }
+    for(let j=0;j<4;j++)for(let side of [-1,1]){
+     const q=1.8+j*2.68;
+     const b=new T.Mesh(new T.BoxGeometry(1.51,.07,.44),new T.MeshBasicMaterial({color:0x52ffcf}));b.rotation.order='XYZ';b.rotation.set(ang,side*-.48,0);b.position.set(.65*side,.078+q*2.75/12,-q);group.add(b)
+    }
+  }else{
+    slab(0,2.23,1,2.52,2.95,8.87,paint);
+    slab(0,.62,1,2.33,.28,8.87,dark);
+    for(let i of [-1,1]){
+     slab(i*.61,2.3,5.45,1.17,2.65,.06,light);slab(i*.51,2.3,5.51,.055,2.6,.045,steel);slab(i*.94,.69,5.48,.48,.18,.12,0xff2214);
+     slab(i*1.275,1.36,1,.06,.26,8.6,light)
+    }
+    slab(0,1.38,5.51,2.38,.3,.09,paint)
+  }
+ }
+ const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setAttribute('color',new T.Float32BufferAttribute(rgb,3));group.add(new T.Mesh(geo,new T.MeshBasicMaterial({vertexColors:true})));return group
+}
+// S4 timing sheets. A carrier has a dedicated pocket behind and ahead of it.
+const card=full?[
+ ['Школа полёта',99,4,0,0,6,1],
+ ['Слалом в потоке',51,9,0,4,5,1],
+ ['Ремонт на перевале',63,6,0,10,3,1],
+ ['Встречный лёд',64,7,0,2,5,1.82],
+ ['Портовые фуры',58,5,0,5,2,1],
+ ['Каскад трамплинов',60,3,0,3,7,1.1],
+ ['Снежный патруль',53,8,1,0,4,1.24],
+ ['Погоня в ливень',53,6,2,4,5,1.15],
+ ['Плотный поток',42,10,0,6,3,1.46],
+ ['Финал под грозой',48,4,3,7,3,1.36]
+][index]:null;
+const fences=[],carriers=[];
+let patrol,shards=[],boostEnd=-1,flightY=0,tilt=0,launch=null,jumps=0,escaped=0,alerts=0,broken=0,charge=0,boosts=0,chase=null,previousT=0,callout='',signalAt=0;
+function clearAction(){
+ boostEnd=-1;flightY=tilt=jumps=escaped=alerts=broken=charge=boosts=previousT=0;launch=chase=null;callout='';
+ for(const f of fences)f.burst=null;
+ for(const f of carriers)f.taken=false
+}
+function lamp(o,x,y,z,w,col){
+ const b=new T.Mesh(new T.BoxGeometry(w,.16,.12),new T.MeshBasicMaterial({color:col}));b.position.set(x,y,z);o.add(b);return b
+}
+function tourFlow(templates,rand){
+ const [,spacing,every,cops,count,cargo,contra]=card;
+ const truck=convoyModel('truck',0xdd4021),ramp=convoyModel('ramp',0xf95511);
+ let id=0,rn=0;
+ function insert(car,z,lane,v,props={}){
+  const copy=car.clone();copy.visible=false;S.add(copy);const f={car:copy,z,lane,v,...props};flow.push(f);return f
+ }
+ const pick=()=>templates[Math.floor(rand()*templates.length)];
+ const pace=4.2;
+ for(let z=90;z<def.len*.87;id++){
+  const lane=3.62*((id+index)%2),phase=rand()*6.28;
+  if(id%every===(index===0||index===5?0:2)){
+    const x=rn++%2?3.62:0;
+    const f=insert(ramp,z,x,pace,{ramp:true});carriers.push(f);
+    insert(pick(),z+20,x,pace,{payload:f});
+    if(index===5||index===9)insert(pick(),z+26,x,pace,{payload:f});
+    z+=Math.max(81,spacing);continue
+  }
+  const freight=id%cargo===1,duel=id%4===3||index===1&&id%3===1||index===8&&id%3===2;
+  const base=insert(freight?truck:pick(),z,lane,pace,{truck:freight});
+  if(duel){
+    const car=insert(pick(),z,3.62-lane,pace,{race:phase});
+    car.blink=lamp(car.car,lane?.76:-.76,.78,2.14,.32,0xffad17)
+  }else if(!freight){
+    base.shift=phase;base.blink=lamp(base.car,0,.79,2.14,.32,0xffa20a)
+  }
+  z+=spacing*(.91+rand()*.19)
+ }
+ const n=Math.ceil(plan.density*contra);
+ for(let i=0;i<n;i++)insert(pick(),176+(i+rand()*.38)*def.len*1.69/n,-3.62,-10-index%4);
+ if(count){
+  const model=convoyModel('fence');
+  for(let i=0;i<count;i++){
+   const z=230+i*(def.len-410)/count,car=model.clone();S.add(car);
+   const bits=Array.from({length:8},(_,j)=>{
+    let o=new T.Mesh(new T.BoxGeometry(.53,.23,.12),new T.MeshBasicMaterial({color:j%2?0xff6814:0xfff2db}));S.add(o);return o
+   });
+   fences.push({z,car,bits})
+  }
+ }
+ if(cops){
+  const car=coachwork(0x112037,0);
+  const red=lamp(car,-.37,1.51,0,.72,0xff2116),blue=lamp(car,.37,1.51,0,.72,0x269aff);
+  for(let i of [-1,1]){const stripe=lamp(car,i*.937,.84,0,.035,0xfafafa);stripe.scale.set(1,3,21)}
+  patrol={car,red,blue}
+ }
+}
+function laneAt(f,t,z){
+ let lane=f.lane;
+ if(!full)return lane;
+ if(f.shift!=null||f.race!=null){
+   const duel=f.race!=null,a=.35*t+(duel?f.race:f.shift);
+   const u=duel?Math.abs(Math.sin(a)):Math.sin(a),side=duel?-Math.sign(Math.sin(2*a)):Math.sign(Math.cos(a));
+   const k=duel?ease((u-.68)/.31):ease((u+.47)/.94);
+   const sign=side*(lane? -1:1);
+   f.blink.position.x=.77*sign;
+   f.blink.visible=(duel?u>.48:Math.abs(u)<.76)&&Math.sin(t*11)>0;
+   lane=mix(lane,3.62-lane,k)
+ }
+ if(fences.length&&lane>0){
+   for(const b of fences)if(Math.abs(z-b.z)<47)lane-=1.66*(lane/3.62)*ease((47-Math.abs(z-b.z))/27)
+ }
+ return lane
+}
+function reward(pts){
+ score+=pts;gdFeatures._internal.F.run.score+=pts
+}
+function nitro(n){
+ charge+=n;
+ if(charge>=2){
+   charge=0;boosts++;boostEnd=Math.max(raceTime,boostEnd)+2.4;boostEnd=Math.min(boostEnd,raceTime+4);
+   gdFeatures.popup('НИТРО  ⚡','#72fff9','boost')
+ }
+}
+function eventsAt(d,lat){
+ const replay=window.tcReel?.shot,live=!replay&&started&&!paused&&mode==='play',t=raceTime;
+ const dt=live?clamp((t-previousT)*8)/8:0;
+ if(!replay)previousT=t;
+ if(live){
+  callout='';
+  for(const f of carriers){
+   const z=f.z+f.v*t,gap=z-d,x=laneAt(f,t,z);
+   if(f.taken||z>def.finish-61)continue;
+   if(gap>0&&gap<76)callout='ТРАМПЛИН '+(x>1?'↗':'↑')+' '+Math.ceil(gap)+' м';
+   if(!launch&&gap<=0&&gap>-4&&d>lastD&&Math.abs(bike.vx/PX_PER_M)>7&&Math.abs(lat-x)<(window.tcFour?.96:1.24)){
+     launch={f,dist:-gap,at:t,speed:Math.max(13,Math.abs(bike.vx/PX_PER_M)-f.v)};f.taken=true
+   }
+  }
+  if(launch){
+    const a=launch,q=d-a.f.z-a.f.v*t;
+    a.dist=Math.max(q,a.dist+dt*10);
+    if(a.dist<12){
+     flightY=a.dist*2.75/12;tilt=.219*ease(a.dist/2);
+     const x=laneAt(a.f,t,d);
+     offset=mix(offset,x,clamp(dt*6));sideSpeed*=.68
+    }else{
+     if(a.air==null){a.air=t;a.v=5.3+clamp((a.speed-12)/17)*1.2}
+     const u=t-a.air;flightY=Math.max(0,2.75+a.v*u-5.2*u*u);tilt=(.21-.28*u)*ease(flightY/1.2);
+     if(!flightY){
+       launch=null;signalAt=t;jumps++;reward(10);nitro(1);
+       gdFeatures.popup('Перелёт  +10','#7fffee','flight')
+     }
+    }
+  }
+  if(patrol){
+   if(!chase&&alerts<card[3]&&d>260+alerts*(def.len-680)/card[3]){
+     alerts++;chase={start:d,lead:11,side:lat>0?-1:1,clock:t};
+     gdFeatures.popup('Погоня! Удержи отрыв','#ffcb87','patrol')
+   }
+   if(chase){
+    chase.lead+=dt*(Math.abs(bike.vx/PX_PER_M)-(index===6?17:19)+Math.sin(t)*1.5);
+    if(chase.lead>47||d-chase.start>340||chase.lead<=0||d>def.finish-12){
+      if(chase.lead>0){escaped++;reward(15);gdFeatures.popup('Ушли от погони  +15','#88ffcd','escape')}
+      else{slowUntil=t+.65;gdFeatures.popup('Патруль догнал','#ff794d','caught')}
+      chase=null
+    }
+   }
+  }
+ }
+ const height=replay?.road?.[3]??flightY;
+ for(const f of fences){
+  const gap=f.z-d;
+  if(live&&f.burst==null&&gap<1.2&&gap>-3&&lat>(window.tcFour?2.06:2.71)&&height<1.1&&d>lastD){
+   f.burst=t;broken++;slowUntil=t+.37;chain=0;gdFeatures.popup('Ограждение · −скорость','#ff9679','break')
+  }
+  const age=f.burst==null?-1:t-f.burst;
+  f.car.visible=age<0&&gap<133&&gap>-10;
+  if(f.car.visible)positionItem(f.car,4.42,f.z,false);
+  for(let j=0;j<f.bits.length;j++){
+    const o=f.bits[j];o.visible=age>=0&&age<1.25;
+    if(o.visible){
+     positionItem(o,4.43+((j%4)-1.5)*(.55+age*2.38),f.z+age*(6+1.6*j),false);
+     o.position.y+=Math.max(.1,.69+age*(3+j%5)-6*age*age);o.rotateZ(age*(4+j));o.rotateX(j+3*age)
+    }
+  }
+ }
+ if(patrol){
+  const side=replay?replay.road?.[5]:chase?.side,lead=replay?replay.road?.[6]:chase?.lead;
+  patrol.car.visible=!!side;
+  if(side){
+   const x=Math.min(4.61,Math.max(-4.61,lat+side*2.67));
+   positionItem(patrol.car,x,d-1.45-clamp(lead/40)*3.4,false);
+   const pulse=.5+.5*Math.sin(12*t);
+   patrol.red.material.color.setRGB(1,.51*pulse,.47*pulse);
+   patrol.blue.material.color.setRGB(.35*(1-pulse),.64*(1-pulse),1);
+   patrol.red.scale.y=1+pulse;patrol.blue.scale.y=2-pulse
+  }
+ }
+}
+function raceBadge(){
+ if(!full||!inStage()||paused||mode!=='play'||window.tcReel?.active)return;
+ const left=boostEnd-raceTime;
+ const info=callout||(launch?'ПОЛЁТ':chase?'ПОГОНЯ   '+Math.round(chase.lead)+' м':raceTime<4?card[0]:'');
+ const bar=left>0?'⚡ НИТРО  '+left.toFixed(1):'НИТРО   '+(charge?'◆ ◇':'◇ ◇');
+ ctx.save();ctx.setTransform(DPR,0,0,DPR,0,0);
+ const size=Math.min(14,Math.max(10,innerHeight*.027)),x=innerWidth-Math.max(16,innerWidth*.055),y=innerHeight*.225;
+ ctx.textAlign='right';ctx.font='900 '+size+'px system-ui';ctx.lineWidth=4;ctx.lineJoin='round';ctx.strokeStyle='#080a12';
+ for(const [s,c,dy]of [[bar,left>0?'#87fff9':'#fff',0],[info,chase?'#ffad80':'#ffda84',size*1.6]]){
+   ctx.strokeText(s,x,y+dy);ctx.fillStyle=c;ctx.fillText(s,x,y+dy)
+ }
+ ctx.restore()
+}
 function resetFlow(){
- flowRun=gdFeatures._internal.F.run;
+ clearAction();flowRun=gdFeatures._internal.F.run;
  lastD=-1;chain=closeCalls=passes=hits=score=0;lastPass=-9;slowUntil=-1;
  for(const f of flow){f.decided=false;f.swerve=0;f.gap=Infinity}
 }
@@ -961,6 +1200,7 @@ function createFlow(){
  };
  const count=plan.density,laneW=3.62,runLength=full?def.len:N-175,lead=full?65:119;
  let seed=10427+index*1029+(full?0:season*4321);const rand=()=>{seed=seed*16807%2147483647;return seed/2147483647};
+ if(full)tourFlow(templates,rand);else{
  // Each lane travels at a fixed speed, so slower vehicles can never stack up.
  let lastLane=1;
  for(let j=0;j<count;j++){
@@ -971,6 +1211,7 @@ function createFlow(){
  }
  let incoming=Math.floor(count*.84);
  for(let j=0;j<incoming;j++)add((full?158:217)+(j+rand()*.46)*(runLength*1.62-142)/incoming,-laneW,-10-(index%4),Math.floor(rand()*templates.length));
+ }
  // Checkerboard finish and split markers follow the same road tangent as the vehicles.
  for(const ratio of full?[.25,.5,.75,1]:[.5]){
   const gate=new T.Group(),dist=full?def.start+ratio*def.len:N*.5,w=width+1.12;
@@ -985,7 +1226,7 @@ function createFlow(){
   p.font='italic 900 74px Arial';p.fillStyle='#fff';p.textAlign='center';p.fillText(ratio===1?'ФИНИШ':(ratio===.25?'¼':ratio===.5?'½':'¾')+'  /  '+Math.round((full?def.len:N)*ratio)+' М',512,83);
   const tex=new T.CanvasTexture(board);tex.encoding=T.sRGBEncoding;
   const face=new T.Mesh(new T.PlaneGeometry(w*2,.93),new T.MeshBasicMaterial({map:tex}));face.position.set(0,4.96,.12);gate.add(face);
-  S.add(gate);flags.push({gate,dist})
+  if(full){for(const child of gate.children)if(child.position.y>4)child.position.y+=3.1;else{child.scale.y=1.57;child.position.y+=1.55}}S.add(gate);flags.push({gate,dist})
  }
  resetFlow()
 }
@@ -1002,23 +1243,25 @@ function highwayTraffic(d,lat){
  if(!window.tcReel?.shot&&!raceTime&&lastD>0)resetFlow();
  for(const {gate,dist} of flags){gate.visible=dist-d<180&&dist-d>-10;if(gate.visible)positionItem(gate,0,dist,false)}
  for(const f of flow){
-  const z=f.z+(full?raceTime:trafficTime)*f.v,delta=z-d,car=f.car;
+  const z=f.z+(full?raceTime:trafficTime)*f.v+(f.race!=null?13*Math.sin(.35*raceTime+f.race):0),delta=z-d,car=f.car;
   car.visible=delta<151&&delta>-14&&(full?z<N-16&&z>3:z<N-69&&z>60&&d>54&&d<N-55);
   if(!car.visible)continue;
-  const gap=Math.abs(lat-f.lane),limit=window.tcFour?1.84:1.18;
-  if((full||d>72&&d<N-86)&&!f.decided&&delta<5&&delta>-2&&d>lastD&&started&&mode==='play'&&!paused){
+  if((f.ramp||f.payload)&&(f.payload||f).z+f.v*raceTime>def.finish-61&&!f.taken&&!f.payload?.taken){car.visible=false;continue}
+  const lane=laneAt(f,raceTime,z),gap=Math.abs(lat-lane),limit=(window.tcFour?1.84:1.18)+(f.truck?.36:0);
+  if(f.ramp){positionItem(car,lane,z,false);continue}
+  if(!window.tcReel?.shot&&(!full||(!launch&&flightY<=0))&&(full||d>72&&d<N-86)&&!f.decided&&delta<(f.truck?7:5)&&delta>(full?-4:-2)&&d>lastD&&started&&mode==='play'&&!paused){
    f.gap=Math.min(f.gap,gap);
-   const hit=gap<limit&&delta<4.3;
+   const hit=gap<limit&&delta<(f.truck?6.7:4.3);
    if(hit||delta<.45){
     f.decided=true;
     if(hit){
      hits++;chain=0;slowUntil=raceTime+.88;
-     f.swerve=(lat>f.lane?-1:1)*(limit+.55);
+     f.swerve=(lat>lane?-1:1)*(limit+.55);
      gdFeatures.popup('Контакт · −скорость','#ff6b6b','contact')
     }else{
      const near=f.gap<limit+.95;
      if(f.v>0)passes++;
-     if(near)closeCalls++;
+     if(near){closeCalls++;if(full)nitro(f.v<0?2:1)}
      if(near||f.v>0){
       chain=near?(raceTime-lastPass<4?Math.min(4,chain+1):1):0;
       if(near)lastPass=raceTime;
@@ -1029,7 +1272,7 @@ function highwayTraffic(d,lat){
     }
    }
   }
-  const x=f.lane+f.swerve*ease((5-delta)/3);
+  const x=lane+f.swerve*ease(((f.truck?8:5)-delta)/3);
   positionItem(car,x,z,f.v<0)
  }
  if(!window.tcReel?.shot)lastD=d
@@ -1068,29 +1311,32 @@ function renderStage(args,scene,view,d,shift){
   terrain.visible=nearGate<25;terrain.position.x=shift;view.position.x=cx;
   positionRoad(d);
   const ground=wheelAt(travel,d),pitch=Math.atan2(wheelAt(travel,d+.64)-wheelAt(travel,d-.64),1.28);
+  if(full){if(!flow.length)createFlow();eventsAt(d,travel)}
+  const jump=full?(shot?.road?.[3]??flightY):0,nose=full?(shot?.road?.[4]??tilt):0;
+  const thrust=full?(shot?.road?.[7]??clamp((boostEnd-raceTime)*2)):0;
   const v=Math.abs(bike.vx/PX_PER_M);
   const lift=ease((nearGate-10)/14);
-  const radius=7.05+orbit*(.53+v*.019);
+  const radius=7.05+orbit*(.53+v*.019)+.46*thrust+.17*jump;
   const targetX=mix(cx-A,d+1.55,orbit),targetY=mix(view.position.y-Y,1.03+pitch*1.5,orbit);
   const raise=mix(targetY+1.17,shot?Math.max(.85,(shot.angle?3.65:1.52)+(shot.photo?.y||0)):2.25+orbit*.8,lift);
   city.aspect=a;city.near=Math.max(.16,radius-6.45);city.far=750;
-  city.fov=2*Math.atan(mix(h,shot?(5.9-shot.push*.85)/(shot?.photo?.z||1):7.3+v*.02-2.1*(window.tcArrival||0),orbit)*.5/radius)*180/Math.PI;
+  city.fov=2*Math.atan(mix(h,shot?(5.9-shot.push*.85)/(shot?.photo?.z||1):7.3+v*.02+.43*jump+.81*thrust-2.1*(window.tcArrival||0),orbit)*.5/radius)*180/Math.PI;
   city.updateProjectionMatrix();
-  city.position.set(travel*.86+Math.cos(bend)*radius,ground+raise,-targetX+Math.sin(bend)*radius);
-  city.lookAt(travel*.86,ground+targetY,-targetX);
+  city.position.set(travel*.86+Math.cos(bend)*radius,ground+raise+jump*.92,-targetX+Math.sin(bend)*radius);
+  city.lookAt(travel*.86,ground+targetY+jump*.69,-targetX);
   city.updateMatrixWorld(true);
   sky.position.copy(city.position);
   highwayTraffic(d,travel);flight(d,ground,orbit);
-  shade.visible=nearGate>0;shade.material.opacity=.39*ease(nearGate/1.8);shade.position.set(travel+.05,ground+.024,-d);shade.rotation.x=-Math.PI/2+pitch;
+  shade.visible=nearGate>0;shade.material.opacity=.39/(1+jump)*ease(nearGate/1.8);shade.position.set(travel+.05,ground+.024,-d);shade.rotation.x=-Math.PI/2+pitch;
   r.render(S,city);
   r.autoClear=false;r.clearDepth();scene.background=null;
   if(nearGate<24){r.render(scene,view);window.tcWeather.camera(view,0,d>=0&&d<N);return}
   // Same rig and wheels in both passes. Move the viewpoint into the original physics coordinate system.
   roadToGame.makeTranslation(A+d,Y,0);
   roadToGame.multiply(temp.makeRotationX(-sideSpeed*.05*orbit));
-  roadToGame.multiply(temp.makeRotationZ(-pitch));
+  roadToGame.multiply(temp.makeRotationZ(-pitch-nose));
   roadToGame.multiply(temp.makeRotationY(-Math.PI/2+Math.atan2(sideSpeed,v+1)*orbit));
-  roadToGame.multiply(temp.makeTranslation(-travel,-ground,d));
+  roadToGame.multiply(temp.makeTranslation(-travel,-ground-jump,d));
   bikeToGame.multiplyMatrices(roadToGame,city.matrixWorld);
   riderView.copy(city);bikeToGame.decompose(riderView.position,riderView.quaternion,riderView.scale);
   riderView.updateMatrixWorld(true);
@@ -1173,7 +1419,7 @@ async function prepare(){
   ready=true
 }
 const task=prepare();
-return {snapshot:()=>[offset,sideSpeed,trafficTime],get stats(){return full||(dNow()>24&&dNow()<N-24)?{passes,hits,score,closeCalls}:null},get slowed(){return raceTime>0&&raceTime<slowUntil},plan,render,readSteering,drawSteering,release,task,get ready(){return ready},get fallback(){return simple}}
+return {get nitro(){return full&&raceTime<boostEnd},get jumping(){return !!launch},snapshot:()=>full?[offset,sideSpeed,trafficTime,flightY,tilt,chase?.side||0,chase?.lead||0,clamp((boostEnd-raceTime)*2),raceTime-signalAt<.15&&jumps?1:0]:[offset,sideSpeed,trafficTime],get stats(){return full||(dNow()>24&&dNow()<N-24)?{passes,hits,score,closeCalls,...(full?{jumps,boosts,broken,escaped}:{} )}:null},get slowed(){return raceTime>0&&raceTime<slowUntil},plan,render,readSteering,drawSteering,release,task,get ready(){return ready},get fallback(){return simple}}
 }
 // A tag owns its payload even if the player changes stages while a request is in flight.
 window.rideZone=window.mountRoute=(...args)=>document.currentScript?.onPacket?.(...args);
