@@ -7950,6 +7950,7 @@ const trafficStats=window.tcRoads?.stats;const results=window.tcArcade?.order;if
     icon('coins', rx + 17 * U, y + th / 2, 15 * U, { color: '#fff', lw: 2.3 }); txt(tag, rx + 31 * U, y + th / 2 + 1, { d: 1, size: 14, shadow: 1, stroke: 'rgba(120,40,0,.4)', sw: 2 });
     rx += tgw + 8 * U; glass(rx, y, sw, th, th / 2, { a: 0.7 }); star(rx + 17 * U, y + th / 2, 8.5 * U, true); txt(sTxt, rx + 31 * U, y + th / 2 + 1, { d: 1, size: 14 });
     y += th + 14 * U;
+    if(window.tcHome?.active)return;
     // --- настройки ---
     let sy, sx = ax, sW = aw;
     if (!land) { sy = y; } else { sy = pt; }
@@ -8086,7 +8087,38 @@ const trafficStats=window.tcRoads?.stats;const results=window.tcArcade?.order;if
   newRun();
 
   // ---------- CSS ----------
-  const CSS = `
+  const CSS = `#tcHome{position:absolute;left:calc(var(--pl,2vw) + var(--leftw,34vw) + 1.65%);right:max(1.8%,var(--sar,0px));top:max(3%,var(--sat,0px));bottom:max(4%,var(--sab,0px));display:grid;grid-template-rows:14% 83%;align-content:space-between;pointer-events:auto;container-type:size}
+#tcHome[hidden],body #gdf-root .tcHomeDock #gdf-btn-modes,body #gdf-root .tcHomeDock #gdf-btn-play{display:none!important}
+body #gdf-root .tcHomeDock #gdf-btn-garage{width:100%;max-width:none;flex-basis:100%;min-height:clamp(42px,14vh,84px);font-size:clamp(15px,3vh,28px);text-transform:uppercase;letter-spacing:.035em;background:linear-gradient(169deg,#ff5e22,#c32310 72%,#851508)!important}
+#tcHome header{display:flex;gap:1.3%;align-items:stretch}
+#tcHome header b{margin-right:auto;display:flex;align-items:center;font:italic 900 clamp(15px,4.15vh,36px)/1 GDDisplay,Arial,sans-serif;letter-spacing:.035em}
+#tcHome header b:before{content:'';transform:skew(-22deg);background:#ff4621;width:.25em;height:.9em;box-shadow:.39em 0 #c03419,.78em 0 #762319;margin:0 .8em 0 .22em}
+#tcHome button{border:1px solid #ffffff36;color:#fff;cursor:pointer;touch-action:manipulation;position:relative;overflow:hidden;text-shadow:0 2px 5px #000b;background:linear-gradient(140deg,#393334,#171518);border-radius:4px;padding:0;font:700 clamp(11px,2.85vh,22px)/1.13 GDText,Arial,sans-serif;box-shadow:inset 0 1px #ffffff17,0 3px 6px #0004}
+#tcHome button:active{transform:scale(.973);filter:brightness(1.5)}
+#tcHome header button{width:10%;display:flex;align-items:center;justify-content:center;gap:.65em}
+#tcHome header button.tcDrive{width:27%}#tcHome .ready:after{content:'';width:7px;height:7px;background:#ff542d;border-radius:50%;position:absolute;right:12%;top:14%}
+#tcHome svg{width:1.7em;height:1.7em}#tcHome header svg{color:#ffab49}
+.tcChoices{display:grid;grid-template-columns:repeat(6,1fr);grid-template-rows:39% 27.5% 27.5%;gap:3% 1.5%;min-height:0}
+#tcHome .tcChoice{grid-column:span 2;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;padding:0 5% .78em;text-align:left;isolation:isolate;border-left:3px solid var(--accent);background:linear-gradient(133deg,#302e30,#141216)}
+#tcHome .tcChoice:before,#tcHome .tcChoice:after{content:'';position:absolute;inset:0;z-index:-1}
+#tcHome .tcChoice:before{background:linear-gradient(135deg,var(--accent),transparent 67%);opacity:.19}
+#tcHome .tcChoice:after{left:auto;width:30%;background:repeating-linear-gradient(-60deg,transparent 0 5px,var(--accent) 5px 7px);opacity:.11;mask-image:linear-gradient(215deg,#000,transparent 65%)}
+#tcHome .tcChoice i{position:absolute;top:10%;left:5%;display:flex;color:var(--accent);filter:drop-shadow(0 2px 3px #0009)}
+#tcHome .tcChoice strong{font:italic 900 clamp(12px,3.34vh,30px)/1.08 GDDisplay,Arial,sans-serif}
+#tcHome .tcChoice small{font:600 clamp(9px,2.32vh,18px)/1.15 GDText,Arial,sans-serif;margin-top:.32em;color:#eee4dd}
+#tcHome .tcChoice:nth-child(-n+2){grid-column:span 3;background:linear-gradient(0deg,#0d090be8,#140e1440 78%),linear-gradient(95deg,#1a080882,transparent),var(--art) center 38% /cover,#232226;padding-bottom:1em}
+#tcHome [data-mode=authored]{--art:url('./first-gas/valley.webp')}
+#tcHome [data-mode=world]{--art:url('./season3/1/valley.webp')}
+#tcHome .tcChoice:nth-child(-n+2) strong{font-size:clamp(15px,4.35vh,38px)}
+#tcHome .tcChoice:nth-child(-n+2) i{background:#101117bc;padding:.37em;top:9%;border-radius:3px}
+#tcHome .tcChoice:nth-child(-n+2) small{color:var(--accent);font-weight:800}
+#tcHome .tcChoice:nth-child(-n+2):after{inset:0;opacity:.14;width:auto;mask-image:linear-gradient(215deg,black,transparent 29%)}
+.tcProof{display:grid;gap:2.5vh;font-size:clamp(12px,3.2vh,20px);padding:1vh 0 3.5vh}
+.tcProof>div{display:grid;grid-template-columns:26% 1fr 22%;align-items:center;gap:3%}.tcProof progress{accent-color:#ff5b25;width:100%;height:.8em}.tcProof span{color:#cec4be}.tcGo{width:100%}
+#gdf-modes:has(.tcProof) .gdf-card{width:min(86%,560px)}
+@container (max-aspect-ratio:1.14){#tcHome .tcChoice strong{font-size:3.55cqw}#tcHome .tcChoice:nth-child(-n+2) strong{font-size:4.85cqw}#tcHome .tcChoice small{font-size:2.7cqw}}
+@container (max-height:325px){#tcHome .tcChoice{padding-bottom:.52em}#tcHome .tcChoice i{font-size:.84em}}
+
 #gdf-root{position:fixed;inset:0;pointer-events:none;z-index:50;font-family:GDText,Rubik,"Segoe UI",Roboto,Arial,sans-serif;font-weight:700;color:#fff;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
 #gdf-root *{box-sizing:border-box}
 .gdi{width:1em;height:1em;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;flex:none;overflow:visible;filter:drop-shadow(0 1.5px 0 rgba(0,0,30,.4))}
@@ -8206,7 +8238,7 @@ html.gd-pt .gdf-crashbar{top:calc(112px + var(--sat,0px))}
     const st = el('style'); st.id = 'gdf-css'; st.textContent = CSS; document.head.appendChild(st);
     root = el('div'); root.id = 'gdf-root'; document.body.appendChild(root);
     bar = el('div', 'gdf-bar'); bar.id = 'gdf-bar';
-    bar.append(btn(ic('layers') + '<span>Режимы</span>', openModes, 'gdf-dock'), btn(`<span class="pt">ИГРАТЬ<small id="gdf-play-sub"></small></span>` + ic('play', 1), playNow, 'gdf-play'), btn(ic('moto') + '<span>Гараж</span>', openGarage, 'gdf-dock'));
+    bar.append(btn(ic('layers') + '<span>Все режимы</span>', openModes, 'gdf-dock'), btn(`<span class="pt">ИГРАТЬ<small id="gdf-play-sub"></small></span>` + ic('play', 1), playNow, 'gdf-play'), btn(ic('moto') + '<span>Гараж</span>', openGarage, 'gdf-dock'));
     bar.children[0].id = 'gdf-btn-modes'; bar.children[1].id = 'gdf-btn-play'; bar.children[2].id = 'gdf-btn-garage';
     bar.children[1].insertBefore(bar.children[1].lastChild, bar.children[1].firstChild);
     chip = el('div', 'gdf-chip', ic('zap', 1) + '<span></span>'); chip.id = 'gdf-chip';
@@ -8217,7 +8249,7 @@ html.gd-pt .gdf-crashbar{top:calc(112px + var(--sat,0px))}
     modalGarage = el('div', 'gdf-modal'); modalGarage.id = 'gdf-garage';
     modalMsg = el('div', 'gdf-modal'); modalMsg.id = 'gdf-msg';
     [modalModes, modalGarage, modalMsg].forEach(m => m.addEventListener('pointerdown', e => e.stopPropagation()));
-    root.append(bar, chip, finCard, crashBar, modalModes, modalGarage, modalMsg);
+    buildHome();root.append(home,bar, chip, finCard, crashBar, modalModes, modalGarage, modalMsg);
     updateGhostBtn();
   }
   const anyModal = () => [modalModes, modalGarage, modalMsg].some(m => m && m.classList.contains('open'));
@@ -8675,36 +8707,92 @@ function tcWorkshop19(){
  const obs=new ResizeObserver(draw);obs.observe(canvas);cleanup=()=>obs.disconnect();refresh()
 }
 
-const MODES = [
-    ['editor','Моя трасса','рисуй и катайся'],
-    ['club','Карьера','кубки, турнир, краски и трассы'],
-    ['arcade','Аркада','ты и три соперницы · заезд на место'],
-    ['authored', 'Авторские', 'уровни ручной работы'],
-    ['timeattack', 'На время', 'побей золотое время'],
-    ['daily', 'Трасса дня', 'новая трасса каждый день'],
-    ['endless', 'Бесконечная', 'едь, пока не упадёшь']
-  ];
-  const MODE_UI = { editor:['map','#ffe35c','#ff8a1c','#a73a0a'],club:['trophy','#ffe363','#f9a021','#b9470f'],arcade:['trophy','#ffba55','#ff4a35','#9d2033'], authored: ['map', '#ffe35c', '#ff8a1c', '#a73a0a'], timeattack: ['timer', '#7fe9ff', '#1f9ad8', '#0e5a8a'], daily: ['calendar-days', '#8dffb8', '#1fbf70', '#0a6a3a'], endless: ['infinity', '#d9a6ff', '#8a4be0', '#44207a'] };
-  function openModes() {
-    closeAll(); modalModes.innerHTML = ''; const c = el('div', 'gdf-card'); c.append(...head('layers', 'Режимы'));
-    const gr = el('div', 'gdf-grid');
-    MODES.forEach(([k, name, note]) => {
-      let extra = '';
-      if(k==='daily'&&!F.dailyGen)extra=' · нет данных';
-      if (k === 'endless') { const bd = LS.get('endless:best', 0); if (bd) extra = ` · рекорд ${bd} м`; }
-      const u = MODE_UI[k] || MODE_UI.authored;
-      const b = el('button', 'gdf-mode' + (F.kind === k ? ' cur' : ''), `<span class="mic" style="--c1:${u[1]};--c2:${u[2]};--c3:${u[3]}">${ic(u[0])}</span><span class="mt"><span>${name}</span><small>${note}${extra}</small></span>`); b.type = 'button'; b.dataset.mode = k;
-      b.onclick = () => { safe(() => Sound.click()); if(k==="editor"){closeAll();tcWorkshop19()}else if(k==="club"){closeAll();window.tcClub.open()}else if(k==="arcade")pickSkill();else selectMode(k); }; gr.append(b); });
-    c.append(gr, el('div', 'gdf-note', `<span class="gdf-tot">${ic('star', 1)}${totalStars()}</span><span>звёзд всего</span>`), btn(ic('x') + '<span>Закрыть</span>', closeAll, 'gdf-close'));
-    modalModes.append(c); modalModes.classList.add('open');
+function tcWorldPass(){
+ // The campaign's persistence keys are set IDs. Set 0 is generated, set 4 is challenges.
+ const counts=[1,2,3,5].map(set=>{
+   let count=0;
+   for(let i=0;i<10;i++)try{
+    const n=JSON.parse(localStorage.getItem('gdf:stars:'+set+'-'+i));
+    if(Number.isInteger(n)&&n>=1&&n<=3)count++
+   }catch{}
+   return count
+ });
+ const total=counts.reduce((a,b)=>a+b,0);
+ return {counts,total,unlocked:total===40}
+}
+  const home=el('section');home.id='tcHome';home.hidden=true;
+  const mainHome=window.tcHome={active:!new URLSearchParams(location.search).has('mode')};
+  function openModes(){closeAll();mainHome.active=true;refreshHome()}
+  function launchWorld(){
+    const proof=tcWorldPass();
+    if(!proof.unlocked){
+      closeAll();modalModes.innerHTML='';
+      const c=el('div','gdf-card'); c.append(...head('map','Открытый мир'));
+      const totals=el('div','tcProof');
+      totals.append(el('strong',null,'Пройди все 40 трасс кампании'),el('span',null,'Достаточно одной звезды за каждую трассу.'));
+      proof.counts.forEach((n,i)=>totals.append(el('div',null,'Сезон '+(i+1)+' <progress max="10" value="'+n+'"></progress> '+n+' / 10')));
+      c.append(totals,btn('К кампании',()=>{selectMode('authored');const s=SETS.findIndex(o=>o.season===proof.counts.findIndex(n=>n<10)+1);if(s>=0&&s!==setIdx)setSet(s)},'tcGo'));
+      modalModes.append(c);modalModes.classList.add('open');return
+    }
+    const season=SETS[setIdx]?.season||1,stage=SETS[setIdx]?.season&&lvl>=0&&lvl<10?lvl+1:1;
+    location.assign('./world/?view=chase&spot=start&track='+season+'-'+stage)
   }
+  function buildHome(){
+    const panels=[
+     ['authored','Кампания','4 сезона  /  40 трасс','flag','#ff582a'],
+     ['world','Открытый мир','224,8 км дорог','map','#54e2d4'],
+     ['arcade','Аркада','Три соперницы','trophy','#ffb334'],
+     ['timeattack','На время','Побей рекорд','timer','#73c7ff'],
+     ['endless','Бесконечная','Гонка на дальность','infinity','#df93ff'],
+     ['daily','Трасса дня','Новый маршрут','calendar-days','#a7e471'],
+     ['editor','Моя трасса','Редактор','map','#efbc7c'],
+     ['club','Карьера','Кубки и награды','star','#ff7862']
+    ];
+    const top=el('header'),grid=el('div','tcChoices');
+    top.append(el('b',null,'РЕЖИМЫ'),btn(ic('gamepad-2')+'<span></span>',()=>{toggleCtrl();refreshHome()},'tcDrive'),btn(ic('list-checks'),()=>window.gdV6?.openQuests()),btn(ic('settings-2'),()=>window.gdV6?.openSettings()));
+    for(const [i,n] of ['Управление','Задания дня','Настройки'].entries())top.children[i+1].setAttribute('aria-label',n);
+    home.append(top,grid);
+    for(const [k,name,info,icon,ink] of panels){
+      const item=el('button','tcChoice','<i>'+ic(icon)+'</i><strong>'+name+'</strong><small>'+info+'</small>');
+      item.type='button';item.dataset.mode=k;item.style.setProperty('--accent',ink);
+      item.onclick=()=>{if(mode!=='menu'||!mainHome.active||anyModal())return;safe(()=>{Sound.init();Sound.click()});
+        if(k==='world')launchWorld();
+        else if(k==='editor')tcWorkshop19();
+        else if(k==='club')window.tcClub.open();
+        else if(k==='arcade')pickSkill();
+        else selectMode(k)
+      };
+      grid.append(item)
+    }
+    for(const type of ['pointerdown','pointerup','touchstart','touchend','click'])home.addEventListener(type,e=>e.stopPropagation());
+    refreshHome()
+  }
+  function refreshHome(){
+    if(!home.firstChild)return;
+    const proof=tcWorldPass(),world=home.querySelector('[data-mode=world]');
+    world.classList.toggle('locked',!proof.unlocked);
+    world.querySelector('small').textContent=proof.unlocked?'224,8 км · свободная езда':'Закрыто  ·  '+proof.total+' / 40 трасс';
+    world.querySelector('i').innerHTML=proof.unlocked?ic('map'):'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25"><rect x="4" y="10" width="16" height="12" rx="2"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 15v3"/></svg>';
+    home.querySelector('.tcDrive span').textContent=CLASSIC?'Классика':'Лёгкий';
+    const n=safe(()=>window.gdV6?.questsLeft?.(),0);home.querySelector('header').children[2].classList.toggle('ready',!!n)
+  }
+  let homeVisible=false;
+  function syncHome(menu){
+    const show=!!(menu&&mainHome.active&&!anyModal());
+    if(show===homeVisible)return;
+    homeVisible=show;home.hidden=!show;bar.classList.toggle('tcHomeDock',show);
+    if(show)refreshHome()
+  }
+  window.addEventListener('pageshow',refreshHome);
+  window.addEventListener('storage',()=>{if(homeVisible)refreshHome()});
   const authoredIdx = () => { const s = g.sets(); const i = s.findIndex(x => x && x.name === 'Авторские' && !x.gdfHidden); return i >= 0 ? i : 0; };
   function leaveCustom() {
     if (F.kind === 'daily' || F.kind === 'endless' || F.kind === 'extra') { const back = F.prevSet == null ? authoredIdx() : F.prevSet; F.prevSet = null; F.kind = 'authored'; safe(() => origFns.setSet(back)); }
   }
   function selectMode(k) {
+    if(k==='authored'||k==='timeattack'||k==='arcade')mainHome.active=false;
     closeAll();
-    if(k==='arcade'){leaveCustom();F.kind=k;if(mode!=='menu')origFns.toMenu();emit('mode',k);return}
+    if(k==='arcade'){leaveCustom();F.kind=k;if(!SETS[setIdx]?.season)origFns.setSet(authoredIdx());if(mode!=='menu')origFns.toMenu();emit('mode',k);return}
     if (k === 'authored' || k === 'timeattack') { leaveCustom(); F.kind = k; safe(() => { if (!SETS[setIdx]?.season) origFns.setSet(authoredIdx()); }); safe(() => { if (mode !== 'menu') origFns.toMenu(); }); emit('mode', k); return; }
     if (k === 'daily') {
       F.dailySeed = dateSeed();
@@ -8806,6 +8894,7 @@ const MODES = [
     safe(checkCheckpoints); safe(() => builtinTricks(dt)); safe(liveBalance); safe(updateFlags); safe(updateGhost);
     if (r.score > 0 && r.comboT > -9 && g.raceTime() - r.comboT > 3) r.combo = 0;
     // UI видимость
+    syncHome(m==='menu');
     bar.style.display = (m === 'menu' && !anyModal()) ? 'flex' : 'none';
     finCard.style.display = (m === 'finish' && g.finishTimer() > 0.7 && F.run.finished) ? 'block' : 'none';
     crashBar.style.display = (m === 'crash' && r.cp && F.kind !== 'endless' && g.crashTimer() > 0.6) ? 'flex' : 'none';
@@ -8820,7 +8909,7 @@ const MODES = [
       if (F.kind === 'daily') parts.push('Трасса дня');
       if(window.tcRoads?.stats){const q=window.tcRoads.stats;parts.push('Обгоны '+q.passes+' · '+(LEVELS[lvl]?.highway?q.score:r.score)+' очк.')}else if (F.kind!=='arcade' && r.score > 0) parts.push(`Очки ${r.score}` + (r.combo > 1 ? ` x${r.combo}` : ''));
       chipTxt = parts.join(' · ');
-    } else if (m === 'menu' && F.kind === 'timeattack') chipTxt = 'Режим «На время»: цель — золото';
+    } else if (m === 'menu' && !mainHome.active && F.kind === 'timeattack') chipTxt = 'Режим «На время»: цель — золото';
     if (chip._t !== chipTxt) { chip.lastChild.textContent = chipTxt; if (chip._t && chipTxt) { chip.classList.remove('bump'); void chip.offsetWidth; chip.classList.add('bump'); } chip._t = chipTxt; }
     chip.classList.toggle('show', !!(chipTxt && !paused && !anyModal()));
     const ps = document.getElementById('gdf-play-sub'); if (ps && m === 'menu') { const t = (F.kind==='arcade'?'Аркада · '+arcadeOptions[window.arcadeSkill][0]:`Уровень ${(g.lvl() || 0) + 1}`); if (ps._t !== t) { ps.textContent = t; ps._t = t; } }

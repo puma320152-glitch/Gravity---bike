@@ -33,6 +33,14 @@ em{color:#ff773a}#controls p{margin:0;color:#b6cfdb;font-weight:500;font-size:.9
 #view{border-color:#ed915c;color:#ffd2ae;background:linear-gradient(145deg,#5e3020,#221a1a);min-width:7em}#toolbar button{padding:.79em .75em}#guide{max-width:29%;left:44%;font-size:.84em}
 @media(max-aspect-ratio:19/10){#guide{top:21%;left:50%;max-width:58%;font-size:.82em;padding:.45em .7em}#nav{max-width:40%;padding:.5em .7em}#toolbar{gap:.32em}}
 @media(max-aspect-ratio:8/5){#toolbar{display:grid;grid-template-columns:auto auto}#guide{top:24%;max-width:80%}#mini{width:3.9em;height:3.9em}}
+
+#wait{gap:2.7vh;background:radial-gradient(ellipse at 42% 30%,#43201a8c,#0b090bee),url('../first-gas/valley.webp') center /cover}
+#wait h1{letter-spacing:-.045em}#wait a{font-weight:900;letter-spacing:.04em;font-style:italic;text-transform:uppercase;padding:.88em 2em;background:linear-gradient(#ff5b23,#bb200d);border-radius:5px;box-shadow:inset 0 1px #ffab73,0 3px #63190a}
+#wait a[hidden]{display:none}#status{max-width:90%;text-align:center;font-weight:650}
+#bar span{display:none}#wait .lock{font-size:1.24em;color:#ffdea5}
+#controls a:last-child{color:#fff;font-weight:bold}
+#controls p{line-height:1.25}
+#controls select{min-width:0}#controls{min-width:0}
 </style></head>
 <body><canvas id="gl"></canvas>
 <div id="hud">
@@ -50,7 +58,39 @@ em{color:#ff773a}#controls p{margin:0;color:#b6cfdb;font-weight:500;font-size:.9
 <select id="sector" aria-label="Участок"></select>
 <div class="actions"><button id="jump" class="hot">К точке</button><button id="ride">Продолжить</button></div>
 <p>Коснись линии на карте или выбери трассу. На перекрёстке сбрось скорость. Для заднего хода удерживай тормоз.</p>
-<div><a href="map.png" target="_blank">Обзор</a>　<a href="models.html" target="_blank">3D-макеты</a>　<a href="credits.html" target="_blank">Авторы</a>　<a href="../">В игру</a></div>
+<div><a href="map.png" target="_blank">Обзор</a>　<a href="models.html" target="_blank">3D-макеты</a>　<a href="credits.html" target="_blank">Авторы</a>　<a href="../">Главное меню</a></div>
 </div></div>
-<div id="wait" class="full"><h1>TILT <em>CREST</em></h1><b>ОТКРЫТЫЙ МИР</b><div id="bar"><i></i></div><div id="status">Готовим 40 дорог…</div></div><div id="portrait">Поверни телефон горизонтально</div>
-<script src="three149.js"></script><script src="profiles.js"></script><script src="motor.js"></script><script src="ride31.js"></script></body></html>
+<div id="wait" class="full"><h1>TILT <em>CREST</em></h1><b>ОТКРЫТЫЙ МИР</b><div id="bar"><i></i></div><a hidden id="menu" href="../">В главное меню</a><div id="status">Проверяем кубки…</div></div><div id="portrait">Поверни телефон горизонтально</div>
+<script>
+function tcWorldPass(){
+ // The campaign's persistence keys are set IDs. Set 0 is generated, set 4 is challenges.
+ const counts=[1,2,3,5].map(set=>{
+   let count=0;
+   for(let i=0;i<10;i++)try{
+    const n=JSON.parse(localStorage.getItem('gdf:stars:'+set+'-'+i));
+    if(Number.isInteger(n)&&n>=1&&n<=3)count++
+   }catch{}
+   return count
+ });
+ const total=counts.reduce((a,b)=>a+b,0);
+ return {counts,total,unlocked:total===40}
+}
+(()=>{
+ const status=document.getElementById('status'),back=document.getElementById('menu'),bar=document.getElementById('bar');
+ const pass=tcWorldPass();
+ if(!pass.unlocked){
+   document.getElementById('hud').hidden=true;back.hidden=false;status.className='lock';
+   status.textContent='Откроется после прохождения всех сезонов. Пройдено '+pass.total+' из 40 трасс.';
+   bar.firstElementChild.style.width=pass.total*2.5+'%';
+   window.addEventListener('pageshow',e=>{if(e.persisted&&tcWorldPass().unlocked)location.reload()});
+   return
+ }
+ window.addEventListener('pageshow',e=>{if(e.persisted&&!tcWorldPass().unlocked)location.reload()});
+ window.addEventListener('storage',()=>{if(!tcWorldPass().unlocked)location.reload()});
+ status.textContent='Собираем 40 дорог…';
+ function fail(){back.hidden=false;status.textContent='Не удалось загрузить мир. Проверь соединение и обнови страницу.'}
+ window.addEventListener('error',fail,{once:true});
+ for(const url of ['three149.js','profiles.js','motor.js','ride32.js']){
+   const file=document.createElement('script');file.async=false;file.src=url;file.onerror=fail;document.body.append(file)
+ }
+})();</script></body></html>
