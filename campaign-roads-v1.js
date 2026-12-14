@@ -162,8 +162,9 @@ window.tcHelmet=(()=>{
    box(spare,s===1?0xff2612:0xffab23,s*.294,.076,.064,.031,.018,.012);
    const line=new T.CatmullRomCurve3([new T.Vector3(s*.28,.067,.006),new T.Vector3(s*.23,.106,-.013),new T.Vector3(s*.114,.064,-.058),new T.Vector3(0,-.06,-.06)]);
    add(spare,new T.TubeGeometry(line,16,.004,5,false),carbon,0,0,0);
-   for(const group of [wheel,bars]){
-     const x=group===bars?.372:.314,y=group===bars?.066:.091;
+   for(const parent of [wheel,bars]){
+     const group=new T.Group();parent.add(group);group.userData.handSide=s;
+     const x=parent===bars?.372:.314,y=parent===bars?.066:.091;
      tube(group,carbon,[s*x,y,.055],[s*(x+.053),-.19,.17],.061);
      tube(group,gloves,[s*x,y,.05],[s*(x+.017),y-.076,.095],.064);
      tube(group,trim,[s*(x+.016),y-.069,.092],[s*(x+.019),y-.081,.097],.066);
@@ -454,6 +455,8 @@ window.tcHelmet=(()=>{
    }
   }
   function draw(speed,args,steer,air){
+   const fmx=window.tcFMX?.pose,release=fmx?.id===1?fmx.v:0;
+   for(const o of bars.children)if(o.userData.handSide)o.position.set(o.userData.handSide*.35*release,.19*release,.115*release);
    const pilot=window.gdRC.pilot||'A';gloves.color.set({A:0xf279aa,B:0x7546c7,C:0xe24e21,D:0x0088ac}[pilot]);trim.color.set(pilot==='D'?0x63fff1:0xfff4fa);
    tyre.front.visible=window.gdRC.current()!=='quad';tyre.spin.rotation.x=-(args.spin??bike.x/(PX_PER_M*.3));tyre.front.position.y=-.113-(args.touchDeck?.045:0)+clamp(args.sag||0,0,.075)*.42;tyre.front.rotation.y=steerTrial?0:steer*.16;
    const actual=window.gdRC.current(),wide=actual==='buggy';
@@ -2721,7 +2724,7 @@ async function prepare(){
   ready=true
 }
 const task=prepare();
-return {get nitro(){return full&&raceTime<boostEnd},get jumping(){return !!launch},snapshot:()=>{const values=full?[offset,sideSpeed,trafficTime,flightY,tilt,chase?.side||0,chase?.lead||0,clamp((boostEnd-raceTime)*2),raceTime-signalAt<.15&&jumps?1:0]:[offset,sideSpeed,trafficTime];if(physicalSteer())values.push(bearing,fork,bank);return values},get stats(){if(plan.action)return roadStats();return full||(dNow()>24&&dNow()<N-24)?{passes,hits,score,closeCalls,...(full?{jumps,boosts,broken,escaped,gateHits}:{} )}:null},get slowed(){return raceTime>0&&raceTime<slowUntil},plan,render,readSteering,drawSteering,release,task,get ready(){return ready},get fallback(){return simple}}
+return {get flying(){return launch?.air!=null&&flightY>0},fmxCredit(n){score+=n},get nitro(){return full&&raceTime<boostEnd},get jumping(){return !!launch},snapshot:()=>{const values=full?[offset,sideSpeed,trafficTime,flightY,tilt,chase?.side||0,chase?.lead||0,clamp((boostEnd-raceTime)*2),raceTime-signalAt<.15&&jumps?1:0]:[offset,sideSpeed,trafficTime];if(physicalSteer())values.push(bearing,fork,bank);return values},get stats(){if(plan.action)return roadStats();return full||(dNow()>24&&dNow()<N-24)?{passes,hits,score,closeCalls,...(full?{jumps,boosts,broken,escaped,gateHits}:{} )}:null},get slowed(){return raceTime>0&&raceTime<slowUntil},plan,render,readSteering,drawSteering,release,task,get ready(){return ready},get fallback(){return simple}}
 }
 // A tag owns its payload even if the player changes stages while a request is in flight.
 window.rideZone=window.mountRoute=(...args)=>document.currentScript?.onPacket?.(...args);
@@ -2747,6 +2750,6 @@ window.firstGasMaster=args=>{
 };
 window.readInput=()=>active?active.readSteering():read();
 window.draw=function(){draw();active?.drawSteering()};
-window.tcRoads={version:'3.5',snapshot:()=>active?.snapshot(),get stats(){return active?.stats},get arcadePlan(){return currentPlan()},get route(){return currentPlan()?.label},get ready(){return !!active?.ready}};
+window.tcRoads={version:'3.6',get flying(){return !!active?.flying},fmxCredit:n=>active?.fmxCredit(n),snapshot:()=>active?.snapshot(),get stats(){return active?.stats},get arcadePlan(){return currentPlan()},get route(){return currentPlan()?.label},get ready(){return !!active?.ready}};
 if(mode==='menu'&&currentPlan()){gdSim=null;gdCur=null;gdLevelKey='';loadLevel(lvl)}
 })();

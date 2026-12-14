@@ -4,7 +4,7 @@ const VERSION = 'v9_5_5-endless-20261213';
 const CACHE = 'gravity-bike-3d7-' + VERSION;
 // v7_6: models-core.bin (≈2 МБ) — в предзагрузке; полный models.bin (11 МБ) докачивается позже и кэшируется при первом запросе. v7_5: гараж с прокачкой. v7_3: игра разбита на game.js и models.bin — все файлы в списке, чтобы работали без сети.
 // Все пути относительные — работает и в подпапке GitHub Pages
-const SHELL = 'tilt-crest-shell-1051impact';
+const SHELL = 'tilt-crest-shell-1052fmx';
 const core = ['./','./index.html','./game.js','./campaign-roads-v1.js','./atv.dat','./buggy.dat'];
 const ASSETS = [
   './',
@@ -23,7 +23,7 @@ const ASSETS = [
   ...[0,1,2,3].map(i => './first-gas/bank' + i + '.webp'),
   './models-core.bin',
   ...['Alice','Riley','Zoe','Suzanne'].map(n=>'./race-models/'+n+'43.glb'),
-  './world/garage45.js',
+  './world/garage52.js',
   './living/roster.jpg',
   // v9.1: 3D-деревья (Quaternius, CC0)
   ...['CommonTree_3', 'CommonTree_5', 'Pine_2', 'Pine_4', 'Bush_Common'].flatMap((n) => ['./nature/' + n + '.gltf', './nature/' + n + '.bin']),
@@ -40,16 +40,16 @@ self.addEventListener('install', e=>{
    return r;
   };
   const moduleName='./campaign-roads-v1.js';
-  const [page,module,game,quad,buggy]=await Promise.all([get('./index.html'),get(moduleName+'?v=1047orbit'),get('./game.js?v=1047orbit'),get('./atv.dat'),get('./buggy.dat')]);
-  if(!(await page.clone().text()).includes('1047orbit')||!(await game.clone().text()).includes('const phase=motion?t*(Math.PI/13)')||!(await module.clone().text()).includes('function makeCabin(id)'))throw Error('Waiting for highway tour');
+  const [page,module,game,quad,buggy]=await Promise.all([get('./index.html'),get(moduleName+'?v=1052fmx'),get('./game.js?v=1052fmx'),get('./atv.dat'),get('./buggy.dat')]);
+  if(!(await page.clone().text()).includes('1052fmx')||!(await game.clone().text()).includes('lift:inp.fmxLift')||!(await module.clone().text()).includes('fmxCredit(n)'))throw Error('Waiting for highway tour');
   await Promise.all([cache.put('./game.js',game),cache.put('./atv.dat',quad),cache.put('./buggy.dat',buggy)]);
   if(!(await page.clone().text()).includes('campaign-roads-v1.js')||!/javascript/i.test(module.headers.get('Content-Type')||''))throw Error('Incomplete rollout');
   await cache.put(moduleName,module);
-  const world=await get('./world/index.html?v=1051impact');
-  if(!(await world.clone().text()).includes('ride51.js?v=1051impact'))throw Error('World page is not current');
-  const ride=await get('./world/ride51.js?v=1051impact');
-  if(!(await ride.clone().text()).includes('function driveFrame(dt,gas,brake,dir)'))throw Error('World traffic is not current');
-  await cache.put('./world/ride51.js',ride);
+  const world=await get('./world/index.html?v=1052fmx');
+  if(!(await world.clone().text()).includes('ride52.js?v=1052fmx'))throw Error('World page is not current');
+  const ride=await get('./world/ride52.js?v=1052fmx');
+  if(!(await ride.clone().text()).includes('p.fmx=window.tcFMX.pose'))throw Error('World traffic is not current');
+  await cache.put('./world/ride52.js',ride);
   await cache.put('./world/index.html',world);
   await Promise.all(ASSETS.filter(f=>!core.includes(f)).map(async f=>{
     if(!await assets.match(f))await assets.add(new Request(f,{cache:'reload'})).catch(()=>{});
@@ -80,11 +80,11 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(caches.open(SHELL).then(async cache=>(await cache.match('./world/index.html'))||fetch(req)));
     return;
   }
-  if(path==='world/ride51.js'){
+  if(path==='world/ride52.js'){
     e.respondWith(caches.open(SHELL).then(async cache=>{
-      const hit=await cache.match('./world/ride51.js');if(hit)return hit;
-      const r=await fetch(new Request('./world/ride51.js?v=1051impact',{cache:'reload'}));
-      if(r.ok)await cache.put('./world/ride51.js',r.clone()).catch(()=>{});
+      const hit=await cache.match('./world/ride52.js');if(hit)return hit;
+      const r=await fetch(new Request('./world/ride52.js?v=1052fmx',{cache:'reload'}));
+      if(r.ok)await cache.put('./world/ride52.js',r.clone()).catch(()=>{});
       return r;
     }));
     return;

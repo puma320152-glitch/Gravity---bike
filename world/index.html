@@ -110,7 +110,7 @@ em{color:#ff773a}#controls p{margin:0;color:#b6cfdb;font-weight:500;font-size:.9
 <div id="left"><button data-key="left" class="pad"><b>‹</b><small>ВЛЕВО</small></button><button data-key="right" class="pad"><b>›</b><small>ВПРАВО</small></button></div>
 <div id="right"><button data-key="brake" id="brake" class="pad"><b>−</b><small>ТОРМОЗ</small></button><button data-key="gas" id="gas" class="pad"><b>»</b><small>ГАЗ</small></button></div>
 <button id="club">Клуб　<span id="watch"></span></button>
-<button class="pad" data-key="lift" id="lift" hidden>Свеча</button><button class="pad" data-key="burst" id="burst" hidden>Турбо</button>
+<button class="pad" data-key="lift" id="lift" hidden>Поднять</button><button class="pad" data-key="burst" id="burst" hidden>Турбо</button>
 <div id="flash" hidden></div><div id="race" hidden></div><button id="challenge" hidden>Вызвать</button>
 </div>
 <section class="full" id="panel" hidden><div id="desk"><header><h1>CREST <em>CLUB</em></h1><span id="who"></span><button id="resume">Продолжить　×</button></header><nav id="groups"></nav><div id="options"></div><p id="hint"></p></div></section>
@@ -159,7 +159,7 @@ function tcWorldPass(){
  status.textContent='Собираем 40 дорог…';
  function fail(){back.hidden=false;status.textContent='Не удалось загрузить мир. Проверь соединение и обнови страницу.'}
  window.addEventListener('error',fail,{once:true});
- for(const url of ['three149.js','profiles.js','motor.js','garage45.js','ride51.js?v=1051impact']){
+ for(const url of ['three149.js','profiles.js','motor.js','garage52.js','ride52.js?v=1052fmx']){
    const file=document.createElement('script');file.async=false;file.src=url;file.onerror=fail;document.body.append(file)
  }
 })();</script></body></html>

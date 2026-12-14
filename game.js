@@ -1,3 +1,95 @@
+
+// FMX controls. A tap loads the rear axle once. Sustained drive holds it up.
+window.tcFMX=(()=>{
+ const names=['Поднять','Без рук','Без ног','Супермен'],types=['wheelie','nohands','nofeet','superman'];
+ const points=[0,12,17,30],duration=[0,.38,.47,.68];
+ const cap=x=>Math.max(0,Math.min(1,x)),soft=x=>(x=cap(x),x*x*(3-2*x));
+ let release=0,lift=0,arm=0,up=0,time=0,score=0,air=0,ground=0,queue=0,life=0,id=0,age=0,pose=null,mask=0,pending=0;
+ let box,layout='',buttons=[],visible=false,four=false,model='',prev='',world=false;
+ function reset(){
+   release=lift=arm=up=time=air=ground=queue=life=id=age=mask=pending=0;pose=null
+ }
+ function press(i){
+   if(!i){if(!up&&!lift&&air<.04)arm=1.4;return}
+   if(four||id||mask&(1<<i))return;
+   queue=queue===i?0:i;life=1.6
+ }
+ function show(on,key,isWorld=false,inset=0){
+   if(key!==model){reset();model=key;four=key==='quad'||key==='buggy'}
+   world=isWorld;visible=!!on&&!!key&&key!=='unicycle';
+   if(!visible&&!box)return;
+   if(!box){
+     if(typeof document==='undefined'||!document.body?.appendChild)return;
+     box=document.createElement('div');box.id='tc-fmx';
+     box.style.cssText='position:absolute;left:max(3%,env(safe-area-inset-left));bottom:'+(world?'28vh':'34%')+';pointer-events:none;gap:1.1vmin;z-index:12;align-items:center';
+     if(!world)box.style.right='max(3%,env(safe-area-inset-right))';
+     const host=world?document.getElementById('hud'):document.body;
+     host.appendChild(box);
+     buttons=names.map((name,i)=>{
+       const b=document.createElement('button');b.textContent=name;b.type='button';
+       b.style.cssText='pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;white-space:nowrap;min-width:clamp(51px,14vmin,88px);height:clamp(34px,10vmin,52px);padding:0 1.6vmin;border-radius:2.35vmin;border:1px solid #ffffff70;box-shadow:inset 0 1px #fff2,0 3px 0 #100d11ab;color:white;font:italic 900 clamp(10px,2.58vmin,15px) system-ui;text-transform:uppercase;text-shadow:0 1px 2px #0009';
+       if(!i&&!world){b.style.order=4;b.style.marginLeft='auto';b.style.marginRight='15%'}
+       b.addEventListener('pointerdown',e=>{e.stopPropagation();e.preventDefault();press(i)});
+       b.addEventListener('click',e=>{e.stopPropagation();if(!e.detail)press(i)});
+       box.appendChild(b);return b
+     });
+     window.addEventListener('keydown',e=>{
+       if(!visible||box.parentElement?.hidden||e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;
+       const i=[world?'KeyL':'Digit4','Digit1','Digit2','Digit3'].indexOf(e.code);
+       if(i>=0&&(!four||!i))press(i)
+     })
+   }
+   if(inset&&layout!==inset){layout=inset;box.style.bottom=inset+'px'}
+   const lit=id||queue,tag=[visible,four,lit,!!(arm||up),mask].join(':');
+   if(tag===prev)return;prev=tag;
+   box.style.display=visible?'flex':'none';
+   buttons.forEach((b,i)=>{
+     b.style.display=(i?four:world)?'none':'block';
+     b.style.background=(i?lit===i:arm||up)?'linear-gradient(#ff962f,#d83208)':i?'linear-gradient(#373137,#141419)':'linear-gradient(#993d23,#482123)';
+     b.style.opacity=i&&(mask&(1<<i))&&id!==i?'.52':'1'
+   })
+ }
+ function tick(dt,v,award){
+   if(v.crash){reset();return}
+   const give=(n,value,t)=>{score+=value;award(types[n],value,names[n],t)};
+   if(v.air){air+=dt;ground=0}else{ground+=dt;air=0}
+   if(arm&&v.rear&&!v.air&&v.speed>1.25&&!v.brake){up=1;arm=0;time=0}
+   arm=v.brake?0:Math.max(0,arm-dt);
+   if(up){
+     time+=dt;
+     if(v.brake||v.speed<.93||air>.074||time>.34&&!v.gas&&lift<.135)up=0
+   }
+   const demand=up?(four?(model==='buggy'?.33:.41):.55)*(.51+.49*cap((v.speed-1)/7))*(v.gas?1:time<.32?.82:0):0;
+   lift+=(demand-lift)*(1-Math.exp(-dt*(v.brake?11:demand>lift?6.2:4.9)));
+   if(!up&&lift<.012)lift=0;
+   if(world){
+     if(up&&lift>.17&&v.rear&&v.speed>1.8){
+       const before=Math.floor(time);if(before>Math.floor(time-dt))give(0,5,time)
+     }
+   }
+   if(queue&&(life-=dt)<=0)queue=0;
+   if(air>.055&&queue&&!id&&!(mask&(1<<queue))){
+     release=0;id=queue;mask|=1<<id;queue=age=0
+   }
+   if(id){
+     age+=dt;
+     const u=age/duration[id];
+     if(!v.air||u>=1){
+       if(u>=1&&v.air)pending|=1<<id;
+       id=0;release=pose?.v||0
+     }else pose={id,v:soft(u/.35)*soft((1-u)/.4)}
+   }
+   if(!id&&pose){
+     release=Math.max(0,release-dt*9);
+     pose=release?{id:pose.id,v:release}:null
+   }
+   if(ground>.16&&mask){
+     if(v.safe!==false)for(let i=1;i<=3;i++)if(pending&(1<<i))give(i,points[i],0);
+     pending=mask=0
+   }
+ }
+ return {show,press,tick,reset,get pose(){return pose},get lift(){return lift},get score(){return score}}
+})();
 window.tcMix=(()=>{let silent=false;const gates=[];return {output(ctx,to){const node=ctx.createGain();node.gain.value=silent?0:1;node.connect(to);gates.push(node);return node},loading(on){if(silent===on)return;silent=on;for(const node of gates){let p=node.gain,t=node.context.currentTime;p.cancelScheduledValues(t);if(on){p.value=0;p.setValueAtTime(0,t);}else p.setTargetAtTime(1,t,.07)}}}})();
 window.__gdModelBuf=(function(){var singles={},CORE={bike140_mobile:1,driver_A_rigged:1},packs={},warmed=false;function load(url){if(!packs[url])packs[url]=fetch(url).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.arrayBuffer();}).then(function(buf){var n=new DataView(buf).getUint32(0,true);var idx=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,4,n)));return{buf:buf,base:4+n,idx:idx};}).catch(function(e){delete packs[url];throw e;});return packs[url];}function cut(m,name){var e=m.idx[name];if(!e)throw new Error('нет модели '+name);return m.buf.slice(m.base+e[0],m.base+e[0]+e[1]);}function warm(){if(warmed)return;warmed=true;setTimeout(function(){try{if(!(navigator.connection&&navigator.connection.saveData))load('./models.bin?v=954ride').catch(function(){});}catch(e){}},20000);}return function(name){if(name==='driver_C_rigged'){
  if(!singles[name])singles[name]=fetch('./race-models/Zoe.glb?v=954ride').then(r=>{if(!r.ok)throw Error(r.status);return r.arrayBuffer()}).catch(()=>{delete singles[name];return window.__gdModelBuf('driver_B_rigged')});return singles[name].then(b=>b.slice(0))}
@@ -5574,6 +5666,19 @@ if(st.box&&st.onGround[1]&&!st.onGround[0]&&!lean&&gas&&!brake&&!rev&&pitch<-.74
           tqB-=load*(2100*err+360*st.w+Math.max(0,tqB)*.83);
         }
       }
+      // Rider shifts the load back. Apply torque about the loaded rear contact only.
+      const raised=input?.lift||0;
+      if(raised>0&&st.onGround[0]&&!rev&&!brake&&st.vx>.65){
+        const L=P.wheelBase,R=P.wheelRadius,x=st.wx[0];
+        const slope=Math.atan2(floorAt(x+.42,R)-floorAt(x-.28,R),.70);
+        if(Number.isFinite(slope)&&Math.abs(slope)<.82&&Math.abs(pitch-slope)<1.13){
+          const target=Math.min(.94,slope+raised);
+          const inertia=P.bodyInertia+(.25*P.bodyMass+P.wheelMass)*L*L;
+          const weight=g*(P.bodyMass*(L*.5*Math.cos(pitch)-P.restLen*Math.sin(pitch))+P.wheelMass*L*Math.cos(pitch));
+          const effort=weight+inertia*(37*(target-pitch)-9.8*st.w);
+          tqB+=Math.min(1,raised*8)*Math.max(-inertia*11,Math.min(inertia*16,effort));
+        }
+      }
       // интегрирование (полунеявный Эйлер)
       st.vx += fxB / P.bodyMass * dt; st.vy += fyB / P.bodyMass * dt; st.w += tqB / P.bodyInertia * dt;
       st.x += st.vx * dt; st.y += st.vy * dt; st.a += st.w * dt;
@@ -5893,7 +5998,7 @@ BIKE.tireK=(BIKE.tireK||TCPhysics.DEFAULTS.tireK)*(1+.14*setup.pressure);
     const R = bike.P.wheelRadius / K;
     const api = {
       recover(){
-        const s=bike.state,x=s.x,min=Math.min(x,startX/GD_S*K);
+        window.tcFMX.reset();const s=bike.state,x=s.x,min=Math.min(x,startX/GD_S*K);
         let best=Math.max(min,x-3),cost=Infinity;
         for(let t=Math.max(min,x-9);t<=x-1.55;t+=.12){
           const l=groundAt(t-.65),r=groundAt(t+.65),h=groundAt(t);
@@ -5909,7 +6014,7 @@ const wear=s.damage,dust=s.dust;        bike.place(best,groundAt(best),Math.atan
       tick(inp) {
         inp = inp || {}; if (forced) return;
         if(world?.count())world.step(bike.P.dt*TS,objectDt);
-        bike.step({ gas: !!inp.gas, brake: !!inp.brake, reverse: !!inp.reverse, lean: -(inp.lean || 0) });
+        bike.step({ lift:inp.fmxLift, gas: !!inp.gas, brake: !!inp.brake, reverse: !!inp.reverse, lean: -(inp.lean || 0) });
       },
       crashed() { return !!(bike.state.crashed || forced); },
       setCrash(r) { forced = r || 'crash'; bike.state.crashed = true; },
@@ -5982,6 +6087,7 @@ function gdApply(al) {
   const g = gdSim.flags().ground; wheelGround = [g[2], g[1]];
 }
 function gdReset() {
+  window.tcFMX.reset();
   gdEnsure();
   gdV7ClearEdges();                                   // round 5: no stale 'just pressed' input across level start / reset
   if (Math.__gdDeterministic) gdDMath.seed(0x9e3779b9);   // V7-1: reproducible Math.random per level start
@@ -5998,8 +6104,13 @@ function gdFeedHaptics(dt, g, s) {                    // лёгкая вибра
   if (!g[1] && !g[2]) { gdHAir += dt; gdHFall = Math.max(gdHFall, -s.vy[0] * GD_S * GD_TIME_SCALE); }
   else { if (gdHAir > 0.15) gdHaptics.landing(gdHFall); gdHAir = 0; gdHFall = 0; }
 }
-function gdFeedTricks() {                             // один отсчёт детектора на тик физики
+function gdFeedTricks(input) {                             // один отсчёт детектора на тик физики
   const s = gdSim.state(), g = gdSim.flags().ground;
+  const flying=window.tcRoads?.flying;
+  if(!gdVeh)window.tcFMX.tick(gdSim.params.tick/GD_TIME_SCALE,{
+    speed:s.vx[0]*GD_S*GD_TIME_SCALE/PX_PER_M,gas:input.gas,brake:input.brake||input.reverse,
+    rear:!flying&&g[2],air:flying||(!g[1]&&!g[2]),crash:gdSim.crashed(),safe:flying||Math.cos(s.ang[0])>.14
+  },(type,value)=>window.gdFeatures?.emitTrick({type,value}));
   gdFeedHaptics(gdSim.params.tick / GD_TIME_SCALE, g, s);
   GDTricks.detector.update({ dt: gdSim.params.tick / GD_TIME_SCALE, rear: g[2], front: g[1], angle: Math.atan2(s.y[1] - s.y[2], s.x[1] - s.x[2]),
     groundAngle: gdSim.groundAngle((s.x[1] + s.x[2]) / 2), crashed: gdSim.crashed() });
@@ -6024,9 +6135,10 @@ function gdStep(inp) {                                // вызывается к
     if (gdVeh) ci = gdVeh.tickInput(gdSim, Object.assign({}, vi, { gas: ti.gas, brake: ti.brake, lean: ti.lean, leanAxis: vi.lean }), realTick);
     let tt = ci;   // v5.1 V5-4: «Лёгкий» — холостая тяга (v7_rc: только мотоцикл, у техники v7 своё управление)
     if (!gdVeh && !CLASSIC && mode === 'play' && !ci.gas && !ci.brake && !ci.reverse && Math.hypot(bike.vx, bike.vy) < AUTO_SPEED) { gdEasyAcc += AUTO_K; if (gdEasyAcc >= 1) { gdEasyAcc -= 1; tt = { gas: true, brake: false, lean: ci.lean }; } }
+    if(!gdVeh&&mode==='play')tt.fmxLift=window.tcRoads?.flying?0:window.tcFMX.lift;
     gdPrev = gdCur; gdSim.tick(tt);
     if (gdVeh) { gdVeh.afterTick(gdSim, mode === 'play' ? Object.assign({}, vi, { gas: ti.gas, brake: ti.brake, lean: ti.lean }) : {}, tick, realTick); gdVPrev = gdVCur; gdVCur = gdVeh.pose(gdSim); }
-    gdCur = gdSnap(); gdAcc -= tick; if (mode === 'play') gdFeedTricks();
+    gdCur = gdSnap(); gdAcc -= tick; if (mode === 'play') gdFeedTricks(ti);
   }
   gdAlpha = gdAcc / tick;
   gdApply(gdAlpha);
@@ -6055,7 +6167,8 @@ function saveCheckpoint(x) {                          // x — мировая к
   return { x: gx, level: lvl };
 }
 function clearCheckpoint() { gdCheckpoint = null; }
-function restoreCheckpoint(opts) {                    // true — восстановлено. По умолчанию: байк прямо, в покое, на земле в x контрольной точки
+function restoreCheckpoint(opts) {
+  window.tcFMX.reset();                    // true — восстановлено. По умолчанию: байк прямо, в покое, на земле в x контрольной точки
   const c = gdCheckpoint;
   if (!c || c.setIdx !== setIdx || c.lvl !== lvl || c.league !== GD_LEAGUE || c.vehicle !== GD_VEHICLE) return false;
   if (mode !== 'play' && mode !== 'crash') return false;
@@ -6273,6 +6386,7 @@ function physicsStep(inp) {
 // ===== конец подключённой физики =====
 let tcImpact='';
 function crash() {
+  window.tcFMX.reset();
   if (mode !== 'play') return;
   const f=gdSim?.flags?.();
   tcImpact=({back_flip:'Опрокидывание назад',stuck:'Техника застряла',bad_landing:'Неудачное приземление',hard_brake:'Резкое торможение',over_bars:'Перелёт через руль'})[f?.vehCrash]||(f?.headHit?'Удар головой о трассу':f?.broken?'Повреждение техники':'');
@@ -7485,7 +7599,7 @@ window.tcReel=(()=>{
      if(last&&(Math.abs(last.x-bike.x)>370||last.fall&&mode==='play'||raceTime<last.time-.03)){clear();last=null}
      if(!last||clock-last.t>=.032||mode==='crash'&&crashAt===null){
        const fall=mode==='crash',road=window.tcRoads?.snapshot?.(),s={t:clock,time:raceTime,...bike,fall,fallAge:crashTimer,road,spin:wheelSpin,lean:leanVis,
-         pose:gdPose,frame:tcFrame,vehicle:gdVeh?getPose():null,pack:window.tcArcade?.snapshot?.(),
+         fmx:window.tcFMX.pose,pose:gdPose,frame:tcFrame,vehicle:gdVeh?getPose():null,pack:window.tcArcade?.snapshot?.(),
          pts:fall&&rag?Object.fromEntries(Object.entries(rag.pts).map(([k,v])=>[k,{x:v.x,y:v.y}])):null};
        ring.push(s);while(ring.length>150||ring[0].t<clock-4.3)ring.shift();
        for(const b of best)if(clock<=b.end&&b.seq.at(-1).t<s.t)b.seq.push(s);
@@ -7607,6 +7721,7 @@ function loop(now) {
   let dt = (now - last) / 1000; last = now;
   if (dt > 0.1) dt = 0.1;                                 // защита от скачков после сворачивания вкладки
   if(window.tcReel.active){
+    window.tcFMX.show(false,window.gdRC?.current());
     try{window.tcReel.play(dt)}catch(e){window.tcReel.stop();console.warn('Replay',e)}
     requestAnimationFrame(loop);return
   }
@@ -7614,6 +7729,7 @@ function loop(now) {
   if(window.tcIntroKey!==window.tcRaceSerial){
     window.tcIntroKey=window.tcRaceSerial;window.tcArrival=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches?0:1
   }
+  window.tcFMX.show(mode==='play'&&!paused&&!loadingTrack&&window.tcReady!==false&&started,window.gdRC?.current(),false,ctl.back?Math.ceil(H-ctl.back.y+11):0);
   if(mode!=='play'||started)window.tcArrival=0;
   else if(!paused&&!loadingTrack&&window.tcReady!==false)window.tcArrival=Math.max(0,window.tcArrival-dt/1.36);
   if(mode==='play'&&!paused&&LEVELS[lvl]?.infinite){
@@ -8608,11 +8724,11 @@ html.gd-pt .gdf-crashbar{top:calc(112px + var(--sat,0px))}
   function hideCrashBar() { crashBar.style.display = 'none'; }
 
   // ======================= 4. ТРЮКИ =======================
-  const TRICK_NAMES = { backflip: 'Сальто назад', frontflip: 'Сальто вперёд', flip: 'Сальто', air: 'Полёт', bigair: 'Полёт', wheelie: 'Вилли', stoppie: 'Стоппи', landing: 'Чистое приземление', combo: 'Комбо' };
+  const TRICK_NAMES = { nohands:'Без рук', nofeet:'Без ног', superman:'Супермен', backflip: 'Сальто назад', frontflip: 'Сальто вперёд', flip: 'Сальто', air: 'Полёт', bigair: 'Полёт', wheelie: 'Вилли', stoppie: 'Стоппи', landing: 'Чистое приземление', combo: 'Комбо' };
   // Семантика комбо (согласовано с детектором gd.js): цепочку продлевают только отдельные трюки —
   // backflip / frontflip / wheelie / stoppie / bigair (и air встроенного детектора). Вилли/стоппи детектор объявляет ОДИН раз,
   // когда они закончились. 'landing' очки даёт, но цепочку не продлевает. Служебное событие 'combo' — не трюк: игнорируется.
-  const CHAIN_TYPES = new Set(['backflip', 'frontflip', 'flip', 'air', 'bigair', 'wheelie', 'stoppie']);
+  const CHAIN_TYPES = new Set(['nohands','nofeet','superman','backflip', 'frontflip', 'flip', 'air', 'bigair', 'wheelie', 'stoppie']);
   const SCORED_TYPES = new Set([...CHAIN_TYPES, 'landing']);
   let tricksSrc = null, stub = null;
   function trickLabel(ev, pts) {
@@ -8632,6 +8748,7 @@ html.gd-pt .gdf-crashbar{top:calc(112px + var(--sat,0px))}
     }
     const mult = typeof ev.mult === 'number' ? Math.max(1, Math.min(5, ev.mult)) : Math.max(1, Math.min(5, r.combo));
     const pts = val * mult; r.score += pts; r.tricksSeen++;
+    if(['wheelie','nohands','nofeet','superman'].includes(ev.type))window.tcRoads?.fmxCredit(pts);
     if (ev.type === 'wheelie' || ev.type === 'stoppie') {   // завершаем живой попап «Вилли 2.3 с» этим же элементом
       const lp = pops.find(x => x.key === 'live:' + ev.type); if (lp) { lp.live = false; }
       popup(trickLabel(ev, pts), null, 'live:' + ev.type);
@@ -15306,6 +15423,13 @@ async function makeFour(model){
       }
     }
 
+    const trick=tg.live&&!tg.guest&&!boarding?(window.tcReel?.active?window.tcReel.shot?.fmx:window.tcFMX?.pose):null;
+    const free=trick?.id===1?trick.v:0,kick=trick?.id===2?trick.v:0,fly=trick?.id===3?trick.v:0;
+    if(kick)seat.addScaledVector(u,kick*.146*m);
+    if(fly&&tg.hands?.every(Boolean)){
+      const above=tg.hands[0].clone().lerp(tg.hands[1],.5).addScaledVector(f,-.824*m).addScaledVector(u,.25*m);
+      seat.lerp(above,fly)
+    }
     D.wrap.scale.setScalar(m);D.wrap.rotation.set(0,0,az);
     D.wrap.position.copy(seat).sub(_rot.copy(D.H0).multiplyScalar(m).applyAxisAngle(_Z,az));
     D.wrap.updateMatrixWorld(true);
@@ -15324,6 +15448,7 @@ async function makeFour(model){
       bow=Math.max(bow,Math.min(1.25,(Math.atan2(x,y)-cone)*1.18+.02))
     }
     if(boarding)bow=.044+(bow-.044)*hold+.164*Math.sin(Math.PI*hold)+.128*Math.sin(Math.PI*transfer);
+    bow+=(1.49-bow)*fly+(.032-bow)*free;
     daim(D,'hips',tilt(bow*.36));daim(D,'spine',tilt(bow*.94));daim(D,'chest',tilt(bow*1.12));
     daim(D,'neck',tilt(.44*bow));daim(D,'head',tilt(.15*bow-(tg.nod||0)));
     for(let i=0;i<2;i++){
@@ -15349,9 +15474,22 @@ async function makeFour(model){
         if(i)T.addScaledVector(u,.136*Math.sin(Math.PI*onPeg));
         if(i){const outTurn=ease(.08,.32)*(1-ease(.68,.93));pole.lerp(u.clone().multiplyScalar(.08).addScaledVector(f,.77).add(new V(0,0,1.42)),outTurn)}
       }
+      if(kick||fly){
+        const reach=(D.len[leg]+D.len[shin])*m*.975;
+        const ray=f.clone().multiplyScalar(fly?-1:.42).addScaledVector(u,fly?.106:-.21);
+        ray.z=out*(fly?.087:.88);
+        T.lerp(P.clone().add(ray.setLength(reach)),kick||fly);
+        pole.addScaledVector(u,-1.5*fly)
+      }
       const [K,end]=twoBone(P,T,D.len[leg]*m,D.len[shin]*m,pole);
       daim(D,leg,K.clone().sub(P));daim(D,shin,end.clone().sub(K));
-      clubBoot(D,side,az+(bug||mono?.339:-.046)*down-.31*liftBoot,-out*(.064+.22*liftBoot));
+      clubBoot(D,side,az+(bug||mono?.339:-.046)*down-.31*liftBoot-1.31*fly,-out*(.064+.22*liftBoot));
+    }
+    if(free&&tg.hands?.every(Boolean))for(let i=0;i<2;i++){
+      const shoulder=dpos(D,'upperarm_'+DSIDE[i]);
+      const palm=shoulder.addScaledVector(u,.236*m).addScaledVector(f,-.112*m);
+      palm.z+=(i?1:-1)*.416*m;
+      tg.hands[i].lerp(palm,free)
     }
     if(tg.hands?.every(Boolean))alignGrips(D,tg,m,az);
     D.wrap.visible=true;D.wrap.updateMatrixWorld(true);
