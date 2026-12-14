@@ -123,12 +123,12 @@
 <canvas id="gl"></canvas>
 <canvas id="game"></canvas>
 <!-- PWA: регистрация service worker (офлайн-режим) -->
-<script src="game.js?v=1059radio"></script>
-<script src="campaign-roads-v1.js?v=1059radio"></script>
+<script src="game.js?v=1060roofs"></script>
+<script src="campaign-roads-v1.js?v=1060roofs"></script>
 <script>
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
   window.addEventListener('load', function () {
-    (function(){ var had = !!navigator.serviceWorker.controller; navigator.serviceWorker.addEventListener('controllerchange', function () { try { if (had && !sessionStorage.getItem('gd_sw_reload_1059radio')) { sessionStorage.setItem('gd_sw_reload_1059radio', '1'); location.reload(); } } catch (e) {} }); })(); navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(function (reg) { try { reg.update().catch(function () {}); } catch (e) {} }).catch(function (e) { console.warn('SW не зарегистрирован:', e); });
+    (function(){ var had = !!navigator.serviceWorker.controller; navigator.serviceWorker.addEventListener('controllerchange', function () { try { if (had && !sessionStorage.getItem('gd_sw_reload_1060roofs')) { sessionStorage.setItem('gd_sw_reload_1060roofs', '1'); location.reload(); } } catch (e) {} }); })(); navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(function (reg) { try { reg.update().catch(function () {}); } catch (e) {} }).catch(function (e) { console.warn('SW не зарегистрирован:', e); });
   });
 }
 </script>

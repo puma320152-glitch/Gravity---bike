@@ -1,8 +1,9 @@
 
 // FMX controls. A tap loads the rear axle once. Sustained drive holds it up.
 window.tcFMX=(()=>{
- const names=['Поднять','Без рук','Без ног','Супермен'],types=['wheelie','nohands','nofeet','superman'];
- const points=[0,12,17,30],duration=[0,.38,.47,.68];
+ const names=['Поднять','Без рук','Без ног','Супермен','Рок-солид','Ножницы','Харт-атак','Клифф','Шаолинь','Индиан'],types=['wheelie','nohands','nofeet','superman','rocksolid','scissor','hart','cliff','shaolin','indian'];
+ const pages=[[4,5,6],[7,8,9],[1,2,3]];let page=0,selector;
+ const points=[0,12,17,30,54,32,48,51,40,45],duration=[0,.38,.47,.68,.98,.59,.81,.87,.76,.85];
  const cap=x=>Math.max(0,Math.min(1,x)),soft=x=>(x=cap(x),x*x*(3-2*x));
  let release=0,lift=0,arm=0,up=0,time=0,score=0,air=0,ground=0,queue=0,life=0,id=0,age=0,pose=null,mask=0,pending=0;
  let box,layout='',buttons=[],visible=false,four=false,model='',prev='',world=false;
@@ -11,7 +12,7 @@ window.tcFMX=(()=>{
  }
  function press(i){
    if(!i){if(!up&&!lift&&air<.04)arm=1.4;return}
-   if(four||id||mask&(1<<i))return;
+   if(four||!types[i]||i===id||mask&(1<<i))return;
    queue=queue===i?0:i;life=1.6
  }
  function show(on,key,isWorld=false,inset=0){
@@ -21,21 +22,27 @@ window.tcFMX=(()=>{
    if(!box){
      if(typeof document==='undefined'||!document.body?.appendChild)return;
      box=document.createElement('div');box.id='tc-fmx';
-     box.style.cssText='position:absolute;left:max(3%,env(safe-area-inset-left));bottom:'+(world?'28vh':'34%')+';pointer-events:none;gap:1.1vmin;z-index:12;align-items:center';
+     box.style.cssText='position:absolute;left:max(3%,env(safe-area-inset-left));bottom:'+(world?'28vh':'34%')+';pointer-events:none;gap:.82vmin;z-index:12;align-items:center';
      if(!world)box.style.right='max(3%,env(safe-area-inset-right))';
      const host=world?document.getElementById('hud'):document.body;
      host.appendChild(box);
      buttons=names.map((name,i)=>{
        const b=document.createElement('button');b.textContent=name;b.type='button';
-       b.style.cssText='pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;white-space:nowrap;min-width:clamp(51px,14vmin,88px);height:clamp(34px,10vmin,52px);padding:0 1.6vmin;border-radius:2.35vmin;border:1px solid #ffffff70;box-shadow:inset 0 1px #fff2,0 3px 0 #100d11ab;color:white;font:italic 900 clamp(10px,2.58vmin,15px) system-ui;text-transform:uppercase;text-shadow:0 1px 2px #0009';
-       if(!i&&!world){b.style.order=4;b.style.marginLeft='auto';b.style.marginRight='15%'}
+       b.style.cssText='pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;white-space:nowrap;min-width:clamp(42px,12vmin,75px);height:clamp(34px,10vmin,52px);padding:0 1.13vmin;border-radius:2.35vmin;border:1px solid #ffffff70;box-shadow:inset 0 1px #fff2,0 3px 0 #100d11ab;color:white;font:italic 900 clamp(10px,2.48vmin,15px) system-ui;text-transform:uppercase;text-shadow:0 1px 2px #0009';
+       if(!i&&!world){b.style.order=4;b.style.marginLeft='auto';b.style.marginRight='13%'}
        b.addEventListener('pointerdown',e=>{e.stopPropagation();e.preventDefault();press(i)});
        b.addEventListener('click',e=>{e.stopPropagation();if(!e.detail)press(i)});
        box.appendChild(b);return b
      });
+     selector=document.createElement('button');selector.type='button';selector.style.cssText=buttons[1].style.cssText;
+     selector.style.background='linear-gradient(#f47b29,#aa2715)';selector.style.order=3;selector.setAttribute('aria-label','Сменить набор трюков');
+     selector.addEventListener('click',e=>{e.stopPropagation();page=(page+1)%pages.length;prev='';show(visible,model,world)});
+     box.appendChild(selector);
      window.addEventListener('keydown',e=>{
        if(!visible||box.parentElement?.hidden||e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;
-       const i=[world?'KeyL':'Digit4','Digit1','Digit2','Digit3'].indexOf(e.code);
+       const n=['Digit1','Digit2','Digit3'].indexOf(e.code);
+       if(e.code==='KeyF'&&!four){selector.click();return}
+       const i=e.code==='Digit4'?0:(pages[page][n]??-1);
        if(i>=0&&(!four||!i))press(i)
      })
    }
@@ -43,8 +50,9 @@ window.tcFMX=(()=>{
    const lit=id||queue,tag=[visible,four,lit,!!(arm||up),mask].join(':');
    if(tag===prev)return;prev=tag;
    box.style.display=visible?'flex':'none';
+   selector.style.display=four?'none':'block';selector.textContent='FMX '+(page+1)+'›';
    buttons.forEach((b,i)=>{
-     b.style.display=(i?four:world)?'none':'block';
+     b.style.display=(i?four||!pages[page].includes(i):world)?'none':'block';
      b.style.background=(i?lit===i:arm||up)?'linear-gradient(#ff962f,#d83208)':i?'linear-gradient(#373137,#141419)':'linear-gradient(#993d23,#482123)';
      b.style.opacity=i&&(mask&(1<<i))&&id!==i?'.52':'1'
    })
@@ -77,14 +85,14 @@ window.tcFMX=(()=>{
      if(!v.air||u>=1){
        if(u>=1&&v.air)pending|=1<<id;
        id=0;release=pose?.v||0
-     }else pose={id,v:soft(u/.35)*soft((1-u)/.4)}
+     }else pose={id,u,v:soft(u/.35)*soft((1-u)/.4)}
    }
    if(!id&&pose){
      release=Math.max(0,release-dt*9);
-     pose=release?{id:pose.id,v:release}:null
+     pose=release?{id:pose.id,u:pose.u,v:release}:null
    }
    if(ground>.16&&mask){
-     if(v.safe!==false)for(let i=1;i<=3;i++)if(pending&(1<<i))give(i,points[i],0);
+     if(v.safe!==false)for(let i=1;i<types.length;i++)if(pending&(1<<i))give(i,points[i],0);
      pending=mask=0
    }
  }
@@ -7452,8 +7460,9 @@ const R3 = (function () {
     diagEl.textContent = `FPS ${(1000 / avg).toFixed(0)}  кадр ${avg.toFixed(1)} мс  худший(10с) ${diagWorst.toFixed(0)} мс  рывков>50мс ${bad}/${diagBuf.length}\n3D ×${pr}  UI ×${Math.min(dprMax(), window.GD_UI_DPR || 2)}  качество: ${qPreset === 'auto' ? 'авто, ур.' + qLvl : qPreset}${renderer.shadowMap.enabled ? '' : ' (без теней)'}\nвызовов ${inf.calls}  треуг. ${(inf.triangles / 1000).toFixed(1)}к  ${mode}`;
   }
   function resize3() {
-    if (W === lastW && H === lastH && renderer.getPixelRatio() === pr) return;
-    lastW = W; lastH = H; renderer.setPixelRatio(pr); renderer.setSize(W, H, false); camera.aspect = W / H;
+    const target=mode!=='menu'&&LEVELS[lvl]?.highway?.season===5&&qPreset==='auto'&&pr>=1.5?Math.min(2,dprMax(),Math.sqrt(2450000/Math.max(1,W*H))):pr;
+    if(W===lastW&&H===lastH&&renderer.getPixelRatio()===target)return;
+    lastW = W; lastH = H; renderer.setPixelRatio(target); renderer.setSize(W, H, false); camera.aspect = W / H;
     camera.fov = W > H ? 38 : 50; camera.updateProjectionMatrix();
   }
   const hubW = side => { const w = wheelDrawPos(side), n = normalAt(w.x), k = WHEEL_R - VR3; return new THREE.Vector3((w.x - n.nx * k) * M, -(w.y - n.ny * k) * M, 0); };
@@ -8737,11 +8746,11 @@ html.gd-pt .gdf-crashbar{top:calc(112px + var(--sat,0px))}
   function hideCrashBar() { crashBar.style.display = 'none'; }
 
   // ======================= 4. ТРЮКИ =======================
-  const TRICK_NAMES = { nohands:'Без рук', nofeet:'Без ног', superman:'Супермен', backflip: 'Сальто назад', frontflip: 'Сальто вперёд', flip: 'Сальто', air: 'Полёт', bigair: 'Полёт', wheelie: 'Вилли', stoppie: 'Стоппи', landing: 'Чистое приземление', combo: 'Комбо' };
+  const TRICK_NAMES = { rocksolid:"Рок-солид",scissor:"Ножницы",hart:"Харт-атак",cliff:"Клиффхэнгер",shaolin:"Шаолинь",indian:"Индиан-эйр", nohands:'Без рук', nofeet:'Без ног', superman:'Супермен', backflip: 'Сальто назад', frontflip: 'Сальто вперёд', flip: 'Сальто', air: 'Полёт', bigair: 'Полёт', wheelie: 'Вилли', stoppie: 'Стоппи', landing: 'Чистое приземление', combo: 'Комбо' };
   // Семантика комбо (согласовано с детектором gd.js): цепочку продлевают только отдельные трюки —
   // backflip / frontflip / wheelie / stoppie / bigair (и air встроенного детектора). Вилли/стоппи детектор объявляет ОДИН раз,
   // когда они закончились. 'landing' очки даёт, но цепочку не продлевает. Служебное событие 'combo' — не трюк: игнорируется.
-  const CHAIN_TYPES = new Set(['nohands','nofeet','superman','backflip', 'frontflip', 'flip', 'air', 'bigair', 'wheelie', 'stoppie']);
+  const CHAIN_TYPES = new Set(['nohands','nofeet','superman','rocksolid','scissor','hart','cliff','shaolin','indian','backflip', 'frontflip', 'flip', 'air', 'bigair', 'wheelie', 'stoppie']);
   const SCORED_TYPES = new Set([...CHAIN_TYPES, 'landing']);
   let tricksSrc = null, stub = null;
   function trickLabel(ev, pts) {
@@ -8761,7 +8770,7 @@ html.gd-pt .gdf-crashbar{top:calc(112px + var(--sat,0px))}
     }
     const mult = typeof ev.mult === 'number' ? Math.max(1, Math.min(5, ev.mult)) : Math.max(1, Math.min(5, r.combo));
     const pts = val * mult; r.score += pts; r.tricksSeen++;
-    if(['wheelie','nohands','nofeet','superman'].includes(ev.type))window.tcRoads?.fmxCredit(pts);
+    if(['wheelie','nohands','nofeet','superman','rocksolid','scissor','hart','cliff','shaolin','indian'].includes(ev.type))window.tcRoads?.fmxCredit(pts);
     if (ev.type === 'wheelie' || ev.type === 'stoppie') {   // завершаем живой попап «Вилли 2.3 с» этим же элементом
       const lp = pops.find(x => x.key === 'live:' + ev.type); if (lp) { lp.live = false; }
       popup(trickLabel(ev, pts), null, 'live:' + ev.type);
@@ -14878,7 +14887,10 @@ function roofStage([name,env,theme,route,N,light],index){
      loops.push({a,b,r});x=Math.ceil(b)+40;continue
    }
    let size=Number(token),w=19+size*3+index%3,h=3.5+size*1.08+index*.1;
-   kickers.push({a:x,w,h});x+=w+160+size*6;
+   const rhythm=[0,2,3,1,4,5,2,4,3,1][index],shape=(rhythm+kickers.length*(1+index%3)+size)%6;
+   const spread=[0,4,-1,6,3,1][shape];
+   w+=spread;h=Math.min(h*(1+spread/45),w*.315);
+   kickers.push({a:x,w,h,shape});x+=w+160+size*6;
    if(x>330&&x-(checkpoints.at(-1)||0)>315)checkpoints.push(x-15)
  }
  const finish=x+51,len=finish-start,smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)};
@@ -14887,7 +14899,18 @@ function roofStage([name,env,theme,route,N,light],index){
     const u=x-k.a,d=u-k.w;
     if(u<0||d>154)continue;
     if(d<0)return k.h*(u/k.w)**2;
-    return k.h*(1-smooth(d/20))-(2.2+index*.19)*smooth(d/39)*(1-smooth((d-80)/54))
+     // The first landing is always clear. A second contour sets up the next takeoff.
+     const drop=(2.2+index*.19)*[.82,1.5,.54,1.18,.8,1.06][k.shape];
+     const deck=k.h*(1-smooth(d/Math.max(2.95*k.h,[22,22,36,23,26,21][k.shape])))-drop*smooth(d/43)*(1-smooth((d-80)/54));
+     const pulse=(a,b,c,h)=>h*smooth((d-a)/(b-a))*(1-smooth((d-b)/(c-b)));
+     switch(k.shape){
+       case 1:return deck+pulse(63,102,150,4.5);
+       case 2:return deck+pulse(60,79,101,2.05)+pulse(101,122,149,2.6);
+       case 3:return deck+pulse(46,82,141,6.45);
+       case 4:return deck-pulse(79,104,143,2.9);
+       case 5:return deck+pulse(85,109,145,4.1);
+       default:return deck
+     }
    }
    return 0
  }
@@ -15482,10 +15505,14 @@ async function makeFour(model){
     }
 
     const trick=tg.live&&!tg.guest&&!boarding?(window.tcReel?.active?window.tcReel.shot?.fmx:window.tcFMX?.pose):null;
-    const free=trick?.id===1?trick.v:0,kick=trick?.id===2?trick.v:0,fly=trick?.id===3?trick.v:0;
+    const action=trick?.id||0,amp=trick?.v||0,phase=trick?.u||0,beat=Math.sin(2*Math.PI*phase);
+    const rock=action===4?amp:0,split=action===5?amp:0,hart=action===6?amp:0,cliff=action===7?amp:0,shaolin=action===8?amp:0,indian=action===9?amp:0;
+    const free=action===1?amp:0,kick=action===2?amp:0,fly=action===3?amp:rock||hart||indian;
+    seat.addScaledVector(u,m*(.37*split+.47*shaolin+.82*cliff)).addScaledVector(f,m*(.39*cliff-.14*shaolin-.1*split));
     if(kick)seat.addScaledVector(u,kick*.146*m);
     if(fly&&tg.hands?.every(Boolean)){
       const above=tg.hands[0].clone().lerp(tg.hands[1],.5).addScaledVector(f,-.824*m).addScaledVector(u,.25*m);
+      above.addScaledVector(u,m*(.42*hart+.1*indian)).addScaledVector(f,.32*hart*m);
       seat.lerp(above,fly)
     }
     D.wrap.scale.setScalar(m);D.wrap.rotation.set(0,0,az);
@@ -15507,6 +15534,7 @@ async function makeFour(model){
     }
     if(boarding)bow=.044+(bow-.044)*hold+.164*Math.sin(Math.PI*hold)+.128*Math.sin(Math.PI*transfer);
     bow+=(1.49-bow)*fly+(.032-bow)*free;
+    bow+=(.02-bow)*cliff+(.29-bow)*split+(.72-bow)*hart+(.22-bow)*shaolin;
     daim(D,'hips',tilt(bow*.36));daim(D,'spine',tilt(bow*.94));daim(D,'chest',tilt(bow*1.12));
     daim(D,'neck',tilt(.44*bow));daim(D,'head',tilt(.15*bow-(tg.nod||0)));
     for(let i=0;i<2;i++){
@@ -15532,7 +15560,13 @@ async function makeFour(model){
         if(i)T.addScaledVector(u,.136*Math.sin(Math.PI*onPeg));
         if(i){const outTurn=ease(.08,.32)*(1-ease(.68,.93));pole.lerp(u.clone().multiplyScalar(.08).addScaledVector(f,.77).add(new V(0,0,1.42)),outTurn)}
       }
-      if(kick||fly){
+      if(split||cliff||shaolin||hart||indian){
+        const length=(D.len[leg]+D.len[shin])*m*.982;
+        const dir=f.clone().multiplyScalar(split?out*.97*beat:cliff?.14:shaolin?.88:hart?-.28:-.96);
+        dir.addScaledVector(u,split?-.40:cliff?-1:shaolin?.29:hart?.98:.19+out*.44*beat);
+        dir.z=out*(shaolin?.6:indian?-.18:split?.34:.12);
+        T.lerp(P.clone().add(dir.setLength(length)),amp);pole.addScaledVector(u,-1.1*(hart+indian));
+      }else if(kick||fly){
         const reach=(D.len[leg]+D.len[shin])*m*.975;
         const ray=f.clone().multiplyScalar(fly?-1:.42).addScaledVector(u,fly?.106:-.21);
         ray.z=out*(fly?.087:.88);
@@ -15543,11 +15577,11 @@ async function makeFour(model){
       daim(D,leg,K.clone().sub(P));daim(D,shin,end.clone().sub(K));
       clubBoot(D,side,az+(bug||mono?.339:-.046)*down-.31*liftBoot-1.31*fly,-out*(.064+.22*liftBoot));
     }
-    if(free&&tg.hands?.every(Boolean))for(let i=0;i<2;i++){
+    if((free||rock||cliff)&&tg.hands?.every(Boolean))for(let i=0;i<2;i++){
       const shoulder=dpos(D,'upperarm_'+DSIDE[i]);
-      const palm=shoulder.addScaledVector(u,.236*m).addScaledVector(f,-.112*m);
-      palm.z+=(i?1:-1)*.416*m;
-      tg.hands[i].lerp(palm,free)
+      const palm=shoulder.addScaledVector(u,(cliff?.49:rock?.092:.236)*m).addScaledVector(f,(rock?-.4:cliff?-.08:-.112)*m);
+      palm.z+=(i?1:-1)*(rock?.3:cliff?.17:.416)*m;
+      tg.hands[i].lerp(palm,rock?rock*Math.max(0,Math.min(1,(.36-Math.abs(phase-.5))*7)):amp)
     }
     if(tg.hands?.every(Boolean))alignGrips(D,tg,m,az);
     D.wrap.visible=true;D.wrap.updateMatrixWorld(true);
