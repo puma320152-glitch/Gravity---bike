@@ -758,18 +758,36 @@ function buildDistrict(o){
       glassIndex.push(n,n+1,n+2,n,n+2,n+3)
     }
  }
+ const tierCache=new Map();
+ function tier(id,j){
+   if(!tierCache.has(id)){
+     const height=atob(districtData[o.k][1][id]);
+     const profile=[];
+     let last=.11;
+     for(let row=0;row<=24;row++){
+       let extent=0;
+       for(let a=0;a<25;a++)if(height.charCodeAt(row*25+a)>0)extent=max(extent,Math.abs(a-12)/12);
+       last=max(last,min(1,extent+.07));
+       profile.push(max(last,row>=15?1:row>=11?.75:row>=6?.44:.13))
+     }
+     tierCache.set(id,profile)
+   }
+   return tierCache.get(id)[j]
+ }
  const panel=(x,z,w,h,d,id)=>{
    const heights=atob(districtData[o.k][1][id]),n=xyz.length/3;
    for(let j=0;j<=24;j++)for(let i=0;i<=24;i++){
      const t=i/24,u=j/24,relief=heights.charCodeAt(j*25+i)/255;
-     const q=d*(.59+.41*relief);
-     xyz.push(x+(t-.5)*w,h*(1-u)-.06,z+q);
+     const radius=tier(id,j),q=d*tier(id^1,j)*(.93+.07*relief);
+     xyz.push(x+max(-radius,min(radius,t*2-1))*w*.5,h*(1-u)-.06,z+q);
      uv.push((id%4+.007+t*.986)/4,1-(floor(id/4)+.007+u*.986)/4);
-     if(i<24&&j<24){const a=n+i+25*j;idx.push(a,a+25,a+1,a+1,a+25,a+26)}
+     if(i<24&&j<24){
+       const a=n+i+25*j,b=j*25+i;
+       if(heights.charCodeAt(b)||heights.charCodeAt(b+1)||heights.charCodeAt(b+25)||heights.charCodeAt(b+26))idx.push(a,a+25,a+1,a+1,a+25,a+26)
+     }
    }
  };
  const facades=(x,z,w,h,d,id)=>{
-  const start=xyz.length;
   for(let j=0;j<4;j++){
    const side=j%2;const s=xyz.length;
    panel(0,0,side?d:w,h,(side?w:d)*.5,id*2+side);
@@ -802,7 +820,7 @@ function buildDistrict(o){
    }
    if(o.k){
     facades(x,z,w,h,d,id);
-    part(x,h*.22,z,w*.49,h*.44,d*.52,0x353339);
+    
     if(o.k===4){
 
 
@@ -834,6 +852,57 @@ function buildDistrict(o){
 
     part(x,h+8,z,.32,13,.32,dark);part(x,h+14.5,z,.5,.7,.5,amber,true);
    }
+   function roofWorks(){
+    // Solid floor plates behind the relief mesh. Keep each tier below the next parapet.
+    const stone=ash?0x695952:o.k===4?0x576674:0x62717b;
+    const top=o.k?h-.06:h+4.03;
+    const index=(id+Math.abs(x+2*z))%5;
+    if(o.k){
+     const tw=w*tier(id*2,0),td=d*tier(id*2+1,0);
+     let j=0;
+     while(j<24){
+      const a=w*tier(2*id,j),b=d*tier(2*id+1,j);
+      let end=j+1;
+      while(end<24&&tier(2*id,j)===tier(2*id,end)&&tier(2*id+1,j)===tier(2*id+1,end))end++;
+      const dy=(end-j)*h/24,y=h*(1-j/24)-.06;
+      part(x,y-dy*.5,z,a*.926,dy+.06,b*.926,ash?0x4e433a:0x374653);
+      part(x,y,z,a*1.003,.27,b*1.003,stone);
+      j=end;
+     }
+     if(min(tw,td)<22||ash){
+      if(!ash){
+       part(x,top+1.29,z,tw*.67,2.48,td*.66,0x4f5a62);
+       part(x,top+2.64,z,tw*.73,.27,td*.72,0x9faaaa);
+       part(x,top+6,z,.22,6.9,.22,0x354254);
+       part(x,top+9.55,z,.32,.37,.32,0xff3421,true)
+      }else for(let n=0;n<5;n++)part(x+tw*(n-2)*.17,top+.18,z+Math.sin(x+n)*td*.34,tw*.14,.53,td*.1,0x403b37)
+      return
+     }
+     for(let s of [-1,1]){
+      part(x+s*(tw*.5-.15),top+.35,z,.3,.51,td,stone);
+      part(x,top+.35,z+s*(td*.5-.15),tw,.51,.3,stone)
+     }
+    }
+    const y=top+(o.k?.17:.02);
+    const side=(index%2?1:-1),sx=x+side*5.8;
+    part(sx,y+1.68,z-4,7.45,3.36,6.32,0x48545f);
+    part(sx,y+3.48,z-4,7.97,.28,6.75,0x87949d);
+    part(sx,y+1.27,z-.79,1.42,2.53,.15,dark);
+    for(let j=0;j<2+index%3;j++){
+      const q=x-side*6.7,t=z-7+3.51*j;
+      part(q,y+.81,t,4.4,1.62,2.8,0x889498);
+      part(q,y+1.66,t,3.43,.14,2.06,0x303a43);
+      part(q,y+1.78,t,.17,.13,2.12,0xa1a6a8)
+    }
+    if(index<3){
+      part(sx,y+7.11,z-4,.18,7.32,.18,0x26313a);
+      part(sx,y+9.21,z-4,2.1,.11,.14,0xb3b7bf);
+      part(sx,y+10.82,z-4,.24,.32,.24,0xff3421,true)
+    }else{
+      for(let s of [-1,1])part(x+4*s,y+.23,z+7,7.5,.45,4,0x21374c)
+    }
+   }
+   roofWorks();
    for(let dir of [-1,1]){
     if(!ash){
      const count=[1,0,2,3,1][o.k];
