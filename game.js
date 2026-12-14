@@ -5482,7 +5482,7 @@ if(st.box&&gas&&st.box.torque>0)st.box.torque=-tqRear;
         tqW[0]+=tqRear*(1-front);tqW[1]+=tqRear*front;
       }else tqW[0] += tqRear;
       if (brake) {
-        for (let i = 0; i < 2; i++) { const b = -Math.sign(st.ww[i]) * Math.min(P.brakeTorque, Math.abs(st.ww[i]) * P.wheelInertia / dt); tqW[i] += b; }
+        for (let i = 0; i < 2; i++) { const b = -Math.sign(st.ww[i]) * Math.min(P.brakeTorque*(1+(i?1:-1)*(P.brakeBias||0)), Math.abs(st.ww[i]) * P.wheelInertia / dt); tqW[i] += b; }
         st.motor *= 0.9;
       }
       // реакция мотора на корпус (откидывает нос вверх при газе)
@@ -5580,7 +5580,7 @@ const tcPit=(()=>{
   if(!cache.has(id)){
    let raw=null;try{raw=JSON.parse(localStorage.getItem(key(id)))}catch{}
    const read=k=>Math.min(1,Math.max(-1,Number(raw?.[k])||0));
-   cache.set(id,{engine:read('engine'),spring:read('spring'),rubber:read('rubber'),brake:read('brake'),damping:read('damping'),pressure:read('pressure')})
+   cache.set(id,{engine:read('engine'),spring:read('spring'),bias:read('bias'),brake:read('brake'),damping:read('damping'),pressure:read('pressure')})
   }
   return {...cache.get(id)}
  }
@@ -5595,11 +5595,9 @@ function tcSurfaceSetup(P,setup){
  const ground=level.v7id?['meadow','desert','snow','meadow'][lvl%4]:level.theme;
  const base=TC_SURFACES[ground]||TC_SURFACES.meadow;
  function compound(row){
-   const soft=row.id==='snow'||row.id==='mud'||row.id==='desert';
    const custom=+level.grip;
    const mu=row.id!=='asphalt'&&custom>0&&custom<=2?(row.id==='mud'?custom:row.mu*custom):row.mu;
-   const edge=setup.rubber<0?(soft?1.12:row.id==='asphalt'?.89:1.025):setup.rubber>0?(soft?.89:row.id==='asphalt'?1.055:.965):1;
-   const factor=1+(edge-1)*Math.abs(setup.rubber);return {...row,mu:mu*factor*(1+.02*(window.gdUpg?.levels?.().tires||0)),rolling:row.rolling+Math.max(-setup.rubber,0)*.009}
+   return {...row,mu:mu*(1+.02*(window.gdUpg?.levels?.().tires||0))}
  }
  P.dirtTrack=compound(base);P.tarmac=compound(TC_SURFACES.asphalt);
  const unit=.183*PX_PER_M/GD_S;
@@ -5644,12 +5642,13 @@ const TCCompat = (function () {
 const machine=window.tcFour||(window.tcYellow?'yellow':window.tcElectric)||['moto140','moto175','moto220'][opts?.league||0];
 const setup=tcPit.get(machine);
 BIKE.friction=window.tcFour?1.78:TCPhysics.DEFAULTS.friction;
+BIKE.brakeBias=.4*setup.bias;
 BIKE.engineRamp=6+setup.engine*(setup.engine<0?2.35:2.75);BIKE.brakeTorque*=1+.22*setup.brake;BIKE.brakeTorque*=1+.04*(upgrades.brakes||0);
 BIKE.engineTorque*=1+.055*setup.engine;
 BIKE.wheelieTorque*=1+.06*setup.engine;
 BIKE.springK=(BIKE.springK||TCPhysics.DEFAULTS.springK)*(1+.145*setup.spring);
 BIKE.springC=(BIKE.springC||TCPhysics.DEFAULTS.springC)*(1+.08*setup.spring+.23*setup.damping);
-BIKE.tireK=(BIKE.tireK||TCPhysics.DEFAULTS.tireK)*(1+.08*setup.rubber+.14*setup.pressure);
+BIKE.tireK=(BIKE.tireK||TCPhysics.DEFAULTS.tireK)*(1+.14*setup.pressure);
 
     let world=null,objectDt=1/240,terrain=[];
     const candidates=[],vel={x:0,y:0};
@@ -9136,7 +9135,7 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
     const hOk = safe(() => gdHaptics.isSupported(), false), hOn = safe(() => gdHaptics.isEnabled(), false);
     row('vibrate', 'Вибрация', hOk ? 'приземления, аварии, финиш' : 'не поддерживается этим браузером (iPhone)', '', hOn && hOk, () => { if (hOn) safe(() => gdHaptics.disable()); else { safe(() => gdHaptics.enable()); safe(() => gdHaptics.finish()); } openSettings(); });
     // v8: качество графики и диагностика
-    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · Студия Ворон · 10.05 · AT4</small></div>`);
+    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · Студия Ворон · 10.06 · AT4</small></div>`);
     let vtm = null; const vOn = () => { vtm = setTimeout(() => { vtm = null; const on = !LSg('gdv6:unlockAll', false); LSs('gdv6:unlockAll', on); pop(on ? 'Режим тестера: всё открыто' : 'Режим тестера выключен', on ? '#7dff7d' : '#ffd166'); setTimeout(() => location.reload(), 900); }, 10000); }, vOff = () => { if (vtm) { clearTimeout(vtm); vtm = null; } };
     vr.addEventListener('pointerdown', vOn); ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => vr.addEventListener(ev, vOff)); c.append(vr); }
     { const cur = safe(() => R3.preset, 'auto'), names = [['auto', 'Авто'], ['high', 'Высокое'], ['med', 'Среднее'], ['low', 'Низкое']];
@@ -14862,10 +14861,10 @@ function pitPanel(id,page='setup'){
    q('[data-x]').onclick=close
  }
  function setup(){
-   const rows=[['engine','Отклик газа','Плавный','Резкий'],['brake','Сила тормоза','Мягче','Сильнее'],['spring','Жёсткость пружин','Мягче','Жёстче'],['damping','Гашение колебаний','Свободнее','Плотнее'],['rubber','Сцепление шин','Грунт','Асфальт'],['pressure','Давление шин','Ниже','Выше']];
+   const rows=[['engine','Отклик газа','Плавный','Резкий'],['brake','Сила тормоза','Мягче','Сильнее'],['spring','Жёсткость пружин','Мягче','Жёстче'],['damping','Гашение колебаний','Свободнее','Плотнее'],['bias','Баланс тормозов','Заднее','Переднее'],['pressure','Давление шин','Ниже','Выше']];
    frame('Настройка · '+car.name,rows.map(([k,name,a,b])=>'<label>'+name+'<output></output><input aria-label="'+name+'" type="range" min="-100" max="100" step="5" value="'+Math.round(data[k]*100)+'" data-k="'+k+'"><small>'+a+'<span>'+b+'</span></small></label>').join(''),'<footer><button data-default>Стандарт</button><span>Бесплатно · для этой модели</span><button class="hot" data-ok>Сохранить</button></footer>');
    const sliders=p.querySelectorAll('input');
-   sliders.forEach(b=>{b.oninput=()=>{data[b.dataset.k]=Number(b.value)/100;b.previousElementSibling.textContent=(b.value>0?'+':'')+b.value};b.oninput()});
+   sliders.forEach(b=>{b.oninput=()=>{data[b.dataset.k]=Number(b.value)/100;b.previousElementSibling.textContent=b.dataset.k==='bias'?(50-b.value/5)+'/'+(50+b.value/5):(b.value>0?'+':'')+b.value};b.oninput()});
    q('[data-default]').onclick=()=>sliders.forEach(b=>{b.value=0;b.oninput()});
    q('[data-ok]').onclick=()=>{const saved=tcPit.put(id,data);if(id===curId()){gdSim=null;gdCur=null;gdPrev=null;loadLevel(lvl)}close();if(!saved)pop('Сохранено до перезапуска','#ffca66')}
  }
