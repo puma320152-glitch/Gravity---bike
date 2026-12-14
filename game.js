@@ -5242,7 +5242,7 @@ let gdWorld = GDObjects.createWorld(), gdLevelKey = null, gdLevelCbs = [], gdLea
   }
 
   // ближайшая точка земли к (px,py): { nx, ny, depth } — depth > 0, когда круг радиуса r вдавлен
-  function groundContact(track, px, py, r) {
+  function groundContact(track, px, py, r, patch=false) {
     let best = null;
     const segs = track.segs;
     // сегменты отсортированы по x; ищем окно
@@ -5263,6 +5263,12 @@ let gdWorld = GDObjects.createWorld(), gdLevelKey = null, gdLevelCbs = [], gdLea
       // земля — только сверху: нормаль должна смотреть вверх хотя бы немного
       if (ny < -0.2) continue;
       const depth = r - d;
+      if(patch&&best&&best.nx*nx+best.ny*ny<.9999){
+        // Blend contact normals only where both faces are under the tread.
+        const w=depth*depth/(depth*depth+best.depth*best.depth);
+        const X=best.nx+(nx-best.nx)*w,Y=best.ny+(ny-best.ny)*w,L=Math.hypot(X,Y);
+        if(L>.35){best={nx:X/L,ny:Y/L,depth:Math.max(depth,best.depth)};continue}
+      }
       if (!best || depth > best.depth) best = { nx, ny, depth };
     }
     return best;
@@ -5334,7 +5340,7 @@ let gdWorld = GDObjects.createWorld(), gdLevelKey = null, gdLevelCbs = [], gdLea
   }
 
   function createBike(track, opts) {
-    const agile=!!(opts?.automatic||opts?.electric), soft=agile;
+    const agile=!!(opts?.automatic||opts?.electric), soft=agile, mx=agile&&!opts.axle4;
     if(agile&&!opts.axle4)opts={...opts,gravity:7.2,bodyMass:118,bodyInertia:32,leanTorque:390,airDamp:82};
     const P = Object.assign({}, DEFAULTS, opts || {});
     const st = {
@@ -5365,7 +5371,7 @@ let gdWorld = GDObjects.createWorld(), gdLevelKey = null, gdLevelCbs = [], gdLea
     }
     function place(x, groundY, angle) {
       angle = angle || 0;
-      st.x = x; st.a = angle; st.vx = st.vy = st.w = 0; st.crashed = false; st.motor = 0; st.t = 0;st.jumpReady=0; st.box=P.electric ? {electric:true,road:0,torque:0,load:0,reverse:false} : P.automatic ? resetBox() : null;
+      st.x = x; st.a = angle; st.vx = st.vy = st.w = 0; st.load=0;st.prevV=0;st.touchUntil=-1;st.cause=null;st.crashed = false; st.motor = 0; st.t = 0;st.jumpReady=0; st.box=P.electric ? {electric:true,road:0,torque:0,load:0,reverse:false} : P.automatic ? resetBox() : null;
       const c = Math.cos(angle), s = Math.sin(angle);
   st.dust=0;st.damage=0;st.lastHit=-2;for(const w of st.tyres)Object.assign(w,{flat:0,nx:0,ny:1,air:0});
       for (let i = 0; i < 2; i++) {
@@ -5416,7 +5422,7 @@ let gdWorld = GDObjects.createWorld(), gdLevelKey = null, gdLevelCbs = [], gdLea
         tqB -= (m.x - st.x) * fys - (m.y - st.y) * fxs;
 
         // контакт шины с землёй
-        let cnt = groundContact(track, st.wx[i], st.wy[i], P.wheelRadius);
+        let cnt = groundContact(track, st.wx[i], st.wy[i], P.wheelRadius,mx);
         if(P.obstacle)cnt=P.obstacle(st.wx[i],st.wy[i],P.wheelRadius,cnt);
         st.onGround[i] = !!cnt;
 // Resolve each patch along the measured ground normal, independent of wheel rotation.
@@ -5443,8 +5449,9 @@ let Ft=-Fn*(mu*Math.tanh(slip*(skin?.slip||6))+drag);
 tyre.nx=nx;tyre.ny=ny;
 const compression=Math.min(P.wheelRadius*.147,Math.max(cnt.depth,Fn/P.tireK*.62));
 tyre.flat+=(compression-tyre.flat)*Math.min(1,dt*(compression>tyre.flat?185:19));
+if(mx&&tyre.air>.105&&!cnt.sh&&vn<-1.35&&ny>.25&&Math.cos(st.a)*ny-Math.sin(st.a)*nx>.948)st.touchUntil=st.t+.085;
 if(tyre.air>.115 && vn<-6.35 && st.t>st.lastHit+.48 && st.t>.35 && !cnt.sh){
-  st.damage=Math.min(.09,st.damage+Math.min(.044,(-vn-5.9)*.010));
+  st.damage=Math.min(.09,st.damage+Math.min(.044,(-vn-5.9)*.010*(mx&&st.touchUntil>st.t?.48:1)));
   st.lastHit=st.t;
 }
 tyre.air=0;
@@ -5484,6 +5491,20 @@ if(st.box&&gas&&st.box.torque>0)st.box.torque=-tqRear;
       if (brake) {
         for (let i = 0; i < 2; i++) { const b = -Math.sign(st.ww[i]) * Math.min(P.brakeTorque*(1+(i?1:-1)*(P.brakeBias||0)), Math.abs(st.ww[i]) * P.wheelInertia / dt); tqW[i] += b; }
         st.motor *= 0.9;
+      }
+      if(mx){
+        const down=st.onGround[0]||st.onGround[1];
+        const accel=(st.vx-st.prevV)/dt;st.prevV=st.vx;
+        st.load+=((down?Math.max(-1,Math.min(1,accel*.09)):0)-st.load)*dt*7;
+        if(down){
+          tqB+=st.load*5;
+          if(!lean&&st.t<st.touchUntil)tqB-=Math.max(-150,Math.min(150,st.w*52));
+          if(lean>0&&st.onGround[1]&&!st.onGround[0]&&Math.sin(st.a)<-.49&&Math.cos(st.a)>0&&st.w<0)tqB+=lean*Math.min(460,-155*st.w);
+        }else if(brake&&st.vx>0){
+          // Wheel braking rotates the chassis forward; trim forward travel.
+          tqB-=Math.min(110,Math.max(0,-st.ww[0]-st.ww[1])*2);
+          fxB-=P.bodyMass*.21*st.vx;
+        }
       }
       // реакция мотора на корпус (откидывает нос вверх при газе)
       tqB += -tqRear * P.reactK;   // v9.2: доля реакции мотора на корпус (было 0.9 зашито)
@@ -5566,7 +5587,10 @@ if(st.box&&st.onGround[1]&&!st.onGround[0]&&!lean&&gas&&!brake&&!rev&&pitch<-.74
       // авария: голова касается земли
       const c = Math.cos(st.a), s = Math.sin(st.a);
       const hx = st.x + c * P.headX - s * P.headY, hy = st.y + s * P.headX + c * P.headY;
-      if (groundContact(track, hx, hy, 0.14)) st.crashed = true;
+      if (groundContact(track, hx, hy, 0.14)){
+        if(mx&&!st.crashed)st.cause=brake&&s<-.3?'hard_brake':s<-.35&&st.w<0?'over_bars':s>.4?'back_flip':st.vy<-2.8?'bad_landing':null;
+        st.crashed=true;
+      }
       if (!isFinite(st.x) || !isFinite(st.y) || !isFinite(st.a)) st.crashed = true;
       return st;
     }
@@ -5888,7 +5912,7 @@ const wear=s.damage,dust=s.dust;        bike.place(best,groundAt(best),Math.atan
       },
       crashed() { return !!(bike.state.crashed || forced); },
       setCrash(r) { forced = r || 'crash'; bike.state.crashed = true; },
-      flags() { const o = bike.state.onGround; return { ground: [false, o[1], o[0], false, false, false], vehCrash: forced, headHit: bike.state.crashed && !forced, broken: false }; },
+      flags() { const o = bike.state.onGround; return { ground: [false, o[1], o[0], false, false, false], vehCrash: forced||bike.state.cause, headHit: bike.state.crashed && !forced, broken: false }; },
       groundAngle(xg) { const xm = xg * K; return Math.atan2(groundAt(xm + 0.2) - groundAt(xm - 0.2), 0.4); },
       state() {
         const st = bike.state, c = Math.cos(st.a), s = Math.sin(st.a), P = bike.P, X = [], Y = [], VX = [], VY = [];
@@ -5896,7 +5920,7 @@ const wear=s.damage,dust=s.dust;        bike.place(best,groundAt(best),Math.atan
         // v9.2: точки рамы/руля/сиденья/головы — как у старой физики в покое (относительно осей), иначе водитель «висит» над рулём и руки до него не достают
         const pts = [loc(0, -0.38), [st.wx[1] / K, st.wy[1] / K], [st.wx[0] / K, st.wy[0] / K], loc(0.37, 0.17), loc(-0.36, 0.18), loc(0.01, 0.54)];
         for (const p of pts) { X.push(p[0]); Y.push(p[1]); VX.push(st.vx / K / TS); VY.push(st.vy / K / TS); }
-        return { frame: {tyres:st.tyres.map(t=>({...t})),damage:st.damage,dust:st.dust,soil:P.regions?tcContactSurface(P,st.x):P.dirtTrack,angle:st.a, compression: st.wx.map((x,i)=>Math.max(0,Math.min(.25,P.restLen+.012-Math.sin(st.a)*(x-st.x)+Math.cos(st.a)*(st.wy[i]-st.y))))}, x: X, y: Y, vx: VX, vy: VY, ang: [st.a, st.wa[1], st.wa[0], 0, 0, 0], om: [st.w, st.ww[1], st.ww[0], 0, 0, 0] };
+        return { frame: {load:st.load,tyres:st.tyres.map(t=>({...t})),damage:st.damage,dust:st.dust,soil:P.regions?tcContactSurface(P,st.x):P.dirtTrack,angle:st.a, compression: st.wx.map((x,i)=>Math.max(0,Math.min(.25,P.restLen+.012-Math.sin(st.a)*(x-st.x)+Math.cos(st.a)*(st.wy[i]-st.y))))}, x: X, y: Y, vx: VX, vy: VY, ang: [st.a, st.wa[1], st.wa[0], 0, 0, 0], om: [st.w, st.ww[1], st.ww[0], 0, 0, 0] };
       },
       snapshot() { const st = bike.state; return JSON.parse(JSON.stringify(st)); },
       restoreExact(sn) { Object.assign(bike.state, JSON.parse(JSON.stringify(sn))); forced = null; },
@@ -5943,7 +5967,7 @@ function gdSnap() {                        // позиции 6 точек в е�
 }
 let tcFrame=null;
 function gdApply(al) {
-  const frameA=gdPrev.frame,frameB=gdCur.frame;tcFrame=frameA&&frameB?{tyres:frameB.tyres,damage:frameB.damage,dust:frameB.dust,soil:frameB.soil,angle:frameA.angle+wrapAngle(frameB.angle-frameA.angle)*al,compression:frameA.compression.map((v,i)=>v+al*(frameB.compression[i]-v))}:null;
+  const frameA=gdPrev.frame,frameB=gdCur.frame;tcFrame=frameA&&frameB?{load:frameB.load,tyres:frameB.tyres,damage:frameB.damage,dust:frameB.dust,soil:frameB.soil,angle:frameA.angle+wrapAngle(frameB.angle-frameA.angle)*al,compression:frameA.compression.map((v,i)=>v+al*(frameB.compression[i]-v))}:null;
   const P = [];
   for (let i = 0; i < 6; i++) P.push({ x: gdPrev[i].x + (gdCur[i].x - gdPrev[i].x) * al, y: gdPrev[i].y + (gdCur[i].y - gdPrev[i].y) * al });
   gdPose = P;
@@ -6250,7 +6274,7 @@ let tcImpact='';
 function crash() {
   if (mode !== 'play') return;
   const f=gdSim?.flags?.();
-  tcImpact=({stuck:'Техника застряла',bad_landing:'Неудачное приземление',hard_brake:'Резкое торможение',over_bars:'Перелёт через руль'})[f?.vehCrash]||(f?.headHit?'Удар головой о трассу':f?.broken?'Повреждение техники':'');
+  tcImpact=({back_flip:'Опрокидывание назад',stuck:'Техника застряла',bad_landing:'Неудачное приземление',hard_brake:'Резкое торможение',over_bars:'Перелёт через руль'})[f?.vehCrash]||(f?.headHit?'Удар головой о трассу':f?.broken?'Повреждение техники':'');
   mode = 'crash'; crashTimer = 0;
   startRagdoll(); Sound.crash();
   const k = recKey('dist', lvl), s = store.get(k, 0);
@@ -8573,7 +8597,77 @@ function pickSkill(){
  }
  card.append(grid,btn('Назад',openModes,'gdf-close'));modalModes.append(card);modalModes.classList.add('open')
 }
+
+// Training routes live outside the championship.
+function tcWorkshop19(kind){
+ const box=document.createElement('div');
+ box.id='tcWorks';box.setAttribute('role','dialog');document.body.append(box);
+ for(const ev of ['pointerdown','pointerup','touchstart','touchend','click'])box.addEventListener(ev,e=>e.stopPropagation());
+ const q=s=>box.querySelector(s);
+ box.innerHTML='<header><b></b><span></span><button aria-label="Назад" id="labBack">×</button></header><canvas></canvas><footer></footer>';
+ const canvas=q('canvas'),title=q('b'),hint=q('span'),foot=q('footer');
+ let cleanup=()=>{};
+ function close(){cleanup();box.remove()}
+ q('#labBack').onclick=()=>{close();openModes()};
+ if(kind==='yard'){
+   title.textContent='Порт 04';
+   try{cleanup=window.tcDepot19(box)}catch(e){console.error(e);hint.textContent='Не удалось открыть 3D-площадку'}
+   return
+ }
+ title.textContent='Моя трасса';
+ const key='tc:routes:1',themes=['Луга','Песок','Снег','Ночь'],N=32;
+ let slot=0,store19=[],undo=[],active=null;
+ try{const a=JSON.parse(localStorage.getItem(key));if(Array.isArray(a))store19=a}catch{}
+ const profile=()=>Array.from({length:N+1},(_,i)=>i<2||i>N-2?0:Math.round(3*Math.sin(i*.65)+2*Math.sin(i*1.3)));
+ for(let i=0;i<3;i++){
+   const d=store19[i];if(!Array.isArray(d?.h)||d.h.length!==N+1||!d.h.every(a=>Number.isFinite(a)&&Math.abs(a)<=13)||!themes[d.t])store19[i]={h:profile(),t:i}
+ }
+ const save=()=>{try{localStorage.setItem(key,JSON.stringify(store19));return true}catch{return false}};
+ foot.innerHTML='<button id="labSlot"></button><button id="labBiome"></button><button id="labUndo">Отмена</button><button id="labFlat">Ровно</button><button id="labRun">Ехать ▶</button>';
+ const ctx=canvas.getContext('2d');
+ const draw=()=>{
+   const {h,t}=store19[slot],w=canvas.clientWidth,H=canvas.clientHeight;
+   if(!w||!H)return;
+   if(canvas.width!==2*w||canvas.height!==2*H){canvas.width=w*2;canvas.height=H*2}
+   ctx.setTransform(2,0,0,2,0,0);
+   const x=i=>12+(w-24)*i/N,y=v=>H/2-(H-30)*v/28;
+   const c=['#a4e885','#ffba57','#84e6ff','#d6adff'][t];
+   ctx.fillStyle='#11151d';ctx.fillRect(0,0,w,H);
+   ctx.strokeStyle='#303743';ctx.fillStyle='#b7c3ce';ctx.font='bold 11px Arial';
+   for(let i=0;i<=N;i+=4){ctx.beginPath();ctx.moveTo(x(i),0);ctx.lineTo(x(i),H);ctx.stroke();ctx.fillText(i*8+' м',Math.min(w-37,x(i)+2),14)}
+   for(let v of [-10,-5,0,5,10]){ctx.beginPath();ctx.moveTo(0,y(v));ctx.lineTo(w,y(v));ctx.stroke()}
+   ctx.beginPath();h.forEach((v,i)=>ctx.lineTo(x(i),y(v)));ctx.strokeStyle=c;ctx.lineWidth=2.5;ctx.stroke();
+   ctx.lineTo(w-12,H);ctx.lineTo(12,H);ctx.closePath();const grad=ctx.createLinearGradient(0,0,0,H);grad.addColorStop(0,c+'a9');grad.addColorStop(1,c+'0b');ctx.fillStyle=grad;ctx.fill();
+   h.forEach((v,i)=>{ctx.beginPath();ctx.arc(x(i),y(v),i===active?6:3,0,7);ctx.fillStyle=i===active?'#ff4c21':'#fff';ctx.fill()});
+   ctx.lineWidth=1;q('#labSlot').textContent='Трасса '+(slot+1)+' / 3';q('#labBiome').textContent=themes[t];q('#labUndo').disabled=!undo.length;
+ };
+ function change(e){
+   const {h}=store19[slot],r=gdRect(canvas),i=Math.max(2,Math.min(N-2,Math.round((gdPX(e)-r.left-12)*N/(r.width-24))));
+   const v=Math.round((.5*r.height+r.top-gdPY(e))*28/(r.height-30));
+   const lim=Math.min(13,(i-1)*6,(N-1-i)*6);h[i]=Math.max(-lim,Math.min(lim,v));active=i;
+   for(const s of [-1,1])for(let j=i+s;j>1&&j<N-1;j+=s)h[j]=Math.max(h[j-s]-6,Math.min(h[j-s]+6,h[j]));
+   hint.textContent=i*8+' м　/　высота '+h[i]+' м';draw()
+ }
+ const remember=()=>{undo.push(store19[slot].h.slice());if(undo.length>40)undo.shift()};
+ const refresh=()=>{hint.textContent=save()?'Рисуй пальцем · 256 м · сохранено':'Только до перезагрузки';draw()};
+ canvas.onpointerdown=e=>{if(!e.isPrimary)return;remember();canvas.setPointerCapture(e.pointerId);change(e)};
+ canvas.onpointermove=e=>{if(active!==null&&canvas.hasPointerCapture(e.pointerId))change(e)};
+ canvas.onlostpointercapture=()=>{active=null;refresh()};
+ q('#labSlot').onclick=()=>{slot=(slot+1)%3;undo=[];refresh()};
+ q('#labBiome').onclick=()=>{const d=store19[slot];d.t=(d.t+1)%4;refresh()};
+ q('#labUndo').onclick=()=>{if(undo.length)store19[slot].h=undo.pop();refresh()};
+ q('#labFlat').onclick=()=>{remember();store19[slot].h.fill(0);refresh()};
+ q('#labRun').onclick=()=>{
+    const {h,t}=store19[slot],def=window.tcClub.extraTrack([0,2,3,4][t]);
+    const pts=[[-25,0],[0,0],...h.map((v,i)=>[6+8*i,v]),[295,0]];
+    Object.assign(def,{name:'Моя трасса '+(slot+1),training:true,tcExtra:'edit'+slot,len:256,start:6,finish:262,pts,checkpoints:[70,134,198],stars:{gold:24,silver:34}});
+    save();close();window.gdFeatures.startExtra(def)
+ };
+ const obs=new ResizeObserver(draw);obs.observe(canvas);cleanup=()=>obs.disconnect();refresh()
+}
+
 const MODES = [
+    ['editor','Моя трасса','рисуй и катайся'],['yard','Свободная езда','порт · смена машин'],
     ['club','Карьера','кубки, турнир, краски и трассы'],
     ['arcade','Аркада','ты и три соперницы · заезд на место'],
     ['authored', 'Авторские', 'уровни ручной работы'],
@@ -8581,7 +8675,7 @@ const MODES = [
     ['daily', 'Трасса дня', 'новая трасса каждый день'],
     ['endless', 'Бесконечная', 'едь, пока не упадёшь']
   ];
-  const MODE_UI = { club:['trophy','#ffe363','#f9a021','#b9470f'],arcade:['trophy','#ffba55','#ff4a35','#9d2033'], authored: ['map', '#ffe35c', '#ff8a1c', '#a73a0a'], timeattack: ['timer', '#7fe9ff', '#1f9ad8', '#0e5a8a'], daily: ['calendar-days', '#8dffb8', '#1fbf70', '#0a6a3a'], endless: ['infinity', '#d9a6ff', '#8a4be0', '#44207a'] };
+  const MODE_UI = { editor:['map','#ffe35c','#ff8a1c','#a73a0a'],yard:['infinity','#d9a6ff','#8a4be0','#44207a'],club:['trophy','#ffe363','#f9a021','#b9470f'],arcade:['trophy','#ffba55','#ff4a35','#9d2033'], authored: ['map', '#ffe35c', '#ff8a1c', '#a73a0a'], timeattack: ['timer', '#7fe9ff', '#1f9ad8', '#0e5a8a'], daily: ['calendar-days', '#8dffb8', '#1fbf70', '#0a6a3a'], endless: ['infinity', '#d9a6ff', '#8a4be0', '#44207a'] };
   function openModes() {
     closeAll(); modalModes.innerHTML = ''; const c = el('div', 'gdf-card'); c.append(...head('layers', 'Режимы'));
     const gr = el('div', 'gdf-grid');
@@ -8591,7 +8685,7 @@ const MODES = [
       if (k === 'endless') { const bd = LS.get('endless:best', 0); if (bd) extra = ` · рекорд ${bd} м`; }
       const u = MODE_UI[k] || MODE_UI.authored;
       const b = el('button', 'gdf-mode' + (F.kind === k ? ' cur' : ''), `<span class="mic" style="--c1:${u[1]};--c2:${u[2]};--c3:${u[3]}">${ic(u[0])}</span><span class="mt"><span>${name}</span><small>${note}${extra}</small></span>`); b.type = 'button'; b.dataset.mode = k;
-      b.onclick = () => { safe(() => Sound.click()); if(k==="club"){closeAll();window.tcClub.open()}else if(k==="arcade")pickSkill();else selectMode(k); }; gr.append(b); });
+      b.onclick = () => { safe(() => Sound.click()); if(k==="editor"||k==="yard"){closeAll();tcWorkshop19(k)}else if(k==="club"){closeAll();window.tcClub.open()}else if(k==="arcade")pickSkill();else selectMode(k); }; gr.append(b); });
     c.append(gr, el('div', 'gdf-note', `<span class="gdf-tot">${ic('star', 1)}${totalStars()}</span><span>звёзд всего</span>`), btn(ic('x') + '<span>Закрыть</span>', closeAll, 'gdf-close'));
     modalModes.append(c); modalModes.classList.add('open');
   }
@@ -14872,7 +14966,7 @@ async function makeFour(model){
     { const a = tg && tg.noLean ? 0 : LEAN_SIGN * LEAN_MAX * leanStep(D) + (tg && tg.sit ? (tg.sport?.045:.36)+(D.id==='A'?(tg.sport?.34:.22):D.id==='D'?.09:0) : 0); if (Math.abs(a) > 1e-4) { for (const nm of ['spine', 'chest', 'neck', 'head']) bendWorldZ(D, nm, a * LEAN_SPLIT[nm]); D.wrap.updateMatrixWorld(true); } }
     if(tg&&tg.sit){
       const speed=Math.min(1,Math.abs(bike.vx||0)/(PX_PER_M*9));
-      const tuck=speed*.095+Math.max(-.07,Math.min(.07,(tcFrameSafe()-0.035)*1.18));
+      const tuck=speed*.095+.061*(tcFrame?.load||0)+Math.max(-.07,Math.min(.07,(tcFrameSafe()-0.035)*1.18));
       bendWorldZ(D,'chest',-tuck+(tg.bow||0));bendWorldZ(D,'neck',tuck*.66+(tg.nod||0));
       function tcFrameSafe(){return typeof tcFrame!=='undefined'&&tcFrame?.compression?(tcFrame.compression[0]+tcFrame.compression[1])*.5:.035}
 
@@ -15050,13 +15144,39 @@ function pitPanel(id,page='setup'){
  let part='all',layer=1;const original={...window.tcClub.job(id).spec};
  function paint(){
    const c=window.tcClub,tot=window.gdFeatures.totalStars(),info=c.cups(),count=info.reduce((v,k)=>v+k.n,0),ok=[true,count>=1,info.reduce((v,k)=>v+k.total,0)>=12,info.some(a=>a.n===10)];
-   const j=c.job(id).spec,art=part==='ink',ink=layer===1?'ink':'ink2',design=layer===1?'art':'art2',v=art?(j[ink]||(layer===1?5:4)):j[part]??(part==='3'?0:j.all||0);
-   const parts={all:'Вся модель',0:/^moto|^yellow/.test(id)?'Бак':'Корпус',1:'Перед',2:'Хвост',ink:'Аэрография'};
+   const j=c.job(id).spec,art=part==='ink',ink=layer===1?'ink':'ink2',design=layer===1?'art':'art2',v=art?(j[ink]||(layer===1?5:4)):j[part]??(part==='brush'?4:part==='3'?0:j.all||0);
+   const parts={all:'Вся модель',0:/^moto|^yellow/.test(id)?'Бак':'Корпус',1:'Перед',2:'Хвост',ink:'Винил',brush:'Кисть'};
    if(/^moto/.test(id))parts[3]='Сиденье';
    if(id==='unicycle'){delete parts[0];delete parts[1];delete parts[2]}
-   const tabs='<div class="tcParts">'+['all','0','1','2','3','ink'].filter(k=>parts[k]).map(k=>'<button data-part="'+k+'" aria-pressed="'+(k===part)+'">'+parts[k]+'</button>').join('')+'</div>';
+   const tabs='<div class="tcParts">'+['all','0','1','2','3','ink','brush'].filter(k=>parts[k]).map(k=>'<button data-part="'+k+'" aria-pressed="'+(k===part)+'">'+parts[k]+'</button>').join('')+'</div>';
    const decals='<div class="rare">'+[1,2].map(i=>'<button data-layer="'+i+'" aria-pressed="'+(layer===i)+'">Слой '+i+'</button>').join('')+'</div><div class="rare">'+['Без рисунка','Молния','Полосы','Пламя'].map((n,i)=>'<button data-art="'+i+'" aria-pressed="'+((j[design]||0)===i)+'">'+n+'</button>').join('')+'</div>';
-   frame(car.name,tabs+(art?decals:'')+'<b>'+(art?'Цвет рисунка':parts[part])+' · '+c.paints[v][0]+'</b><div class="inks">'+window.gdFeatures.paintList.map(([name,color,need],i)=>'<button aria-label="'+name+'" style="--ink:'+color+'" data-ink="'+(i+4)+'" '+(need>tot?'disabled':'')+'>'+(need>tot?need+' ★':v===i+4?'✓':'')+'</button>').join('')+'</div>'+(art?'':'<div class="rare">'+c.paints.slice(0,4).map(([name,a,b],i)=>'<button data-ink="'+i+'" style="--ink:'+a+';--flake:'+b+'" '+(ok[i]?'':'disabled')+'>'+(v===i?'✓ ':'')+name+(!ok[i]?'<small>'+['','1 финиш','12 ★','Кубок'][i]+'</small>':'')+'</button>').join('')+'</div>'));
+   frame(car.name,tabs+(art?decals:'')+'<b>'+(art?'Цвет рисунка':parts[part])+' · '+c.paints[v][0]+'</b><div class="inks">'+window.gdFeatures.paintList.map(([name,color,need],i)=>'<button aria-label="'+name+'" style="--ink:'+color+'" data-ink="'+(i+4)+'" '+(need>tot?'disabled':'')+'>'+(need>tot?need+' ★':v===i+4?'✓':'')+'</button>').join('')+'</div>'+(art||part==='brush'?'':'<div class="rare">'+c.paints.slice(0,4).map(([name,a,b],i)=>'<button data-ink="'+i+'" style="--ink:'+a+';--flake:'+b+'" '+(ok[i]?'':'disabled')+'>'+(v===i?'✓ ':'')+name+(!ok[i]?'<small>'+['','1 финиш','12 ★','Кубок'][i]+'</small>':'')+'</button>').join('')+'</div>'));
+     if(page==='paint'){
+   const tip=document.createElement('div');tip.className='touchTip';p.append(tip);
+   const brush=part==='brush';
+   tip.textContent=brush?'Касайся кузова · '+(j.dabs||[]).length+' / 24 · свайп вращает':'Коснись детали, затем выбери цвет · свайп вращает';
+   if(brush){
+      const tools=document.createElement('div');tools.className='rare';
+      tools.innerHTML='<button data-pop>Отменить точку</button><button data-erase>Стереть рисунок</button>';
+      q('main').append(tools);
+      q('[data-pop]').onclick=()=>{j.dabs=(j.dabs||[]).slice(0,-1);c.job(id).sync();paint()};
+      q('[data-erase]').onclick=()=>{j.dabs=[];c.job(id).sync();paint()}
+   }
+   p.onclick=e=>{
+    if(e.target!==p||!st?.veh?.[sel])return;
+    const ray=new THREE.Raycaster(),r=gdRect(st.r.domElement);
+    ray.setFromCamera({x:(gdPX(e)-r.left)*2/r.width-1,y:1-(gdPY(e)-r.top)*2/r.height},st.camera);
+    const hit=ray.intersectObject(st.veh[sel],true).find(h=>h.object.isMesh&&[h.object.material].flat().some(m=>m?.userData.tcLacquer));
+    if(!hit){tip.textContent='Выбери окрашиваемую поверхность кузова';return}
+    const obj=hit.object,a=obj.worldToLocal(hit.point.clone()),x=a.x*(id==='buggy'?.56:1);
+    if(brush){
+     if((j.dabs||[]).length>=24){tip.textContent='24 из 24 · отмени точку или сохрани';return}
+     if(!j.brush)j.brush=4;
+     j.dabs=[...(j.dabs||[]),[a.x,a.y,a.z]];c.job(id).sync()
+    }else part=id==='unicycle'?'all':/^moto/.test(id)&&/Seat/i.test(obj.material.name)?'3':x>.35||a.y>.67?'1':x<-.265?'2':'0';
+    paint()
+   }
+  }
    p.querySelectorAll('[data-part]').forEach(b=>b.onclick=()=>{part=b.dataset.part;paint()});
    p.querySelectorAll('[data-art]').forEach(b=>b.onclick=()=>{c.paint(+b.dataset.art,id,design,true);paint()});
    p.querySelectorAll('[data-ink]').forEach(b=>b.onclick=()=>{c.paint(+b.dataset.ink,id,art?ink:part,true);paint()});
@@ -16634,9 +16754,10 @@ window.tcClub=(()=>{
  if(!data.liveries){data.liveries={[current()]:{all:data.paint||0}};save()}
  function job(id){
    if(jobs.has(id))return jobs.get(id);
-   const spec={all:0,...data.liveries[id]},u={tcWing:{value:0},tcInk:{value:new THREE.Color()},tcArt:{value:0},tcTop:{value:0},tcInk2:{value:new THREE.Color()}};
+   const spec={all:0,...data.liveries[id]},u={tcDots:{value:Array.from({length:24},()=>new THREE.Vector3())},tcSize:{value:0},tcDye:{value:new THREE.Color()},tcWing:{value:0},tcInk:{value:new THREE.Color()},tcArt:{value:0},tcTop:{value:0},tcInk2:{value:new THREE.Color()}};
    for(let j=0;j<4;j++){u['tcA'+j]={value:new THREE.Vector4()};u['tcB'+j]={value:new THREE.Color()}}
    function sync(){
+    u.tcSize.value=Math.min(24,spec.dabs?.length||0);for(let i=0;i<u.tcSize.value;i++)u.tcDots.value[i].fromArray(spec.dabs[i]);u.tcDye.value.set(paints[spec.brush||4][1]).convertSRGBToLinear();
     u.tcTop.value=spec.art2||0;u.tcInk2.value.set(paints[spec.ink2||4][1]).convertSRGBToLinear();u.tcArt.value=spec.art||0;u.tcInk.value.set(paints[spec.ink||5][1]).convertSRGBToLinear();
     for(let j=0;j<4;j++){
       const i=spec[j]??(j===3?0:spec.all||0);
@@ -16648,7 +16769,7 @@ window.tcClub=(()=>{
  }
  function selectPaint(i,id=current(),part='all',preview=false){
    const j=job(id);
-   if(part==='all'){for(let n=0;n<4;n++)delete j.spec[n];if(!i)j.spec.art=j.spec.art2=0}
+   if(part==='all'){for(let n=0;n<4;n++)delete j.spec[n];if(!i){j.spec.art=j.spec.art2=0;j.spec.dabs=[]}}
    j.spec[part]=i;j.sync();if(!preview)commit(id)
  }
  function commit(id){
@@ -16682,7 +16803,7 @@ window.tcClub=(()=>{
          transformed.y+=(front+tail)*(tcWing>1.5?.051:-.028);
          transformed.z*=1.+(front+tail)*(tcWing>1.5?.36:-.14);
        }`:''}`);
-       sh.fragmentShader='varying vec3 tcPanel; uniform vec4 tcA0,tcA1,tcA2,tcA3; uniform vec3 tcB0,tcB1,tcB2,tcB3,tcInk,tcInk2; uniform float tcArt,tcTop;\n'+sh.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+       sh.fragmentShader='varying vec3 tcPanel; uniform vec4 tcA0,tcA1,tcA2,tcA3; uniform vec3 tcB0,tcB1,tcB2,tcB3,tcInk,tcInk2; uniform float tcArt,tcTop; uniform vec3 tcDots[24],tcDye; uniform int tcSize;\n'+sh.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
        {
          vec3 c=diffuseColor.rgb;
          float peak=max(c.r,max(c.g,c.b)),sat=peak-min(c.r,min(c.g,c.b));
@@ -16704,6 +16825,7 @@ window.tcClub=(()=>{
            if(styleId>2.5){float wave=v*27.+2.*sin(10.*x+v*8.)+.7*sin(32.*x+v*15.);ink=smoothstep(.0,.06,sin(wave)*.19+.16*cos(13.*v-3.*x)+x*.33-.035);}
            c=mix(c,layer==0?tcInk:tcInk2,ink*maskInk);}
          }
+         for(int j=0;j<24;j++){if(j>=tcSize)break;float d=distance(tcPanel,tcDots[j]);c=mix(c,tcDye,(1.-smoothstep(.038,.048,d))*maskInk);}
          diffuseColor.rgb=c;
        }`)
      };m.customProgramCacheKey=()=>cache+'/tc-lacquer-'+id+(seat?'seat':'');m.needsUpdate=true
@@ -16872,3 +16994,5 @@ body .gdf-btn::after{display:none}
 body .gdf-card .gdf-tog .sw,body .gdf-card .gdf-tog .sw::after{border-radius:3px!important}
 body #atFree:not([hidden]){border-left:4px solid #ff4e30!important}
 `;document.head.append(steelStyle)})();
+
+;(()=>{const style=document.createElement('style');style.textContent="#gdf-modes .gdf-card .gdf-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:1.4vh}#gdf-modes .gdf-card button.gdf-mode{padding:1vh 5px;gap:1vh;align-items:center;min-height:25vh;font-size:clamp(11px,1.85vw,18px)}#gdf-modes .gdf-card button .mic{width:7vh;height:7vh;font-size:5vh}#gdf-modes .gdf-card button .mt{line-height:1.1;text-align:center}\n#tcWorks{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;background:#101016;color:white;touch-action:none;user-select:none;font:700 clamp(11px,1.8vw,20px) Arial;padding:0 4vw;pointer-events:auto}\n#tcWorks header,#tcWorks footer{position:relative;display:flex;align-items:center;justify-content:space-between;height:16vh;gap:1vw;z-index:1}\n#tcWorks b{font-size:1.2em;text-transform:uppercase;font-style:italic;border-left:.45em solid #ff4c1b;padding-left:.5em}\n#tcWorks span{color:#ffcf7e}#tcWorks canvas{display:block;width:100%;flex:1;min-height:0;height:0;touch-action:none}\n#tcWorks button{border:none;background:linear-gradient(115deg,#393c45,#242630);border-bottom:2px solid #585c67;min-width:11vh;height:11vh;flex:1;color:white;font:inherit;touch-action:none;cursor:pointer;border-radius:5px;padding:0 .5em}\n#tcWorks button:disabled{opacity:.5}#tcWorks header button{flex:0;font-size:1.5em}#tcWorks #labRun,#tcWorks [data-m=\"gas\"]{background:linear-gradient(115deg,#fb7514,#d62912);border-color:#ff9c33}#tcWorks button:active,#tcWorks button.down{filter:brightness(1.7)}\n#tcWorks.yard canvas{position:absolute;inset:0;width:100%;height:100%}#tcWorks.yard{justify-content:space-between;padding-bottom:2vh}#tcWorks.yard header{text-shadow:1px 2px 4px black;background:linear-gradient(#12111cec,transparent)}#tcWorks.yard footer button{height:15vh;opacity:.92}#tcWorks.yard #transfer{background:#0f515b;border-color:#3ef0dd;flex:1.7}\n#v7gar .tc-pit.paint .tcParts{grid-template-columns:repeat(4,1fr)}#v7gar .tc-pit.paint .tcParts button{font-size:clamp(9px,1.25vw,14px)}\n#v7gar .tc-pit.paint .touchTip{position:absolute;bottom:4%;right:4%;width:49%;font:700 clamp(10px,1.6vw,16px) Arial;pointer-events:none;text-align:center;background:#14141be6;padding:7px 0;border-left:4px solid #ff6320;color:white}\n";document.head.append(style)})();
