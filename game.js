@@ -8613,7 +8613,7 @@ function pickSkill(){
 }
 
 // Training routes live outside the championship.
-function tcWorkshop19(kind){
+function tcWorkshop19(){
  const box=document.createElement('div');
  box.id='tcWorks';box.setAttribute('role','dialog');document.body.append(box);
  for(const ev of ['pointerdown','pointerup','touchstart','touchend','click'])box.addEventListener(ev,e=>e.stopPropagation());
@@ -8623,11 +8623,6 @@ function tcWorkshop19(kind){
  let cleanup=()=>{};
  function close(){cleanup();box.remove()}
  q('#labBack').onclick=()=>{close();openModes()};
- if(kind==='yard'){
-   title.textContent='Порт 04';
-   try{cleanup=window.tcDepot19(box)}catch(e){console.error(e);hint.textContent='Не удалось открыть 3D-площадку'}
-   return
- }
  title.textContent='Моя трасса';
  const key='tc:routes:1',themes=['Луга','Песок','Снег','Ночь'],N=32;
  let slot=0,store19=[],undo=[],active=null;
@@ -8681,7 +8676,7 @@ function tcWorkshop19(kind){
 }
 
 const MODES = [
-    ['editor','Моя трасса','рисуй и катайся'],['yard','Свободная езда','порт · смена машин'],
+    ['editor','Моя трасса','рисуй и катайся'],
     ['club','Карьера','кубки, турнир, краски и трассы'],
     ['arcade','Аркада','ты и три соперницы · заезд на место'],
     ['authored', 'Авторские', 'уровни ручной работы'],
@@ -8689,7 +8684,7 @@ const MODES = [
     ['daily', 'Трасса дня', 'новая трасса каждый день'],
     ['endless', 'Бесконечная', 'едь, пока не упадёшь']
   ];
-  const MODE_UI = { editor:['map','#ffe35c','#ff8a1c','#a73a0a'],yard:['infinity','#d9a6ff','#8a4be0','#44207a'],club:['trophy','#ffe363','#f9a021','#b9470f'],arcade:['trophy','#ffba55','#ff4a35','#9d2033'], authored: ['map', '#ffe35c', '#ff8a1c', '#a73a0a'], timeattack: ['timer', '#7fe9ff', '#1f9ad8', '#0e5a8a'], daily: ['calendar-days', '#8dffb8', '#1fbf70', '#0a6a3a'], endless: ['infinity', '#d9a6ff', '#8a4be0', '#44207a'] };
+  const MODE_UI = { editor:['map','#ffe35c','#ff8a1c','#a73a0a'],club:['trophy','#ffe363','#f9a021','#b9470f'],arcade:['trophy','#ffba55','#ff4a35','#9d2033'], authored: ['map', '#ffe35c', '#ff8a1c', '#a73a0a'], timeattack: ['timer', '#7fe9ff', '#1f9ad8', '#0e5a8a'], daily: ['calendar-days', '#8dffb8', '#1fbf70', '#0a6a3a'], endless: ['infinity', '#d9a6ff', '#8a4be0', '#44207a'] };
   function openModes() {
     closeAll(); modalModes.innerHTML = ''; const c = el('div', 'gdf-card'); c.append(...head('layers', 'Режимы'));
     const gr = el('div', 'gdf-grid');
@@ -8699,7 +8694,7 @@ const MODES = [
       if (k === 'endless') { const bd = LS.get('endless:best', 0); if (bd) extra = ` · рекорд ${bd} м`; }
       const u = MODE_UI[k] || MODE_UI.authored;
       const b = el('button', 'gdf-mode' + (F.kind === k ? ' cur' : ''), `<span class="mic" style="--c1:${u[1]};--c2:${u[2]};--c3:${u[3]}">${ic(u[0])}</span><span class="mt"><span>${name}</span><small>${note}${extra}</small></span>`); b.type = 'button'; b.dataset.mode = k;
-      b.onclick = () => { safe(() => Sound.click()); if(k==="editor"||k==="yard"){closeAll();tcWorkshop19(k)}else if(k==="club"){closeAll();window.tcClub.open()}else if(k==="arcade")pickSkill();else selectMode(k); }; gr.append(b); });
+      b.onclick = () => { safe(() => Sound.click()); if(k==="editor"){closeAll();tcWorkshop19()}else if(k==="club"){closeAll();window.tcClub.open()}else if(k==="arcade")pickSkill();else selectMode(k); }; gr.append(b); });
     c.append(gr, el('div', 'gdf-note', `<span class="gdf-tot">${ic('star', 1)}${totalStars()}</span><span>звёзд всего</span>`), btn(ic('x') + '<span>Закрыть</span>', closeAll, 'gdf-close'));
     modalModes.append(c); modalModes.classList.add('open');
   }
@@ -17014,4 +17009,4 @@ body .gdf-card .gdf-tog .sw,body .gdf-card .gdf-tog .sw::after{border-radius:3px
 body #atFree:not([hidden]){border-left:4px solid #ff4e30!important}
 `;document.head.append(steelStyle)})();
 
-;(()=>{const style=document.createElement('style');style.textContent="#gdf-modes .gdf-card .gdf-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:1.4vh}#gdf-modes .gdf-card button.gdf-mode{padding:1vh 5px;gap:1vh;align-items:center;min-height:25vh;font-size:clamp(11px,1.85vw,18px)}#gdf-modes .gdf-card button .mic{width:7vh;height:7vh;font-size:5vh}#gdf-modes .gdf-card button .mt{line-height:1.1;text-align:center}\n#tcWorks{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;background:#101016;color:white;touch-action:none;user-select:none;font:700 clamp(11px,1.8vw,20px) Arial;padding:0 4vw;pointer-events:auto}\n#tcWorks header,#tcWorks footer{position:relative;display:flex;align-items:center;justify-content:space-between;height:16vh;gap:1vw;z-index:1}\n#tcWorks b{font-size:1.2em;text-transform:uppercase;font-style:italic;border-left:.45em solid #ff4c1b;padding-left:.5em}\n#tcWorks span{color:#ffcf7e}#tcWorks canvas{position:relative;inset:auto;display:block;width:100%;flex:1;min-height:0;height:0;touch-action:none}\n#tcWorks button{border:none;background:linear-gradient(115deg,#393c45,#242630);border-bottom:2px solid #585c67;min-width:11vh;height:11vh;flex:1;color:white;font:inherit;touch-action:none;cursor:pointer;border-radius:5px;padding:0 .5em}\n#tcWorks button:disabled{opacity:.5}#tcWorks header button{flex:0;font-size:1.5em}#tcWorks #labRun,#tcWorks [data-m=\"gas\"]{background:linear-gradient(115deg,#fb7514,#d62912);border-color:#ff9c33}#tcWorks button:active,#tcWorks button.down{filter:brightness(1.7)}\n#tcWorks.yard canvas{position:absolute;inset:0;width:100%;height:100%}#tcWorks.yard{justify-content:space-between;padding-bottom:2vh}#tcWorks.yard header{text-shadow:1px 2px 4px black;background:linear-gradient(#12111cec,transparent)}#tcWorks.yard footer button{height:15vh;opacity:.92}#tcWorks.yard #transfer{background:#0f515b;border-color:#3ef0dd;flex:1.7}\n#v7gar .tc-pit.paint .tcParts{grid-template-columns:repeat(4,1fr)}#v7gar .tc-pit.paint .tcParts button{font-size:clamp(9px,1.25vw,14px)}\n#v7gar .tc-pit.paint .touchTip{position:absolute;bottom:4%;right:4%;width:49%;font:700 clamp(10px,1.6vw,16px) Arial;pointer-events:none;text-align:center;background:#14141be6;padding:7px 0;border-left:4px solid #ff6320;color:white}\n";document.head.append(style)})();
+;(()=>{const style=document.createElement('style');style.textContent="#gdf-modes .gdf-card .gdf-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:1.4vh}#gdf-modes .gdf-card button.gdf-mode{padding:1vh 5px;gap:1vh;align-items:center;min-height:25vh;font-size:clamp(11px,1.85vw,18px)}#gdf-modes .gdf-card button .mic{width:7vh;height:7vh;font-size:5vh}#gdf-modes .gdf-card button .mt{line-height:1.1;text-align:center}\n#tcWorks{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;background:#101016;color:white;touch-action:none;user-select:none;font:700 clamp(11px,1.8vw,20px) Arial;padding:0 4vw;pointer-events:auto}\n#tcWorks header,#tcWorks footer{position:relative;display:flex;align-items:center;justify-content:space-between;height:16vh;gap:1vw;z-index:1}\n#tcWorks b{font-size:1.2em;text-transform:uppercase;font-style:italic;border-left:.45em solid #ff4c1b;padding-left:.5em}\n#tcWorks span{color:#ffcf7e}#tcWorks canvas{position:relative;inset:auto;display:block;width:100%;flex:1;min-height:0;height:0;touch-action:none}\n#tcWorks button{border:none;background:linear-gradient(115deg,#393c45,#242630);border-bottom:2px solid #585c67;min-width:11vh;height:11vh;flex:1;color:white;font:inherit;touch-action:none;cursor:pointer;border-radius:5px;padding:0 .5em}\n#tcWorks button:disabled{opacity:.5}#tcWorks header button{flex:0;font-size:1.5em}#tcWorks #labRun{background:linear-gradient(115deg,#fb7514,#d62912);border-color:#ff9c33}#tcWorks button:active{filter:brightness(1.7)}\n#v7gar .tc-pit.paint .tcParts{grid-template-columns:repeat(4,1fr)}#v7gar .tc-pit.paint .tcParts button{font-size:clamp(9px,1.25vw,14px)}\n#v7gar .tc-pit.paint .touchTip{position:absolute;bottom:4%;right:4%;width:49%;font:700 clamp(10px,1.6vw,16px) Arial;pointer-events:none;text-align:center;background:#14141be6;padding:7px 0;border-left:4px solid #ff6320;color:white}\n\n#gdf-modes .gdf-card .gdf-grid{grid-template-columns:repeat(12,minmax(0,1fr))}\n#gdf-modes .gdf-card button.gdf-mode{grid-column:span 3;min-height:30vh}\n#gdf-modes .gdf-card button.gdf-mode:nth-child(n+5){grid-column:span 4}\n@media(max-height:345px){#gdf-modes .gdf-card button.gdf-mode{min-height:26vh}}\n";document.head.append(style)})();
