@@ -6231,8 +6231,11 @@ function physicsStep(inp) {
 }
 
 // ===== конец подключённой физики =====
+let tcImpact='';
 function crash() {
   if (mode !== 'play') return;
+  const f=gdSim?.flags?.();
+  tcImpact=({stuck:'Техника застряла',bad_landing:'Неудачное приземление',hard_brake:'Резкое торможение',over_bars:'Перелёт через руль'})[f?.vehCrash]||(f?.headHit?'Удар головой о трассу':f?.broken?'Повреждение техники':'');
   mode = 'crash'; crashTimer = 0;
   startRagdoll(); Sound.crash();
   const k = recKey('dist', lvl), s = store.get(k, 0);
@@ -7362,7 +7365,7 @@ const R3 = (function () {
     if (closeup) { camera.position.set(bx + closeup[0], by + closeup[1], closeup[2]); camera.lookAt(bx + (closeup[3] || 0.1), by + 0.3, 0); sun.position.set(bx - 3, by + 8, 7); sun.target.position.set(bx, by, 0); }
     if (window.__rcHook) { try { window.__rcHook({ scene, camera, M, dt, bikeG, bikeParts: __rcBikeParts, riderParts: __rcRiderParts }); } catch (e) { if (!window.__rcHookErr) { window.__rcHookErr = String(e); console.error('v7_rc hook', e); } } }   // v7_rc
     if (LEVELS[lvl] != null && !closeup && window.firstGasMaster &&
-      window.firstGasMaster({ scene, renderer, camera, camLook, trackG, skyMesh, skyGroup, photoMesh, camPos,mat:MAT,spr:SPR,theme:curTheme(),ground:hY,xs:TX,ys:TYY,quality:qualityScale })) return;
+      window.firstGasMaster({ scene, renderer, camera, camLook, trackG, skyMesh, skyGroup, photoMesh, camPos,framePitch:bikeG.rotation.z,spin:wheelSpin*VIS_R/VR3,sag:tcFrame?.compression[1]||0,mat:MAT,spr:SPR,theme:curTheme(),ground:hY,xs:TX,ys:TYY,quality:qualityScale })) return;
     renderer.render(scene, camera);
   }
   let closeup = null;
@@ -7828,7 +7831,7 @@ window.__game = {
     } else if (mode === 'crash' && crashTimer > 1.4) {
       const left = Math.max(0, Math.ceil(CRASH_AUTO - crashTimer));
       modal('АВАРИЯ', 'red', 112 * U, (y, cx, pw) => { txt(`${Math.floor(distance)} м`, cx, y + 28 * U, { d: 1, size: 40, align: 'center', shadow: 2 });
-        txt(`лучшая ${Math.floor(bestDist(lvl))} м · время ${formatTime(raceTime)}`, cx, y + 62 * U, { size: 13, align: 'center', color: C.mut, w: 500 });
+        txt(tcImpact||`лучшая ${Math.floor(bestDist(lvl))} м · время ${formatTime(raceTime)}`, cx, y + 62 * U, { size: 13, align: 'center', color: C.mut, w: 500 });
         pill(cx - (tw(`перезапуск через ${left} с`, 12, false, 700) + 40 * U) / 2, y + 78 * U, 26 * U, `перезапуск через ${left} с`, 'timer', C.or2); },
       [{ id: 'm-restart', label: 'Заново', icon: 'rotate-ccw', fn: restart, kind: 'primary' }, { id: 'm-menu', label: 'В меню', icon: 'house', fn: toMenu }]);
     } else if (mode === 'finish' && finishTimer > 0.7) {
@@ -9276,7 +9279,7 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
     const hOk = safe(() => gdHaptics.isSupported(), false), hOn = safe(() => gdHaptics.isEnabled(), false);
     row('vibrate', 'Вибрация', hOk ? 'приземления, аварии, финиш' : 'не поддерживается этим браузером (iPhone)', '', hOn && hOk, () => { if (hOn) safe(() => gdHaptics.disable()); else { safe(() => gdHaptics.enable()); safe(() => gdHaptics.finish()); } openSettings(); });
     // v8: качество графики и диагностика
-    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · Студия Ворон · 10.12 · AT4</small></div>`);
+    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · Студия Ворон · 10.13 · AT4</small></div>`);
     let vtm = null; const vOn = () => { vtm = setTimeout(() => { vtm = null; const on = !LSg('gdv6:unlockAll', false); LSs('gdv6:unlockAll', on); pop(on ? 'Режим тестера: всё открыто' : 'Режим тестера выключен', on ? '#7dff7d' : '#ffd166'); setTimeout(() => location.reload(), 900); }, 10000); }, vOff = () => { if (vtm) { clearTimeout(vtm); vtm = null; } };
     vr.addEventListener('pointerdown', vOn); ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => vr.addEventListener(ev, vOff)); c.append(vr); }
     { const cur = safe(() => R3.preset, 'auto'), names = [['auto', 'Авто'], ['high', 'Высокое'], ['med', 'Среднее'], ['low', 'Низкое']];
@@ -15926,7 +15929,7 @@ function drawFour(c){
       if (si >= 0) { setSet(si); if (qa) startLevel(li); } else if (qa) startLevel(0);
       window.__urlStart = { vehicle: vid, set: si, level: li, auto: qa };
     }), 600); }
-  window.gdRC = { version: '7.0-rc1', select, unlocked, lockText, buy, current: curId, catalogue: CAT, rules: RULES, challengeSet: CH_SET,
+  window.gdRC = { get pilot(){return DRV_ID}, version: '7.0-rc1', select, unlocked, lockText, buy, current: curId, catalogue: CAT, rules: RULES, challengeSet: CH_SET,
     mount: () => lastMount, setHero(fn) { heroFactory = typeof fn === 'function' ? fn : null; }, progress: () => progressAll(RULES.unicycle), _view: view, _models: M3, loadGLB };
 })();
 
@@ -16377,6 +16380,14 @@ window.firstGasMaster = (() => {
     }, undefined, error);
     return entry;
   }
+  window.tcVista=()=>{
+    lastUse=performance.now();if(!timer)timer=setTimeout(idle,6000);
+    if(route?.infinite)biome=[1,10,4,20][Math.max(0,Math.floor((bike.x/PX_PER_M-4)/360))%4];
+    const key=route?.infinite?'sky'+biome:valley;
+    const map=course&&!failed?request(key).mesh?.material.map:null;
+    if(cover&&((map&&window.tcReady!==false)||lastUse-since>8500))reveal();
+    return map;
+  };
   function prepare(cx, width, hd) {
     lastUse = performance.now();
     if (!timer) timer = setTimeout(idle, 6000);
