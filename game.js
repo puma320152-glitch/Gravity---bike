@@ -5628,7 +5628,7 @@ const tcKit=(()=>{
   }
   function build(a){
    for(const m of mounts){m.userData.batch?.dispose();m.parent?.remove(m)}mounts.length=0;
-   if(!a.some(Boolean))return;
+   if(mx&&window.tcClub)window.tcClub.job(id).u.tcWing.value=a[2];if(!a.some(Boolean))return;
    const body=attach(one?anchor('cockpit')||root:root);
    if(one){
     if(a[0]){let rim=attach(anchor('ring')||root);for(const s of [-1,1])ring(rim,a[0]===1?steel:blue,.813,.019,s*.161)}
@@ -5657,7 +5657,7 @@ const tcKit=(()=>{
      }
      if(a[1]){if(a[1]===2)for(let t=0;t<32;t++){const angle=t*Math.PI/16;box(p,0x1a1b20,rad*.959*Math.cos(angle),rad*.959*Math.sin(angle),s*(four?.109:.037),rad*.082,rad*.126,four?.123:.057,angle+.19*s)}ring(p,a[1]===1?0xfff6dd:gold,rad*(four?.68:.825),.007,four?.183:side*.076)}
     }
-    if(a[2]){
+    if(a[2]&&!mx){
      const r=rad+(four?.105:.095),arc=a[2]===1?1.39:2.04;
      for(let z of four?[-.81,.81]:[0]){
       const c=a[2]===1?black:0xff4924;
@@ -5676,11 +5676,31 @@ const tcKit=(()=>{
      for(const side of [-1,1])box(body,accent,x,y+.03,side*.56,w,.047,.047);
      if(touring)for(let i=-2;i<=2;i++)box(body,accent,x+i*w/5,y+.094,0,.04,.055,1.14)
     }else{
-     const contour=new T.Shape();contour.moveTo(-.126,-.022);contour.lineTo(-.06,.066);contour.lineTo(.09,touring?.12:.076);contour.lineTo(.18,.034);contour.lineTo(.118,-.094);contour.lineTo(-.052,-.124);contour.closePath();
-     const d=touring?.341:.287;
-     const part=add(body,geo('tank'+d,()=>new T.ExtrudeGeometry(contour,{depth:d,bevelSize:.018,bevelThickness:.014,bevelSegments:3})),black,.107,h,-d/2);
-     for(let s of [-1,1])box(body,accent,.137,h-.023,s*(d/2+.016),.221,.032,.009,.25);
-     if(!['electric','trail','naked'].includes(id))pipe(body,steel,[.143,h+.063,0],[.143,h+(touring?.13:.09),0],.042)
+     const profile=touring?.19:.157;
+     const shape=geo('tank'+profile,()=>{
+       const g=new T.SphereGeometry(1,32,20),v=g.attributes.position;
+       for(let i=0;i<v.count;i++){
+         let x=v.getX(i),y=v.getY(i),z=v.getZ(i);
+         const round=t=>Math.sign(t)*Math.pow(Math.abs(t),.77);
+         v.setXYZ(i,.127+round(x)*(touring?.188:.164),h-.011+round(y)*(touring?.127:.096)+x*.038,round(z)*profile*(1+.13*x));
+       }
+       g.computeVertexNormals();return g
+     });
+     const skin=material(touring?0x3e5163:0x263249);skin.name='M_Paint';
+     const panel=attach(root);
+     const tank=new T.Mesh(shape,skin);tank.castShadow=true;panel.add(tank);
+     window.tcClub?.coat(panel,id);
+     for(let s of [-1,1]){
+       const z=s*profile;
+       pipe(body,accent,[.065,h-.037,z*.95],[.178,h-.012,z*1.023],.008);
+       pipe(body,steel,[.18,h-.012,z*1.023],[.214,h-.016,z*.97],.006)
+     }
+     if(!['electric','trail','naked'].includes(id)){
+       const y=h+(touring?.126:.096);
+       pipe(body,steel,[.149,y-.033,0],[.149,y,0],.037);
+       pipe(body,black,[.149,y,0],[.149,y+.004,0],.025)
+     }
+
     }
    }
    if(a[4]){
@@ -9261,7 +9281,7 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
     const hOk = safe(() => gdHaptics.isSupported(), false), hOn = safe(() => gdHaptics.isEnabled(), false);
     row('vibrate', 'Вибрация', hOk ? 'приземления, аварии, финиш' : 'не поддерживается этим браузером (iPhone)', '', hOn && hOk, () => { if (hOn) safe(() => gdHaptics.disable()); else { safe(() => gdHaptics.enable()); safe(() => gdHaptics.finish()); } openSettings(); });
     // v8: качество графики и диагностика
-    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · Студия Ворон · 10.08 · AT4</small></div>`);
+    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · Студия Ворон · 10.09 · AT4</small></div>`);
     let vtm = null; const vOn = () => { vtm = setTimeout(() => { vtm = null; const on = !LSg('gdv6:unlockAll', false); LSs('gdv6:unlockAll', on); pop(on ? 'Режим тестера: всё открыто' : 'Режим тестера выключен', on ? '#7dff7d' : '#ffd166'); setTimeout(() => location.reload(), 900); }, 10000); }, vOff = () => { if (vtm) { clearTimeout(vtm); vtm = null; } };
     vr.addEventListener('pointerdown', vOn); ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => vr.addEventListener(ev, vOff)); c.append(vr); }
     { const cur = safe(() => R3.preset, 'auto'), names = [['auto', 'Авто'], ['high', 'Высокое'], ['med', 'Среднее'], ['low', 'Низкое']];
@@ -16537,7 +16557,7 @@ window.tcClub=(()=>{
  if(!data.liveries){data.liveries={[current()]:{all:data.paint||0}};save()}
  function job(id){
    if(jobs.has(id))return jobs.get(id);
-   const spec={all:0,...data.liveries[id]},u={tcInk:{value:new THREE.Color()},tcArt:{value:0},tcTop:{value:0},tcInk2:{value:new THREE.Color()}};
+   const spec={all:0,...data.liveries[id]},u={tcWing:{value:0},tcInk:{value:new THREE.Color()},tcArt:{value:0},tcTop:{value:0},tcInk2:{value:new THREE.Color()}};
    for(let j=0;j<4;j++){u['tcA'+j]={value:new THREE.Vector4()};u['tcB'+j]={value:new THREE.Color()}}
    function sync(){
     u.tcTop.value=spec.art2||0;u.tcInk2.value.set(paints[spec.ink2||4][1]).convertSRGBToLinear();u.tcArt.value=spec.art||0;u.tcInk.value.set(paints[spec.ink||5][1]).convertSRGBToLinear();
@@ -16576,7 +16596,15 @@ window.tcClub=(()=>{
        compile.call(this,sh,r);
        if(!sh.fragmentShader.includes('#include <color_fragment>'))return;
        Object.assign(sh.uniforms,j.u);
-       sh.vertexShader='varying vec3 tcPanel;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ntcPanel=position;');
+       sh.vertexShader='varying vec3 tcPanel; uniform float tcWing;\n'+sh.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+       tcPanel=position;
+       ${shell?`if(tcWing>.5){
+         float front=smoothstep(.43,.81,position.x)*smoothstep(.26,.36,position.y)*(1.-smoothstep(.54,.65,position.y));
+         float tail=smoothstep(.41,.76,-position.x)*smoothstep(.26,.36,position.y);
+         transformed.x+=(front-tail)*(tcWing>1.5?.109:-.079);
+         transformed.y+=(front+tail)*(tcWing>1.5?.051:-.028);
+         transformed.z*=1.+(front+tail)*(tcWing>1.5?.36:-.14);
+       }`:''}`);
        sh.fragmentShader='varying vec3 tcPanel; uniform vec4 tcA0,tcA1,tcA2,tcA3; uniform vec3 tcB0,tcB1,tcB2,tcB3,tcInk,tcInk2; uniform float tcArt,tcTop;\n'+sh.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
        {
          vec3 c=diffuseColor.rgb;
