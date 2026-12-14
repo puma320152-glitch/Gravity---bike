@@ -1297,6 +1297,56 @@ function deckCity(T,p,first,last){
     }
    }
    site=t;
+   // Structural extensions and ribbed takeoffs end exactly at the gap.
+   const deck=t.crane?5.2:t.feature===2?9.9:7.65;
+   const span=t.loop?.length||0;
+   for(let l=a;l<b-.000001;){
+     const inside=t.loop&&l>=t.loop.a&&l<t.loop.a+span;
+     const r=Math.min(l+(inside?.30:1.7),b,t.loop&&l<t.loop.a?t.loop.a:Infinity);
+     const u=inside?2.48:deck;
+     for(let j=-u;j<u-.001;j+=4.8){
+      const k=Math.min(j+4.8,u);
+      tile(l,r,y+.012,j,k,0,inside?0x8197b7:roofTint)
+     }
+     for(let side of [-1,1]){
+       const v=side*u;
+       q([l,y-.64,v],[r,y-.64,v],[r,y+.014,v],[l,y+.014,v],dark);
+       q([l,y+.029,v],[r,y+.029,v],[r,y+.029,v-.16*side],[l,y+.029,v-.16*side],inside?0xff5135:hue);
+       if(!inside&&Math.floor(l-a)%9<2){
+         box(l,y+.035,v-.07,.14,.65,.14,dark);
+         box(l,y+.67,v-.09,.18,.13,.18,0xffdb7d)
+       }
+     }
+     if(!inside&&Math.floor(l-a)%10<2&&(!t.loop||Math.abs(l-t.loop.a)>2)){
+        for(const z of [-u+.42,u-.7])box(l,y-t.site.H+1,z,.48,t.site.H-1.4,.42,0x43505f);
+        box(l,y-1,-u,.62,.54,u*2,edge);
+     }
+     l=r
+   }
+   if(t.loop){
+    for(let side of [-1,1]){
+     for(let j=0;j<72;j++){
+      const p=t.loop.a+t.loop.length*j/72,r=t.loop.a+t.loop.length*(j+1)/72;
+      const v=side*2.45;
+      q([p,y+.04,v],[p,y+.29,v],[r,y+.29,v],[r,y+.04,v],j%6<2?0xfff2bb:0xff5721);
+     }
+    }
+   }
+   // Direction chevrons and braking stripes are on the surface, in metres.
+   const sign=Math.sign(t.site.angle);
+   if(Math.abs(t.site.angle)>.33){
+    for(let j=0;j<3;j++){
+     const xx=t.turnStart-1.75-j*1.16;
+     if(xx<a)continue;
+     for(let side of [-1,1])box(xx,y+.025,side*3.2-1,.29,.006,2,0xff7143)
+    }
+    for(let j=1;j<=3;j++){
+      const xx=t.turnStart+t.turnLength*j/4,v=-sign*(deck-.26);
+      for(let k of [-1,1]){
+        q([xx-.75,y+1.04,v],[xx-.27,y+1.04,v],[xx+.42,y+1.04+k*.65,v],[xx-.06,y+1.04+k*.65,v],0xff9d26)
+      }
+    }
+   }
    if(i>0){
     const c=t.from;
     for(let j=0;j<5;j++)for(const side of [-1,1]){
@@ -1352,7 +1402,7 @@ function deckCity(T,p,first,last){
        }
      }
    }
-   if(f===5){
+   if(f===5&&!t.loop){
      const yellow=0xffac1f;
      const truss=(l,r,h,z)=>{
        for(let d of [0,1.25])box(l,h+d,z,r-l,.15,.22,yellow);
@@ -1422,12 +1472,9 @@ function deckCity(T,p,first,last){
    }
    const half=t.half;
    if(t.skyJump){
-     for(let n=0;n<3;n++){
-       const ox=b+(t.next-b)*(.17+n*.31),oy=y+t.h+1.77+Math.sin(n*1.25)*.85;
-       for(let j=0;j<24;j++){
-         const ray=(k,r)=>[ox,oy+Math.cos(k*Math.PI/12)*r,t.to-shiftZ+Math.sin(k*Math.PI/12)*r];
-         q(ray(j,3.68),ray(j+1,3.68),ray(j+1,3.55),ray(j,3.55),j%3===0?0xfffec2:0xff7325)
-       }
+     for(let j=0;j<5;j++)for(let side of [-1,1]){
+       const xx=t.a-.66-j*.82;
+       q([xx,y+.04,side*3.9],[xx+.45,y+.04,side*3.9],[xx+.9,y+.04,side*2.3],[xx+.45,y+.04,side*2.3],0xffb725)
      }
    }
    // Chamfered guard edges and cast shadow to one side of the take-off.
@@ -1439,13 +1486,13 @@ function deckCity(T,p,first,last){
        for(let k=0;k<5;k++)box(t.a-2,y+1.01+k*.4,z,.065,.38,.6,k%2?hue:0xfff2df)
      }
    }
-   for(let k=0;k<t.w;k++){
-     const u=k/t.w,v=(k+1)/t.w,x=t.a+k,r=y+t.h*u*u+.027,l=y+t.h*v*v+.027;
-     pad.q([x,r,-half],[x,r,half],[x+1,l,half],[x+1,l,-half],0xffffff,.505,.505+u*.49,.995,.505+v*.49);
+   for(let k=0;k<t.w;k+=.25){
+     const u=k/t.w,v=(k+.25)/t.w,x=t.a+k,r=y+t.h*u*u+.027,l=y+t.h*v*v+.027;
+     pad.q([x,r,-half],[x,r,half],[x+.25,l,half],[x+.25,l,-half],0xffffff,.505,.505+u*.49,.995,.505+v*.49);
      for(let s of [-1,1]){
        const z=s*half;
-       wall.q([x,y,z],[x+1,y,z],[x+1,l,z],[x,r,z],tint,.01,.68,.99,.99);
-       q([x,r+.012,z],[x+1,l+.012,z],[x+1,l+.012,z-.086*s],[x,r+.012,z-.086*s],hue)
+       wall.q([x,y,z],[x+.25,y,z],[x+.25,l,z],[x,r,z],tint,.01,.68,.99,.99);
+       q([x,r+.012,z],[x+.25,l+.012,z],[x+.25,l+.012,z-.086*s],[x,r+.012,z-.086*s],hue)
      }
    }
    for(let s of [-1,1]){
@@ -1570,35 +1617,45 @@ function roofRun(plan){
  }
  function routeHint(){
    if(mode==='crash'&&plan.drive?.hit){
-    ctx.save();ctx.setTransform(DPR,0,0,DPR,0,0);ctx.textAlign='center';ctx.font='italic 900 '+Math.max(12,H*.027)+'px system-ui';ctx.fillStyle='#181820';ctx.fillRect(W*.32,H*.19,W*.36,H*.06);ctx.fillStyle='#ffbb67';ctx.fillText(plan.drive.hit==='girder'?'СЪЕЗД С БАЛКИ':'МИМО ТРАМПЛИНА',W*.5,H*.23);ctx.restore();return
+    ctx.save();ctx.setTransform(DPR,0,0,DPR,0,0);ctx.textAlign='center';ctx.font='italic 900 '+Math.max(12,H*.027)+'px system-ui';ctx.fillStyle='#181820';ctx.fillRect(W*.32,H*.19,W*.36,H*.06);ctx.fillStyle='#ffbb67';ctx.fillText(({girder:'СЪЕЗД С КРЫШИ',loop_speed:'НЕ ХВАТИЛО СКОРОСТИ',gap:'НЕДОЛЁТ'})[plan.drive.hit]||'МИМО ТРАМПЛИНА',W*.5,H*.23);ctx.restore();return
    }
    if(mode!=='play'||paused||!ready)return;
    const d=plan.drive;if(!d)return;
    const t=d.tile,x=d.last;if(!t||t.last)return;
-   const fork=t.feature===2&&x<t.gate;
-   const approach=x>=t.gate||t.feature===0||t.feature===4||t.feature===5||t.feature===6;
-   const aim=approach?t.to:window.tcRoofLine(t,t.gate);
-   const dist=aim-d.z;let text;
-   const a=Math.abs(dist)<(approach?t.half-.62:1.12)?'◆':dist<0?'◀':'▶';
-   const tip=['ТРАМПЛИН','СТЕКЛО','ОБЪЕЗД','РАЗРЯД','ЛЁД','КРАН','СВЯЗКА','ЛУЖА',t.side>0?'ВЕТЕР →':'ВЕТЕР ←'][t.feature];
-   if(x>=t.edge-.25)text=d.risk?'ПРИЗЕМЛИСЬ  +12':'В ПОЛЁТЕ';
-   else if(!started&&plan.index===0)text='◀  РУЛИ СТРЕЛКАМИ  ▶';
-   else if(t.skyJump&&approach)text=a+'  ДАЛЬНИЙ ПРЫЖОК  '+Math.ceil(t.edge-x)+' м';
-   else if(fork)text=t.to>=t.from?'◀ ЗОЛОТО +12    ОБЪЕЗД ▶':'◀ ОБЪЕЗД    ЗОЛОТО +12 ▶';
-   else if(!approach&&t.feature===3)text='ОБОЙДИ ЛУЧИ';
-   else text=a+'  '+(approach&&t.feature!==4&&t.feature!==5&&t.feature!==6?'ТРАМПЛИН':tip)+'  '+Math.max(0,Math.ceil((approach?t.edge:t.gate)-x))+' м';
-   if(approach&&started){
-     const dy=Math.round(t.site.dy),next=t.after.angle;
-     const bend=Math.abs(next)>=.49;
-     if(x<t.edge&&Math.abs(dy)>=3)text+='  ·  '+(dy>0?'↑ ':'↓ ')+Math.abs(dy)+' м';
-     if(x>=t.edge&&bend&&!d.risk)text='ПОСЛЕ ПОСАДКИ '+(next<0?'◀':'▶');
+   const v=Math.max(0,bike.vx/PX_PER_M),speed=Math.round(v*3.6),bend=t.site.angle;
+   const arcEnd=t.turnStart+t.turnLength,rem=t.turnStart-x;
+   const next=t.after.angle;
+   const corner=Math.floor(Math.sqrt((t.feature===4?9:11.6)*t.site.radius)*3.6);
+   const aim=t.feature===2&&x<t.gate?window.tcRoofLine(t,t.gate,d.z<=0?-1:1):x<t.gate?window.tcRoofLine(t,t.gate):0;
+   const dist=aim-d.z;
+   let a='◆',text,alert=false;
+   if(x>=t.edge-.08){
+     text=d.risk?'ПРИЗЕМЛИСЬ  +12':Math.abs(next)>.32?'ПОСЛЕ ПОСАДКИ  '+(next<0?'◀':'▶'):'В ПОЛЁТЕ'
+   }else if(t.loop&&x<t.loop.a+t.loop.length){
+     alert=speed<42;
+     text=x<t.loop.a?'ПЕТЛЯ  ·  РАЗГОН  42+ КМ/Ч':'ПЕТЛЯ  ·  ДЕРЖИ ГАЗ'
+   }else if(Math.abs(bend)>.22&&x<arcEnd&&rem<Math.max(18,v*2.1)){
+     const arrow=bend<0?'◀':'▶';
+     alert=speed>corner+2;
+     text=(alert?'ТОРМОЗИ  ':'')+arrow+'  '+(rem>1?'ЧЕРЕЗ '+Math.ceil(rem)+' М':'ПОВОРОТ')+'  ·  '+corner+' КМ/Ч'
+   }else if(t.feature===2&&x<t.gate-2)text='◀ ЗОЛОТО +12    ОБЪЕЗД ▶';
+   else if(t.feature===3&&x<t.gate)text='ОБОЙДИ ЛУЧИ';
+   else{
+     const dz=dist-Math.sin(d.yaw)*Math.min(8,t.edge-x);
+     a=Math.abs(dz)<1.24?'◆':dz<0?'◀':'▶';
+     const takeoff=t.skyJump?(t.h>2?42:33):Math.round(21+t.site.length*1.42);
+     const up=t.site.dy>0;
+     const short=Math.abs(next)>.52&&t.after.ri-t.after.cut<14;
+     const ceiling=up?54:short?36:48;
+     alert=speed+1<takeoff||a!=='◆'||speed>ceiling;
+     text=a+'  '+(up?'↑ ':'↓ ')+Math.abs(t.site.dy).toFixed(1)+' М   ·   '+(speed>ceiling?'ТОРМОЗИ ':speed+1<takeoff?'РАЗГОН ':'')+takeoff+'–'+ceiling+' КМ/Ч'
    }
    ctx.save();ctx.setTransform(DPR,0,0,DPR,0,0);
    const h=Math.max(18,Math.min(H*.052,32)),cx=W*.5,cy=H*.147;
    ctx.font='italic 900 '+(h*.57)+'px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
    const w=ctx.measureText(text).width+h;
    ctx.fillStyle='rgba(11,16,25,.84)';ctx.fillRect(cx-w*.5,cy-h*.5,w,h);
-   ctx.fillStyle=approach&&a!=='◆'?'#ffac4d':'#6effea';ctx.fillRect(cx-w*.5,cy-h*.5,3,h);
+   ctx.fillStyle=alert?'#ffac4d':'#6effea';ctx.fillRect(cx-w*.5,cy-h*.5,3,h);
    ctx.fillText(text,cx,cy);ctx.restore()
  }
  function render(a){
@@ -1610,7 +1667,7 @@ function roofRun(plan){
    const reset=side!==wasSide||Math.abs(x-lastX)>3||!previous||time-previous>400;
    previous=time;wasSide=side;
    const d=plan.drive,z=d?.z||0;
-   const turn=Math.max(-1,Math.min(1,(d?.vz||0)/6.45));
+   const turn=Math.tanh((d?.fork||0)*3.5);
    const first=0;
    if(!frame||back!==first){
       release(frame);back=first;frame=deckCity(T,plan,-55,plan.finish+35);city.add(frame)
@@ -1629,16 +1686,13 @@ function roofRun(plan){
    follow=smooth(follow,y+(side?2.15:1.12)-dip,side?10:22);
    focus=smooth(focus,side?y+.58:0,11);
    const slope=Math.max(-.48,Math.min(.48,a.framePitch||0));
-   turned=smooth(turned,.30*turn,8);
+   turned=smooth(turned,.12*turn,9);
    view.aspect=a.camera.aspect;
-   const [X,Y,Z,azimuth]=window.tcMetroPoint(tile,x,y,z);
-   // In the approach look along the coasting direction. The marker should
-   // drift to the correct side even before the rider presses a steering pad.
-   const lane=tile.last?0:Math.min(1,Math.max(0,(x-tile.start)/(tile.a-tile.start)));
-   const slip=(tile.to-tile.from)*Math.sin(Math.PI*lane);
-   const bearing=azimuth-Math.max(-.26,Math.min(.26,slip*.024));
+   const [X,Y,Z,azimuth,pitch]=window.tcMetroPoint(tile,x,y,z);
+   const bearing=azimuth+(d?.yaw||0);
+   const looping=pitch>0&&pitch<Math.PI*2;
    const shadowHeight=tile.last||x<tile.a?tile.y:tile.y+tile.h*((x-tile.a)/tile.w)**2;
-   shade.visible=side&&x<tile.edge-.06;
+   shade.visible=side&&!looping&&x<tile.edge-.06;
    if(shade.visible){
      const lift=Math.max(0,y-shadowHeight-.45);
      shade.material.opacity=.44/(1+lift*1.7);
@@ -1648,7 +1702,7 @@ function roofRun(plan){
    let look=0;
    if(tile.after&&x>tile.a-5){
      const mix=Math.min(1,(x-tile.a+5)/(tile.w+4)),r=Math.max(0,(x-tile.edge)/(tile.next-tile.edge));
-     const elevation=tile.site.dy+tile.y-y-4*r*(1-r)*tile.site.arc;
+     const elevation=tile.site.dy+tile.y-y;
      look=mix*Math.atan2(elevation,Math.max(7,tile.site.length*(1-r)+6+Math.max(0,tile.edge-x)));
    }
    grade=smooth(grade,Math.max(-.60,Math.min(.46,look)),9);
@@ -1663,17 +1717,22 @@ function roofRun(plan){
      view.fov=Math.min(77,Math.max(58,116/view.aspect))+Math.min(4,Math.abs(speed)*.4)+m*4;
      view.position.set(x+.04-.32*m,follow+rise,z+shift);
      view.lookAt(x+9,follow+rise+9*Math.tan(tilt-drop),z+.09*shift+9*turned);
-     view.rotateZ(.36*turned+(id===5||id===9?roll*Math.sin(u*Math.PI*2):roll))
+     view.rotateZ((d?.bank||0)*.32+(id===5||id===9?roll*Math.sin(u*Math.PI*2):roll))
    }
    view.updateProjectionMatrix();view.updateMatrixWorld(true);
    worldView.copy(view);
    spin.setFromAxisAngle(upAxis,-bearing);
+   if(looping&&!side)spin.multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),pitch));
    worldView.position.sub(new T.Vector3(x,y,z)).applyQuaternion(spin).add(new T.Vector3(X,Y,Z));
    worldView.quaternion.premultiply(spin);worldView.far=1800;
    worldView.updateProjectionMatrix();worldView.updateMatrixWorld(true);
    if(sky){
      const h=2*940*Math.tan(view.fov*Math.PI/360),w=Math.max(view.aspect*h,h*4.7);
      sky.quaternion.copy(worldView.quaternion);sky.position.copy(worldView.position);sky.translateZ(-940);
+     if(tile.loop||sky.material.transparent){
+       sky.material.transparent=true;
+       sky.material.opacity=side?1:Math.max(0,1-2.6*(1-Math.cos(pitch)))
+     }
      sky.scale.set(w,w/4.61,1);
      const map=sky.material.map;map.offset.x=.22+plan.index*.13+Math.sin(bearing)*.22+x*.0002+(side?.32:0);
      if(plan.index===9)map.offset.y=(x<plan.finish*.36?1:x<plan.finish*.73?2:0)/3+.008;
@@ -1687,8 +1746,13 @@ function roofRun(plan){
        a.scene.background=null;r.autoClear=false;
        
        view.position.z-=z;
-       view.position.x-=x;view.position.applyAxisAngle(new T.Vector3(0,1,0),turned*1.64);view.position.x+=x;
-       view.quaternion.premultiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),turned*1.64));
+       if(looping){
+         const inv=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),-pitch);
+         const centre=new T.Vector3(x,y,0);
+         view.position.sub(centre).applyQuaternion(inv).add(centre);view.quaternion.premultiply(inv)
+       }
+       view.position.x-=x;view.position.applyAxisAngle(new T.Vector3(0,1,0),(d?.yaw||0)*.04);view.position.x+=x;
+       view.quaternion.premultiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),(d?.yaw||0)*.04));
        r.render(a.scene,view)
      }finally{
        for(const o of hide)o.visible=true;
@@ -1702,34 +1766,40 @@ function roofRun(plan){
  }
  return {plan,render,readSteering:read,drawSteering:routeHint,snapshot:()=>null,fmxCredit(){},get ready(){return ready},release(){closed=true;clean();fragments.dispose();pillar.dispose();paneGeo.dispose();paneMat.dispose();electric.dispose();amber.dispose()}}
 }
+function tuneRoof(p){
+ if(p.axle4||p.roofGearing)return;
+ p.roofGearing=true;
+ // Taller final reduction on the long roof run-ups. Leave torque curves and shift points alone.
+ if(p.electric){p.maxWheelOmega*=2.12;p.wheelieTorque*=.33;}
+ else p.ratios=(p.ratios||[1,.715,.555,.449]).map((r,i)=>r/[1.12,1.41,1.72,2.01][i]);
+}
 function stepDeck(step,track,s,p,plan,input){
  const unit=.183*PX_PER_M/GD_S,x=s.x/unit;
  if(track.deckPlan!==plan){
    track.allFaces??=track.segs;
    track.segs=track.allFaces.filter(t=>!plan.kickers.some(k=>t.x0/unit>=k.edge-.001&&t.x1/unit<=k.next+.001));
-   track.deckPlan=plan
+   track.deckPlan=plan;tuneRoof(p)
  }
- const speed=plan.drive?.penalty>0?4.1:8.25+.085*plan.index,cap=speed*unit;
- const near=plan.kickers.find(k=>x>k.a-1.65&&x<k.next+5);
- const drive=input.gas&&!input.brake&&!input.reverse;
- const down=s.onGround.some(Boolean),dt=p.dt;
- const prevRear=s.wx[0]/unit;
- const out=step({...input,gas:drive&&s.vx<cap*.985, lift:near?0:input.lift});
- const dv=Math.min(Math.max(-dt*10,cap-s.vx),down&&drive&&s.vx<cap*.97?Math.min(4.3,(cap-s.vx)*3)*dt:0);
- s.vx+=dv;
- for(let i=0;i<2;i++)s.wvx[i]+=dv;
- if(!near)return out;
- if(prevRear<=near.edge&&s.wx[0]/unit>near.edge&&s.vx>1.3){
-    // Project the take-off along the ramp. A slow approach still drops into the gap.
-    const impulse=Math.max(0,(near.skyJump?.93:.51+near.h*.061)*s.vx-s.vy);
-    s.vy+=impulse;
-    for(let i=0;i<2;i++)s.wvy[i]+=impulse;
+ const t=plan.tiles.find(k=>x<(k.next||k.edge))||plan.tiles.at(-1),d=plan.drive;
+ const loop=t.loop,dt=p.dt;
+ const out=step(input);
+ if(d)d.forward=s.vx/unit;
+ const shift=(s.x-x*unit)*((d?.rate??1)-1);
+ if(shift){s.x+=shift;for(let i=0;i<2;i++)s.wx[i]+=shift}
+ if(loop&&x>=loop.a&&x<loop.a+loop.length){
+    const phi=(x-loop.a)/loop.radius;
+    const dv=-p.gravity*Math.sin(phi)*dt;
+    s.vx+=dv;for(let j=0;j<2;j++)s.wvx[j]+=dv;
+    if(s.vx<=0||s.vx*s.vx/loop.radius+p.gravity*Math.cos(phi)<0){
+      s.cause='loop_speed';s.crashed=true;if(d)d.hit='loop_speed'
+    }
  }
- if(!input.lean&&!s.onGround.some(Boolean)){
-   s.w+=(-19*Math.sin(s.a)-6.2*s.w)*dt
- }
- if(s.y/unit<Math.min(near.y,near.level)-.75||s.wx[1]/unit>near.next-.25&&s.wy[1]/unit<near.level-.15){
-   s.cause='missed_roof';s.crashed=true
+ const air=!s.onGround.some(Boolean);
+ if(air&&!input.lean)s.w+=(-14*Math.sin(s.a)-4.8*s.w)*dt;
+ // A wheel hitting the far wall below the ledge cannot be snapped onto it.
+ if(!t.last&&(s.y/unit<Math.min(t.y,t.level)-.82||
+    s.wx[1]/unit>=t.next-p.wheelRadius*1.1&&s.wy[1]/unit<t.level+.025)){
+    s.cause='missed_roof';s.crashed=true;if(d)d.hit='gap'
  }
  return out
 }
@@ -1833,17 +1903,18 @@ if(window.GDVehicles){
    const fly=live&&active?.jumping,nitro=live&&active?.nitro;
    const cruise=road?ease((plan.N-d)/68):0;
    const target=road?19+cruise*13+(nitro?8:0):11.6;
-   C.speedCap=plan?.roofOnly?8.4:target;C.omegaMax=target/(unit*GD_TIME_SCALE*C.ringRadius)*1.1;
+   C.speedCap=plan?.roofOnly?13.6:target;C.omegaMax=(plan?.roofOnly?13.6:target)/(unit*GD_TIME_SCALE*C.ringRadius)*1.1;
    const out=tick.call(this,sim,fly?{...input,lean:0,leanAxis:0,brake:false}:input,dt);
    const contact=sim.flags().ground;
    if(plan?.roofOnly){
+       const t=plan.tiles.find(t=>m<(t.next||t.edge))||plan.tiles.at(-1);
        const k=unit*GD_TIME_SCALE,v=(s.vx[1]+s.vx[2])*.5*k;
-       const q=plan.kickers.find(t=>m>=t.edge-.17&&m<t.edge+.31);
-       if(!q||m<q.edge-.12)ctrl.deckJump=null;
-       const rise=q&&ctrl.deckJump!==q&&m>=q.edge-.12?Math.max(0,v*(q.skyJump?.96:.67)-s.vy[1]*k):0;
-       if(rise)ctrl.deckJump=q;
-       const dV=Math.min(Math.max(-dt*10,(plan.drive?.penalty>0?4.1:8.5)-v),input.gas&&!input.brake&&(contact[1]||contact[2])?3.3*dt:0);
-       for(let i=0;i<6;i++){s.vx[i]+=dV/k;s.vy[i]+=rise/k}
+       const loop=t.loop;
+       if(loop&&m>=loop.a&&m<loop.a+loop.length){
+         const a=(m-loop.a)/loop.radius;
+         if(v<=0||v*v/loop.radius+9.81*Math.cos(a)<0)sim.setCrash('loop_speed');
+         for(let i=0;i<6;i++)s.vx[i]-=dt*9.81*Math.sin(a)/k;
+       }
        return out
      }
      if(!(contact[1]||contact[2]))return out;
