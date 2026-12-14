@@ -6152,7 +6152,7 @@ function roofDrive(p,x,v,ground,axis,dt,time,reset=false){
  if(reset||!d||Math.abs(d.last-x)>2||time+.02<d.time){
    d=p.drive={z:0,vz:0,last:x,time,seen:new Set(),streak:0,penalty:0,airLock:0,yaw:0,fork:0,bank:0};
  }
- d.time=time;d.tile=t;d.hit='';d.prize=0;d.bonus=0;
+ d.time=time;d.tile=t;d.award=null;d.hit='';d.prize=0;d.bonus=0;
  if(d.risk&&t.i>d.risk.i&&x>t.start+1.2){
    d.stable=ground?(d.stable||0)+dt:0;
    if(d.stable>=.12){
@@ -6186,7 +6186,34 @@ function roofDrive(p,x,v,ground,axis,dt,time,reset=false){
     d.yaw*=Math.exp(-dt*Math.min(speed*1.17,5.4));
  d.bank+=(clip(Math.atan(v*yawRate*.66/9.81),.53)*(four?.2:mono?.6:1)-d.bank)*(1-Math.exp(-dt*8));
  d.vz=v*Math.sin((d.yaw+old)*.5);
- d.z+=d.vz*dt;
+ // A wind sock marks the direction. A gust adds drift, never a yaw input.
+ const gust=f===8&&x>t.start+4&&x<t.next?(.64+.31*Math.sin(2*time+t.i))*t.side:0;
+ d.cross=((d.cross||0)+(gust*Math.min(1,speed/6)-(d.cross||0))*(1-Math.exp(-dt*3)));
+ d.z+=(d.vz+d.cross)*dt;
+ if(t.table&&x>=t.table.x+t.table.w&&x<t.a){
+   if(!ground)d.hopped=t.i;
+   else if(d.hopped===t.i)d.settled=t.i
+ }
+ if(x>=t.edge&&d.last<t.edge){
+   d.jump={id:t.i,combo:d.settled===t.i};
+ }
+ if(d.jump&&t.i===d.jump.id+1&&ground&&x>t.start+.4){
+   const good=Math.abs(d.z)<1.7&&Math.abs(d.yaw)<.23;
+   const key='deck'+d.jump.id;
+   p.claimed??=new Set();
+   if(!p.claimed.has(key)){
+    const pair=d.jump.combo&&(p.index===6||p.index===9);
+    if(pair||p.index===0&&good&&x<t.start+11.5||p.index===9&&good&&d.streak>=3){
+      d.award=pair?'roofpair':p.index===9?'roofchain':'roofpad';
+      p.claimed.add(key)
+    }
+   }
+   d.jump=null
+ }
+ if(t.loop&&x>=t.loop.a+t.loop.length&&d.last<t.loop.a+t.loop.length){
+   p.claimed??=new Set();
+   if(!p.claimed.has('loop')){p.claimed.add('loop');d.award='roofloop'}
+ }
  // Frenet coordinates. Positive offset to the inside shortens a turn.
  d.rate=Math.max(.04,Math.cos(d.yaw))/Math.max(.58,1-(onBend?Math.sign(t.site.angle)*t.invR*d.z:0));
  if(Math.abs(d.yaw)>1.36||Math.abs(d.z)>(loop?2.26:t.crane?4.9:7.2))d.hit='girder';
@@ -6203,9 +6230,9 @@ function roofDrive(p,x,v,ground,axis,dt,time,reset=false){
      if(risk){d.risk=t;d.stable=0}
      const zap=f===3&&Math.abs(offset-roofPulse(t,time))<2.25;
      const penalty=zap||f===2&&r<3.4||f===7&&Math.abs(offset+t.side*1.9)<3.25;
-     if(penalty){d.penalty=.68;d.streak=0}
+     if(penalty){d.penalty=.68;d.streak=0;d.water=f===7||f===2}
      else if(f===2?risk||Math.abs(d.z-roofLine(t,t.gate,-gold))<1.92:f===3?true:error<(f===1?1.78:1.26)){
-       d.prize=f===1?7:f===6&&t.pair?10:f===5?6:4;
+       d.prize=f===1?7:f===3?9:f===5?6:f===4&&r<.74?8:4;
        p.claimed??=new Set();if(p.claimed.has(t.i))d.prize=0;else p.claimed.add(t.i);
        d.streak++
      }else d.streak=0;
@@ -6232,6 +6259,7 @@ function gdStep(inp) {                                // вызывается к
     const grounded=wheelGround[0]||wheelGround[1];
     const d=roofDrive(roofPlan,x,bike.vx/PX_PER_M,grounded,axis,DT,raceTime);
     if(d.hit)gdSim.setCrash(d.hit);
+    if(d.award)window.gdFeatures?.emitTrick({type:d.award,value:({roofpair:14,roofloop:20,roofpad:6,roofchain:11})[d.award],mult:1});
     if(d.bonus)window.gdFeatures?.emitTrick({type:'roofrisk',value:d.bonus,mult:1});
     if(d.prize)window.gdFeatures?.emitTrick({type:'roofgate',value:d.prize,mult:1});
     if(d.penalty>.68-DT)window.gdFeatures?.popup('Потеря скорости');
@@ -8844,12 +8872,12 @@ html.gd-pt .gdf-crashbar{top:calc(112px + var(--sat,0px))}
   function hideCrashBar() { crashBar.style.display = 'none'; }
 
   // ======================= 4. ТРЮКИ =======================
-  const TRICK_NAMES = { roofrisk:'Золотой маршрут',roofgate:'Точная линия',rocksolid:"Рок-солид",scissor:"Ножницы",hart:"Харт-атак",cliff:"Клиффхэнгер",shaolin:"Шаолинь",indian:"Индиан-эйр", nohands:'Без рук', nofeet:'Без ног', superman:'Супермен', backflip: 'Сальто назад', frontflip: 'Сальто вперёд', flip: 'Сальто', air: 'Полёт', bigair: 'Полёт', wheelie: 'Вилли', stoppie: 'Стоппи', landing: 'Чистое приземление', combo: 'Комбо' };
+  const TRICK_NAMES = { roofpad:'В цель',roofloop:'Мёртвая петля',roofchain:'Трое ворот подряд',roofpair:'Двойной прыжок',roofrisk:'Золотой маршрут',roofgate:'Точная линия',rocksolid:"Рок-солид",scissor:"Ножницы",hart:"Харт-атак",cliff:"Клиффхэнгер",shaolin:"Шаолинь",indian:"Индиан-эйр", nohands:'Без рук', nofeet:'Без ног', superman:'Супермен', backflip: 'Сальто назад', frontflip: 'Сальто вперёд', flip: 'Сальто', air: 'Полёт', bigair: 'Полёт', wheelie: 'Вилли', stoppie: 'Стоппи', landing: 'Чистое приземление', combo: 'Комбо' };
   // Семантика комбо (согласовано с детектором gd.js): цепочку продлевают только отдельные трюки —
   // backflip / frontflip / wheelie / stoppie / bigair (и air встроенного детектора). Вилли/стоппи детектор объявляет ОДИН раз,
   // когда они закончились. 'landing' очки даёт, но цепочку не продлевает. Служебное событие 'combo' — не трюк: игнорируется.
   const CHAIN_TYPES = new Set(['nohands','nofeet','superman','rocksolid','scissor','hart','cliff','shaolin','indian','backflip', 'frontflip', 'flip', 'air', 'bigair', 'wheelie', 'stoppie']);
-  const SCORED_TYPES = new Set([...CHAIN_TYPES, 'landing','roofgate','roofrisk']);
+  const SCORED_TYPES = new Set([...CHAIN_TYPES, 'landing','roofgate','roofrisk','roofpad','roofpair','roofloop','roofchain']);
   let tricksSrc = null, stub = null;
   function trickLabel(ev, pts) {
     const name = TRICK_NAMES[ev.type] || ev.type, v = +ev.value || 0;
@@ -15055,10 +15083,19 @@ function roofStage([name,env,theme,pattern,light],index){
    const gate=loop?loop.a-8:Math.max(x+4,Math.min(a-3,turnStart+turnLength*.5));
    const crane=feature===5&&Math.abs(s.angle)<.38&&!loop;
    const t={site:s,after:next,i,turnLength,turnStart,invR,loop,start:x,edge,next:last?null:edge+gap,y,level,width:crane?11:feature===2?22:16,h,w,a,k,from:0,to:0,center:0,feature,gate,side:i%2?1:-1,half:crane?3.35:4.4,pair:feature===6,crane,skyJump:climb,last};
+   // A low tabletop before the street jump rewards a controlled first landing.
+   if((index===6||index===9)&&!loop&&a-turnStart-turnLength>29){
+     t.table={x:a-24,w:4,h:index===6?.71:.83};
+   }
    tiles.push(t);pts.push([x,y]);
    if(!last){
     if(i>0)checkpoints.push(x+2.75);
     kickers.push(t);
+    if(t.table){
+     const q=t.table;
+     for(let n=0;n<=16;n++)pts.push([q.x+n/4,y+q.h*(n/16)**2]);
+     pts.push([q.x+q.w+2.65,y])
+    }
     for(let j=0;j<=w*4;j++)pts.push([a+j/4,y+h*(j/(4*w))**2]);
     x=t.next;y=level
    }

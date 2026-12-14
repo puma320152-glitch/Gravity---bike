@@ -1477,6 +1477,28 @@ function deckCity(T,p,first,last){
        q([xx,y+.04,side*3.9],[xx+.45,y+.04,side*3.9],[xx+.9,y+.04,side*2.3],[xx+.45,y+.04,side*2.3],0xffb725)
      }
    }
+   if(p.index===0){
+     const end=t.next;
+     site=p.tiles[t.i+1];
+     for(let j=0;j<10;j++){
+       const x=end+.55+j;
+       q([x,t.level+.043,-1.7],[x+.85,t.level+.043,-1.7],[x+.85,t.level+.043,1.7],[x,t.level+.043,1.7],j%2?0x1b9489:0x27bfa4);
+       for(let k of [-1,1])q([x,t.level+.055,k*1.65],[x+.85,t.level+.055,k*1.65],[x+.85,t.level+.055,k*1.52],[x,t.level+.055,k*1.52],0xb1fff2)
+     }
+     site=t
+   }
+   if(t.table){
+     const r=t.table,ramp=7.34;
+     for(let j=0;j<=16;j++){
+       const x=r.x+j/4,F=j<16?x+.25:x+2.65,L=y+.024+r.h*(j/16)**2,U=j<16?y+.024+r.h*((j+1)/16)**2:y+.024;
+       pad.q([x,L,-ramp],[x,L,ramp],[F,U,ramp],[F,U,-ramp],0xd1efff,.505,.505+j*.028,.995,.533+j*.028);
+       for(const m of [-1,1]){
+         const side=m*ramp;
+         q([x,y,side],[x,L,side],[F,U,side],[F,y,side],edge);
+         q([x,L+.008,side],[x,L+.008,side-m*.16],[F,U+.008,side-m*.16],[F,U+.008,side],j%3===0?0xffffff:hue)
+       }
+     }
+   }
    // Chamfered guard edges and cast shadow to one side of the take-off.
    q([t.a,y+.015,half],[b,y+.015,half],[b+.0,y+.015,half+t.h*.62],[t.a+.65,y+.015,half+.05],0x454856);
    if((t.i+p.index)%3===0){
@@ -1650,6 +1672,11 @@ function roofRun(plan){
      alert=speed+1<takeoff||a!=='◆'||speed>ceiling;
      text=a+'  '+(up?'↑ ':'↓ ')+Math.abs(t.site.dy).toFixed(1)+' М   ·   '+(speed>ceiling?'ТОРМОЗИ ':speed+1<takeoff?'РАЗГОН ':'')+takeoff+'–'+ceiling+' КМ/Ч'
    }
+   if(!started){
+     text=['ПОСАДКА В ЗЕЛЁНУЮ ЗОНУ  +6','РАЗБИВАЙ СТЕКЛО  +7','УЗКИЙ ОБЪЕЗД БАССЕЙНА  +12','ОБХОДИ ЛУЧИ  +9','ЛЁД  ·  ТОРМОЗИ ДО ПОВОРОТА','ПЕТЛЯ  ·  РАЗГОН 42+ КМ/Ч','ДВОЙНОЙ ПРЫЖОК  +14','ДОЖДЬ  ·  ОБЪЕЗЖАЙ ЛУЖИ','БОКОВОЙ ВЕТЕР  ·  СМОТРИ НА ФЛАГИ','ПЕТЛЯ  ·  СЕРИИ ВОРОТ  ·  ТРЮКИ'][plan.index];
+     alert=false
+   }else if(t.table&&x>t.table.x-9&&x<t.table.x+6)text='ДВОЙНОЙ  ·  ПРИЗЕМЛИСЬ МЕЖДУ';
+   else if(t.feature===8&&x<t.a&&x>=arcEnd&&rem<=0)text+=(t.side>0?'  ВЕТЕР ▶':'  ВЕТЕР ◀');
    ctx.save();ctx.setTransform(DPR,0,0,DPR,0,0);
    const h=Math.max(18,Math.min(H*.052,32)),cx=W*.5,cy=H*.147;
    ctx.font='italic 900 '+(h*.57)+'px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
@@ -1691,7 +1718,11 @@ function roofRun(plan){
    const [X,Y,Z,azimuth,pitch]=window.tcMetroPoint(tile,x,y,z);
    const bearing=azimuth+(d?.yaw||0);
    const looping=pitch>0&&pitch<Math.PI*2;
-   const shadowHeight=tile.last||x<tile.a?tile.y:tile.y+tile.h*((x-tile.a)/tile.w)**2;
+   let shadowHeight=tile.last||x<tile.a?tile.y:tile.y+tile.h*((x-tile.a)/tile.w)**2;
+   if(tile.table&&x>tile.table.x){
+     const q=tile.table,k=x-q.x;
+     shadowHeight+=q.h*(k<q.w?(k/q.w)**2:Math.max(0,1-(k-q.w)/2.65));
+   }
    shade.visible=side&&!looping&&x<tile.edge-.06;
    if(shade.visible){
      const lift=Math.max(0,y-shadowHeight-.45);
@@ -1782,7 +1813,13 @@ function stepDeck(step,track,s,p,plan,input){
  }
  const t=plan.tiles.find(k=>x<(k.next||k.edge))||plan.tiles.at(-1),d=plan.drive;
  const loop=t.loop,dt=p.dt;
- const out=step(input);
+ // Puddles increase rolling resistance on contact. An electric gate cuts
+ // ignition briefly without rewriting the bike's speed or trajectory.
+ const drag=p.dirtTrack?.rolling;
+ const penalty=d?.penalty>0;
+ if(penalty&&d.water&&p.dirtTrack)p.dirtTrack.rolling=(drag||0)+.23;
+ const out=step(penalty&&!d.water?{...input,gas:false}:input);
+ if(penalty&&d.water&&p.dirtTrack)p.dirtTrack.rolling=drag;
  if(d)d.forward=s.vx/unit;
  const shift=(s.x-x*unit)*((d?.rate??1)-1);
  if(shift){s.x+=shift;for(let i=0;i<2;i++)s.wx[i]+=shift}
