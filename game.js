@@ -8824,7 +8824,7 @@ const MODES = [
     if (chip._t !== chipTxt) { chip.lastChild.textContent = chipTxt; if (chip._t && chipTxt) { chip.classList.remove('bump'); void chip.offsetWidth; chip.classList.add('bump'); } chip._t = chipTxt; }
     chip.classList.toggle('show', !!(chipTxt && !paused && !anyModal()));
     const ps = document.getElementById('gdf-play-sub'); if (ps && m === 'menu') { const t = (F.kind==='arcade'?'Аркада · '+arcadeOptions[window.arcadeSkill][0]:`Уровень ${(g.lvl() || 0) + 1}`); if (ps._t !== t) { ps.textContent = t; ps._t = t; } }
-    chip.style.top = m==='play' && gdSim?.transmission && !paused ? (innerWidth/innerHeight<=1.2?'calc(142px + var(--sat,0px))':'calc(71px + var(--sat,0px))') : (m === 'play' || m === 'crash') ? (innerHeight > innerWidth ? 'calc(104px + var(--sat,0px))' : 'calc(14px + var(--sat,0px))') : '';
+    chip.style.top = m==='play' && (gdSim?.transmission||GD_VEHICLE==='unicycle') && !paused ? (innerWidth/innerHeight<=1.2?'calc(142px + var(--sat,0px))':'calc(71px + var(--sat,0px))') : (m === 'play' || m === 'crash') ? (innerHeight > innerWidth ? 'calc(104px + var(--sat,0px))' : 'calc(14px + var(--sat,0px))') : '';
   }
   function hookRender() {
     const R = g.R3();
@@ -16628,7 +16628,7 @@ window.firstGasMaster = (() => {
 // Independent display. Physics owns all shift decisions.
 (()=>{
  const help=document.createElement('button');help.id='atFree';help.textContent='Вернуть на трассу';help.hidden=true;document.body.appendChild(help);
- let anchor=0,held=0;
+ let anchor=0,held=0,stalledSince=0;
  function free(){
    if(mode!=='play'||!gdSim)return;
    if(gdSim.recover)gdSim.recover();
@@ -16651,8 +16651,8 @@ window.firstGasMaster = (() => {
  setInterval(()=>{
   if(mode!=='play'||paused||!started||(!gdSim?.transmission&&(GD_VEHICLE!=='unicycle'||!gdVeh||gdVeh.stats().parked&&!gasVis))){held=0;help.hidden=true;return}
   if(!gdCur)return;const x=bike.x;if(Math.abs(bike.vx)>PX_PER_M*1.4){held=0;help.hidden=true;return}
-  if(!held||Math.abs(x-anchor)>48){anchor=x;held=1}else held++;
-  help.hidden=held<10;
+  if(!held||Math.abs(x-anchor)>48||raceTime<stalledSince){anchor=x;held=1;stalledSince=raceTime}else held++;
+  help.hidden=held<10||raceTime-stalledSince<1.75;
  },200);
  const hud=document.createElement('div');
  hud.id='at4Dash';

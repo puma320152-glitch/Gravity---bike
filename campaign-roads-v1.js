@@ -221,8 +221,8 @@ window.tcHelmet=(()=>{
     for(let n=0;n<2;n++)box(palm,trim,s*.006,-.025-n*.014,.096,.052,.005,.006).rotation.z=-s*.29
    }
    const face=new T.Group();dash.add(face);
-   face.position.set(0,buggy?-.238:mono?-.25:-.223,buggy?-1.08:-.94);
-   face.scale.setScalar(buggy?1.05:mono?1.01:.95);
+   face.position.set(0,buggy?-.211:mono?-.25:-.223,buggy?-.963:-.94);
+   face.scale.setScalar(buggy?.845:mono?1.01:.95);
    box(face,black,0,0,-.014,.287,.139,.061);
    box(face,al,0,.002,.018,.265,.116,.014);
    add(face,new T.PlaneGeometry(.252,.106),new T.MeshBasicMaterial({map:dial,toneMapped:false}),0,.002,.027);
@@ -234,7 +234,7 @@ window.tcHelmet=(()=>{
    }
    if(buggy){
     // Upper and lower longitudinal cage tubes, dash nacelles, column, paddle shifters.
-    handle.position.set(0,-.282,-.765);handle.rotation.order='YXZ';
+    handle.position.set(0,-.298,-.765);handle.rotation.order='YXZ';
     arc(handle,black,0,0,0,.177,.022);arc(handle,rubber,0,0,.002,.177,.023,.43,2.28);
     box(handle,lit,0,.178,.004,.018,.046,.046);
     round(handle,black,0,0,.004,.061,.043);round(handle,al,0,0,.032,.043,.01);
@@ -263,7 +263,7 @@ window.tcHelmet=(()=>{
     }
     tube(rig,black,[-.54,.27,-.702],[.54,.27,-.702],.036);
     tube(rig,lacquer,[-.54,.259,-.73],[.54,.259,-.73],.021);
-    box(dash,carbon,0,-.39,-1.12,1.27,.38,.25);
+    box(dash,carbon,0,-.385,-1.12,1.27,.38,.25);
     for(let i=-3;i<=3;i++)box(dash,i===0?lit:al,.047*i,-.29,-.976,.026,.014,.04);
    }else{
     handle.position.set(0,mono?-.244:-.231,-.94);
@@ -317,8 +317,8 @@ window.tcHelmet=(()=>{
    }else{
      // Split the outer casing into two side guides. The centre is an optical cutaway.
      for(const s of [-1,1]){
-      const rail=new T.Group();rig.add(rail);rail.position.set(s*.81,0,-1.03);
-      rail.rotation.z=s<0?0:Math.PI;
+      const rail=new T.Group();rig.add(rail);rail.position.set(s*.99,0,-1.03);
+      rail.rotation.z=s>0?0:Math.PI;
       arc(rail,carbon,0,0,0,.384,.073,Math.PI-.96,1.92);
       arc(rail,al,0,0,.047,.41,.038,Math.PI-.93,1.86);
       arc(rail,lit,0,0,.072,.394,.007,Math.PI-.91,1.82);
@@ -379,14 +379,21 @@ window.tcHelmet=(()=>{
        batch(rotor);
      }
     }else if(n.cockpit){
-     shell=new T.Group();nose.add(shell);
+     shell=new T.Group();
      for(const obj of n.cockpit.children){
       if(!/cockpit_shell/.test(obj.name))continue;
       const panel=obj.clone(true);
       panel.traverse(m=>{if(m.isMesh&&/leather|halo/i.test(m.material.name))m.visible=false});
       shell.add(panel)
      }
-     shell.position.set(0,-.389,-.755);shell.rotation.y=Math.PI/2;shell.scale.setScalar(1.05)
+     // Fit the imported seat shell behind the grips. Its original backrest is behind the rider.
+     shell.rotation.y=Math.PI/2;
+     const bounds=new T.Box3().setFromObject(shell),size=bounds.getSize(new T.Vector3()),center=bounds.getCenter(new T.Vector3());
+     if(!bounds.isEmpty()){
+      const k=Math.min(.71/size.x,.275/size.y,.52/size.z,1);
+      shell.scale.setScalar(k);shell.position.set(-center.x*k,-.416-center.y*k,-1.36-center.z*k);
+      nose.add(shell)
+     }
     }
    }
    function update(args,v,steer,air,paint){
