@@ -9274,7 +9274,7 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
     const hOk = safe(() => gdHaptics.isSupported(), false), hOn = safe(() => gdHaptics.isEnabled(), false);
     row('vibrate', 'Вибрация', hOk ? 'приземления, аварии, финиш' : 'не поддерживается этим браузером (iPhone)', '', hOn && hOk, () => { if (hOn) safe(() => gdHaptics.disable()); else { safe(() => gdHaptics.enable()); safe(() => gdHaptics.finish()); } openSettings(); });
     // v8: качество графики и диагностика
-    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · Студия Ворон · 10.15 · AT4</small></div>`);
+    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · Студия Ворон · 10.16 · AT4</small></div>`);
     let vtm = null; const vOn = () => { vtm = setTimeout(() => { vtm = null; const on = !LSg('gdv6:unlockAll', false); LSs('gdv6:unlockAll', on); pop(on ? 'Режим тестера: всё открыто' : 'Режим тестера выключен', on ? '#7dff7d' : '#ffd166'); setTimeout(() => location.reload(), 900); }, 10000); }, vOff = () => { if (vtm) { clearTimeout(vtm); vtm = null; } };
     vr.addEventListener('pointerdown', vOn); ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => vr.addEventListener(ev, vOff)); c.append(vr); }
     { const cur = safe(() => R3.preset, 'auto'), names = [['auto', 'Авто'], ['high', 'Высокое'], ['med', 'Среднее'], ['low', 'Низкое']];
@@ -16288,24 +16288,25 @@ window.firstGasMaster = (() => {
       since = performance.now();
       cover = document.createElement('div');
       cover.setAttribute('role','status');
-      cover.style.cssText = 'position:fixed;inset:0;z-index:2147483647;overflow:hidden;background:radial-gradient(ellipse at 50% 48%,#194554,#091827 75%);color:white;display:flex;flex-direction:column;align-items:center;justify-content:center;font:600 14px system-ui;touch-action:none;text-align:center;isolation:isolate';
+      cover.style.cssText = 'position:fixed;inset:0;z-index:2147483647;overflow:hidden;background:radial-gradient(ellipse at 50% 48%,#592219,#130f11 75%);color:white;display:flex;flex-direction:column;align-items:center;justify-content:center;font:600 14px system-ui;touch-action:none;text-align:center;isolation:isolate';
+      if(course?.folder)cover.style.background='linear-gradient(115deg,#090809b5,#25100ff2 46%,#120d10e8 62%,#160908c9),url("'+course.folder+'valley.webp") center/cover';
       const spokes = Array.from({length:18}, (_,i) => '<path transform="rotate('+i*20+')" d="M-6 -9L0 -39L6 -9" stroke="#aec4cf" stroke-width=".85"/>').join('');
       cover.innerHTML = `<style>
       @keyframes tcRoll{to{transform:rotate(360deg)}}
       .tcRotor{width:clamp(68px,29vmin,168px);animation:tcRoll 1.65s linear infinite;filter:drop-shadow(0 6px 10px #0005)}
       @media(prefers-reduced-motion:reduce){.tcRotor{animation:none}}
       </style>
-      <svg viewBox="0 0 900 320" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%;z-index:-1" aria-hidden="true">
-        <path fill="#285465" opacity=".56" d="M0 125L55 86 89 104 152 56 187 91 207 80 270 140 345 173 455 230 586 145 614 157 681 98 700 110 780 42 838 98 900 68V320H0Z"/>
-        <path fill="#7db0b7" opacity=".45" d="M94 101L152 56 187 91 166 82 158 91 148 75 132 89 130 81ZM704 107L780 42 838 98 796 75 805 89 773 63 755 86 753 76Z"/>
-        <path fill="#102f3e" d="M0 128L116 193 198 144 278 200 426 251 611 212 684 163 731 187 900 100V320H0Z"/>
-        <path fill="#071725" d="M0 192L126 252 242 236 365 283 583 271 721 225 768 245 900 163V320H0Z"/>
+      <svg viewBox="0 0 900 320" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%;z-index:-1;opacity:.44" aria-hidden="true">
+        <path fill="#6d3328" opacity=".56" d="M0 125L55 86 89 104 152 56 187 91 207 80 270 140 345 173 455 230 586 145 614 157 681 98 700 110 780 42 838 98 900 68V320H0Z"/>
+        <path fill="#f57754" opacity=".45" d="M94 101L152 56 187 91 166 82 158 91 148 75 132 89 130 81ZM704 107L780 42 838 98 796 75 805 89 773 63 755 86 753 76Z"/>
+        <path fill="#26191a" d="M0 128L116 193 198 144 278 200 426 251 611 212 684 163 731 187 900 100V320H0Z"/>
+        <path fill="#0b090a" d="M0 192L126 252 242 236 365 283 583 271 721 225 768 245 900 163V320H0Z"/>
       </svg>
-      <div style="color:#ffc168;font:800 clamp(10px,3vmin,14px) system-ui;letter-spacing:.2em;margin-bottom:3vmin">${generated?SETS[setIdx].name.toUpperCase():"СЕЗОН 0"+SETS[setIdx].season+"　/　ЭТАП "+String(lvl+1).padStart(2,"0")}</div>
+      <div style="color:#ffb299;font:800 clamp(10px,3vmin,14px) system-ui;letter-spacing:.2em;margin-bottom:3vmin">${generated?SETS[setIdx].name.toUpperCase():"СЕЗОН 0"+SETS[setIdx].season+"　/　ЭТАП "+String(lvl+1).padStart(2,"0")}</div>
       <svg aria-hidden="true" class="tcRotor" viewBox="-60 -60 120 120" fill="none">
-        <circle r="50" stroke="#060e17" stroke-width="13"/><circle r="55" stroke="#111f2c" stroke-width="7" stroke-dasharray="6 2.64"/>
-        <circle r="47" stroke="#425b6b" stroke-width="1.5"/><circle r="41" stroke="#ff9b29" stroke-width="5"/><circle r="38" stroke="#ffe4ba" stroke-width="1.3"/>
-        ${spokes}<circle r="17" fill="#243342" stroke="#cfdae1" stroke-width="3"/><circle r="14" stroke="#879ba8" stroke-width="3" stroke-dasharray="4 3.33"/>
+        <circle r="50" stroke="#060e17" stroke-width="13"/><circle r="55" stroke="#242123" stroke-width="7" stroke-dasharray="6 2.64"/>
+        <circle r="47" stroke="#806963" stroke-width="1.5"/><circle r="41" stroke="#ff4824" stroke-width="5"/><circle r="38" stroke="#ffe4ba" stroke-width="1.3"/>
+        ${spokes}<circle r="17" fill="#342c2c" stroke="#cfdae1" stroke-width="3"/><circle r="14" stroke="#879ba8" stroke-width="3" stroke-dasharray="4 3.33"/>
         <circle r="9" fill="#ff9121"/><circle r="5" stroke="#f1f8ff" stroke-width="2" fill="#122436"/><path d="M-8 -50H8" stroke="#ffad37" stroke-width="3"/>
       </svg>
       <div style="font:900 italic clamp(22px,7vmin,46px) system-ui;letter-spacing:-.03em;margin:2.8vmin 0 1vmin"></div>

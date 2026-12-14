@@ -58,6 +58,28 @@ window.tcHelmet=(()=>{
       const part=new T.Mesh(geo,o.material);(k===2?rim:stem).add(part);
     }
   });
+  if(ev&&rim.children.length){
+    // Thin staggered tread pads follow the actual rubber profile of each EV.
+    let max=0,width=0;
+    for(const o of rim.children){
+      const p=o.geometry.attributes.position;
+      for(let j=0;j<p.count;j++){
+        const rad=Math.hypot(p.getX(j),p.getY(j));
+        if(rad>.27){max=Math.max(max,rad);width=Math.max(width,Math.abs(p.getZ(j)))}
+      }
+    }
+    if(max>.26&&max<.34){
+      const o=new T.Object3D(),count=n.evBody.geometry.attributes.position.count%11+34;
+      const tread=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshStandardMaterial({color:0x313135,roughness:.8}),count*2);
+      tread.userData.disposeMat=true;
+      for(let i=0;i<count*2;i++){
+        const sign=i%2?1:-1,a=i*Math.PI/count;
+        o.position.set(max*Math.cos(a),max*Math.sin(a),width*.26*sign);
+        o.rotation.set(sign*.32,0,a,'ZXY');o.scale.set(.006,.012,width*.5);o.updateMatrix();tread.setMatrixAt(i,o.matrix)
+      }
+      rim.add(tread)
+    }
+  }
   return {top,rim,stem,rest:rim.position.clone(),radius:n.wheel_F?({bike140_body:.286,bike175_body:.275,bike220_body:.275}[Object.keys(n).find(k=>k.endsWith('_body'))]||.286):.289};
  }
  function build(){
@@ -96,12 +118,21 @@ window.tcHelmet=(()=>{
     return {front,spin}
   }
   const spare=new T.Group();bars.add(spare);
+  const crown=new T.Group();bars.add(crown);
+  add(crown,sphere,accent,0,-.245,.07).scale.set(.207,.194,.27);
+  add(crown,sphere,carbon,0,-.239,.084).scale.set(.122,.191,.272);
+  box(crown,carbon,0,-.067,.012,.175,.094,.079);
+  for(let side of [-1,1]){
+    tube(crown,steel,[side*.101,-.09,.012],[side*.101,-.03,.07],.026);
+    tube(crown,carbon,[side*.101,-.04,.062],[side*.101,-.027,.078],.015);
+    tube(crown,accent,[side*.132,-.118,.13],[side*.186,-.214,.198],.027)
+  }
   const tyre=wheelRig();let fit=null,stamp=null;
   function install(actual,args,steer){
     const src=window.tcFrontSource;
     const model=src?.id===actual?src.model:null;
     if(stamp!==model||fit&&fit.paint!==window.tcPaint){
-      if(fit){bars.remove(fit.top);fit.top.traverse(o=>o.geometry?.dispose())}
+      if(fit){bars.remove(fit.top);fit.top.traverse(o=>{o.geometry?.dispose();if(o.userData.disposeMat){o.material.dispose();o.dispose?.()}})}
       stamp=model;fit=null;
       try{if(model)fit=factoryFront(model)}catch(e){console.warn('Front assembly',e)}
       if(fit){fit.paint=window.tcPaint;bars.add(fit.top)}
@@ -154,7 +185,9 @@ window.tcHelmet=(()=>{
    install(actual,args,steer);
    if(actual!==id){id=actual;bars.visible=!wide;wheel.visible=wide}
    const ink=window.tcClub.job(id).spec;
-   accent.color.set(window.tcClub.paints[ink.all]?.[1]||'#ff601b');
+   const paint=ink.tank||ink.all;
+   accent.color.set(paint&&window.tcClub.paints[paint]?.[1]||({moto140:'#ec4824',moto175:'#d33813',moto220:'#ed2839',trail:'#1f72ed',electric:'#eb4141',naked:'#b7e621',yellow:'#ffd032'})[id]||'#e74621');
+   crown.scale.x=id==='trail'?.74:id==='naked'||id==='yellow'?1.25:1;
    const hint=args.flying&&Math.abs(args.balance)>.29?(args.balance>0?"ВПЕРЁД":"НАЗАД"):"";
    const label=Math.round(speed*3.6),val=hint+label+'/'+id+'/'+gasVis;
    if(val!==prev){
@@ -213,7 +246,7 @@ window.tcHelmet=(()=>{
      const tint=snow?[.95,1,1]:sand?[.92,.64,.36]:theme==='mud'?[.36,.31,.16]:[.32,.46,.15];
      const shadow=sand?1:.54+.46*clamp(.48+.47*Math.sin(d*.88+u*.46)+.22*Math.sin(d*2.77+u*1.74)+hash(17*d+i)*.27,0,1);
      const k=far<3?.25:.39+hash(i+d)*.25;
-     const t=(far>1.8?.29:far>1.52?.88:far>.85?.53:.72+hash(d+i)*.11)*(.48+.52*shadow);
+     const t=(far>1.8?.29:far>1.52?.88:far>.85?.55:.72+hash(d+i)*.11)*(.5+.5*shadow)*(.79+.23*hash(d*8+i*2.1));
      colors.push(...(kind?tint.map(v=>v*k*shadow):[t,t*.92,t*.88]));
      uv.push(d/(kind?3.7:4.7),kind?u/4:.5+u/(lane*2));
      if(row&&i&&!(kind&&i===5)){
@@ -254,6 +287,11 @@ window.tcHelmet=(()=>{
   for(let k=start;k<end;k++){
     const p=sample(a,k);if(p.loop)continue;
     const f=hash(k+.71),b=hash(k+2.14),z=p.z;
+    for(let j=0;j<3;j++){
+      const m=hash(k+j*.32),u=(j%2?1:-1)*(j===2?.17+m*1.21:1.46+m*.51);
+      const q=sample(a,k+.57*m);
+      if(!q.loop)crag(u,q.y-.006,q.z,.018+m*.047,.019+m*.029,.025+.035*m,k+j)
+    }
     if(k%3===0&&Math.sin(k*.078)+b>.43){
       const height=1.1+f*3.2;
       for(let j=0;j<3;j++)crag(4.75+1.45*b+j*.72,p.y-.82+j*height*.59,z+j*.39,1.28+b,height*(1-j*.09),1.46+f,k+j*.46)
