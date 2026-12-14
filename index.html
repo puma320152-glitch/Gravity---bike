@@ -100,7 +100,7 @@
   html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #ffffff; }
   body { position: fixed; inset: 0; touch-action: none; -webkit-user-select: none; user-select: none;
          -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
-  html, body { background: linear-gradient(180deg, #2f8fff 0%, #6cc0ff 38%, #bfe6ff 62%, #e6f6ff 100%); }
+  html, body { background: radial-gradient(ellipse at 28% 56%, #4c211b, #161314 55%, #09080a); }
   canvas { display: block; width: 100vw; height: 100vh; touch-action: none; position: fixed; left: 0; top: 0; }
   #gl { pointer-events: none; z-index: 0; } #game { z-index: 1; }
 </style>
@@ -123,12 +123,12 @@
 <canvas id="gl"></canvas>
 <canvas id="game"></canvas>
 <!-- PWA: регистрация service worker (офлайн-режим) -->
-<script src="game.js?v=1014grip"></script>
-<script src="campaign-roads-v1.js?v=1014grip"></script>
+<script src="game.js?v=1015apex"></script>
+<script src="campaign-roads-v1.js?v=1015apex"></script>
 <script>
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
   window.addEventListener('load', function () {
-    (function(){ var had = !!navigator.serviceWorker.controller; navigator.serviceWorker.addEventListener('controllerchange', function () { try { if (had && !sessionStorage.getItem('gd_sw_reload_1014grip')) { sessionStorage.setItem('gd_sw_reload_1014grip', '1'); location.reload(); } } catch (e) {} }); })(); navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(function (reg) { try { reg.update().catch(function () {}); } catch (e) {} }).catch(function (e) { console.warn('SW не зарегистрирован:', e); });
+    (function(){ var had = !!navigator.serviceWorker.controller; navigator.serviceWorker.addEventListener('controllerchange', function () { try { if (had && !sessionStorage.getItem('gd_sw_reload_1015apex')) { sessionStorage.setItem('gd_sw_reload_1015apex', '1'); location.reload(); } } catch (e) {} }); })(); navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(function (reg) { try { reg.update().catch(function () {}); } catch (e) {} }).catch(function (e) { console.warn('SW не зарегистрирован:', e); });
   });
 }
 </script>
