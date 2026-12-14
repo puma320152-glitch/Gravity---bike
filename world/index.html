@@ -45,7 +45,7 @@ em{color:#ff773a}#controls p{margin:0;color:#b6cfdb;font-weight:500;font-size:.9
 <body><canvas id="gl"></canvas>
 <div id="hud">
 <div id="nav"><canvas id="mini" width="174" height="174"></canvas><div><b id="title"></b><small id="subtitle"></small><span id="trip"></span></div></div>
-<div id="toolbar"><button id="view" hidden>За байком</button><button id="recover">На дорогу</button><button id="audio">Звук</button><button id="open">Карта</button></div>
+<div id="toolbar"><button id="view" hidden>Снаружи</button><button id="recover">На дорогу</button><button id="audio">Звук</button><button id="open">Карта</button></div>
 <div id="guide" hidden></div>
 <div id="left"><button data-key="left" class="pad"><b>‹</b><small>ВЛЕВО</small></button><button data-key="right" class="pad"><b>›</b><small>ВПРАВО</small></button></div>
 <div id="right"><button data-key="brake" id="brake" class="pad"><b>−</b><small>ТОРМОЗ</small></button><button data-key="gas" id="gas" class="pad"><b>»</b><small>ГАЗ</small></button></div>
@@ -53,7 +53,7 @@ em{color:#ff773a}#controls p{margin:0;color:#b6cfdb;font-weight:500;font-size:.9
 <div id="sheet" class="full" hidden>
 <canvas id="map" width="720" height="854"></canvas>
 <div id="controls">
-<h1>TILT <em>CREST</em></h1><p>Открытый мир　•　40 трасс　/　224,8 км</p>
+<h1>TILT <em>CREST</em></h1><p><span id="garageLabel">Открытый мир</span> · 40 трасс</p>
 <select id="track" aria-label="Трасса"></select>
 <select id="sector" aria-label="Участок"></select>
 <div class="actions"><button id="jump" class="hot">К точке</button><button id="ride">Продолжить</button></div>
@@ -85,12 +85,14 @@ function tcWorldPass(){
    window.addEventListener('pageshow',e=>{if(e.persisted&&tcWorldPass().unlocked)location.reload()});
    return
  }
- window.addEventListener('pageshow',e=>{if(e.persisted&&!tcWorldPass().unlocked)location.reload()});
+ const garageState=()=>['gdv7:vehicle','gdv7:driver','gdv8:upg','tc:career:v1','gdf:class'].map(k=>{try{return localStorage.getItem(k)}catch{return null}}).join('|');
+ const entered=garageState();
+ window.addEventListener('pageshow',e=>{if(e.persisted&&(!tcWorldPass().unlocked||garageState()!==entered))location.reload()});
  window.addEventListener('storage',()=>{if(!tcWorldPass().unlocked)location.reload()});
  status.textContent='Собираем 40 дорог…';
  function fail(){back.hidden=false;status.textContent='Не удалось загрузить мир. Проверь соединение и обнови страницу.'}
  window.addEventListener('error',fail,{once:true});
- for(const url of ['three149.js','profiles.js','motor.js','ride32.js?v=1033shore']){
+ for(const url of ['three149.js','profiles.js','motor.js','garage34.js','ride34.js?v=1034garage']){
    const file=document.createElement('script');file.async=false;file.src=url;file.onerror=fail;document.body.append(file)
  }
 })();</script></body></html>
