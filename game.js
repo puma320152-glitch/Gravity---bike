@@ -8718,7 +8718,9 @@ function tcWorldPass(){
    return count
  });
  const total=counts.reduce((a,b)=>a+b,0);
- return {counts,total,unlocked:total===40}
+ let tester=false;
+ try{tester=JSON.parse(localStorage.getItem('gdv6:unlockAll'))===true}catch{}
+ return {counts,total,tester,unlocked:tester||total===40}
 }
   const home=el('section');home.id='tcHome';home.hidden=true;
   const mainHome=window.tcHome={active:!new URLSearchParams(location.search).has('mode')};
@@ -8771,7 +8773,7 @@ function tcWorldPass(){
     if(!home.firstChild)return;
     const proof=tcWorldPass(),world=home.querySelector('[data-mode=world]');
     world.classList.toggle('locked',!proof.unlocked);
-    world.querySelector('small').textContent=proof.unlocked?'224,8 км · свободная езда':'Закрыто  ·  '+proof.total+' / 40 трасс';
+    world.querySelector('small').textContent=proof.tester&&proof.total<40?'Тестер · 224,8 км':proof.unlocked?'224,8 км · свободная езда':'Закрыто  ·  '+proof.total+' / 40 трасс';
     world.querySelector('i').innerHTML=proof.unlocked?ic('map'):'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25"><rect x="4" y="10" width="16" height="12" rx="2"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 15v3"/></svg>';
     home.querySelector('.tcDrive span').textContent=CLASSIC?'Классика':'Лёгкий';
     const n=safe(()=>window.gdV6?.questsLeft?.(),0);home.querySelector('header').children[2].classList.toggle('ready',!!n)
