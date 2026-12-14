@@ -15046,7 +15046,8 @@ async function makeFour(model){
   let lastMount = null, heroFactory = null;
   // ---------- водитель A/B (GLB с ригом bike140): кости ведутся от точек бёдра/голова/руки/ноги; 2-костный IK для рук и ног ----------
   let DRV_ID = LSg('gdv7:driver', 'A'); if (DRV_ID !== 'A' && DRV_ID !== 'B' && DRV_ID !== 'C' && DRV_ID !== 'D') DRV_ID = 'A';
-  const parseGLB = name => new Promise(res => { window.__gdModelBuf(name)
+  const parseGLB = name => /^driver_[ABCD]_rigged$/.test(name)?clubModel(name,'./').catch(e=>{console.warn('Crew',e);return legacyGLB(name)}):legacyGLB(name);
+  const legacyGLB = name => new Promise(res => { window.__gdModelBuf(name)
     .then(buf => new THREE.GLTFLoader().parse(buf, '', g => res(g), e => { console.warn('GLB', name, e); res(null); })).catch(e => { console.warn('v7_rc: нет модели', name, e); res(null); }); });
   const DSIDE = ['L', 'R'], DLIMB = ['upperarm', 'forearm', 'hand', 'thigh', 'shin', 'foot'];
   const DNAMES = ['hips', 'spine', 'chest', 'neck', 'head'].concat(...DSIDE.map(s => DLIMB.map(n => n + '_' + s)));
@@ -15060,7 +15061,7 @@ async function makeFour(model){
     D:['#8331dd','#30ffda','#14152e','#ff50af','94']
   };
   const helmetCache={};
-  const gearOn=id=>LSg('tc:gear:'+id,true)!==false;
+  const gearOn=id=>LSg('tc:gear:'+id,false)!==false;
   function makeHelmet(id){
     const T=THREE;
     if(helmetCache[id])return helmetCache[id].clone();
@@ -15158,13 +15159,117 @@ async function makeFour(model){
     helmet.position.y=-.012;helmet.scale.setScalar(id==='B'?1:.96);b.head.add(helmet);
     return enabled=>{colors[0].set(LSg('tc:suit:'+id,kit[0])).convertSRGBToLinear();helmet.visible=enabled;uniform.value=enabled?1:0;for(const o of hair)o.visible=!enabled}
   }
+  // Club crew. One atlas shared between garage, races and opponents, independent skeletons.
+  const clubFiles=['Alice43.glb','Riley43.glb','Zoe43.glb','Suzanne43.glb'],clubBuffers=new Map();
+  let clubPortraits;
+  async function clubModel(key,base){
+    const src=base+'race-models/'+clubFiles['ABCD'.indexOf(key[7])];
+    if(!clubBuffers.has(src))clubBuffers.set(src,fetch(src).then(r=>{
+      if(!r.ok)throw Error(src+' '+r.status);return r.arrayBuffer()
+    }).catch(e=>{clubBuffers.delete(src);throw e}));
+    if(!clubPortraits)clubPortraits=new THREE.TextureLoader().loadAsync(base+'living/roster.jpg').then(t=>{
+      t.flipY=false;t.encoding=THREE.sRGBEncoding;t.anisotropy=4;t.needsUpdate=true;return t
+    }).catch(e=>{clubPortraits=null;throw e});
+    const [buf,map]=await Promise.all([clubBuffers.get(src),clubPortraits]);
+    const g=await new THREE.GLTFLoader().parseAsync(buf,'');
+    if(!g.scene.userData.club43)throw Error('Crew data '+key);
+    g.scene.traverse(o=>{if(o.material?.name==='Visage')o.material.map=map});
+    return g
+  }
+  const clubEnds={head:[0,1,0],foot_L:[1,-.21,0],foot_R:[1,-.21,0],hand_L:[.08,-1,.025],hand_R:[.08,-1,-.025]};
+  function clubDress(root,b,id){
+    const body=[],paint={value:new THREE.Color()},tint={value:0},cut={value:0};
+    root.traverse(o=>{
+      if(!o.isSkinnedMesh)return;
+      const m=o.material,face=m.name==='Visage',suit=m.name==='Leathers';
+      body.push(o);m.toneMapped=false;m.fog=false;
+      m.customProgramCacheKey=()=>'tc43-'+m.name;
+      m.onBeforeCompile=sh=>{
+        if(suit){
+          Object.assign(sh.uniforms,{clubPaint:paint,clubTint:tint,clubCut:cut});
+          sh.vertexShader='varying vec3 clubBind;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nclubBind=position;');
+          sh.fragmentShader='varying vec3 clubBind;uniform vec3 clubPaint;uniform float clubTint,clubCut;\n'+sh.fragmentShader
+        }
+        const shade=face?
+        'outgoingLight=diffuseColor.rgb*(.94+.06*max(normal.z,0.));':
+        `vec3 cloth=diffuseColor.rgb;
+         ${suit?`if(clubBind.y<1.395){
+           float v=max(cloth.r,max(cloth.g,cloth.b));
+           float band=clubBind.y-.29*abs(clubBind.z);
+           if(clubTint>.5&&v>.065)cloth=mix(cloth,clubPaint*(.22+.89*v),.85);
+           if(clubCut>.5&&clubCut<1.5&&abs(band-1.17)<.028)cloth=vec3(.85,.89,.97);
+           if(clubCut>1.5&&clubBind.y>.93&&fract(7.*band)<.33)cloth*=.34;
+         }`:''}
+         float key=max(0.,dot(normal,normalize(vec3(.28,.82,.58))));
+         float edge=pow(1.-min(1.,abs(normal.z)),3.);
+         outgoingLight=cloth*(.55+.47*key)+.17*min(outgoingLight,vec3(.88))+edge*vec3(.044,.054,.092);`;
+        sh.fragmentShader=sh.fragmentShader.replace('#include <output_fragment>',shade+'\n#include <output_fragment>')
+      }
+    });
+    const helmet=makeHelmet(id);helmet.material=helmet.material.clone();
+    helmet.quaternion.copy(b.head.getWorldQuaternion(new THREE.Quaternion())).invert();
+    helmet.position.set(.003,.016,0).applyQuaternion(helmet.quaternion);
+    b.head.add(helmet);
+    return (on,dye,pattern=0)=>{
+      const color=dye||LSg('tc:suit:'+id,null);
+      tint.value=color?1:0;paint.value.set(color||crewKit[id][0]).convertSRGBToLinear();cut.value=pattern;
+      helmet.visible=!!on;
+      for(const o of body){
+        const n=on?root.userData.club43[o.material.name]:o.geometry.index.count;
+        o.visible=n>0;o.geometry.setDrawRange(0,n)
+      }
+    }
+  }
+  function clubSeat(D,hip,k,tg,th){
+    const V=THREE.Vector3,mono=tg.vid==='unicycle',bug=tg.vid==='buggy';
+    const az=mono?th:tg.fwd?Math.atan2(tg.fwd.y,tg.fwd.x):th;
+    const f=new V(Math.cos(az),Math.sin(az),0),u=new V(-f.y,f.x,0);
+    const tilt=a=>u.clone().multiplyScalar(Math.cos(a)).addScaledVector(f,Math.sin(a));
+    const lean=tg.noLean||!tg.live?0:leanStep(D);
+    const m=k*(mono?.69:bug?.86:.845);
+    const back=({moto140:-.118,moto175:-.097,moto220:-.077,trail:.066,yellow:-.042,naked:-.022,electric:-.035})[tg.vid]||0;
+    const seat=hip.clone().addScaledVector(f,(back+.047*lean)*k).addScaledVector(u,(mono?0:bug?-.051:.024)*m);
+    D.wrap.scale.setScalar(m);D.wrap.rotation.set(0,0,az);
+    D.wrap.position.copy(seat).sub(_rot.copy(D.H0).multiplyScalar(m).applyAxisAngle(_Z,az));
+    D.wrap.updateMatrixWorld(true);
+    const speed=tg.live?Math.min(1,Math.abs(bike.vx||0)/(PX_PER_M*10)):0;
+    const reach=tg.hands?.[0]?.clone().sub(seat);
+    if(reach&&tg.hands[1]&&!tg.waving)reach.lerp(tg.hands[1].clone().sub(seat),.5);
+    const run=reach?reach.dot(f)/m:.5,rise=reach?reach.dot(u)/m:.16;
+    const base=mono?.04:bug?.18:tg.sport?.81:tg.four?.36:Math.max(.28,Math.min(.85,.43+.94*(run-.51)-.68*(rise-.16)));
+    let bow=Math.max(-.095,Math.min(1.12,base+.45*lean+(tg.noLean?0:speed*.095)-(tg.bow||0)));
+    // Follow the outside grip in a turn. Aim the torso before extending either arm.
+    if(!mono&&!bug)for(let i=0;i<(tg.waving?1:2);i++){
+      const h=tg.hands?.[i];if(!h)continue;
+      const d=h.clone().sub(seat).multiplyScalar(1/m),x=d.dot(f)-.008,y=d.dot(u)+.056;
+      const z=d.z-(i?1:-1)*.148,r=.424,a=.522,L=Math.hypot(x,y);
+      const cone=Math.acos(Math.max(-1,Math.min(1,(r*r+L*L+z*z-a*a)/(2*r*Math.max(.001,L)))));
+      bow=Math.max(bow,Math.min(1.25,(Math.atan2(x,y)-cone)*1.18+.02))
+    }
+    daim(D,'hips',tilt(bow*.36));daim(D,'spine',tilt(bow*.94));daim(D,'chest',tilt(bow*1.12));
+    daim(D,'neck',tilt(.44*bow));daim(D,'head',tilt(.15*bow-(tg.nod||0)));
+    for(let i=0;i<2;i++){
+      const side=DSIDE[i],out=i?1:-1,foot='foot_'+side,leg='thigh_'+side,shin='shin_'+side;
+      const P=dpos(D,leg),raw=tg.feet?.[i];
+      const T=raw?raw.clone().sub(new V(0,.06,0)).addScaledVector(u,.087*m).addScaledVector(f,-.045*m):seat.clone().addScaledVector(u,-.46*m);
+      if(raw&&!tg.four)T.z+=out*.068;
+      const pole=f.clone().addScaledVector(u,bug||mono?.84:.38);pole.z=out*(bug?.10:tg.four?.24:.32);
+      const [K,end]=twoBone(P,T,D.len[leg]*m,D.len[shin]*m,pole);
+      daim(D,leg,K.clone().sub(P));daim(D,shin,end.clone().sub(K));
+      daim(D,foot,f.clone().addScaledVector(u,bug||mono?.13:-.26));
+    }
+    if(tg.hands?.every(Boolean))alignGrips(D,tg,m,az);
+    D.wrap.visible=true;D.wrap.updateMatrixWorld(true);
+    if(driverOK(D))D.good=true;
+    else{D.badPose=(D.badPose||0)+1;restDriver(D);D.wrap.updateMatrixWorld(true)}
+  }
   function makeDriver(g,driverId=DRV_ID) {
-    if (!g) return null; const root = g.scene, b = {};
+    if (!g) return null; const root = g.scene, b = {}, modern=!!root.userData.club43;
     root.traverse(o => { if (o.isBone) b[o.name] = o; if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; } });
     if (DNAMES.some(n => !b[n])) return null;
     // Keep facial colours and gear readable in strong daylight and in moonlight.
     root.traverse(o=>{
-      if(!o.isMesh)return;
+      if(!o.isMesh||modern)return;
       if(driverId==='B'&&o.material.name==='Hair'){
         const geo=o.geometry=o.geometry.clone(),p=geo.attributes.position;
         for(let j=0;j<p.count;j++){
@@ -15192,16 +15297,16 @@ async function makeFour(model){
     });
     const wrap = new THREE.Group(); wrap.add(root); wrap.updateMatrixWorld(true);
     const ax = {}, len = {}, rq = {}, p0 = new THREE.Vector3(), p1 = new THREE.Vector3(), qq = new THREE.Quaternion();
-    for (const n of DNAMES) { b[n].getWorldPosition(p0); b[n].getWorldQuaternion(qq); const d = DNEXT[n] ? b[DNEXT[n]].getWorldPosition(p1).sub(p0) : new THREE.Vector3(...DEND[n]);
+    for (const n of DNAMES) { b[n].getWorldPosition(p0); b[n].getWorldQuaternion(qq); const d = DNEXT[n] ? b[DNEXT[n]].getWorldPosition(p1).sub(p0) : new THREE.Vector3(...(modern?clubEnds:DEND)[n]);
       len[n] = d.length(); ax[n] = d.normalize().applyQuaternion(qq.clone().invert()); rq[n] = b[n].quaternion.clone(); }
     const H0 = b.hips.getWorldPosition(new THREE.Vector3()); wrap.visible = false;
     const hd0 = b.head.getWorldPosition(new THREE.Vector3()).sub(H0), t0 = Math.atan2(hd0.y, hd0.x), fm0 = b.foot_L.getWorldPosition(new THREE.Vector3()).add(b.foot_R.getWorldPosition(new THREE.Vector3())).multiplyScalar(0.5);
     root.traverse(o => { if (o.isSkinnedMesh) { o.frustumCulled = false; o.matrixAutoUpdate = true; o.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5); o.geometry.boundingBox = new THREE.Box3(new THREE.Vector3(-1e5, -1e5, -1e5), new THREE.Vector3(1e5, 1e5, 1e5)); } });   // v7.1: ни при каком боксе отсечения туловище не пропадает
     const torso = b.head.getWorldPosition(new THREE.Vector3()).distanceTo(H0);
-    const dress=dressRider(root,b,driverId);dress(gearOn(driverId));
+    const dress=(modern?clubDress:dressRider)(root,b,driverId);dress(gearOn(driverId));
     const bindHands={},bindPos={};
     for(const s of DSIDE){bindHands[s]=b['hand_'+s].getWorldQuaternion(new THREE.Quaternion());for(const part of ['forearm_','hand_'])bindPos[part+s]=b[part+s].position.clone()}
-    return { wrap, b, ax, len, rq, H0, t0, fm0, torso, id: driverId,helmet:b.head.children.find(o=>o.name.startsWith("TC Helmet ")),dress,bindHands,bindPos };
+    return { modern, wrap, b, ax, len, rq, H0, t0, fm0, torso, id: driverId,helmet:b.head.children.find(o=>o.name.startsWith("TC Helmet ")),dress,bindHands,bindPos };
   }
   const _a = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), UPV = new THREE.Vector3(0, 1, 0);
   function daim(D, n, dir) { const b = D.b[n]; b.updateWorldMatrix(true, false); b.getWorldQuaternion(_q1); _c.copy(D.ax[n]).applyQuaternion(_q1);
@@ -15212,7 +15317,7 @@ async function makeFour(model){
     return [P.clone().addScaledVector(u, a).addScaledVector(pv, h), P.clone().addScaledVector(u, D)]; }
   // hip, head — Vector3 (мир или локальное пространство родителя wrap); hands/feet — [левая(z−), правая(z+)]; knees — необязательные подсказки
   function poseDriver(D, hip, head, hands, feet, knees, ks) {
-    const k = ks || 1; for (const n of DNAMES) D.b[n].quaternion.copy(D.rq[n]);
+    const k = D.modern?1:(ks || 1); for (const n of DNAMES) D.b[n].quaternion.copy(D.rq[n]);
     D.wrap.scale.setScalar(k); D.wrap.quaternion.identity(); D.wrap.position.copy(hip).addScaledVector(D.H0, -k); D.wrap.updateMatrixWorld(true);
     const d = head.clone().sub(hip); if (d.length() < 1e-3) d.set(0.3, 0.9, 0); d.normalize();
     daim(D, 'hips', new THREE.Vector3().lerpVectors(UPV, d, 0.5)); daim(D, 'spine', d); daim(D, 'chest', d);
@@ -15221,7 +15326,7 @@ async function makeFour(model){
       let P = dpos(D, 'thigh_' + s), [K, T2] = twoBone(P, feet[i], D.len['thigh_' + s] * k, D.len['shin_' + s] * k, knees && knees[i] ? knees[i].clone().sub(P) : new THREE.Vector3(1, 0.3, out * 0.3));
       daim(D, 'thigh_' + s, K.clone().sub(P)); daim(D, 'shin_' + s, T2.clone().sub(K)); daim(D, 'foot_' + s, new THREE.Vector3(1, -0.2, 0));
       P = dpos(D, 'upperarm_' + s); let [E, T3] = twoBone(P, hands[i], D.len['upperarm_' + s] * k, D.len['forearm_' + s] * k, new THREE.Vector3(-0.3, -0.6, out));
-      daim(D, 'upperarm_' + s, E.clone().sub(P)); daim(D, 'forearm_' + s, T3.clone().sub(E)); daim(D, 'hand_' + s, new THREE.Vector3(...DEND['hand_' + s]));
+      daim(D, 'upperarm_' + s, E.clone().sub(P)); daim(D, 'forearm_' + s, T3.clone().sub(E)); daim(D, 'hand_' + s, D.modern?T3.clone().sub(E):new THREE.Vector3(...DEND['hand_' + s]));
     }
     D.wrap.visible = true; D.wrap.updateMatrixWorld(true);
   }
@@ -15234,13 +15339,13 @@ async function makeFour(model){
   function alignGrips(D,tg,k,th){
     if(!tg?.hands?.every(Boolean))return;
     const az=tg.fwd?Math.atan2(tg.fwd.y,tg.fwd.x):th;
-    const [x,y,z]=palmOffsets[D.id];
+    const [x,y,z]=D.modern?[.008,-.056,0]:palmOffsets[D.id];
     const wrists=DSIDE.map((side,i)=>{
       const name='hand_'+side, m=k*D.b[name].scale.x;
       return tg.hands[i].clone().sub(new THREE.Vector3(x,y,i?z:-z).multiplyScalar(m).applyAxisAngle(_Z,az));
     });
     // Reach with the torso before solving the elbows. All rotations are relative to the bike.
-    if(!tg.noLean){
+    if(!tg.noLean&&!D.modern){
       const shoulder=dpos(D,'upperarm_L'),pivot=dpos(D,'spine'),arm=(D.len.upperarm_L+D.len.forearm_L)*k*.97;
       const ray=shoulder.clone().sub(pivot),delta=wrists[0].clone().sub(pivot);
       const r=Math.hypot(ray.x,ray.y),d=Math.hypot(delta.x,delta.y);
@@ -15254,7 +15359,7 @@ async function makeFour(model){
       const P=dpos(D,upper),T=wrists[i],a=D.len[upper]*k,b=D.len[fore]*k;
       if(i&&tg.waving&&P.distanceTo(T)>(a+b)*.994)T.sub(P).setLength((a+b)*.994).add(P);
       const reach=Math.max(1,P.distanceTo(T)/((a+b)*.992));
-      const pole=new THREE.Vector3(-.38,-.67,i?1:-1).applyAxisAngle(_Z,az);
+      const pole=new THREE.Vector3(-.38,-.67,(i?1:-1)*(D.modern?.50:1)).applyAxisAngle(_Z,az);
       const [elbow]=twoBone(P,T,a*reach,b*reach,pole);
       daim(D,upper,elbow.clone().sub(P));
       D.b[fore].position.copy(D.b[upper].worldToLocal(elbow.clone()));
@@ -15304,6 +15409,7 @@ async function makeFour(model){
     if (!D) return; const ok = hip && isFinite(hip.x) && isFinite(hip.y) && isFinite(hip.z) && isFinite(lean) && isFinite(k) && k > 0.2;
     if (!ok) { D.badIn = (D.badIn || 0) + 1; if (D.good) { D.wrap.visible = true; } return; }
     restDriver(D); hip=crewAction(D,hip,k,tg);const th = Math.max(-1.3, Math.min(1.3, lean));
+    if(D.modern&&tg)return clubSeat(D,hip,k,tg,th);
     { const hs = SIT.hipScale || 1, ih = 1 / hs; D.b.hips.scale.setScalar(hs); for (const n of ['spine', 'thigh_L', 'thigh_R']) D.b[n].scale.setScalar(ih); }   // v8: таз уже (меш был слишком объёмный), ноги и спина прежнего размера
     if (tg && tg.fwd && tg.sit) { hip = hip.clone().addScaledVector(tg.fwd, (tg.four?0:-(tg.vid==='trail'?-.123:tg.vid==='electric'||tg.vid==='naked'?.038:tg.sport?.094:.21) + SIT.hipLean * (D.ls || 0)) * k); }   // v8
     D.wrap.scale.setScalar(k); D.wrap.rotation.set(0, 0, th);
@@ -15370,7 +15476,7 @@ async function makeFour(model){
     escooter: { k: 1.2, stand: 1, f: 1 }, naked: { k: 1.15, f: .92 }, unicycle: { k: 1.2, up: 0.06, f: 0.6 }, electric: { k: 1.16, f: .9 } };
   const SQ = z => z * 0.6;   // руки/ноги к оси: техника уже, чем плечи водителя
   function rideTargets(n, vid, up) { const sp = SEAT[vid] || {}; const sq = o => { const v = wpos(o); return v; };
-    const hl = sq(n.hand_L), hr = sq(n.hand_R), fl = sq(n.foot_L), fr = sq(n.foot_R); [fl, fr].forEach(v => { if (v && vid!=='quad'&&vid!=='buggy') v.z = SQ(v.z); }); [fl, fr].forEach(v => { if (v) v.y += 0.06; });
+    const hl = sq(n.grip_L||n.hand_L), hr = sq(n.grip_R||n.hand_R), fl = sq(n.peg_L||n.foot_L), fr = sq(n.peg_R||n.foot_R); [fl, fr].forEach(v => { if (v && vid!=='quad'&&vid!=='buggy') v.z = SQ(v.z); }); [fl, fr].forEach(v => { if (v) v.y += 0.06; });
     return { vid,hands: [hl, hr], feet: [fl, fr], f: sp.f, ff: sp.ff, stand: sp.stand }; }   // v7.2: ff — отдельная доля подтяжки стоп к педалям (BMX/триал)
   // водитель в игре (один экземпляр в сцене игры)
   let gameDrv = null, gameDrvLoading = null;
@@ -15921,12 +16027,23 @@ $('v7gg').onclick = () => { const f = GAR_FLEET[sel]; if (!unlocked(f.gid)) { if
         if(id==='C')hands[1].set(.31-.102*drink,1.056+.384*drink,.205-.146*drink);
         if(id==='B'||id==='D')hands[0].lerp(vec(.052,1.054,-.159),pause);
         if(id==='A')hands[1].lerp(vec(.17,1.21+.13*breathe,.13),pause);
+        if(D.modern){
+          const side=[1,-1,-1,1][n];
+          hip.y=.888-.046*q*s*s+.005*breathe;
+          hip.z+=side*.064*pause;
+          for(let j=0;j<2;j++){
+            feet[j].y+=.027;feet[j].z*=.86;feet[j].x+=.052*pause*(j?1:-1)*side;
+          }
+          if(id==='A')hands[1].lerp(vec(.076,1.017,.183),pause);
+          if(id==='B')hands[1].lerp(vec(.128,.875,.205),pause);
+          if(id==='D')hands[1].lerp(vec(.28,1.29,.075),pause)
+        }
         restDriver(D);
         poseDriver(D,hip,vec(.045+.093*q,1.63,.035*breathe),hands,feet,null,1.14);
         bendWorldZ(D,'neck',.042*breathe+.10*drink);
-        bendWorldZ(D,'head',[-.337,-.212,-.33,-.356][n]+.036*Math.sin(t*.73+n));
+        bendWorldZ(D,'head',(D.modern?.042:[-.337,-.212,-.33,-.356][n])+.036*Math.sin(t*.73+n));
         cup.visible=id==='C';
-        if(cup.visible)D.b.hand_R.getWorldPosition(cup.position);
+        if(cup.visible){D.b.hand_R.getWorldPosition(cup.position);if(D.modern)cup.position.x+=.066}
         const floor=-.096*(1-smooth((1.75-Math.hypot(x,z))/.32));sm.position.y=.008;
         group.position.set(x,floor,z);group.rotation.y=orient;
       }
