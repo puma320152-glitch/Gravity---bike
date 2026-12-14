@@ -15246,15 +15246,66 @@ async function makeFour(model){
       }
     }
   }
+  // Keep the sole parallel to the floor independently of the shin rotation.
+  function clubBoot(D,side,angle,yaw){
+    const b=D.b['foot_'+side];
+    b.parent.getWorldQuaternion(_q1);
+    _q2.setFromAxisAngle(_Z,angle).multiply(new THREE.Quaternion().setFromAxisAngle(UPV,yaw)).multiply(D.bindFeet[side]);
+    b.quaternion.copy(_q1.invert().multiply(_q2));b.updateMatrixWorld(true)
+  }
+  function clubStand(D,hip,head,hands,feet,task=''){
+    const V=THREE.Vector3,u=new V(0,1,0);
+    restDriver(D);D.wrap.scale.setScalar(1);D.wrap.quaternion.identity();
+    D.wrap.position.copy(hip).sub(D.H0);D.wrap.updateMatrixWorld(true);
+    const d=head.clone().sub(hip).normalize();
+    daim(D,'hips',u.clone().lerp(d,.24));daim(D,'spine',d);daim(D,'chest',u.clone().lerp(d,.83));
+    daim(D,'neck',u.clone().lerp(d,.58));daim(D,'head',u.clone().lerp(d,.29));
+    for(let i=0;i<2;i++){
+      const s=DSIDE[i],side=i?1:-1,leg='thigh_'+s,shin='shin_'+s,arm='upperarm_'+s,fore='forearm_'+s;
+      const P=dpos(D,leg),[K,F]=twoBone(P,feet[i],D.len[leg],D.len[shin],new V(1,.03,side*.12));
+      daim(D,leg,K.clone().sub(P));daim(D,shin,F.clone().sub(K));
+      clubBoot(D,s,0,-side*.105);
+      const A=dpos(D,arm),raised=hands[i].y>A.y-.32;
+      const pole=raised?new V(-.36,-1,side*.38):new V(-1,-.26,side*.17);
+      const [E,W]=twoBone(A,hands[i],D.len[arm],D.len[fore],pole);
+      daim(D,arm,E.clone().sub(A));daim(D,fore,W.clone().sub(E));
+      const dir=W.clone().sub(E).normalize().lerp(new V(.11,-1,0),raised?.26:.7);
+      if(task==='coffee'&&i)dir.set(.9,.26,-.1);
+      if(task==='map')dir.set(1,0,-side*.3);
+      daim(D,'hand_'+s,dir)
+    }
+    D.wrap.visible=true;D.wrap.updateMatrixWorld(true)
+  }
   function clubSeat(D,hip,k,tg,th){
     const V=THREE.Vector3,mono=tg.vid==='unicycle',bug=tg.vid==='buggy';
     const az=mono?th:tg.fwd?Math.atan2(tg.fwd.y,tg.fwd.x):th;
     const f=new V(Math.cos(az),Math.sin(az),0),u=new V(-f.y,f.x,0);
     const tilt=a=>u.clone().multiplyScalar(Math.cos(a)).addScaledVector(f,Math.sin(a));
     const lean=tg.noLean||!tg.live?0:leanStep(D);
-    const m=k*(mono?.69:bug?.86:.845);
+    const rideScale=k*(mono?.69:bug?.86:.845);
     const back=({moto140:-.118,moto175:-.097,moto220:-.077,trail:.066,yellow:-.042,naked:-.022,electric:-.035})[tg.vid]||0;
-    const seat=hip.clone().addScaledVector(f,(back+.047*lean)*k).addScaledVector(u,(mono?0:bug?-.051:.024)*m);
+    const seat=hip.clone().addScaledVector(f,(back+.047*lean)*k).addScaledVector(u,(mono?0:bug?-.051:.024)*rideScale);
+    // Board from the left. Reach the bars, load the near foot, clear the tail and settle.
+    const b=tg.board,boarding=b!==undefined;
+    const ease=(a,z)=>{const t=Math.max(0,Math.min(1,(b-a)/(z-a)));return t*t*(3-2*t)};
+    const transfer=boarding?ease(.24,.79):1,down=boarding?ease(.69,1):1,hold=boarding?ease(.02,.42):1;
+    const m=boarding?1+(rideScale-1)*ease(0,.88):rideScale;
+    const deck=tg.deck??-({moto140:.265,moto175:.254,moto220:.254,quad:.423}[tg.vid]||.268);
+    const sideGap=tg.four?.82:.465;
+    const local=(x,y,z)=>new V(x,y,z).applyAxisAngle(_Z,az).add(origin);
+    const origin=tg.axle||new V();
+    const x0=seat.dot(f)-origin.dot(f),y0=seat.dot(u)-origin.dot(u);
+    if(boarding){
+      const sy=deck+.898,high=Math.max(y0+.142,sy+.058);
+      const y=sy+(high-sy)*ease(.18,.57)+(y0-high)*down;
+      seat.copy(local(x0-.021*(1-transfer),y,-sideGap*(1-transfer)));
+      for(let i=0;i<2;i++){
+        const grip=tg.hands[i];if(!grip)continue;
+        const hang=local(x0+.061,sy-.126,-sideGap+(i?.209:-.209));
+        grip.lerp(hang,1-ease(i?.04:.0,i?.46:.375))
+      }
+    }
+
     D.wrap.scale.setScalar(m);D.wrap.rotation.set(0,0,az);
     D.wrap.position.copy(seat).sub(_rot.copy(D.H0).multiplyScalar(m).applyAxisAngle(_Z,az));
     D.wrap.updateMatrixWorld(true);
@@ -15265,13 +15316,14 @@ async function makeFour(model){
     const base=mono?.04:bug?.18:tg.sport?.81:tg.four?.36:Math.max(.28,Math.min(.85,.43+.94*(run-.51)-.68*(rise-.16)));
     let bow=Math.max(-.095,Math.min(1.12,base+.45*lean+(tg.noLean?0:speed*.095)-(tg.bow||0)));
     // Follow the outside grip in a turn. Aim the torso before extending either arm.
-    if(!mono&&!bug)for(let i=0;i<(tg.waving?1:2);i++){
+    if(!mono&&!bug&&!boarding)for(let i=0;i<(tg.waving?1:2);i++){
       const h=tg.hands?.[i];if(!h)continue;
       const d=h.clone().sub(seat).multiplyScalar(1/m),x=d.dot(f)-.008,y=d.dot(u)+.056;
       const z=d.z-(i?1:-1)*.148,r=.424,a=.522,L=Math.hypot(x,y);
       const cone=Math.acos(Math.max(-1,Math.min(1,(r*r+L*L+z*z-a*a)/(2*r*Math.max(.001,L)))));
       bow=Math.max(bow,Math.min(1.25,(Math.atan2(x,y)-cone)*1.18+.02))
     }
+    if(boarding)bow=.044+(bow-.044)*hold+.164*Math.sin(Math.PI*hold)+.128*Math.sin(Math.PI*transfer);
     daim(D,'hips',tilt(bow*.36));daim(D,'spine',tilt(bow*.94));daim(D,'chest',tilt(bow*1.12));
     daim(D,'neck',tilt(.44*bow));daim(D,'head',tilt(.15*bow-(tg.nod||0)));
     for(let i=0;i<2;i++){
@@ -15280,9 +15332,26 @@ async function makeFour(model){
       const T=raw?raw.clone().sub(new V(0,.06,0)).addScaledVector(u,.087*m).addScaledVector(f,-.045*m):seat.clone().addScaledVector(u,-.46*m);
       if(raw&&!tg.four)T.z+=out*.068;
       const pole=f.clone().addScaledVector(u,bug||mono?.84:.38);pole.z=out*(bug?.10:tg.four?.24:.32);
+      let liftBoot=0;
+      if(boarding){
+        const onPeg=ease(i?.635:.51,i?.946:.83);
+        const planted=local(x0+(i?.071:-.039),deck+.107,-sideGap+(i?.095:-.099));
+        if(i){
+          liftBoot=ease(.19,.50)*(1-ease(.6,.91));
+          planted.addScaledVector(f,-liftBoot*(tg.four?.56:.70));
+          planted.addScaledVector(u,(Math.max(y0+.215,deck+.996)-deck-.089)*liftBoot);
+          planted.z+=(sideGap+.33)*ease(.36,.69)
+        }else{
+          const up=ease(.14,.39);
+          planted.lerp(T,up);planted.addScaledVector(u,.06*Math.sin(Math.PI*up))
+        }
+        T.lerp(planted,1-onPeg);
+        if(i)T.addScaledVector(u,.136*Math.sin(Math.PI*onPeg));
+        if(i){const outTurn=ease(.08,.32)*(1-ease(.68,.93));pole.lerp(u.clone().multiplyScalar(.08).addScaledVector(f,.77).add(new V(0,0,1.42)),outTurn)}
+      }
       const [K,end]=twoBone(P,T,D.len[leg]*m,D.len[shin]*m,pole);
       daim(D,leg,K.clone().sub(P));daim(D,shin,end.clone().sub(K));
-      daim(D,foot,f.clone().addScaledVector(u,bug||mono?.13:-.26));
+      clubBoot(D,side,az+(bug||mono?.339:-.046)*down-.31*liftBoot,-out*(.064+.22*liftBoot));
     }
     if(tg.hands?.every(Boolean))alignGrips(D,tg,m,az);
     D.wrap.visible=true;D.wrap.updateMatrixWorld(true);
@@ -15330,9 +15399,9 @@ async function makeFour(model){
     root.traverse(o => { if (o.isSkinnedMesh) { o.frustumCulled = false; o.matrixAutoUpdate = true; o.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5); o.geometry.boundingBox = new THREE.Box3(new THREE.Vector3(-1e5, -1e5, -1e5), new THREE.Vector3(1e5, 1e5, 1e5)); } });   // v7.1: ни при каком боксе отсечения туловище не пропадает
     const torso = b.head.getWorldPosition(new THREE.Vector3()).distanceTo(H0);
     const dress=(modern?clubDress:dressRider)(root,b,driverId);dress(gearOn(driverId));
-    const bindHands={},bindPos={};
-    for(const s of DSIDE){bindHands[s]=b['hand_'+s].getWorldQuaternion(new THREE.Quaternion());for(const part of ['forearm_','hand_'])bindPos[part+s]=b[part+s].position.clone()}
-    return { modern, wrap, b, ax, len, rq, H0, t0, fm0, torso, id: driverId,helmet:b.head.children.find(o=>o.name.startsWith("TC Helmet ")),dress,bindHands,bindPos };
+    const bindHands={},bindFeet={},bindPos={};
+    for(const s of DSIDE){bindFeet[s]=b['foot_'+s].getWorldQuaternion(new THREE.Quaternion());bindHands[s]=b['hand_'+s].getWorldQuaternion(new THREE.Quaternion());for(const part of ['forearm_','hand_'])bindPos[part+s]=b[part+s].position.clone()}
+    return { modern, wrap, b, ax, len, rq, H0, t0, fm0, torso, id: driverId,helmet:b.head.children.find(o=>o.name.startsWith("TC Helmet ")),dress,bindFeet,bindHands,bindPos };
   }
   const _a = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), UPV = new THREE.Vector3(0, 1, 0);
   function daim(D, n, dir) { const b = D.b[n]; b.updateWorldMatrix(true, false); b.getWorldQuaternion(_q1); _c.copy(D.ax[n]).applyQuaternion(_q1);
@@ -15343,7 +15412,8 @@ async function makeFour(model){
     return [P.clone().addScaledVector(u, a).addScaledVector(pv, h), P.clone().addScaledVector(u, D)]; }
   // hip, head — Vector3 (мир или локальное пространство родителя wrap); hands/feet — [левая(z−), правая(z+)]; knees — необязательные подсказки
   function poseDriver(D, hip, head, hands, feet, knees, ks) {
-    const k = D.modern?1:(ks || 1); for (const n of DNAMES) D.b[n].quaternion.copy(D.rq[n]);
+    if(D.modern)return clubStand(D,hip,head,hands,feet);
+    const k = ks || 1; for (const n of DNAMES) D.b[n].quaternion.copy(D.rq[n]);
     D.wrap.scale.setScalar(k); D.wrap.quaternion.identity(); D.wrap.position.copy(hip).addScaledVector(D.H0, -k); D.wrap.updateMatrixWorld(true);
     const d = head.clone().sub(hip); if (d.length() < 1e-3) d.set(0.3, 0.9, 0); d.normalize();
     daim(D, 'hips', new THREE.Vector3().lerpVectors(UPV, d, 0.5)); daim(D, 'spine', d); daim(D, 'chest', d);
@@ -15383,9 +15453,13 @@ async function makeFour(model){
     for(let i=0;i<2;i++){
       const side=DSIDE[i],upper='upperarm_'+side,fore='forearm_'+side,hand='hand_'+side;
       const P=dpos(D,upper),T=wrists[i],a=D.len[upper]*k,b=D.len[fore]*k;
-      if(i&&tg.waving&&P.distanceTo(T)>(a+b)*.994)T.sub(P).setLength((a+b)*.994).add(P);
+      if((i&&tg.waving||tg.board!==undefined)&&P.distanceTo(T)>(a+b)*.994)T.sub(P).setLength((a+b)*.994).add(P);
       const reach=Math.max(1,P.distanceTo(T)/((a+b)*.992));
       const pole=new THREE.Vector3(-.38,-.67,(i?1:-1)*(D.modern?.50:1)).applyAxisAngle(_Z,az);
+      if(tg.board!==undefined&&tg.board<.31){
+        const t=tg.board/.31;
+        pole.lerp(new THREE.Vector3(-1,-.26,i?.17:-.17).applyAxisAngle(_Z,az),1-t*t*(3-2*t))
+      }
       const [elbow]=twoBone(P,T,a*reach,b*reach,pole);
       daim(D,upper,elbow.clone().sub(P));
       D.b[fore].position.copy(D.b[upper].worldToLocal(elbow.clone()));
@@ -15434,7 +15508,11 @@ async function makeFour(model){
   function placeRider(D, hip, lean, k, tg) {
     if (!D) return; const ok = hip && isFinite(hip.x) && isFinite(hip.y) && isFinite(hip.z) && isFinite(lean) && isFinite(k) && k > 0.2;
     if (!ok) { D.badIn = (D.badIn || 0) + 1; if (D.good) { D.wrap.visible = true; } return; }
-    restDriver(D); hip=crewAction(D,hip,k,tg);const th = Math.max(-1.3, Math.min(1.3, lean));
+    restDriver(D);
+    const board=D.modern&&tg?.live&&tg.sit&&!tg.guest&&tg.vid!=='buggy'&&window.tcArrival>0&&!softMotion?.matches;
+    if(board)tg.board=1-window.tcArrival;
+    else if(!tg?.guest)hip=crewAction(D,hip,k,tg);
+    const th = Math.max(-1.3, Math.min(1.3, lean));
     if(D.modern&&tg)return clubSeat(D,hip,k,tg,th);
     { const hs = SIT.hipScale || 1, ih = 1 / hs; D.b.hips.scale.setScalar(hs); for (const n of ['spine', 'thigh_L', 'thigh_R']) D.b[n].scale.setScalar(ih); }   // v8: таз уже (меш был слишком объёмный), ноги и спина прежнего размера
     if (tg && tg.fwd && tg.sit) { hip = hip.clone().addScaledVector(tg.fwd, (tg.four?0:-(tg.vid==='trail'?-.123:tg.vid==='electric'||tg.vid==='naked'?.038:tg.sport?.094:.21) + SIT.hipLean * (D.ls || 0)) * k); }   // v8
@@ -16695,7 +16773,7 @@ function drawFour(c){
         if (P && (P.rider || P.masses) && gameDrv && !heroFactory) { const o = M3[want(id)], M = c.M; if (o && o.root.visible !== false) { o.root.updateMatrixWorld(true); const n = o.nodes;
           const RH = P.rider ? P.rider.hips : P.masses[4], RHd = P.rider ? P.rider.head : P.masses[5]; let hip = V(RH, M), head = V(RHd, M); const ph = hip.clone();
           if (n.hips && (useEV || use140 || use175 || use220)) { hip = wpos(n.hips); head = hip.clone().add(V(RHd, M).sub(ph)); }
-          const tg = rideTargets(n, id); tg.sit = true;tg.live=true;tg.four=four;tg.noLean=id==='buggy'; tg.sport=id==='yellow';tg.f=1; tg.fwd = new THREE.Vector3(1, 0, 0).applyQuaternion(o.root.getWorldQuaternion(new THREE.Quaternion())); tg.fwd.z = 0; tg.fwd.normalize(); window.__gdDrv = gameDrv;
+          const tg = rideTargets(n, id); tg.sit = true;tg.live=true;if(window.tcArrival)tg.axle=wpos(o.root);tg.four=four;tg.noLean=id==='buggy'; tg.sport=id==='yellow';tg.f=1; tg.fwd = new THREE.Vector3(1, 0, 0).applyQuaternion(o.root.getWorldQuaternion(new THREE.Quaternion())); tg.fwd.z = 0; tg.fwd.normalize(); window.__gdDrv = gameDrv;
           try { placeRider(gameDrv, hip, four?o.root.rotation.z:leanOf(gameDrv, hip, head), SEAT[id].k, tg); } catch (e) { window.__drvErr = String(e.stack || e); } } }
         if (P) { const s = P.masses[4]; lastMount = { x: s.x * c.M, y: -s.y * c.M, z: 0, angle: -P.body.angle }; }
         return heroCall(c, P);

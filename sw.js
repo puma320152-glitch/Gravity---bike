@@ -4,7 +4,7 @@ const VERSION = 'v9_5_5-endless-20261213';
 const CACHE = 'gravity-bike-3d7-' + VERSION;
 // v7_6: models-core.bin (≈2 МБ) — в предзагрузке; полный models.bin (11 МБ) докачивается позже и кэшируется при первом запросе. v7_5: гараж с прокачкой. v7_3: игра разбита на game.js и models.bin — все файлы в списке, чтобы работали без сети.
 // Все пути относительные — работает и в подпапке GitHub Pages
-const SHELL = 'tilt-crest-shell-1044pit';
+const SHELL = 'tilt-crest-shell-1045flow';
 const core = ['./','./index.html','./game.js','./campaign-roads-v1.js','./atv.dat','./buggy.dat'];
 const ASSETS = [
   './',
@@ -23,7 +23,7 @@ const ASSETS = [
   ...[0,1,2,3].map(i => './first-gas/bank' + i + '.webp'),
   './models-core.bin',
   ...['Alice','Riley','Zoe','Suzanne'].map(n=>'./race-models/'+n+'43.glb'),
-  './world/garage43.js',
+  './world/garage45.js',
   './living/roster.jpg',
   // v9.1: 3D-деревья (Quaternius, CC0)
   ...['CommonTree_3', 'CommonTree_5', 'Pine_2', 'Pine_4', 'Bush_Common'].flatMap((n) => ['./nature/' + n + '.gltf', './nature/' + n + '.bin']),
@@ -40,13 +40,13 @@ self.addEventListener('install', e=>{
    return r;
   };
   const moduleName='./campaign-roads-v1.js';
-  const [page,module,game,quad,buggy]=await Promise.all([get('./index.html'),get(moduleName+'?v=1044pit'),get('./game.js?v=1044pit'),get('./atv.dat'),get('./buggy.dat')]);
-  if(!(await page.clone().text()).includes('1044pit')||!(await game.clone().text()).includes('const pitIcons=')||!(await module.clone().text()).includes('function makeCabin(id)'))throw Error('Waiting for highway tour');
+  const [page,module,game,quad,buggy]=await Promise.all([get('./index.html'),get(moduleName+'?v=1045flow'),get('./game.js?v=1045flow'),get('./atv.dat'),get('./buggy.dat')]);
+  if(!(await page.clone().text()).includes('1045flow')||!(await game.clone().text()).includes('function clubStand(')||!(await module.clone().text()).includes('function makeCabin(id)'))throw Error('Waiting for highway tour');
   await Promise.all([cache.put('./game.js',game),cache.put('./atv.dat',quad),cache.put('./buggy.dat',buggy)]);
   if(!(await page.clone().text()).includes('campaign-roads-v1.js')||!/javascript/i.test(module.headers.get('Content-Type')||''))throw Error('Incomplete rollout');
   await cache.put(moduleName,module);
-  const world=await get('./world/index.html?v=1044pit');
-  if(!(await world.clone().text()).includes('ride37.js?v=1044pit'))throw Error('World page is not current');
+  const world=await get('./world/index.html?v=1045flow');
+  if(!(await world.clone().text()).includes('ride45.js?v=1045flow'))throw Error('World page is not current');
   await cache.put('./world/index.html',world);
   await Promise.all(ASSETS.filter(f=>!core.includes(f)).map(async f=>{
     if(!await assets.match(f))await assets.add(new Request(f,{cache:'reload'})).catch(()=>{});
@@ -77,11 +77,11 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(caches.open(SHELL).then(async cache=>(await cache.match('./world/index.html'))||fetch(req)));
     return;
   }
-  if(path==='world/ride37.js'){
+  if(path==='world/ride45.js'){
     e.respondWith(caches.open(SHELL).then(async cache=>{
-      const hit=await cache.match('./world/ride37.js');if(hit)return hit;
-      const r=await fetch(new Request('./world/ride37.js?v=1044pit',{cache:'reload'}));
-      if(r.ok)await cache.put('./world/ride37.js',r.clone()).catch(()=>{});
+      const hit=await cache.match('./world/ride45.js');if(hit)return hit;
+      const r=await fetch(new Request('./world/ride45.js?v=1045flow',{cache:'reload'}));
+      if(r.ok)await cache.put('./world/ride45.js',r.clone()).catch(()=>{});
       return r;
     }));
     return;
