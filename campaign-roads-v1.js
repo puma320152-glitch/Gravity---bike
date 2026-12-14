@@ -1362,12 +1362,13 @@ function deckCity(T,p,first,last){
    const f=t.feature,g=t.gate,m=t.center;
    const railColor=f===4?0x0069d3:f===2?0xff4381:f===7?0x00fff4:f===5?0xffb11f:hue;
    function pathLine(branch){
+     const risk=f===2&&branch===(t.to>=t.from?-1:1);
      const end=t.last?p.finish:t.a;
      for(let l=a;l<end;l+=1){
        const n=Math.min(l+1,end),z=window.tcRoofLine(t,l,branch),r=window.tcRoofLine(t,n,branch);
        for(let dir of [-1,1]){
-         const off=dir*(t.crane?2.16:1.92);
-         q([l,y+.033,z+off-.119],[n,y+.033,r+off-.119],[n,y+.033,r+off+.119],[l,y+.033,z+off+.119],railColor);
+         const off=dir*(risk?1.08:t.crane?2.16:1.92);
+         q([l,y+.033,z+off-.119],[n,y+.033,r+off-.119],[n,y+.033,r+off+.119],[l,y+.033,z+off+.119],risk?0xffbd27:f===2?0x32ffc3:railColor);
          if((l-a)%4===0)q([l,y+.037,z+off-.058],[n,y+.037,r+off-.058],[n,y+.037,r+off+.058],[l,y+.037,z+off+.058],0xf9ffef)
        }
        if((l-a)%5===2&&l+1<end){
@@ -1442,7 +1443,7 @@ function deckCity(T,p,first,last){
    if(!t.last){
      const targets=f===2?[-1,1]:[1];
      for(let branch of targets){
-       const aim=window.tcRoofLine(t,g,branch);
+       const aim=window.tcRoofLine(t,g,branch),risk=f===2&&branch===(t.to>=t.from?-1:1);
        if(f===3){
          for(let s of [-1,1]){
           const z=m+s*6.7;
@@ -1453,14 +1454,14 @@ function deckCity(T,p,first,last){
          box(g-.24,y+4.76,m-6.8,.46,.09,13.6,0x52fff9);
        }else{
          for(let s of [-1,1]){
-           const z=aim+s*1.96;
+           const z=aim+s*(risk?1.08:1.96);
            box(g-.08,y,z-.09,.16,f===1?3.78:1.48,.18,dark);
-           box(g-.12,y+.36,z-.12,.24,f===1?3.45:1.16,.24,f===6?0xf7ff32:0x56fddb)
+           box(g-.12,y+.36,z-.12,.24,f===1?3.45:1.16,.24,risk?0xffbb22:f===6?0xf7ff32:0x56fddb)
          }
          if(f===1)box(g-.11,y+3.76,aim-2.04,.23,.14,4.1,0xbffaff);
          for(let j=0;j<16;j++){
            const circle=(k,r)=>[g,y+1.92+Math.sin(k*Math.PI/8)*r,aim+Math.cos(k*Math.PI/8)*r];
-           q(circle(j,.39),circle(j+1,.39),circle(j+1,.31),circle(j,.31),0xffc636)
+           q(circle(j,.39),circle(j+1,.39),circle(j+1,.31),circle(j,.31),f===2&&!risk?0x56fddb:0xffc636)
          }
        }
      }
@@ -1562,10 +1563,10 @@ function roofRun(plan){
    const dist=aim-d.z;let text;
    const a=Math.abs(dist)<(approach?t.half-.62:1.12)?'◆':dist<0?'◀':'▶';
    const tip=['ТРАМПЛИН','СТЕКЛО','ОБЪЕЗД','РАЗРЯД','ЛЁД','КРАН','СВЯЗКА','ЛУЖА',t.side>0?'ВЕТЕР →':'ВЕТЕР ←'][t.feature];
-   if(x>=t.edge-.25)text='В ПОЛЁТЕ';
-   else if(!started)text='◀  РУЛИ СТРЕЛКАМИ  ▶';
+   if(x>=t.edge-.25)text=d.risk?'ПРИЗЕМЛИСЬ  +12':'В ПОЛЁТЕ';
+   else if(!started&&plan.index===0)text='◀  РУЛИ СТРЕЛКАМИ  ▶';
    else if(t.skyJump&&approach)text=a+'  ДАЛЬНИЙ ПРЫЖОК  '+Math.ceil(t.edge-x)+' м';
-   else if(fork)text='◀  ОБЪЕЗД  ▶';
+   else if(fork)text=t.to>=t.from?'◀ ЗОЛОТО +12    ОБЪЕЗД ▶':'◀ ОБЪЕЗД    ЗОЛОТО +12 ▶';
    else if(!approach&&t.feature===3)text='ОБОЙДИ ЛУЧИ';
    else text=a+'  '+(approach&&t.feature!==4&&t.feature!==5&&t.feature!==6?'ТРАМПЛИН':tip)+'  '+Math.max(0,Math.ceil((approach?t.edge:t.gate)-x))+' м';
    ctx.save();ctx.setTransform(DPR,0,0,DPR,0,0);

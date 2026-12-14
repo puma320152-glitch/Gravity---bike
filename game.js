@@ -6150,7 +6150,17 @@ function roofDrive(p,x,v,ground,axis,dt,time,reset=false){
  if(reset||!d||Math.abs(d.last-x)>2||time+.02<d.time){
    d=p.drive={z:roofLine(t,x),vz:0,last:x,time,seen:new Set(),streak:0,penalty:0,airLock:0};
  }
- d.time=time;d.tile=t;d.hit='';d.prize=0;d.penalty=Math.max(0,d.penalty-dt);
+ d.time=time;d.tile=t;d.hit='';d.prize=0;d.bonus=0;
+ if(d.risk&&t.i>d.risk.i&&x>t.start+1.2){
+   d.stable=ground?(d.stable||0)+dt:0;
+   if(d.stable>=.12){
+     p.claimed??=new Set();
+     const key='risk'+d.risk.i;
+     if(!p.claimed.has(key)){d.bonus=12;p.claimed.add(key)}
+     d.risk=null;d.stable=0
+   }
+ }
+ d.penalty=Math.max(0,d.penalty-dt);
  const f=t.feature,deck=!t.last&&x>=t.a-.65&&x<t.next;
  const drift=f===4?.27:f===7?.19:.115;
  const wind=f===8&&x>t.start+6&&x<t.a?t.side*1.08:0;
@@ -6172,10 +6182,13 @@ function roofDrive(p,x,v,ground,axis,dt,time,reset=false){
      d.seen.add(t.i);
      const offset=d.z-t.center,r=Math.abs(offset);
      const error=Math.abs(d.z-roofLine(t,t.gate));
+     const gold=t.to>=t.from?-1:1;
+     const risk=f===2&&Math.abs(d.z-roofLine(t,t.gate,gold))<1.04;
+     if(risk){d.risk=t;d.stable=0}
      const zap=f===3&&Math.abs(offset-roofPulse(t,time))<2.25;
      const penalty=zap||f===2&&r<3.4||f===7&&Math.abs(offset+t.side*1.9)<3.25;
      if(penalty){d.penalty=.68;d.streak=0}
-     else if(f===2?Math.abs(r-5.45)<1.88:f===3?true:error<(f===1?1.78:1.26)){
+     else if(f===2?risk||Math.abs(d.z-roofLine(t,t.gate,-gold))<1.92:f===3?true:error<(f===1?1.78:1.26)){
        d.prize=f===1?7:f===6&&t.pair?10:f===5?6:4;
        p.claimed??=new Set();if(p.claimed.has(t.i))d.prize=0;else p.claimed.add(t.i);
        d.streak++
@@ -6203,6 +6216,7 @@ function gdStep(inp) {                                // вызывается к
     const grounded=wheelGround[0]||wheelGround[1];
     const d=roofDrive(roofPlan,x,bike.vx/PX_PER_M,grounded,axis,DT,raceTime);
     if(d.hit)gdSim.setCrash(d.hit);
+    if(d.bonus)window.gdFeatures?.emitTrick({type:'roofrisk',value:d.bonus,mult:1});
     if(d.prize)window.gdFeatures?.emitTrick({type:'roofgate',value:d.prize,mult:1});
     if(d.penalty>.68-DT)window.gdFeatures?.popup('Потеря скорости');
     if(grounded)d.airLock=axis;
@@ -8798,7 +8812,7 @@ html.gd-pt .gdf-crashbar{top:calc(112px + var(--sat,0px))}
   }
   function respawn() {
     const r = F.run; if (!r.cp) return fullRestart();
-    r.respawns++;
+    r.respawns++; r.roofCombo=null;
     let ok = false;
     if (r.cpSaved && typeof window.restoreCheckpoint === 'function') { try { window.restoreCheckpoint(); ok = true; } catch (e) { ok = false; } }
     try { if (window.gdObjects) gdObjects.reset(); } catch (e) {}   // v6: обрушенный мост и сдвинутые объекты — на место
@@ -8814,18 +8828,26 @@ html.gd-pt .gdf-crashbar{top:calc(112px + var(--sat,0px))}
   function hideCrashBar() { crashBar.style.display = 'none'; }
 
   // ======================= 4. ТРЮКИ =======================
-  const TRICK_NAMES = { roofgate:'Точная линия',rocksolid:"Рок-солид",scissor:"Ножницы",hart:"Харт-атак",cliff:"Клиффхэнгер",shaolin:"Шаолинь",indian:"Индиан-эйр", nohands:'Без рук', nofeet:'Без ног', superman:'Супермен', backflip: 'Сальто назад', frontflip: 'Сальто вперёд', flip: 'Сальто', air: 'Полёт', bigair: 'Полёт', wheelie: 'Вилли', stoppie: 'Стоппи', landing: 'Чистое приземление', combo: 'Комбо' };
+  const TRICK_NAMES = { roofrisk:'Золотой маршрут',roofgate:'Точная линия',rocksolid:"Рок-солид",scissor:"Ножницы",hart:"Харт-атак",cliff:"Клиффхэнгер",shaolin:"Шаолинь",indian:"Индиан-эйр", nohands:'Без рук', nofeet:'Без ног', superman:'Супермен', backflip: 'Сальто назад', frontflip: 'Сальто вперёд', flip: 'Сальто', air: 'Полёт', bigair: 'Полёт', wheelie: 'Вилли', stoppie: 'Стоппи', landing: 'Чистое приземление', combo: 'Комбо' };
   // Семантика комбо (согласовано с детектором gd.js): цепочку продлевают только отдельные трюки —
   // backflip / frontflip / wheelie / stoppie / bigair (и air встроенного детектора). Вилли/стоппи детектор объявляет ОДИН раз,
   // когда они закончились. 'landing' очки даёт, но цепочку не продлевает. Служебное событие 'combo' — не трюк: игнорируется.
   const CHAIN_TYPES = new Set(['nohands','nofeet','superman','rocksolid','scissor','hart','cliff','shaolin','indian','backflip', 'frontflip', 'flip', 'air', 'bigair', 'wheelie', 'stoppie']);
-  const SCORED_TYPES = new Set([...CHAIN_TYPES, 'landing','roofgate']);
+  const SCORED_TYPES = new Set([...CHAIN_TYPES, 'landing','roofgate','roofrisk']);
   let tricksSrc = null, stub = null;
   function trickLabel(ev, pts) {
     const name = TRICK_NAMES[ev.type] || ev.type, v = +ev.value || 0;
     if (ev.type === 'wheelie' || ev.type === 'stoppie') return `${name} ${v.toFixed(1)} с` + (pts > 0 ? ` +${pts}` : '');
     if ((ev.type === 'backflip' || ev.type === 'frontflip') && v >= 1 && v < 10) return `${name}${v > 1 ? ' x' + (Math.round(v * 10) / 10) : ''}` + (pts > 0 ? ` +${pts}` : '');   // v6.1 (V6-6): округление (x1.8, а не x1.7999999999999998)
     return `${name} +${pts}`;
+  }
+  function deckCombo(run,type){
+    if(!['nohands','nofeet','superman','rocksolid','scissor','hart','cliff','shaolin','indian'].includes(type))return 0;
+    const line=run.roofCombo??=[];
+    if(line.includes(type))line.length=0;
+    line.push(type);
+    if(line.length<3)return 0;
+    line.length=0;return 25
   }
   function onTrick(ev) {
     if (!ev || g.mode() !== 'play' || !SCORED_TYPES.has(ev.type)) return;   // 'combo' и неизвестные типы — пропуск
@@ -8837,14 +8859,16 @@ html.gd-pt .gdf-crashbar{top:calc(112px + var(--sat,0px))}
       r.combo = (t - r.comboT < 3) ? r.combo + 1 : 1; r.comboT = t;
     }
     const mult = typeof ev.mult === 'number' ? Math.max(1, Math.min(5, ev.mult)) : Math.max(1, Math.min(5, r.combo));
-    const pts = val * mult; r.score += pts; r.tricksSeen++;
+    const variety=LEVELS[lvl]?.highway?.roofOnly?deckCombo(r,ev.type):0;
+    const pts = val * mult; r.score += pts+variety; r.tricksSeen++;
+    if(variety)popup('Три разных трюка +25');
     if(['wheelie','nohands','nofeet','superman','rocksolid','scissor','hart','cliff','shaolin','indian'].includes(ev.type))window.tcRoads?.fmxCredit(pts);
     if (ev.type === 'wheelie' || ev.type === 'stoppie') {   // завершаем живой попап «Вилли 2.3 с» этим же элементом
       const lp = pops.find(x => x.key === 'live:' + ev.type); if (lp) { lp.live = false; }
       popup(trickLabel(ev, pts), null, 'live:' + ev.type);
     } else if (pts > 0 || ev.type !== 'landing') popup(trickLabel(ev, pts));   // v5.1: без «Чистое приземление +0»
     // комбо — только в одном бейдже сверху (chip «Очки N xK»), отдельных попапов «Комбо xK» больше нет
-    emit('trick', { type: ev.type, value: val, points: pts, combo: r.combo, score: r.score });
+    emit('trick', { type: ev.type, value: val, points: pts+variety, combo: r.combo, score: r.score });
   }
   // живой попап во время вилли/стоппи: один элемент, обновляется на месте («Вилли 2.3 с»)
   function liveBalance() {
@@ -9382,7 +9406,7 @@ function tcWorldPass(){
       if (F.kind === 'endless') parts.push(`${Math.floor(g.distance())} м · рекорд ${LS.get('endless:best', 0)} м`);
       if (F.kind === 'extra') parts.push(LEVELS[lvl].training?'Тренировка':'Секретная трасса');
       if (F.kind === 'daily') parts.push('Трасса дня');
-      if(LEVELS[lvl]?.highway?.roofOnly){const roof=LEVELS[lvl].highway,n=roof.kickers.filter(k=>bike.x/PX_PER_M>=k.next).length;parts.push('Крыши '+(n+1)+' / '+roof.tiles.length+(r.score?' · '+r.score+' очк.':''))}else if(window.tcRoads?.stats){const q=window.tcRoads.stats,p=window.tcRoads.arcadePlan||{},d=p.season===5?bike.x/PX_PER_M-p.A:0;const points=LEVELS[lvl]?.highway?q.score:r.score;if(p.season!==5||d>=0&&d<=p.N)parts.push('Обгоны '+q.passes+' · '+points+' очк.');else if(points)parts.push('Очки '+points)}else if (F.kind!=='arcade' && r.score > 0) parts.push(`Очки ${r.score}` + (r.combo > 1 ? ` x${r.combo}` : ''));
+      if(LEVELS[lvl]?.highway?.roofOnly){const roof=LEVELS[lvl].highway,n=roof.kickers.filter(k=>bike.x/PX_PER_M>=k.next).length;parts.push('Крыши '+(n+1)+' / '+roof.tiles.length+(r.roofCombo?.length?' · FMX '+r.roofCombo.length+'/3':'')+(r.score?' · '+r.score+' очк.':''))}else if(window.tcRoads?.stats){const q=window.tcRoads.stats,p=window.tcRoads.arcadePlan||{},d=p.season===5?bike.x/PX_PER_M-p.A:0;const points=LEVELS[lvl]?.highway?q.score:r.score;if(p.season!==5||d>=0&&d<=p.N)parts.push('Обгоны '+q.passes+' · '+points+' очк.');else if(points)parts.push('Очки '+points)}else if (F.kind!=='arcade' && r.score > 0) parts.push(`Очки ${r.score}` + (r.combo > 1 ? ` x${r.combo}` : ''));
       chipTxt = parts.join(' · ');
     } else if (m === 'menu' && !mainHome.active && F.kind === 'timeattack') chipTxt = 'Режим «На время»: цель — золото';
     if (chip._t !== chipTxt) { chip.lastChild.textContent = chipTxt; if (chip._t && chipTxt) { chip.classList.remove('bump'); void chip.offsetWidth; chip.classList.add('bump'); } chip._t = chipTxt; }
