@@ -4,7 +4,7 @@ const VERSION = 'v9_5_5-endless-20261213';
 const CACHE = 'gravity-bike-3d7-' + VERSION;
 // v7_6: models-core.bin (≈2 МБ) — в предзагрузке; полный models.bin (11 МБ) докачивается позже и кэшируется при первом запросе. v7_5: гараж с прокачкой. v7_3: игра разбита на game.js и models.bin — все файлы в списке, чтобы работали без сети.
 // Все пути относительные — работает и в подпапке GitHub Pages
-const SHELL = 'tilt-crest-shell-1032world';
+const SHELL = 'tilt-crest-shell-1033shore';
 const core = ['./','./index.html','./game.js','./campaign-roads-v1.js','./atv.dat','./buggy.dat'];
 const ASSETS = [
   './',
@@ -39,13 +39,13 @@ self.addEventListener('install', e=>{
    return r;
   };
   const moduleName='./campaign-roads-v1.js';
-  const [page,module,game,quad,buggy]=await Promise.all([get('./index.html'),get(moduleName+'?v=1032world'),get('./game.js?v=1032world'),get('./atv.dat'),get('./buggy.dat')]);
-  if(!(await page.clone().text()).includes('1032world')||!(await game.clone().text()).includes('function tcWorldPass()')||!(await module.clone().text()).includes('function makeCabin(id)'))throw Error('Waiting for highway tour');
+  const [page,module,game,quad,buggy]=await Promise.all([get('./index.html'),get(moduleName+'?v=1033shore'),get('./game.js?v=1033shore'),get('./atv.dat'),get('./buggy.dat')]);
+  if(!(await page.clone().text()).includes('1033shore')||!(await game.clone().text()).includes('function tcWorldPass()')||!(await module.clone().text()).includes('function makeCabin(id)'))throw Error('Waiting for highway tour');
   await Promise.all([cache.put('./game.js',game),cache.put('./atv.dat',quad),cache.put('./buggy.dat',buggy)]);
   if(!(await page.clone().text()).includes('campaign-roads-v1.js')||!/javascript/i.test(module.headers.get('Content-Type')||''))throw Error('Incomplete rollout');
   await cache.put(moduleName,module);
-  const world=await get('./world/index.html?v=1032world');
-  if(!(await world.clone().text()).includes('ride32.js'))throw Error('World page is not current');
+  const world=await get('./world/index.html?v=1033shore');
+  if(!(await world.clone().text()).includes('ride32.js?v=1033shore'))throw Error('World page is not current');
   await cache.put('./world/index.html',world);
   await Promise.all(ASSETS.filter(f=>!core.includes(f)).map(async f=>{
     if(!await assets.match(f))await assets.add(new Request(f,{cache:'reload'})).catch(()=>{});
@@ -74,6 +74,15 @@ self.addEventListener('fetch', (e) => {
   const path = url.pathname.slice(base.length);
   if(path==='world/'||path==='world/index.html'){
     e.respondWith(caches.open(SHELL).then(async cache=>(await cache.match('./world/index.html'))||fetch(req)));
+    return;
+  }
+  if(path==='world/ride32.js'){
+    e.respondWith(caches.open(SHELL).then(async cache=>{
+      const hit=await cache.match('./world/ride32.js');if(hit)return hit;
+      const r=await fetch(new Request('./world/ride32.js?v=1033shore',{cache:'reload'}));
+      if(r.ok)await cache.put('./world/ride32.js',r.clone()).catch(()=>{});
+      return r;
+    }));
     return;
   }
   if (path.startsWith('first-gas-test/') || (req.mode==='navigate' && path && path!=='index.html')) return;

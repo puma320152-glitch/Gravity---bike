@@ -333,7 +333,7 @@ function tile(a,b){
  let id=(Math.imul(a,145341)+Math.imul(b,753021)+971)|0;
  const rand=()=>((id=(Math.imul(id,1664525)+1013904223)|0)>>>0)/4294967296;
  for(let j=0;j<=16;j++)for(let i=0;i<=16;i++){
-  const x=a*96+i*6,z=b*96+j*6,r=nearest(x,z),y=land(x,z,r)-.31-.75*(1-soft((r.dist-9)/7));
+  const x=a*96+i*6,z=b*96+j*6,r=nearest(x,z),y=land(x,z,r)-.31-.75*(1-soft((r.dist-9)/7))*(1-soft(((r.water??-1)+.22)/.26));
   t.vertex({x,y,z},0,r.water??-1,0,0);if(i<16&&j<16){const k=i+j*17;t.i.push(k,k+17,k+1,k+1,k+17,k+18)}
  }
  for(let i=0;i<10;i++){
