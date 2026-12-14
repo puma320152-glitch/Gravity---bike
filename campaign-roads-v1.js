@@ -1528,13 +1528,15 @@ function roofRun(plan){
  let grade=0;
  let follow=0,focus=0,tilt=0,lastX=-1e3;
  const release=o=>{if(!o)return;city.remove(o);o.traverse(n=>{n.geometry?.dispose();n.material?.dispose()})};
- const clean=()=>{release(frame);release(sky);release(blocks);roofViews.get(plan)?.dispose();roofViews.delete(plan)};
+ const clean=()=>{release(frame);release(sky);release(blocks);release(shade);roofViews.get(plan)?.dispose();roofViews.delete(plan)};
  const task=Promise.all([roofMaterials(T,plan),cityPackStage(T,plan,blocks)]).then(()=>{
    if(closed){clean();return}
    sky=roofSky(T,plan);sky.renderOrder=-3200;
    city.add(sky);ready=true
  }).catch(err=>{console.error('Roof materials',err);ready=true});
  // A single dynamic obstacle for the current roof, shared across camera views.
+ const shade=new T.Mesh(new T.CircleGeometry(1,24),new T.MeshBasicMaterial({color:0x080d16,transparent:true,depthWrite:false,side:T.DoubleSide}));
+ shade.scale.set(1.14,.36,1);city.add(shade);
  const barrier=new T.Group();city.add(barrier);
  const pillar=new T.BoxGeometry(1,1,1),electric=new T.MeshBasicMaterial({color:0xff3628,transparent:true,opacity:.69}),amber=new T.MeshBasicMaterial({color:0xffbb32,transparent:true,opacity:.7});
  for(let i=0;i<9;i++){
@@ -1585,10 +1587,11 @@ function roofRun(plan){
    else if(fork)text=t.to>=t.from?'◀ ЗОЛОТО +12    ОБЪЕЗД ▶':'◀ ОБЪЕЗД    ЗОЛОТО +12 ▶';
    else if(!approach&&t.feature===3)text='ОБОЙДИ ЛУЧИ';
    else text=a+'  '+(approach&&t.feature!==4&&t.feature!==5&&t.feature!==6?'ТРАМПЛИН':tip)+'  '+Math.max(0,Math.ceil((approach?t.edge:t.gate)-x))+' м';
-   if(approach&&started&&x<t.edge){
+   if(approach&&started){
      const dy=Math.round(t.site.dy),next=t.after.angle;
-     const bend=Math.abs(next)<.49?'':next<0?'  ↰':'  ↱';
-     if(Math.abs(dy)>=3||bend)text+='  ·  '+(Math.abs(dy)>=3?(dy>0?'↑ ':'↓ ')+Math.abs(dy)+' м':'')+bend;
+     const bend=Math.abs(next)>=.49;
+     if(x<t.edge&&Math.abs(dy)>=3)text+='  ·  '+(dy>0?'↑ ':'↓ ')+Math.abs(dy)+' м';
+     if(x>=t.edge&&bend&&!d.risk)text='ПОСЛЕ ПОСАДКИ '+(next<0?'◀':'▶');
    }
    ctx.save();ctx.setTransform(DPR,0,0,DPR,0,0);
    const h=Math.max(18,Math.min(H*.052,32)),cx=W*.5,cy=H*.147;
@@ -1628,7 +1631,20 @@ function roofRun(plan){
    const slope=Math.max(-.48,Math.min(.48,a.framePitch||0));
    turned=smooth(turned,.30*turn,8);
    view.aspect=a.camera.aspect;
-   const [X,Y,Z,bearing]=window.tcMetroPoint(tile,x,y,z);
+   const [X,Y,Z,azimuth]=window.tcMetroPoint(tile,x,y,z);
+   // In the approach look along the coasting direction. The marker should
+   // drift to the correct side even before the rider presses a steering pad.
+   const lane=tile.last?0:Math.min(1,Math.max(0,(x-tile.start)/(tile.a-tile.start)));
+   const slip=(tile.to-tile.from)*Math.sin(Math.PI*lane);
+   const bearing=azimuth-Math.max(-.26,Math.min(.26,slip*.024));
+   const shadowHeight=tile.last||x<tile.a?tile.y:tile.y+tile.h*((x-tile.a)/tile.w)**2;
+   shade.visible=side&&x<tile.edge-.06;
+   if(shade.visible){
+     const lift=Math.max(0,y-shadowHeight-.45);
+     shade.material.opacity=.44/(1+lift*1.7);
+     shade.position.set(X,tile.site.H+shadowHeight-tile.y+.055,Z);
+     shade.rotation.set(-Math.PI/2,-azimuth,0,'YXZ')
+   }
    let look=0;
    if(tile.after&&x>tile.a-5){
      const mix=Math.min(1,(x-tile.a+5)/(tile.w+4)),r=Math.max(0,(x-tile.edge)/(tile.next-tile.edge));

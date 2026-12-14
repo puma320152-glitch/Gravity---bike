@@ -14985,6 +14985,15 @@ function metroLayout(tiles,index){
    const angle=Math.atan2(A[0]*B[1]-A[1]*B[0],A[0]*B[0]+A[1]*B[1]);
    t.site={id,X:x*18,Z:z*18,H:metroHeight(id),w:w*18,d:d*18,extra,A,B,ri:reach(A),ro:reach(B),angle};
  }
+ // A mapped turn must ask for steering towards the exit. Preserve the
+ // original lateral travel, gate timing, wind, takeoff and landing widths.
+ let offset=0;
+ for(const t of tiles){
+   const delta=t.to-t.from;
+   const signed=Math.abs(t.site.angle)>.27?Math.sign(t.site.angle)*Math.abs(delta):delta;
+   t.from=offset;t.to=offset+signed;t.center=offset+signed*.5;
+   offset=t.to;
+ }
  for(const t of tiles)if(!t.last){
    const s=t.site,n=t.after=tiles[t.i+1].site;
    s.length=Math.hypot(n.X-s.X,n.Z-s.Z)-s.ro-n.ri;
