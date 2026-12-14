@@ -212,8 +212,8 @@ window.tcHelmet=(()=>{
    const aspect=args.camera.aspect;
    cam.aspect=aspect;cam.fov=2*Math.atan(Math.max(.435,.75/aspect))*180/Math.PI;cam.updateProjectionMatrix();
    const touchLift=args.touchDeck?.061:0;deck.scale.x=args.touchDeck?.85:1;
-   draw(v,args,steer);deck.position.set(-steer*.009,touchLift-Math.max(.435,.75/aspect)*.704+.018*Math.sin(raceTime*8)*Math.min(.32,v*.026)+air*.104,-1+.065*air);
-   deck.rotation.set(air*.31,steer*.055,-steer*.063);
+   draw(v,args,steer);deck.position.set(-steer*.009,touchLift-Math.max(.435,.75/aspect)*.704+.018*Math.sin(raceTime*8)*Math.min(.32,v*.026)+air*.086,-1+.065*air);
+   deck.rotation.set(air*.26,steer*.055,-steer*.063);
    const old=r.autoClear;
    try{r.autoClear=false;r.clearDepth();r.render(scene,cam)}finally{r.autoClear=old}
  }
@@ -239,33 +239,72 @@ window.tcHelmet=(()=>{
   const hash=t=>{let n=Math.sin(t*172.826+4.5)*1456.76;return n-Math.floor(n)};
   const lane=2.08;
   function groundOffset(side,d){return (Math.sin(d*.091+side)*1.62+Math.cos(d*.24)*.6+1.55)*(side===1?1.07:.32)}
+  const link=Number.isFinite(a.plan?.A)&&a.plan.N>0?a.plan:null,entry=link?.A,exit=entry+link?.N;
+  const freeway=t=>!!link&&t>entry&&t<exit;
+  const stations=[];
+  for(let d=start;d<=end;d+=.5)stations.push(d);
+  for(const d of a.xs||[])if(d>start&&d<end)stations.push(d);
+  for(const d of [entry,exit])if(d>start&&d<end)stations.push(d);
+  stations.sort((a,b)=>a-b);
+  const rows=stations.filter((d,i)=>!i||d-stations[i-1]>1e-7);
+  const lips=[];
+  for(let i=1;i+1<rows.length;i++){
+    const d=rows[i],l=rows[i-1],r=rows[i+1],y=a.ground(d);
+    const up=(y-a.ground(l))/(d-l),ahead=(a.ground(r)-y)/(r-d);
+    if(up>.46&&ahead<up-.4&&!freeway(d))lips.push(d)
+  }
   function ribbon(kind,material){
    const pos=[],colors=[],uv=[],idx=[],xs=kind?[-84,-27,-11,-5,-lane,lane,5,11,27,84]:[-lane,-1.8,-1.56,-1.1,-.64,-.27,0,.27,.64,1.1,1.56,1.8,lane],n=xs.length;
    let row=0;
-   for(let d=start;d<=end;d+=.5){
-    const p=sample(a,d);
+   for(const d of rows){
+    const p=sample(a,d),join=link?Math.max(0,1-Math.min(Math.abs(d-entry),Math.abs(d-exit))/13):0;
     for(let i=0;i<n;i++){
      const u=xs[i],sign=Math.sign(u),far=Math.abs(u),h=kind?-.026+groundOffset(sign,d)*Math.min(1,(far-lane)*.25)+(far>7?Math.sin(d*.15+u)*.78+far*.14:0):0;
      const plain=a.ground(d);
      const margin=far<=2.09?.14*Math.sin(.85*d+sign)+.095*Math.sin(d*4.3):0;
-     pos.push(u+margin*Math.pow(Math.min(1,far/lane),3),kind?plain+(u< -lane?-.026-(far-lane)*1.65:h+Math.min(1,(far-lane)*.32)*(.48*Math.sin(.56*d+far)+.29*Math.sin(d*.93))):p.y,p.z);
+     pos.push(u+sign*4.67*join*join*Math.min(1,far/lane)+margin*(1-join)*Math.pow(Math.min(1,far/lane),3),kind?plain+(u< -lane?-.026-(far-lane)*1.65:h+Math.min(1,(far-lane)*.32)*(.48*Math.sin(.56*d+far)+.29*Math.sin(d*.93))):p.y,p.z);
      const tint=snow?[.95,1,1]:sand?[.92,.64,.36]:theme==='mud'?[.36,.31,.16]:[.32,.46,.15];
      const shadow=sand?1:.54+.46*clamp(.48+.47*Math.sin(d*.88+u*.46)+.22*Math.sin(d*2.77+u*1.74)+hash(17*d+i)*.27,0,1);
      const k=far<3?.25:.39+hash(i+d)*.25;
      const t=(far>1.8?.29:far>1.52?.88:far>.85?.55:.72+hash(d+i)*.11)*(.5+.5*shadow)*(.79+.23*hash(d*8+i*2.1));
      colors.push(...(kind?tint.map(v=>v*k*shadow):[t,t*.92,t*.88]));
      uv.push(d/(kind?3.7:4.7),kind?u/4:.5+u/(lane*2));
-     if(row&&i&&!(kind&&i===5)){
+     if(row&&i&&!freeway((rows[row-1]+d)/2)&&!(kind&&i===5)){
       const j=row*n+i;idx.push(j-n-1,j-n,j,j-n-1,j,j-1)
      }
     }
     row++
    }
    const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(idx);geo.computeVertexNormals();
+   if(!kind)geo.userData.roadRows=rows;
    const mesh=new T.Mesh(geo,material);mesh.userData.own=!kind;s.add(mesh)
   }
   const road=a.mat.ground.clone();road.vertexColors=true;
+  road.flatShading=true;
   ribbon(0,road);ribbon(1,a.mat.bank);
+  const marks=[],tints=[];
+  for(let i=1;i<rows.length;i++){
+    const d=rows[i],l=rows[i-1],p=sample(a,d),q=sample(a,l);
+    if(p.loop||q.loop||freeway((d+l)/2)||link&&Math.min(Math.abs(entry-d),Math.abs(exit-d))<12)continue;
+    const gradient=(p.y-q.y)/(d-l);
+    for(const side of [-1,1]){
+      const stripe=(ua,ub,ta,tb,c)=>{
+        for(const [u,t] of [[ua,ta],[ub,ta],[ub,tb],[ua,ta],[ub,tb],[ua,tb]]){
+          marks.push(side*u,q.y+(p.y-q.y)*t+.014,q.z+(p.z-q.z)*t);tints.push(...c)
+        }
+      };
+      const steep=Math.abs(gradient)>.46;
+      stripe(1.68,1.68+(steep?.105:.051),0,1,steep?[1,.35,.04]:[.76,.6,.36]);
+      if(lips.includes(d)){
+        const delta=Math.min(1,.103/(d-l));
+        for(let j=0;j<5;j++)stripe(.2+j*.29,.4+j*.29,1-delta,1,[1,.75,.34])
+      }
+    }
+  }
+  if(marks.length){
+    const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(marks,3));geo.setAttribute('color',new T.Float32BufferAttribute(tints,3));
+    const m=new T.Mesh(geo,new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true}));m.userData.own=true;s.add(m)
+  }
   const list={},signs=[],v=new T.Object3D(),color=new T.Color();
   // Weathered ledges, talus, timber and grass clumps. World-space seeds keep overlapping sectors identical.
   const rockP=[],rockC=[],rockUV=[],rockI=[];
@@ -291,7 +330,7 @@ window.tcHelmet=(()=>{
     for(let j=1;j<n-1;j++)rockI.push(last,last+j+1,last+j)
   }
   for(let k=start;k<end;k++){
-    const p=sample(a,k);if(p.loop)continue;
+    const p=sample(a,k);if(p.loop||freeway(k)||link&&Math.min(Math.abs(k-entry),Math.abs(k-exit))<14)continue;
     const f=hash(k+.71),b=hash(k+2.14),z=p.z;
     for(let j=0;j<3;j++){
       const m=hash(k+j*.32),u=(j%2?1:-1)*(j===2?.17+m*1.21:1.46+m*.51);
@@ -328,6 +367,7 @@ window.tcHelmet=(()=>{
   const cliff=new T.Mesh(rockGeo,new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,map:a.mat.bank.map||null,flatShading:true,roughness:.97}));
   cliff.userData.own=true;s.add(cliff);
   for(let k=start;k<end;k++)for(let side of [-1,1]){
+    if(freeway(k)||link&&Math.min(Math.abs(k-entry),Math.abs(k-exit))<14)continue;
     let seed=k*3+side*.47;
     const p=sample(a,k),q=p.angle;
     if(k%4===0){const z=p.z+.39*Math.sin(q),y=p.y+.39*Math.cos(q);signs.push([side*2.05,y,z,q,k%8===0])}
@@ -354,10 +394,12 @@ window.tcHelmet=(()=>{
    signs.forEach(([x,y,z,q,odd],i)=>{v.position.set(x,y+(j?.39:0)*Math.cos(q),z+(j?.39:0)*Math.sin(q));v.rotation.set(q,0,0);v.scale.setScalar(1);v.updateMatrix();m.setMatrixAt(i,v.matrix);m.setColorAt(i,color.setHex(j?(odd?0xff5a14:0xffcb33):night?0xacc8fd:0xeee6d9))});s.add(m)
   }
  }
+ const eye={x:0,y:0,nose:0,fov:50};
  function hills(a){
   const x=bike.x/PX_PER_M,base=a.ground(x),p=sample(a,x),v=Math.abs(bike.vx/PX_PER_M);
   if(!view)view=new T.PerspectiveCamera(56,2,.048,610);
-  if(!terrain||ref!==a.xs||theme!==a.theme||x<anchor-12||x>anchor+82)groundScene(a,x);
+  const focus=a.edgeX??x;
+  if(!terrain||ref!==a.xs||theme!==a.theme||focus<anchor-12||focus>anchor+82)groundScene(a,focus);
   let pano=terrain.userData.pano;
   if(a.vista&&!pano){
     const geo=new T.PlaneGeometry(1,1,64,1),pos=geo.attributes.position;
@@ -365,38 +407,68 @@ window.tcHelmet=(()=>{
       const phi=pos.getX(i)*2.95;
       pos.setXYZ(i,160*Math.sin(phi),pos.getY(i)*230-4,-160*Math.cos(phi))
     }
-    pano=new T.Mesh(geo,new T.MeshBasicMaterial({map:a.vista,fog:false,toneMapped:false,depthWrite:false,side:T.DoubleSide}));
+    pano=new T.Mesh(geo,new T.MeshBasicMaterial({map:a.vista,fog:false,toneMapped:false,depthWrite:false,transparent:true,side:T.DoubleSide}));
     pano.userData.own=true;pano.frustumCulled=false;pano.renderOrder=-950;terrain.userData.pano=pano;terrain.add(pano)
   }
   if(pano){pano.visible=!!a.vista;if(a.vista)pano.material.map=a.vista}
   let sky=terrain.userData.sky;
   if(!sky&&a.photoMesh){sky=a.photoMesh.clone();sky.userData.shared=true;terrain.userData.sky=sky;terrain.add(sky)}
-  const air=Math.max(0,-bike.y/PX_PER_M-base-.43),t=performance.now(),dt=Math.min(.09,(t-last)/1000);
-  const lead=clamp(3.8+v*.21,4,11),rise=Math.atan2(a.ground(x+lead)-base-air*.84,lead);
-  const body=a.framePitch??-bike.a,grade=Math.atan2(a.ground(x+1)-a.ground(x-.8),1.8);
-  const pitch=clamp(.68*rise+.32*grade,-.9,.96);
-  const contact=a.contact??air<.22;
-  let touchdown=0;
+  const t=performance.now(),dt=clamp((t-last)/1000,0,.09);
+  const contact=a.contact??false,body=a.framePitch??-bike.a,rate=a.bodyRate||0;
+  const chassis=-bike.y/PX_PER_M;
+  const air=contact?0:Math.max(0,chassis-base-.32);
+  const reset=!last||t-last>450||eye.ref!==a.xs||Math.abs(x-eye.x)>9;
+  const mid=chassis+1.12;
+  const low=contact?base+1.16:base+.9;
+  const eyeGoal=Math.max(low,mid)+.06*Math.sin(body);
+  const ahead=clamp(4.3+v*.24,4.3,11.4),vy=-(bike.vy||0)/PX_PER_M;
+  let land=0,hang=0;
   if(!contact){
-    const vy=-(bike.vy||0)/PX_PER_M;
-    for(let i=1;i<=64;i++){
-      const sec=i*.04,d=sec*bike.vx/PX_PER_M;
-      if(base+air+vy*sec-.5*(a.fallG||12.8)*sec*sec<=a.ground(x+d)){touchdown=d;break}
+    for(let i=1;i<=82;i++){
+      const sec=i*.032,d=sec*bike.vx/PX_PER_M;
+      if(chassis+vy*sec-.5*(a.fallG||12.8)*sec*sec<=a.ground(x+d)+.32){land=d;hang=sec;break}
     }
   }
-  const ahead=touchdown||clamp(v*Math.sqrt(air*.15),0,11);
-  const target=Math.atan2(a.ground(x+ahead+.8)-a.ground(x+ahead-.8),1.6);
-  a.balance=p.loop?0:Math.atan2(Math.sin(body-target),Math.cos(body-target));
-  a.flying=!contact&&air>.12;
-  slope=!last||t-last>350?pitch:slope+(pitch-slope)*(1-Math.exp(-dt*14));last=t;
-  const h=1.31+air+.022*Math.sin(raceTime*11)*Math.min(1,v*.13);
-  view.aspect=a.camera.aspect;view.fov=clamp(100/view.aspect,46,69)+12*Math.tanh(v/20);view.updateProjectionMatrix();
+  const look=Math.max(ahead,Math.min(34,land));
+  const nearGrade=Math.atan2(a.ground(x+1.65)-a.ground(x-.6),2.25);
+  const farGrade=Math.atan2(a.ground(x+look)+.25-eyeGoal,look);
+  const longGrade=Math.atan2(a.ground(x+look*1.48)+.19-eyeGoal,look*1.48);
+  const touchdown=land||.25;
+  const target=Math.atan2(a.ground(x+touchdown+.65)-a.ground(x+touchdown-.65),1.3);
+  const err=body-target;
+  a.balance=p.loop?0:Math.atan2(Math.sin(err),Math.cos(err));
+  a.flying=!contact&&air>.13&&hang<.67;
+  const groundWeight=contact?.27:.03;
+  const pathAngle=clamp(Math.atan2(vy,Math.max(5,v)),-.88,.69);
+  const follow=contact?0:clamp(hang*1.2,0,.29);
+  const roadAngle=(farGrade*.71+longGrade*.29)*(1-groundWeight)+groundWeight*(nearGrade-.17);
+  const gaze=clamp(roadAngle*(1-follow)+(pathAngle-.12)*follow+.092*Math.sin(body),-.91,.78);
+  const pitchError=body-(contact?.77*nearGrade:.48*target);
+  const nose=Math.tanh(1.87*Math.sin(pitchError)+.052*clamp(rate,-5,5));
+  const smooth=(a,b,k)=>reset?b:a+(b-a)*(1-Math.exp(-k*dt));
+  if(reset)eye.dip=0;
+  else if(contact&&!eye.contact)eye.dip=clamp(-eye.vy*.013,0,.095);
+  else eye.dip*=Math.exp(-dt*11);
+  eye.vy=vy;eye.contact=contact;
+  eye.y=Math.max(low,smooth(eye.y,eyeGoal-eye.dip,16));eye.nose=smooth(eye.nose,nose,18);
+  eye.fov=smooth(eye.fov,clamp(100/a.camera.aspect,46,69)+12*Math.tanh(v/20),6);
+  eye.ref=a.xs;eye.x=x;slope=smooth(slope,gaze,10);last=t;
+  const h=eye.y-base;
+  view.aspect=a.camera.aspect;view.fov=eye.fov;view.updateProjectionMatrix();
   view.position.set(0,p.y+h*Math.cos(p.angle),p.z+h*Math.sin(p.angle));
-  view.rotation.set(p.loop?p.angle+.34:slope-.15+.09*Math.sin(body-slope),0,0);
-  if(pano){pano.position.copy(view.position);pano.rotation.y=.08*Math.sin(x/80)}
-  if(sky){sky.visible=!a.vista;sky.position.copy(view.position);sky.position.y-=29;sky.rotation.y=0}
+  view.rotation.set(p.loop?p.angle+.34:slope,0,0);
+  const link=a.cityPass?.(view);
+  if(pano){pano.material.opacity=link?.mix??1;pano.position.copy(view.position);pano.rotation.y=.08*Math.sin(x/80)}
+  if(sky){sky.visible=!a.vista&&!link;sky.position.copy(view.position);sky.position.y-=29;sky.rotation.y=0}
   const lamp=terrain.userData.lamp;lamp.position.copy(view.position);lamp.target.position.set(0,base-.14,p.z-8);
-  const draw=()=>a.renderer.render(terrain,view);if(window.tcArcade?.visor)window.tcArcade.visor(terrain,draw,u=>sample(a,u));else draw();window.tcWeather.camera(view,1,false);dash(a,0,p.loop?0:Math.tanh((Math.atan2(Math.sin(body-slope),Math.cos(body-slope))+.046*(a.bodyRate||0))*2));
+  const draw=()=>a.renderer.render(terrain,view),bg=terrain.background,auto=a.renderer.autoClear;
+  try{
+    if(link){terrain.background=null;a.renderer.autoClear=false}
+    if(!link?.onRoad&&window.tcArcade?.visor)window.tcArcade.visor(terrain,draw,u=>sample(a,u));else draw();
+  }finally{terrain.background=bg;a.renderer.autoClear=auto}
+  window.tcWeather.camera(view,1,!!link?.onRoad);
+  dash(a,link?.turn||0,p.loop?0:link?link.nose*(1-link.weight)+eye.nose*link.weight:eye.nose);
+
  }
  return {on,toggle,hills,dash,get enabled(){return enabled}}
 })();
@@ -700,6 +772,7 @@ function flight(d,ground,orbit){
  birds(dir*(-12+8.5*t),ground+4.8+1.38*t,-d-ahead-3*t,raceTime,dir,theme==='night',3+(flightId+index)%3)
 }
 function positionRoad(d){
+ xlU.horizonSpan.value=window.tcHelmet?.on()&&!simple?N:0;
  xlPosition(d);
  if(!path)return;
  const center=point(d+startOffset);
@@ -853,7 +926,7 @@ function roadSigns(exit){
 // Long, camera-relative road. Keep the same lane coordinates for the tyres, cars and gates.
 const xlUrban=['ny','kow','metro'].includes(env),xlPort=env==='kow',xlAlps=env==='river';
 const xlHaze=night?xlAlps?[.17,.28,.42]:xlPort?[.235,.18,.34]:[.135,.203,.337]:sand?[.978,.784,.578]:snow?[.74,.843,.913]:xlPort?[.988,.748,.55]:[.823,.859,.909];
-const xlU={weather:{value:new T.Vector3()},mist:{value:new T.Vector3(...xlHaze)},dark:{value:+night},odometer:{value:0},driver:{value:0},sunset:{value:+(xlPort||sand)},cold:{value:+snow},dry:{value:+sand},mountain:{value:+xlAlps},urban:{value:+xlUrban}};
+const xlU={horizonSpan:{value:0},weather:{value:new T.Vector3()},mist:{value:new T.Vector3(...xlHaze)},dark:{value:+night},odometer:{value:0},driver:{value:0},sunset:{value:+(xlPort||sand)},cold:{value:+snow},dry:{value:+sand},mountain:{value:+xlAlps},urban:{value:+xlUrban}};
 const xlChunks=[],xlKit=new T.Group();
 const xlAmp=env==='metro'?6:env==='ny'?8.5:sand?21:xlAlps?16:13;
 function axisX(t){return xlAmp*(Math.sin(t*.0113+index*.73)+.47*Math.sin(t*.0171-index)+.18*Math.sin(t*.023+2.1*index))}
@@ -933,10 +1006,11 @@ const xlVert=`varying vec3 local;varying vec2 st;varying float dist;void main(){
 function xlSurface(){
  const mat=new T.ShaderMaterial({extensions:{derivatives:true},side:T.DoubleSide,uniforms:{...xlU,aggregate:{value:xlGrain()}},
  vertexShader:xlVert,
- fragmentShader:`uniform vec3 mist,weather;uniform sampler2D aggregate;uniform float dark,odometer,driver,sunset,cold,dry,mountain,urban;
+ fragmentShader:`uniform float horizonSpan;uniform vec3 mist,weather;uniform sampler2D aggregate;uniform float dark,odometer,driver,sunset,cold,dry,mountain,urban;
  varying vec3 local;varying vec2 st;varying float dist;
  void main(){
   float x=st.x,t=st.y,ax=abs(x),g=t-odometer;
+  if(horizonSpan>0.&&(t<-.045||t>horizonSpan+.045))discard;
   vec3 a=texture2D(aggregate,st*vec2(.157,.126)).rgb;
   float m=texture2D(aggregate,st*.022).g;
   float lane=abs(mod(x+1.81,3.62)-1.81);
@@ -997,10 +1071,11 @@ function xlDetails(atlas){
  const shader=new T.ShaderMaterial({extensions:{derivatives:true},uniforms:{...xlU,plant:{value:atlas}},side:T.DoubleSide,vertexShader:`
  attribute vec3 pigment;attribute float feature;varying vec3 rgb,v;varying vec2 st;varying float dist,k;
  void main(){vec4 p=modelViewMatrix*vec4(position,1.);dist=length(p.xyz);st=uv;k=feature;v=position;rgb=pigment;gl_Position=projectionMatrix*p;}`,
- fragmentShader:`varying vec3 rgb,v;varying vec2 st;varying float dist,k;
+ fragmentShader:`uniform float horizonSpan;varying vec3 rgb,v;varying vec2 st;varying float dist,k;
  uniform vec3 mist;uniform float dark,sunset,cold,dry,mountain,urban;uniform sampler2D plant;
  float rnd(vec2 p){vec3 a=fract(vec3(p.xyx)*.1031);a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}
  void main(){
+  if(horizonSpan>0.&&(v.z>0.||-v.z>horizonSpan))discard;
  vec3 c=rgb;
  if(k<.5){c*=1.-.47*dark;}
  else if(k<1.5){ // metal
@@ -1163,10 +1238,10 @@ function xlArchitecture(){
   vec4 v=viewMatrix*course*vec4(world,1.);
   roadSpace=world;site=p;dist=length(v.xyz);value=lum;st=uv;gl_Position=projectionMatrix*v;
  }`.replace('uniform float mode;','uniform mat4 course;');
- const worldFragment=`varying vec2 st;varying float value,dist;varying vec3 site,roadSpace;uniform sampler2D paint;uniform float dark,cold,urban,interval;
+ const worldFragment=`uniform float horizonSpan;varying vec2 st;varying float value,dist;varying vec3 site,roadSpace;uniform sampler2D paint;uniform float dark,cold,urban,interval;
  uniform vec3 mist;
  float hash(vec2 p){vec3 v=fract(vec3(p.xyx)*.1031);v+=dot(v,v.yzx+33.33);return fract((v.x+v.y)*v.z);}
- void main(){if(-site.z>interval||site.z>0.)discard;
+ void main(){if(horizonSpan>0.&&(roadSpace.z>0.||-roadSpace.z>horizonSpan))discard;if(-site.z>interval||site.z>0.)discard;
  // A long straight span from the source scan can otherwise cut across the inside of a bend.
  if(roadSpace.y<4.7){
   float arcT=-roadSpace.z;
@@ -1842,19 +1917,30 @@ function showRail(scene,terrain,view,x,focus){
   return ()=>{for(const [o,m,auto] of moved){o.matrix.copy(m);o.matrixAutoUpdate=auto;o.matrixWorldNeedsUpdate=true}for(const o of extras)scene.remove(o)}
  }catch(err){for(const o of extras)scene.remove(o);throw err}
 }
-function helmetRoad(args,d){
+function helmetRoad(args,d,shared){
 
  const a=args.camera.aspect,r=args.renderer,edge=Math.min(d,N-d);
  const k=ease((d-26)/29)*ease((N-26-d)/29),travel=offset*k;
- positionRoad(d);
+ positionRoad(Math.max(0,d));
  const ground=wheelAt(travel,d),pitch=Math.atan2(wheelAt(travel,d+.64)-wheelAt(travel,d-.64),1.28);
  if(full&&d>=55&&d<N-55){if(!flow.length)createFlow();eventsAt(d,travel)}
  const jump=full?flightY:0,nose=full?tilt:0,v=Math.abs(bike.vx/PX_PER_M);
  city.aspect=a;city.near=.06;city.far=750;city.fov=Math.max(46,Math.min(69,100/a))+12*Math.tanh(v/20)+(full&&boostEnd>raceTime?4:0);city.updateProjectionMatrix();
  city.position.set(travel,ground+1.37+jump,-d);
  city.rotation.order='YXZ';city.rotation.set(pitch-.086+nose*.52,-sideSpeed*.015,-sideSpeed*.017,'YXZ');city.updateMatrixWorld(true);
- sky.position.copy(city.position);shade.visible=false;highwayTraffic(d,travel);flight(d,ground,1);
- $('flare95').style.opacity=0;const draw=()=>r.render(S,city);if(window.tcArcade?.visor)window.tcArcade.visor(S,draw,null,{A,N,position:positionItem});else draw();window.tcWeather.camera(city,1,true);
+ const weight=1-ease(edge/25),onRoad=d>=0&&d<N;
+ if(shared){
+   city.near=shared.near;city.far=shared.far;city.fov=mix(city.fov,shared.fov,weight);
+   city.position.y=mix(city.position.y,shared.position.y-Y,weight);
+   city.rotation.x=mix(city.rotation.x,shared.rotation.x,weight);
+   city.updateProjectionMatrix();city.updateMatrixWorld(true);
+   shared.aspect=city.aspect;shared.fov=city.fov;shared.position.x=travel;shared.position.y=Y+city.position.y;
+   shared.quaternion.copy(city.quaternion);shared.updateProjectionMatrix();
+ }
+ sky.position.copy(city.position);shade.visible=false;highwayTraffic(d,travel);if(onRoad)flight(d,ground,1);else birds();
+ $('flare95').style.opacity=0;const draw=()=>r.render(S,city);if(onRoad&&window.tcArcade?.visor)window.tcArcade.visor(S,draw,null,{A,N,position:positionItem});else draw();
+ if(shared)return {turn:sideSpeed/5.6,nose,weight,onRoad,mix:d<N/2?1-ease(d/44):ease((d-N+185)/125)};
+ window.tcWeather.camera(city,1,true);
  window.tcHelmet.dash(args,sideSpeed/5.6,nose);
  return true
 }
@@ -1929,7 +2015,11 @@ function render(args){
  const d=dNow(),shot=window.tcReel?.shot,saved=shot?[offset,sideSpeed,trafficTime,fromRear,flash,flyStart,flyId]:null;
  if(shot){if(shot.road)[offset,sideSpeed,trafficTime]=shot.road}else laneUpdate(d);
  if(window.tcHelmet.on()){
-  if(d>=0&&d<N)return helmetRoad(args,d);
+  if(d>=0&&d<N&&(simple||d>=45&&d<N-190))return helmetRoad(args,d);
+  if(!simple&&d>=-202&&d<N){
+    const edgeX=d<0?A+d:d<N/2?A:A+N;
+    window.tcHelmet.hills({...args,plan,edgeX,cityPass:view=>helmetRoad(args,d,view)});return true
+  }
   $('flare95').style.opacity=0;window.tcHelmet.hills({...args,plan});return true
  }
  city.rotation.order='XYZ';

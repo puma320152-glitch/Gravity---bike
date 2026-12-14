@@ -5498,6 +5498,21 @@ if(st.box&&gas&&st.box.torque>0)st.box.torque=-tqRear;
       }else tqB += lean * weightShift * P.leanTorque - P.leanDamp * st.w * (lean ? 0.2 : 0.5);
       if (!lean && !st.onGround[0] && !st.onGround[1]) tqB -= P.airDamp * st.w;   // v9.2: в воздухе без наклона не «клюёт» носом сам
 
+      // Settle the chassis toward the next landing once the rider releases lean.
+      if(agile&&!P.axle4&&!lean&&!st.onGround[0]&&!st.onGround[1]&&Math.abs(st.vx)>1.4){
+        const angle=Math.atan2(Math.sin(st.a),Math.cos(st.a));
+        if(Math.abs(angle)<1.76){
+          const r=P.wheelRadius,x=(st.wx[0]+st.wx[1])*.5;
+          const gap=Math.max(0,(st.wy[0]+st.wy[1])*.5-floorAt(x,r));
+          if(gap>.045){
+            const flight=Math.min(.62,Math.max(.04,(st.vy+Math.sqrt(st.vy*st.vy+2*g*gap))/g));
+            const at=x+st.vx*flight;
+            const aim=.06+Math.max(-.55,Math.min(.62,Math.atan2(floorAt(at+.82,r)-floorAt(at-.82,r),1.64)));
+            const weight=Math.min(1,gap*6)*Math.min(1,(1.76-Math.abs(angle))*3);
+            tqB+=P.bodyInertia*weight*Math.max(-15,Math.min(15,10*(aim-angle)-3*st.w));
+          }
+        }
+      }
       const pitch=Math.abs(st.a)<=Math.PI?st.a:Math.atan2(Math.sin(st.a),Math.cos(st.a));
       
 // Low-speed fork damping when landing on the nose without rider input.
@@ -9274,7 +9289,7 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
     const hOk = safe(() => gdHaptics.isSupported(), false), hOn = safe(() => gdHaptics.isEnabled(), false);
     row('vibrate', 'Вибрация', hOk ? 'приземления, аварии, финиш' : 'не поддерживается этим браузером (iPhone)', '', hOn && hOk, () => { if (hOn) safe(() => gdHaptics.disable()); else { safe(() => gdHaptics.enable()); safe(() => gdHaptics.finish()); } openSettings(); });
     // v8: качество графики и диагностика
-    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · Студия Ворон · 10.16 · AT4</small></div>`);
+    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · Студия Ворон · 10.18 · AT4</small></div>`);
     let vtm = null; const vOn = () => { vtm = setTimeout(() => { vtm = null; const on = !LSg('gdv6:unlockAll', false); LSs('gdv6:unlockAll', on); pop(on ? 'Режим тестера: всё открыто' : 'Режим тестера выключен', on ? '#7dff7d' : '#ffd166'); setTimeout(() => location.reload(), 900); }, 10000); }, vOff = () => { if (vtm) { clearTimeout(vtm); vtm = null; } };
     vr.addEventListener('pointerdown', vOn); ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => vr.addEventListener(ev, vOff)); c.append(vr); }
     { const cur = safe(() => R3.preset, 'auto'), names = [['auto', 'Авто'], ['high', 'Высокое'], ['med', 'Среднее'], ['low', 'Низкое']];
