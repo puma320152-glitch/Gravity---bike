@@ -1193,7 +1193,7 @@ store.getS = (k, def) => { try { const v = localStorage.getItem(k); return v ===
 const DEFAULT_CLASSIC = 1;
 let CLASSIC = store.get('gravity-ctrl', DEFAULT_CLASSIC) === 1;
 setIdx = Math.min(SETS.length - 1, store.get('gravity-set', 0)); LEVELS = SETS[setIdx].levels;
-const recKey = (kind, i) => LEVELS[i]?.passes&&['top','dist','time','best'].includes(kind)?'tc-tour3-'+setIdx+'-'+i+'-'+kind+'-'+Number(CLASSIC):LEVELS[i]?.loops?(LEVELS[i]?.highway?.season===5?'tc-roof1-':'tc-loop1-')+i+'-'+kind+'-'+Number(CLASSIC):LEVELS[i]?.tcExtra?'tc-extra-'+LEVELS[i].tcExtra+'-'+kind+'-'+Number(CLASSIC):`gravity-${kind}-${setIdx}-${CLASSIC ? 'c' : 'e'}-${i}` + (kind==='top' && SETS[setIdx]?.season===4?'-long1':'');   // рекорды отдельно для набора и режима
+const recKey = (kind, i) => LEVELS[i]?.passes&&['top','dist','time','best'].includes(kind)?'tc-tour3-'+setIdx+'-'+i+'-'+kind+'-'+Number(CLASSIC):LEVELS[i]?.loops?(LEVELS[i]?.highway?.season===5?'tc-roofdeck-':'tc-loop1-')+i+'-'+kind+'-'+Number(CLASSIC):LEVELS[i]?.tcExtra?'tc-extra-'+LEVELS[i].tcExtra+'-'+kind+'-'+Number(CLASSIC):`gravity-${kind}-${setIdx}-${CLASSIC ? 'c' : 'e'}-${i}` + (kind==='top' && SETS[setIdx]?.season===4?'-long1':'');   // рекорды отдельно для набора и режима
 const topTimes = i => String(store.getS(recKey('top', i), '')).split(',').filter(Boolean).map(Number).slice(0, 5);   // v6: топ-5, мс
 const bestTime = i => topTimes(i)[0] || 0;                  // мс, 0 — нет рекорда
 const bestDist = i => store.get(recKey('dist', i), 0);      // м
@@ -1776,6 +1776,7 @@ if (typeof module !== 'undefined') module.exports = gdDMath;
     const seg = [];
     for (let i = 0; i + 1 < pts.length; i++) {
       const a = pts[i], b = pts[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1e-9;
+      if(window.tcDeckVoid?.(a[0],b[0]))continue;
       seg.push({ ax: a[0], ay: a[1], bx: b[0], by: b[1], dx, dy, L2: L * L, nx: -dy / L, ny: dx / L,
                  minx: Math.min(a[0], b[0]), maxx: Math.max(a[0], b[0]) });
     }
@@ -5463,7 +5464,7 @@ let gdWorld = GDObjects.createWorld(), gdLevelKey = null, gdLevelCbs = [], gdLea
 
     // Height of a wheel centre above the solid polyline, including rounded crests.
     function floorAt(x,r) {
-      const a=track.segs;let lo=0,hi=a.length-1,y=-Infinity;
+      const a=track.segs;let lo=0,hi=a.length-1,y=track.deckPlan?-200:-Infinity;
       while(lo<hi){const m=(lo+hi)>>1;if(a[m].x1<x-r)lo=m+1;else hi=m}
       for(let i=lo;i<a.length && a[i].x0<=x+r;i++){
         const s=a[i],u=Math.max(s.x0,Math.min(s.x1,x+r*s.dy)),dx=x-u;
@@ -6390,6 +6391,7 @@ function physicsStep(inp) {
     if (started && bike.x < startX - 20) { started = false; raceTime = 0; }
     if (started) raceTime += DT;
     distance = Math.max(distance, (bike.x - startX) / PX_PER_M);
+    if(LEVELS[lvl]?.highway?.roofOnly&&-bike.y/PX_PER_M<terrainY(bike.x)/-PX_PER_M-2.95)gdSim.setCrash('missed_roof');
     if (gdSim.crashed()) { GDTricks.detector.reset(); gdHaptics.crash(); crash(); }   // голова коснулась земли или байк «развалился»
     else if (bike.x >= finishX) { gdHaptics.finish(); finish(); }
     if (started) {
@@ -6408,7 +6410,7 @@ function crash() {
   window.tcFMX.reset();
   if (mode !== 'play') return;
   const f=gdSim?.flags?.();
-  tcImpact=({back_flip:'Опрокидывание назад',stuck:'Техника застряла',bad_landing:'Неудачное приземление',hard_brake:'Резкое торможение',over_bars:'Перелёт через руль'})[f?.vehCrash]||(f?.headHit?'Удар головой о трассу':f?.broken?'Повреждение техники':'');
+  tcImpact=({missed_roof:'Недолёт до крыши',back_flip:'Опрокидывание назад',stuck:'Техника застряла',bad_landing:'Неудачное приземление',hard_brake:'Резкое торможение',over_bars:'Перелёт через руль'})[f?.vehCrash]||(f?.headHit?'Удар головой о трассу':f?.broken?'Повреждение техники':'');
   mode = 'crash'; crashTimer = 0;
   startRagdoll(); Sound.crash();
   const k = recKey('dist', lvl), s = store.get(k, 0);
@@ -9314,7 +9316,7 @@ function tcWorldPass(){
       if (F.kind === 'endless') parts.push(`${Math.floor(g.distance())} м · рекорд ${LS.get('endless:best', 0)} м`);
       if (F.kind === 'extra') parts.push(LEVELS[lvl].training?'Тренировка':'Секретная трасса');
       if (F.kind === 'daily') parts.push('Трасса дня');
-      if(window.tcRoads?.stats){const q=window.tcRoads.stats,p=window.tcRoads.arcadePlan||{},d=p.season===5?bike.x/PX_PER_M-p.A:0;const points=LEVELS[lvl]?.highway?q.score:r.score;if(p.season!==5||d>=0&&d<=p.N)parts.push('Обгоны '+q.passes+' · '+points+' очк.');else if(points)parts.push('Очки '+points)}else if (F.kind!=='arcade' && r.score > 0) parts.push(`Очки ${r.score}` + (r.combo > 1 ? ` x${r.combo}` : ''));
+      if(LEVELS[lvl]?.highway?.roofOnly){const roof=LEVELS[lvl].highway,n=roof.kickers.filter(k=>bike.x/PX_PER_M>=k.next).length;parts.push('Крыши '+(n+1)+' / '+roof.tiles.length+(r.score?' · '+r.score+' очк.':''))}else if(window.tcRoads?.stats){const q=window.tcRoads.stats,p=window.tcRoads.arcadePlan||{},d=p.season===5?bike.x/PX_PER_M-p.A:0;const points=LEVELS[lvl]?.highway?q.score:r.score;if(p.season!==5||d>=0&&d<=p.N)parts.push('Обгоны '+q.passes+' · '+points+' очк.');else if(points)parts.push('Очки '+points)}else if (F.kind!=='arcade' && r.score > 0) parts.push(`Очки ${r.score}` + (r.combo > 1 ? ` x${r.combo}` : ''));
       chipTxt = parts.join(' · ');
     } else if (m === 'menu' && !mainHome.active && F.kind === 'timeattack') chipTxt = 'Режим «На время»: цель — золото';
     if (chip._t !== chipTxt) { chip.lastChild.textContent = chipTxt; if (chip._t && chipTxt) { chip.classList.remove('bump'); void chip.offsetWidth; chip.classList.add('bump'); } chip._t = chipTxt; }
@@ -14877,59 +14879,37 @@ CAMPAIGN_MAP.seasons.push({id:4,name:'Сезон 4 «Шоссе»',unlock:{type:
 const highwaySet=SETS.length;SETS.push({season:4,name:'Сезон 4',levels:highways});
 if(store.get('gravity-set',0)===highwaySet&&mode==='menu')setSet(highwaySet);
 // Season 5. Distances include the full loops. The metre profile drives every view.
-function roofStage([name,env,theme,route,N,light],index){
- const start=14,kickers=[],loops=[],checkpoints=[],pts=[[-32,0],[0,0]];
- let A=0,x=55+index*3;
- for(const token of route){
-   if(token==='|'){A=x+20;x=A+N+58;checkpoints.push(A-12,A+Math.round(N*.52),A+N+7);continue}
-   if(token==='O'){
-     const a=x+16,r=6.6+.32*index+.62*loops.length,b=a+2*Math.PI*r;
-     loops.push({a,b,r});x=Math.ceil(b)+40;continue
-   }
-   let size=Number(token),w=19+size*3+index%3,h=3.5+size*1.08+index*.1;
-   const rhythm=[0,2,3,1,4,5,2,4,3,1][index],shape=(rhythm+kickers.length*(1+index%3)+size)%6;
-   const spread=[0,4,-1,6,3,1][shape];
-   w+=spread;h=Math.min(h*(1+spread/45),w*.315);
-   kickers.push({a:x,w,h,shape});x+=w+160+size*6;
-   if(x>330&&x-(checkpoints.at(-1)||0)>315)checkpoints.push(x-15)
+function roofStage([name,env,theme,pattern,light],index){
+ const start=6,tiles=[],checkpoints=[],pts=[[-32,0]],loops=[],kickers=[];
+ let x=0,y=0;
+ for(let i=0;i<pattern.length;i++){
+   const k=+pattern[i],source=[0,2,5,1,4,3,8][(i*3+index+k)%7],width=[17,16,11,10,15,12,10,14,14][source],w=[6,7,7,8,8][k],h=[1.32,1.67,1.85,2.27,2.6][k];
+   const edge=x+(i===0?25:26+((i*13+index*7)%16)+k),gap=[3,4,5,6,7][k],next=edge+gap;
+   const level=y+[0,.35,-.54,.58,-.73][k],a=edge-w;
+   const jump={i,source,start:x,edge,next,y,level,width,h,w,a,k};
+   kickers.push(jump);tiles.push(jump);
+   if(i>0)checkpoints.push(x+Math.min(11,Math.floor((a-x)/2)));
+   for(let d=x;d<=edge;d++)pts.push([d,y+h*(Math.max(0,d-a)/w)**2]);
+   x=next;y=level;
  }
- const finish=x+51,len=finish-start,smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)};
- function height(x){
-   for(const k of kickers){
-    const u=x-k.a,d=u-k.w;
-    if(u<0||d>154)continue;
-    if(d<0)return k.h*(u/k.w)**2;
-     // The first landing is always clear. A second contour sets up the next takeoff.
-     const drop=(2.2+index*.19)*[.82,1.5,.54,1.18,.8,1.06][k.shape];
-     const deck=k.h*(1-smooth(d/Math.max(2.95*k.h,[22,22,36,23,26,21][k.shape])))-drop*smooth(d/43)*(1-smooth((d-80)/54));
-     const pulse=(a,b,c,h)=>h*smooth((d-a)/(b-a))*(1-smooth((d-b)/(c-b)));
-     switch(k.shape){
-       case 1:return deck+pulse(63,102,150,4.5);
-       case 2:return deck+pulse(60,79,101,2.05)+pulse(101,122,149,2.6);
-       case 3:return deck+pulse(46,82,141,6.45);
-       case 4:return deck-pulse(79,104,143,2.9);
-       case 5:return deck+pulse(85,109,145,4.1);
-       default:return deck
-     }
-   }
-   return 0
- }
- for(let d=1;d<=finish+72;d++)pts.push([d,height(d)]);
- const times=v=>({gold:Math.ceil((len-N)/v+N/28+10),silver:Math.ceil((len-N)/(v*.65)+N/19+16)});
- return {name,start,finish,len,theme,pts,objects:[],checkpoints,stars:times(19),stars140:times(17),stars220:times(21),loops,kickers,
-  highway:{name,label:name,index,season:5,A,Y:0,N,env,theme,density:Math.round(N*(.011+index*.00085)),full:true,mixed:true,loops,kickers,light}}
+ const finish=x+26,len=finish-start;
+ tiles.push({source:0,i:tiles.length,start:x,edge:finish+35,y,width:18,last:true});
+ pts.push([x,y],[finish,y],[finish+70,y]);
+ const times={gold:Math.ceil(len/7.15+4),silver:Math.ceil(len/5.4+11)};
+ return {name,start,finish,len,theme,pts,objects:[],checkpoints,stars:times,stars140:times,stars220:times,loops,kickers,
+  highway:{roofOnly:true,name,label:name,index,season:5,A:finish-1,Y:y,N:0,env,theme,full:true,loops,kickers,tiles,finish,light}}
 }
 const roofs=[
- ['Над кварталом','metro','meadow','1O12|211',740,0xff7042],
- ['Стеклянная миля','ny','meadow','2O13|2311',820,0x16e5ff],
- ['Розовый закат','kow','desert','1321|2O32',910,0xff4078],
- ['Высокий ток','metro','night','O213|3O231',1050,0x59f8fc],
- ['Белые крыши','ny','snow','21O32|14O13',1100,0xffba2d],
- ['Крановщик','kow','meadow','34O31|24O321',1170,0xff5727],
- ['Двойной виток','metro','desert','23OO42|31432',1290,0xb2ff38],
- ['Мокрый неон','ny','night','32O414|21O342',1410,0xff419b],
- ['Выше облаков','kow','snow','O412O32|43O2413',1500,0x39d5ff],
- ['Небесный предел','metro','night','34O3241|42OO3414',1680,0xff5d20]
+ ['Над кварталом','metro','meadow','010120102121',0xff8b28],
+ ['Стеклянная миля','ny','meadow','01121021201312',0x16e5ff],
+ ['Розовый закат','kow','desert','2012123012131021',0xff4078],
+ ['Высокий ток','metro','night','12030312320123103',0x59f8fc],
+ ['Белые крыши','ny','snow','110213220132021123',0xffba2d],
+ ['Крановщик','kow','meadow','2313014223120124231',0xff5727],
+ ['Парные прыжки','metro','desert','11223344231122334421',0xb2ff38],
+ ['Мокрый неон','ny','night','2314123213431204212321',0xff419b],
+ ['Выше облаков','kow','snow','402321342104324231421321',0x39d5ff],
+ ['Небесный предел','metro','night','23241421433412143234213434',0xff5d20]
 ].map(roofStage);
 CAMPAIGN_MAP.seasons.push({id:5,name:'Сезон 5 «Крыши»',unlock:{type:'always'},levels:roofs.map((h,i)=>({id:'s5_'+(i+1),name:h.name,unlock:i?{type:'finish',level:'s5_'+i}:{type:'always'}}))});
 const rooftopSet=SETS.length;SETS.push({season:5,name:'Сезон 5',levels:roofs});
