@@ -4,7 +4,7 @@ const VERSION = 'v9_5_5-endless-20261213';
 const CACHE = 'gravity-bike-3d7-' + VERSION;
 // v7_6: models-core.bin (≈2 МБ) — в предзагрузке; полный models.bin (11 МБ) докачивается позже и кэшируется при первом запросе. v7_5: гараж с прокачкой. v7_3: игра разбита на game.js и models.bin — все файлы в списке, чтобы работали без сети.
 // Все пути относительные — работает и в подпапке GitHub Pages
-const SHELL = 'tilt-crest-shell-1060roofs';
+const SHELL = 'tilt-crest-shell-1061street';
 const core = ['./','./index.html','./game.js','./campaign-roads-v1.js','./atv.dat','./buggy.dat'];
 const ASSETS = [
   './',
@@ -45,10 +45,10 @@ self.addEventListener('install', e=>{
   await Promise.all([cache.put('./game.js',game),cache.put('./atv.dat',quad),cache.put('./buggy.dat',buggy)]);
   if(!(await page.clone().text()).includes('campaign-roads-v1.js')||!/javascript/i.test(module.headers.get('Content-Type')||''))throw Error('Incomplete rollout');
   await cache.put(moduleName,module);
-  const world=await get('./world/index.html?v=1059radio');
-  if(!(await world.clone().text()).includes('ride55.js?v=1059radio'))throw Error('World page is not current');
-  const ride=await get('./world/ride55.js?v=1059radio');
-  if(!(await ride.clone().text()).includes('function createCrestRadio'))throw Error('World traffic is not current');
+  const world=await get('./world/index.html?v=1061street');
+  if(!(await world.clone().text()).includes('ride55.js?v=1061street'))throw Error('World page is not current');
+  const ride=await get('./world/ride55.js?v=1061street');
+  if(!(await ride.clone().text()).includes('function dressBlock'))throw Error('World traffic is not current');
   await cache.put('./world/ride55.js',ride);
   await cache.put('./world/index.html',world);
   await Promise.all(ASSETS.filter(f=>!core.includes(f)).map(async f=>{
@@ -83,7 +83,7 @@ self.addEventListener('fetch', (e) => {
   if(path==='world/ride55.js'){
     e.respondWith(caches.open(SHELL).then(async cache=>{
       const hit=await cache.match('./world/ride55.js');if(hit)return hit;
-      const r=await fetch(new Request('./world/ride55.js?v=1059radio',{cache:'reload'}));
+      const r=await fetch(new Request('./world/ride55.js?v=1061street',{cache:'reload'}));
       if(r.ok)await cache.put('./world/ride55.js',r.clone()).catch(()=>{});
       return r;
     }));
