@@ -107,7 +107,10 @@ for(let row=0;row<5;row++)for(let col=0;col<5;col++)nodes.push({x:X[col],z:Z[row
 const precincts=[6,12,18,8].map((i,k)=>({...nodes[i],k,name:['Неон-Сити','Зона пепла','Высотки','Сити-Блок'][k],walls:[]}));
 const square=(o,x,z)=>max(abs(o.x-x),abs(o.z-z));
 function cityAt(x,z,r=139){for(const o of precincts)if(square(o,x,z)<r)return o}
+function bridgeLink(x,z,w=8.5){return (x>=-529&&x<=0&&abs(z)<w)||(x>=-529&&x<=-42&&abs(z-1480)<w)}
+function neonRoad(x,z){return bridgeLink(x,z)||(abs(x+520)<(abs(z-266)<20?4.65:9)&&z>=-20&&z<=1500)}
 function cityRoad(x,z){
+ if(neonRoad(x,z))return true;
  const o=cityAt(x,z);if(!o)return false;
  const a=abs(x-o.x),b=abs(z-o.z);return min(a,b,abs(a-68),abs(b-68),abs(a-130),abs(b-130))<8
 }
@@ -140,6 +143,7 @@ for(let [id,m] of MAPS.entries()){
   px[i]=a.x+(h?u:deviation);pz[i]=a.z+(h?deviation:u);
   let avg=0;for(let j=-3;j<=3;j++)avg+=data[clamp(i+j,0,n)]*(4-abs(j))/16;
   py[i]=avg*blend*soft((min(v,m.L-v)-32)/46);
+  if(id===6){const k=soft((abs(u-1480)-23)/55);px[i]=lerp(-42,px[i],k);py[i]*=k}
  }
  for(let i=1;i<=n;i++)py[i]=clamp(py[i],py[i-1]-.62,py[i-1]+.62);
  for(let i=n-1;i>=0;i--)py[i]=clamp(py[i],py[i+1]-.62,py[i+1]+.62);
@@ -386,7 +390,7 @@ function verge(m,i,j,g){
  const random=()=>((seed=(Math.imul(1664525,seed)+1013904223)|0)>>>0)/4294967296;
  for(let n=i;n<j;n++){
   const d=n*m.step,edge=min(d,m.L-d);
-  if(edge<33||asphalt(m,d)>.43)continue;
+  if(m.id===6&&abs(m.pz[n]-1480)<25||edge<33||asphalt(m,d)>.43)continue;
   for(const s of [-1,1]){
    if(s>0&&m.services?.some(q=>abs(q.d-d)<16))continue;const lake=m.lagoon.sign===s&&abs(d-m.lagoon.center)<m.lagoon.length;
    const fence=lake||sin(d*.032+m.id*3.44+s*1.65)>.49;
@@ -437,7 +441,7 @@ function roadSegment(m,i,j){
    b.vertex(v,abs(r)>8?-1.35:(m.id%2)*.006,r,d,pave,fade+(urban?1:0))
   }
   if(n>i)for(let l=0;l<3;l++)b.i.push(k+l-4,k+l-3,k+l,k+l,k+l-3,k+l+1);
-  if(n%7===0&&edge>19&&!cityAt(m.px[n],m.pz[n],152)){
+  if(!(m.id===6&&abs(m.pz[n]-1480)<22)&&n%7===0&&edge>19&&!cityAt(m.px[n],m.pz[n],152)){
    for(let s of [-1,1]){
     if(s>0&&m.services?.some(q=>abs(q.d-d)<26)){prev=null;continue}let a=sample(m,d,s*7.95),z=sample(m,d+.15,s*7.95),e=sample(m,d,s*8.13);
     for(const w of [z,e]){
@@ -455,7 +459,7 @@ function roadSegment(m,i,j){
 // Sample the same two triangles as the visible terrain, including its shoulder skirt.
 // Use the resident position buffer, with the same vertex rule before a tile is streamed.
 function vertexFloor(x,z,r=nearest(x,z)){
- if(cityAt(x,z,150))return -.13;
+ if(bridgeLink(x,z,16))return -.28;if(cityAt(x,z,150))return -.13;
  let top=land(x,z,r);
  for(const o of r.m?.services||[])if(abs(x-o.x)<19&&abs(z-o.z)<19)top=min(top,o.y);
  return top-(x< -232&&z<1600?1.65:.31)-.75*(1-soft((r.dist-9)/7))*(1-soft(((r.water??-1)+.22)/.26))
@@ -486,6 +490,7 @@ function apron(o){
  return o.apron={geom,heights}
 }
 function rideY(x,z,r=nearest(x,z)){
+ if(bridgeLink(x,z))return .031;
  if(cityAt(x,z))return .024;
  const y=rawFloor(x,z,r);
  if(r.dist<4||r.dist>35)return y;
@@ -516,7 +521,7 @@ function tile(a,b){
  }
  for(let i=0;i<10;i++){
    const x=(a+rand())*96,z=(b+rand())*96,r=nearest(x,z);
-   if(cityAt(x,z,158)||(x< -232&&z<1600)||r.m?.services?.some(q=>hypot(q.x-x,q.z-z)<22)||r.dist<24||r.dist>95||asphalt(r.m,r.d)>.28||shore(x,z,r)>-.55)continue;
+   if(bridgeLink(x,z,33)||cityAt(x,z,158)||(x< -232&&z<1600)||r.m?.services?.some(q=>hypot(q.x-x,q.z-z)<22)||r.dist<24||r.dist>95||asphalt(r.m,r.d)>.28||shore(x,z,r)>-.55)continue;
    const q=sample(r.m,r.d),side=Math.sign((x-q.x)*cos(q.a)-(z-q.z)*sin(q.a));
    const ridge=side!==r.m.lagoon.sign;
    if(!ridge&&abs(r.m.lagoon.center-r.d)<125)continue;
@@ -526,7 +531,7 @@ function tile(a,b){
  }
  for(let i=0;i<155;i++){
   const x=(a+rand())*96,z=(b+rand())*96,r=nearest(x,z);
-  if(cityAt(x,z,158)||(x< -232&&z<1600)||r.m?.services?.some(q=>hypot(q.x-x,q.z-z)<12)||r.dist<14.2)continue;
+  if(bridgeLink(x,z,33)||cityAt(x,z,158)||(x< -232&&z<1600)||r.m?.services?.some(q=>hypot(q.x-x,q.z-z)<12)||r.dist<14.2)continue;
   const urban=r.m&&asphalt(r.m,r.d)>.55&&r.dist<64;
   if(urban&&r.dist<54)continue;
   if(shore(x,z,r)>-.18)continue;
@@ -1520,9 +1525,10 @@ function mapView(full){
   ctx.lineTo(u(m.px[end],m.pz[end]),v(m.px[end],m.pz[end]));
   ctx.lineWidth=full?(m.id===+sel.value?11:4.5):8;ctx.strokeStyle=seasonInk[m.season-1];ctx.stroke();
  }
+ if(full||p.x<210&&p.z<1700){ctx.beginPath();ctx.moveTo(u(0,0),v(0,0));for(let [x,z] of [[-520,0],[-520,1480],[-42,1480]])ctx.lineTo(u(x,z),v(x,z));ctx.lineWidth=full?5:8;ctx.strokeStyle='#65edff';ctx.stroke()}
  if(full){
   for(let m of MAPS)path(m,0,m.n,8);
-   for(let hub of precincts){ctx.fillStyle=['#37ebfd','#ff6231','#88ffbc'][hub.k];ctx.fillRect(mx(hub.x)-11,my(hub.z)-11,22,22)}
+   for(let hub of precincts){ctx.fillStyle=['#37ebfd','#ff6231','#ffe578','#88ffbc'][hub.k];ctx.fillRect(mx(hub.x)-11,my(hub.z)-11,22,22)}
   for(let n of nodes){ctx.fillStyle='#f4ecda';ctx.beginPath();ctx.arc(mx(n.x),my(n.z),6,0,TAU);ctx.fill()}
   ctx.textAlign='center';ctx.font='bold 19px system-ui';
   for(let m of MAPS){let i=floor(m.n/2),x=mx(m.px[i]),y=my(m.pz[i]);ctx.fillStyle='#081421';ctx.fillRect(x-22,y-13,44,25);ctx.fillStyle=seasonInk[m.season-1];ctx.fillText(m.season+'.'+(m.index+1),x,y+7)}
@@ -1572,13 +1578,13 @@ function hud(){
  $('nav').style.borderColor=seasonInk[m.season-1];if(!club.special)$('subtitle').textContent=!close?'Вне дороги':sector?modelNames[sector]:'Горный участок';
  $('trip').textContent=(distance/1000).toFixed(2)+' км  ·  '+Math.round(abs(p.v)*3.6)+' км/ч';
  const hub=cityAt(p.x,p.z);
- if(hub){$('title').textContent=hub.name;$('subtitle').textContent=cityRoad(p.x,p.z)?'Городской проспект':'Квартал'}
+ if(!club.special&&p.x< -10&&neonRoad(p.x,p.z))$('subtitle').textContent='Неоновый мост';if(hub){$('title').textContent=hub.name;$('subtitle').textContent=cityRoad(p.x,p.z)?'Городской проспект':'Квартал'}
  const n=nodes.find(n=>(n.x-p.x)**2+(n.z-p.z)**2<110**2);
  if(!club.special&&close&&abs(r.d-m.lagoon.center)<m.lagoon.length+28)$('subtitle').textContent=m.lagoon.name;
  const guide=$('guide');guide.hidden=!n;
  if(n){
   let list=n.links.map(o=>[wrap(o.angle-p.a),MAPS[o.id]]).filter(([d])=>abs(d)<2.46).sort((a,b)=>b[0]-a[0]);
-  guide.textContent=list.map(([d,m])=>(d>.64?'←':d<-.64?'→':'↑')+'  '+m.name).join('   ');guide.hidden=!list.length
+  guide.textContent=list.map(([d,m])=>(d>.64?'←':d<-.64?'→':'↑')+'  '+m.name).join('   ')+(n.id===0?'   '+(wrap(-PI/2-p.a)>0?'←':'→')+' Неоновый мост':'');guide.hidden=!list.length
  }
 }
 let lastHUD=0;
@@ -1792,7 +1798,7 @@ const crossing=group();
    g.add(new T.Mesh(geo,new T.MeshStandardMaterial({vertexColors:true,roughness:.93,side:T.DoubleSide})));
    for(const s of [-1,1])for(let z=-10;z<L;z+=5){
      const y=surfaceY(i,s*w,z);
-     if(!i&&abs(z-266)<21)continue;
+     if(!i&&(abs(z-266)<21||s===1&&min(abs(z),abs(z-1480))<13)||i===2&&abs(z)<13)continue;
      if(!i)part(g,cream,s*4,.031,z,.18,.022,2.9);
      part(g,z%20===0?red:cream,s*w,y+.53,z,.16,1.13,.16);
      if(i===1||i===3){
@@ -1807,7 +1813,7 @@ const crossing=group();
    }
    if(i===0){
      for(let s of [-1,1])for(let z=22;z<1490;z+=22){
-       if(abs(z-266)<42)continue;
+       if(abs(z-266)<42||z>1450)continue;
        part(g,ink,10*s,3.8,z,.13,7.7,.13);
        part(g,ink,9*s,7.6,z,2.27,.13,.18);
        part(g,cream,8.15*s,7.48,z,.63,.12,.55,cube,true);
@@ -1833,6 +1839,26 @@ const crossing=group();
    batch(g)
  }
  for(let i=0;i<4;i++)strip(i);
+ // Two level approach roads connect the bridge to junction 0 and the 1.7 through road.
+ const approaches=group(lanes);
+ for(let z of [0,1480]){
+   const end=z?-42:0;
+   part(approaches,0x434d5b,(end-529)/2,-.085,z,529+end,.232,17);
+   for(let x=-506;x<end-12;x+=8){
+     if(!z&&abs(x+300)<44)continue;
+     part(approaches,cream,x,.04,z,4,.015,.15);
+     for(let s of [-1,1]){
+      part(approaches,cream,x,.04,z+7.8*s,8,.016,.14);
+      if((x+506)%40===0){
+       part(approaches,ink,x,2.68,z+s*8.3,.16,5.5,.16);
+       part(approaches,0x62f6fd,x,5.45,z+s*7.75,.34,.16,1.28,cube,true)
+      }
+     }
+   }
+   board(approaches,'NEON  /  95',end-24,3.18,z+8.45,7,1.3,PI/2);
+   part(approaches,ink,end-24,1.38,z+8.45,.21,2.76,.21)
+ }
+ batch(approaches);
  const finish=group();
  for(const s of [-1,1])part(finish,red,s*8.6,3.6,0,.48,7.2,.48);
  for(let j=0;j<26;j++)for(let k=0;k<2;k++)part(finish,(k+j)%2?ink:cream,(j-12.5)*.68,6.5+k*.68,0,.68,.68,.45);
@@ -2547,7 +2573,7 @@ const crossing=group();
        if(best<closest&&best<(i===3?12:16)){near=hit;closest=best}
      }
    }
-   const path=abs(p.x+520)<240&&abs(p.z-266)<310;
+   approaches.visible=p.x<170&&p.x> -740&&min(abs(p.z),abs(p.z-1480))<240;const path=abs(p.x+520)<240&&abs(p.z-266)<310;
    crossing.visible=falls.visible=path;
    if(path)streams.forEach((m,i)=>m.scale.y=12+.56*sin(12*sim+i));
    field.forEach((g,i)=>g.visible=abs(p.x-lanesX[i])<210&&p.z<1810&&p.z> -240);
@@ -2652,7 +2678,7 @@ const crossing=group();
    $('view').hidden=!!walk;
    $('race').classList.toggle?.('pursuit',mode?.i===4);
    if(mode||p.x< -232&&p.z<1600){
-     $('subtitle').textContent=mode?types[mode.i]:'Полигон'
+     $('subtitle').textContent=mode?types[mode.i]:neonRoad(p.x,p.z)?'Неоновый мост':'Полигон'
    }
  }
  function closestService(o){return hypot(p.x-o.x,p.z-o.z)<10}
