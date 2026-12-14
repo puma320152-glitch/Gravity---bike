@@ -627,10 +627,19 @@ window.__GD_SFX7={"meta":{"bike_brake_squeal":{"gain":0.5,"loop":false,"loopEnd"
     try{sessionStorage.setItem(bagKey,JSON.stringify({prev:mixSong,rest:bag}))}catch(_){}
     return mixSong
   }
+  // Start each rooftop stage with its own theme. On long races follow with catalogue songs.
+  var roofRun=-1,roofIndex=0,roofCard=-1;
+  function roofRace(){return music.playing&&mode!=='menu'&&SETS[setIdx]?.season===5&&lvl>=0&&lvl<10&&window.gdFeatures?.state?.kind!=='arcade'}
+  function roofSong(){
+    if(roofRun!==window.tcRaceSerial||roofCard!==lvl){roofRun=window.tcRaceSerial;roofCard=lvl;roofIndex=0}
+    const part=roofIndex%4,stage=(lvl+Math.floor(roofIndex/4))%10;
+    return part===0?31+stage:1+10*(part-1)+(stage*7+part*3)%10
+  }
   function shuffledRace(){return music.playing&&mode!=='menu'&&(window.gdFeatures?.state?.kind==='arcade'||SETS[setIdx]?.season>=4||!!SETS[setIdx]?.levels?.[lvl]?.tcExtra)}
   function advanceQueue(target){
     if(!playlistMode||selectedSong!==target)return;
-    if(shuffledRace())drawSong();
+    if(roofRace())roofIndex=(roofIndex+1)%40;
+    else if(shuffledRace())drawSong();
     else if(inEndless())endlessSong=target%30+1;
     else return;
     syncSong()
@@ -639,6 +648,7 @@ window.__GD_SFX7={"meta":{"bike_brake_squeal":{"gain":0.5,"loop":false,"loopEnd"
     var target = 0, queue=false;
     try {
       if (music.playing && mode === 'menu') target = -1;
+      else if (roofRace()){queue=true;target=roofSong()}
       else if (shuffledRace()){
         queue=true;
         if(mixRun!==window.tcRaceSerial||!mixSong){mixRun=window.tcRaceSerial;drawSong()}
@@ -686,7 +696,7 @@ window.__GD_SFX7={"meta":{"bike_brake_squeal":{"gain":0.5,"loop":false,"loopEnd"
         advanceQueue(target)
       }:null;
       soundtrack.onerror = fallback;
-      soundtrack.src = './music/' + String(target).padStart(2,'0') + '.mp3?v=cuts30';
+      soundtrack.src = './music/' + String(target).padStart(2,'0') + '.mp3?v='+(target<=30?'cuts30':'crest40');
       var play = soundtrack.play();
       if (play) play.catch(fallback);
       return true;

@@ -1490,6 +1490,93 @@ function updateModels(x,z){
 
 const seasonInk=['#ff7738','#ffcc58','#41ead7','#bf95ff'],p=driver,H=$('hud'),screenMap=$('sheet'),sel=$('track'),sec=$('sector');
 let frozen=false,audioReady=false,sound=true,ac,loops=[],prevTime=0,ready=false,shouldDraw=true;
+// Crest FM. One player across all districts, activities and garage transitions.
+function createCrestRadio(count){
+ const button=$('fmToggle'),number=$('fmNumber'),next=$('fmNext');
+ const key='tc:roam:radio-v1';
+ let saved={};try{saved=JSON.parse(localStorage.getItem(key))||{}}catch{}
+ const valid=n=>Number.isInteger(n)&&n>0&&n<=count;
+ let enabled=saved.on!==false,track=valid(saved.track)?saved.track:0,bag=[],player=null;
+ let position=Number.isFinite(saved.seconds)?Math.max(0,saved.seconds):0;
+ let active=false,waiting=false,hidden=false,epoch=0,misses=0,timer=0,last=0;
+ if(saved.size===count&&Array.isArray(saved.rest)&&saved.rest.every(valid)&&!saved.rest.includes(track)&&new Set(saved.rest).size===saved.rest.length)bag=saved.rest;
+ function storeRadio(){
+  try{localStorage.setItem(key,JSON.stringify({on:enabled,size:count,track,rest:bag,seconds:position}))}catch{}
+ }
+ const tracks=['Switchback','Redline','Afterglow','Wireframe','Snowblind','Iron Rain','Zero G','Tail Lights','High Voltage','Last Horizon'];
+ function paint(){
+  button.classList?.toggle('live',!!(enabled&&player&&!player.paused&&!player.ended&&!waiting&&!hidden));
+  button.setAttribute?.('aria-pressed',String(enabled));
+  button.setAttribute?.('aria-label',enabled?'Приостановить музыку':'Включить музыку');
+  number.textContent=String(track).padStart(2,'0');
+  button.title='Crest FM · '+track+' / '+count+(tracks[track-31]?' · '+tracks[track-31]:'');
+  next.title='Следующий трек';
+ }
+ function select(){
+  if(!bag.length){
+   bag=Array.from({length:count},(_,i)=>i+1);
+   for(let i=count-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[bag[i],bag[j]]=[bag[j],bag[i]]}
+   if(bag.at(-1)===track)[bag[0],bag[count-1]]=[bag[count-1],bag[0]]
+  }
+  track=bag.pop();position=0;last=0;storeRadio();paint()
+ }
+ function pause(){
+  ++epoch;clearTimeout(timer);timer=0;waiting=false;
+  if(player){if(player.currentTime>0&&!player.ended)position=player.currentTime;player.pause();paint()}
+  storeRadio()
+ }
+ function play(){
+  if(!enabled||hidden||document.hidden||!active||waiting||timer||typeof Audio==='undefined')return;
+  if(!player){
+    player=new Audio();player.preload='none';player.volume=.59;
+    player.onpause=paint;
+    player.ontimeupdate=()=>{if(player.readyState>0&&player.currentTime>0){position=player.currentTime;if(Math.abs(last-position)>8){last=position;storeRadio()}}};
+  }
+  if(!player.paused&&player._crest===track)return;
+  const token=++epoch,n=track;
+  const current=()=>token===epoch&&n===track&&enabled&&!hidden&&!document.hidden;
+  const fail=e=>{
+    if(!current()||timer)return;
+    waiting=false;
+    if(e?.name==='NotAllowedError'||e?.name==='AbortError')return;
+    timer=setTimeout(()=>{timer=0;if(current())skip()},++misses<3?900:12000)
+  };
+  player.onended=()=>{if(current())skip()};
+  player.onerror=fail;
+  player.onplaying=()=>{if(current()){waiting=false;misses=0;paint()}};
+  try{
+    if(player._crest!==n||player.error){
+      player._crest=n;
+      const from=position;
+      player.onloadedmetadata=()=>{if(current()&&from>.1&&from<player.duration-1)try{player.currentTime=from}catch{}};
+      player.src='../music/'+String(n).padStart(2,'0')+'.mp3?v='+(n<=30?'cuts30':'crest40');
+    }
+    waiting=true;const attempt=player.play();
+    if(attempt)attempt.then(()=>{if(current()){waiting=false;paint()}},fail);else waiting=false
+  }catch(e){fail(e)}
+ }
+ function start(){active=true;play()}
+ function skip(){pause();enabled=true;select();start()}
+ button.onclick=()=>{enabled=!enabled;if(enabled)start();else pause();paint();storeRadio()};
+ next.onclick=skip;
+ function gesture(e){
+   if(!ready||button.contains(e.target)||next.contains(e.target))return;
+   if(enabled&&(!active||player?.paused))start()
+ }
+ for(const type of ['pointerdown','touchend','keydown','click'])addEventListener(type,gesture,{capture:true,passive:true});
+ function suspend(){hidden=true;pause()}
+ function resume(){hidden=false;play()}
+ addEventListener('pagehide',suspend);addEventListener('pageshow',resume);
+ addEventListener('visibilitychange',()=>document.hidden?suspend():resume());
+ addEventListener('online',()=>{if(enabled&&active&&player?.paused){clearTimeout(timer);timer=0;misses=0;play()}});
+ if(!track)select();else paint();
+ return {bay(on){
+   const root=on?$('lobby'):$('toolbar');
+   root.appendChild?.($('fm'));
+  }}
+}
+const crestRadio=createCrestRadio(40);
+
 const timeStamp=()=>performance.now()/1000;
 function soundUpdate(){
  if(!audioReady)return;
@@ -1521,7 +1608,7 @@ window.onkeydown=e=>{if(!ready)return;if(e.code==='KeyV'&&!e.repeat){switchView(
  if(frozen||!actions[e.code])return;e.preventDefault();audioStart().catch(()=>{});keys.add(actions[e.code])};
 window.onkeyup=e=>keys.delete(actions[e.code]);window.onblur=clearPads;
 document.onvisibilitychange=()=>{clearPads();prevTime=0;soundUpdate()};
-$('audio').onclick=()=>{sound=!sound;$('audio').textContent=sound?'Звук':'Тихо';if(sound)audioStart().catch(()=>{});soundUpdate()};
+$('audio').onclick=()=>{sound=!sound;$('audio').textContent=sound?'Мотор':'Мотор ×';if(sound)audioStart().catch(()=>{});soundUpdate()};
 $('recover').onclick=()=>{clearPads();place(MAPS[lastSafe[0]],lastSafe[1],lastSafe[2])};
 $('open').onclick=()=>toggleMap(true);$('ride').onclick=()=>toggleMap(false);
 function toggleMap(open){frozen=open;screenMap.hidden=!open;H.hidden=open;clearPads();soundUpdate();if(open){sel.value=current.id;choose()}prevTime=0}
@@ -2706,7 +2793,7 @@ const crossing=group();
 
  // Clubhouse is a staging bay, aligned with the straight apron at each starting junction.
  const depot=group(),shutter=group(depot),standing=group(),friends=[],items=[],heatLamps=[];
- let built=false,station=null,record=null;
+ let built=false,station=null;
  depot.visible=standing.visible=false;
  function paintPlane(g,w,h,x,y,z,draw,vertical=false){
    const cv=document.createElement('canvas');cv.width=1024;cv.height=vertical?256:1024;
@@ -2862,11 +2949,6 @@ const crossing=group();
     o.rotation.set(0,st.base.a+aim-PI/2,task==='repair'?1.28+sin(st.age*6)*.32:0)
  }
  function backOn(actor){actor.frame.add(actor.crew.wrap);actor.style()}
- function indoorMusic(){
-   if(!station||!sound||document.hidden||station.phase==='ride'||typeof Audio==='undefined')return;
-   if(!record){record=new Audio('../music/menu.mp3');record.loop=true}record.volume=.27
-   record.play()?.catch(()=>{})
- }
  function park(){
    if(station)return;
    if(mode)end();if(walk)dock(true);
@@ -2875,22 +2957,22 @@ const crossing=group();
    station={base:stamp(),age:0,phase:'idle',x:drive.four?1.73:1.06,z:-.33,a:-2.19,v:0,gate:0,mount:0,dir:0,snap:0,lastView:chase.on};
    street(sim,p,nearest(p.x,p.z));chase.on=true;viewLabel();shutter.position.y=0;unit.style(true);
    stream(p.x,p.z,false);updateModels(p.x,p.z);depot.position.set(p.x,p.y,p.z);depot.rotation.y=p.a;depot.visible=true;
-   $('lobby').hidden=false;H.hidden=true;
+   $('lobby').hidden=false;H.hidden=true;crestRadio.bay(true);
    $('clubName').textContent=garage.label;
    $('team').textContent=escort?'Группа  ✓':'Позвать всех';$('ignite').textContent='К байку';
    $('startTip').textContent='Удерживай стрелки, чтобы пройтись по клубу';
    $('steps').hidden=false;$('ignite').hidden=false;
-   indoorMusic();soundUpdate()
+   soundUpdate()
  }
  function finishBay(){
    if(!station)return;
    const keep=station.lastView;
-   station=null;window.tcArrival=0;record?.pause();depot.visible=standing.visible=false;
+   station=null;window.tcArrival=0;depot.visible=standing.visible=false;
    for(let b of mates){
      if(b.prop)b.prop.visible=false;if(b.stand)b.stand.visible=false;
      backOn(b.unit);b.rig.setVisible(false);b.last=-1
    }
-   backOn(unit);H.hidden=false;$('lobby').hidden=true;
+   backOn(unit);H.hidden=false;$('lobby').hidden=true;crestRadio.bay(false);
    chase.on=keep;viewLabel();chase.reset=true;cam.far=1600;cam.updateProjectionMatrix();
    meet=null;cool=1;streak=[];film=[];clearPads();gasVis=0;prevTime=0;soundUpdate()
  }
@@ -2901,7 +2983,7 @@ const crossing=group();
     s.seatZ=({buggy:-.16,unicycle:-.18,yellow:-.279,moto140:-.32,moto175:-.35,moto220:-.35,naked:-.34,trail:-.28,electric:-.28})[garage.id]||-.21;
     s.length=clamp((hypot(s.x-s.goal,s.z-s.seatZ)+(s.x<0?1.34:0))/1.84,1.21,4.5);
    $('ignite').hidden=$('steps').hidden=true;$('startTip').textContent='Подготовка к старту';
-   audioStart().catch(()=>{});indoorMusic()
+   audioStart().catch(()=>{})
  }
  function contact(s){
    s.mount=0;s.phase='mount';s.timer=0;standing.visible=false;backOn(unit);window.tcArrival=1
@@ -2942,7 +3024,7 @@ const crossing=group();
        for(let i=0;i<steps;i++)physics(dt/steps,push,held('brake'),0);
        p.v=max(0,p.v);
        s.travel=hypot(p.x-q.x,p.z-q.z);
-       if(record){record.volume=.27*clamp(1-s.travel/9)}
+       
      }
    }
    if(s.phase==='idle'||s.phase==='return'){
@@ -2995,7 +3077,7 @@ const crossing=group();
  }
  function releaseBay(){if(station)station.push=false;touch.delete('bay')}
  for(const [id,dir] of [['west',-1],['east',1]]){
-   const b=$(id);b.onpointerdown=e=>{if(station){b.setPointerCapture(e.pointerId);station.dir=dir;indoorMusic()}};
+   const b=$(id);b.onpointerdown=e=>{if(station){b.setPointerCapture(e.pointerId);station.dir=dir}};
    b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>{if(station)station.dir=0}
  }
  $('ignite').onpointerdown=e=>{
@@ -3004,12 +3086,12 @@ const crossing=group();
    $('ignite').setPointerCapture(e.pointerId);station.push=true;audioStart().catch(()=>{})
  };
  $('ignite').onpointerup=$('ignite').onpointercancel=releaseBay;
- $('team').onclick=()=>{escort=!escort;$('team').textContent=escort?'Группа  ✓':'Позвать всех';indoorMusic()};
+ $('team').onclick=()=>{escort=!escort;$('team').textContent=escort?'Группа  ✓':'Позвать всех'};
  $('quickExit').onclick=()=>{finishBay();clearPads()};
  $('baySettings').onclick=()=>{finishBay();openPanel(0)};
  addEventListener('pointerup',releaseBay);addEventListener('pointercancel',releaseBay);
  addEventListener('blur',()=>{if(station){station.dir=0;station.push=false}releaseBay()});
- addEventListener('visibilitychange',()=>{if(document.hidden)record?.pause();else if(station)indoorMusic()});
+ 
 
  // Route markers and set dressing. Static fittings share their geometry and materials.
  for(let i=0;i<sites.length;i++){

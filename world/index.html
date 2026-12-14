@@ -106,6 +106,22 @@ em{color:#ff773a}#controls p{margin:0;color:#b6cfdb;font-weight:500;font-size:.9
 @media(max-aspect-ratio:17/10){#map{width:37vw;height:min(84vh,45vw)}#sheet{gap:2.2%}#controls{font-size:min(2.1vw,3.2vh)}}
 .cities{display:flex;gap:.3em}.cities button{min-width:0;font-size:clamp(9px,1.48vw,14px);padding:.55em .1em;flex:1;border-color:#6fd2ff99;color:#bdf6ff}.cities button:nth-child(2){color:#ffbea2;border-color:#ff724c99}.cities button:nth-child(4){color:#88ffbc}.cities button:last-child{color:#ff96cd;border-color:#ffda7099}#sheet #controls{gap:1.35vh}
 @media(max-height:360px){#sheet #controls{gap:1vh}#controls h1{display:none}}
+#fm{position:absolute;right:0;top:calc(40px + 1.1vh);display:flex;gap:4px;pointer-events:auto;align-items:stretch;font-size:clamp(12px,2.2vh,16px)}
+#fm button{display:flex;align-items:center;justify-content:center;min-height:38px;min-width:40px;gap:.42em;padding:.46em .72em;background:linear-gradient(145deg,#29232be8,#121520f7);border-color:#ed8554aa;box-shadow:0 3px 8px #0005}
+#fm svg{width:1.12em;height:1.12em;fill:currentColor}
+#fmToggle[aria-pressed=true] svg{color:#ff8747}
+#fmToggle[aria-pressed=false]{opacity:.84;border-color:#b3bec880}
+#fmToggle[aria-pressed=false] .fmOn,#fmToggle[aria-pressed=true] .fmOff{display:none}
+#fmNumber{font-variant-numeric:tabular-nums}
+@media(min-height:600px){#fm{top:calc(3.5em + 1.4vh)}}
+@media(max-aspect-ratio:8/5){#fm{top:calc(88px + 1.2vh)}}
+@media(max-height:380px){#fm button{min-height:33px;min-width:36px}}
+
+#toolbar #fm{top:calc(100% + 6px);font-size:clamp(11px,2.25vh,15px)}
+#lobby #fm{top:21%;right:4%}
+#fmToggle.live .fmOn{transform-origin:50% 50%;animation:crestLevel .85s ease-in-out infinite alternate}
+@keyframes crestLevel{0%,65%{transform:scaleY(.68)}34%,100%{transform:scaleY(1)}}
+@media(prefers-reduced-motion:reduce){#fmToggle.live .fmOn{animation:none}}
 </style></head>
 <body><canvas id="gl"></canvas>
 
@@ -117,7 +133,8 @@ em{color:#ff773a}#controls p{margin:0;color:#b6cfdb;font-weight:500;font-size:.9
 </section>
 <div id="hud">
 <div id="nav"><canvas id="mini" width="174" height="174"></canvas><div><b id="title"></b><small id="subtitle"></small><span id="trip"></span><span id="engine"></span></div></div>
-<div id="toolbar"><button id="view" hidden>Снаружи</button><button id="recover">На дорогу</button><button id="audio">Звук</button><button id="open">Карта</button><a class="toMenu" href="../" aria-label="В главное меню"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M2 11 12 3l10 8M5 9v12h5v-7h4v7h5V9"/></svg>Меню</a></div>
+<div id="toolbar"><button id="view" hidden>Снаружи</button><button id="recover">На дорогу</button><button id="audio" aria-label="Звук мотора">Мотор</button><button id="open">Карта</button><a class="toMenu" href="../" aria-label="В главное меню"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M2 11 12 3l10 8M5 9v12h5v-7h4v7h5V9"/></svg>Меню</a><div id="fm" role="group" aria-label="Crest FM">
+<button id="fmToggle" aria-label="Музыка" aria-pressed="true"><svg viewBox="0 0 20 20" aria-hidden="true"><path class="fmOn" d="M3 4h3v12H3zm6-3h3v18H9zm6 5h3v8h-3z"/><path class="fmOff" d="M4 2l13 8L4 18z"/></svg>FM <span id="fmNumber">01</span></button><button id="fmNext" aria-label="Следующий трек"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 3l11 7-11 7zm12 0h3v14h-3z"/></svg></button></div></div>
 <div id="guide" hidden></div>
 <div id="left"><button data-key="left" class="pad"><b>‹</b><small>ВЛЕВО</small></button><button data-key="right" class="pad"><b>›</b><small>ВПРАВО</small></button></div>
 <div id="right"><button data-key="brake" id="brake" class="pad"><b>−</b><small>ТОРМОЗ</small></button><button data-key="gas" id="gas" class="pad"><b>»</b><small>ГАЗ</small></button></div>
@@ -172,7 +189,7 @@ function tcWorldPass(){
  status.textContent='Собираем 40 дорог…';
  function fail(){back.hidden=false;status.textContent='Не удалось загрузить мир. Проверь соединение и обнови страницу.'}
  window.addEventListener('error',fail,{once:true});
- for(const url of ['three149.js','profiles.js','motor.js','garage52.js','ride55.js?v=1057roof']){
+ for(const url of ['three149.js','profiles.js','motor.js','garage52.js','ride55.js?v=1059radio']){
    const file=document.createElement('script');file.async=false;file.src=url;file.onerror=fail;document.body.append(file)
  }
 })();</script></body></html>
