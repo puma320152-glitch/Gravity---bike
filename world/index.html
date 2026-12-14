@@ -94,6 +94,16 @@ em{color:#ff773a}#controls p{margin:0;color:#b6cfdb;font-weight:500;font-size:.9
 @media(max-aspect-ratio:19/10){#toolbar{font-size:min(.9em,1.65vw)}#toolbar button,#toolbar .toMenu{padding:.6em .58em}#guide{top:25%;max-width:51%}}
 @media(max-aspect-ratio:8/5){#toolbar{grid-template-columns:auto auto auto;font-size:min(2.6vh,1.92vw)}#toolbar #view{grid-column:span 2}#lobby .toMenu{font-size:2.9vh}#nav{max-width:41%}#guide{top:30%;max-width:54%}}
 @media(max-aspect-ratio:4/3){#lobby header{flex-wrap:wrap}#lobby header div{flex-basis:100%}#nav{font-size:2.4vh}#mini{display:none}#guide{top:33%;left:60%}}
+#sheet{z-index:8;isolation:isolate;touch-action:manipulation;overflow:auto;overscroll-behavior:contain}
+#sheet #controls{gap:1.65vh}#map{touch-action:none;cursor:crosshair;flex:none}
+#sheet button,#sheet select,#sheet a{pointer-events:auto;touch-action:manipulation}
+#controls .picker{display:grid;grid-template-columns:minmax(39px,7.8vh) minmax(0,1fr) minmax(39px,7.8vh);gap:1.3vh}
+#controls .picker button{padding:0;font-size:5.3vh;line-height:1;color:#ffb886}
+#controls .picker select{min-height:38px;max-width:100%;width:100%;padding:.56em .55em;text-overflow:ellipsis}
+#controls .picker option{background:#142b37;color:#fff}
+#controls #target{color:#ffb079;font-size:1em;font-weight:800}
+@media(max-height:360px){#sheet #controls{gap:1vh}#controls h1{font-size:6vh}#controls p{font-size:3.1vh}#controls .picker select{min-height:34px}#controls .actions button{padding:.65em .25em}}
+@media(max-aspect-ratio:17/10){#map{width:37vw;height:min(84vh,45vw)}#sheet{gap:2.2%}#controls{font-size:min(2.1vw,3.2vh)}}
 </style></head>
 <body><canvas id="gl"></canvas>
 
@@ -119,10 +129,11 @@ em{color:#ff773a}#controls p{margin:0;color:#b6cfdb;font-weight:500;font-size:.9
 <canvas id="map" width="720" height="854"></canvas>
 <div id="controls">
 <h1>TILT <em>CREST</em></h1><p><span id="garageLabel">Открытый мир</span> · 40 трасс</p>
-<select id="track" aria-label="Трасса"></select>
-<select id="sector" aria-label="Участок"></select>
-<div class="actions"><button id="jump" class="hot">К точке</button><button id="ride">Продолжить</button></div>
-<p>Коснись линии на карте или выбери трассу. На перекрёстке сбрось скорость. Для заднего хода удерживай тормоз.</p>
+<div class="picker"><button id="prevTrack" aria-label="Предыдущая трасса">‹</button><select id="track" aria-label="Трасса"></select><button id="nextTrack" aria-label="Следующая трасса">›</button></div>
+<div class="picker"><button id="prevPoint" aria-label="Предыдущая точка">‹</button><select id="sector" aria-label="Участок"></select><button id="nextPoint" aria-label="Следующая точка">›</button></div>
+<p id="target" aria-live="polite"></p>
+<div class="actions"><button id="jump" class="hot">К точке</button><button id="ride">Назад в мир</button></div>
+<p>Коснись дороги или выбери участок стрелками. Нажми «К точке», чтобы переместиться.</p>
 <div><a href="map.png" target="_blank">Обзор</a>　<a href="models.html" target="_blank">3D-макеты</a>　<a href="credits.html" target="_blank">Авторы</a>　<a href="../">Главное меню</a></div>
 </div></div>
 <div id="wait" class="full"><h1>TILT <em>CREST</em></h1><b>ОТКРЫТЫЙ МИР</b><div id="bar"><i></i></div><a hidden id="menu" href="../">В главное меню</a><div id="status">Проверяем кубки…</div></div><div id="portrait">Поверни телефон горизонтально</div>
@@ -159,7 +170,7 @@ function tcWorldPass(){
  status.textContent='Собираем 40 дорог…';
  function fail(){back.hidden=false;status.textContent='Не удалось загрузить мир. Проверь соединение и обнови страницу.'}
  window.addEventListener('error',fail,{once:true});
- for(const url of ['three149.js','profiles.js','motor.js','garage52.js','ride52.js?v=1052fmx']){
+ for(const url of ['three149.js','profiles.js','motor.js','garage52.js','ride53.js?v=1053atlas']){
    const file=document.createElement('script');file.async=false;file.src=url;file.onerror=fail;document.body.append(file)
  }
 })();</script></body></html>

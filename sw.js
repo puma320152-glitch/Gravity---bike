@@ -4,7 +4,7 @@ const VERSION = 'v9_5_5-endless-20261213';
 const CACHE = 'gravity-bike-3d7-' + VERSION;
 // v7_6: models-core.bin (≈2 МБ) — в предзагрузке; полный models.bin (11 МБ) докачивается позже и кэшируется при первом запросе. v7_5: гараж с прокачкой. v7_3: игра разбита на game.js и models.bin — все файлы в списке, чтобы работали без сети.
 // Все пути относительные — работает и в подпапке GitHub Pages
-const SHELL = 'tilt-crest-shell-1052fmx';
+const SHELL = 'tilt-crest-shell-1053atlas';
 const core = ['./','./index.html','./game.js','./campaign-roads-v1.js','./atv.dat','./buggy.dat'];
 const ASSETS = [
   './',
@@ -45,11 +45,11 @@ self.addEventListener('install', e=>{
   await Promise.all([cache.put('./game.js',game),cache.put('./atv.dat',quad),cache.put('./buggy.dat',buggy)]);
   if(!(await page.clone().text()).includes('campaign-roads-v1.js')||!/javascript/i.test(module.headers.get('Content-Type')||''))throw Error('Incomplete rollout');
   await cache.put(moduleName,module);
-  const world=await get('./world/index.html?v=1052fmx');
-  if(!(await world.clone().text()).includes('ride52.js?v=1052fmx'))throw Error('World page is not current');
-  const ride=await get('./world/ride52.js?v=1052fmx');
-  if(!(await ride.clone().text()).includes('p.fmx=window.tcFMX.pose'))throw Error('World traffic is not current');
-  await cache.put('./world/ride52.js',ride);
+  const world=await get('./world/index.html?v=1053atlas');
+  if(!(await world.clone().text()).includes('ride53.js?v=1053atlas'))throw Error('World page is not current');
+  const ride=await get('./world/ride53.js?v=1053atlas');
+  if(!(await ride.clone().text()).includes('function apron(o)'))throw Error('World traffic is not current');
+  await cache.put('./world/ride53.js',ride);
   await cache.put('./world/index.html',world);
   await Promise.all(ASSETS.filter(f=>!core.includes(f)).map(async f=>{
     if(!await assets.match(f))await assets.add(new Request(f,{cache:'reload'})).catch(()=>{});
@@ -80,11 +80,11 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(caches.open(SHELL).then(async cache=>(await cache.match('./world/index.html'))||fetch(req)));
     return;
   }
-  if(path==='world/ride52.js'){
+  if(path==='world/ride53.js'){
     e.respondWith(caches.open(SHELL).then(async cache=>{
-      const hit=await cache.match('./world/ride52.js');if(hit)return hit;
-      const r=await fetch(new Request('./world/ride52.js?v=1052fmx',{cache:'reload'}));
-      if(r.ok)await cache.put('./world/ride52.js',r.clone()).catch(()=>{});
+      const hit=await cache.match('./world/ride53.js');if(hit)return hit;
+      const r=await fetch(new Request('./world/ride53.js?v=1053atlas',{cache:'reload'}));
+      if(r.ok)await cache.put('./world/ride53.js',r.clone()).catch(()=>{});
       return r;
     }));
     return;
