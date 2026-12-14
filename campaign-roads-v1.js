@@ -22,6 +22,7 @@ window.tcHelmet=(()=>{
   stem.position.set(0,.055,0);stem.scale.z=.367/Math.abs(hand.z);
   rim.position.set(hub.x-hand.x,hub.y-hand.y,0);
   const v=new T.Vector3(),ev=!!n.evFront;
+  if(n.bike175_body||n.bike220_body||ev&&Math.abs(hand.x-.27)<.002)stem.rotation.z+=.075;
   root.traverse(o=>{
     if(!o.isMesh||o.isInstancedMesh||Array.isArray(o.material))return;
     if(ev?![n.evFront,n.evFork,n.evBody].includes(o):!o.isSkinnedMesh||/rider|chain/i.test(o.name+' '+o.parent.name))return;
@@ -32,7 +33,7 @@ window.tcHelmet=(()=>{
       const joint=ev?o.name:o.skeleton.bones[at.skinIndex.getX(j)]?.name;
       const rolling=joint==='wheel_F'||joint==='evFront';
       const cap=(v.x-hand.x)*Math.sin(stem.rotation.z)+(v.y-hand.y)*Math.cos(stem.rotation.z);
-      const key=rolling?2:(cap<.117&&(ev||/^(steer|fork_slide|grip_[LR])$/.test(joint))&&v.x>hand.x-.18&&v.x<.75&&(v.x<.48||Math.abs(v.z)>.044||v.y<.28)&&(v.y>hand.y-.2||Math.abs(v.z)>.043&&v.x>.31))?1:0;
+      const key=rolling?2:(cap<((n.bike175_body||n.bike220_body||ev&&Math.abs(hand.x-.27)<.002)&&Math.abs(v.z)<.065?.052:.117)&&(ev||/^(steer|fork_slide|grip_[LR])$/.test(joint))&&v.x>hand.x-.18&&v.x<.75&&(v.x<.48||Math.abs(v.z)>.044||v.y<.28)&&(v.y>hand.y-.2||Math.abs(v.z)>.043&&v.x>.31))?1:0;
       tags.push(key)
     }
     const ii=src.index?.array,sets=[[],[],[]];
@@ -146,9 +147,10 @@ window.tcHelmet=(()=>{
   }
   const canvas=document.createElement('canvas');canvas.width=256;canvas.height=108;
   const dial=new T.CanvasTexture(canvas);dial.encoding=T.sRGBEncoding;dial.minFilter=T.LinearFilter;dial.generateMipmaps=false;
-  box(deck,carbon,0,.018,.001,.246,.124,.055);
-  box(deck,0x465267,0,.022,.031,.221,.106,.012);
-  add(deck,new T.PlaneGeometry(.21,.091),new T.MeshBasicMaterial({map:dial,toneMapped:false}),0,.022,.038);
+  const pod=new T.Group();deck.add(pod);
+  box(pod,carbon,0,.018,.001,.246,.124,.055);
+  box(pod,0x465267,0,.022,.031,.221,.106,.012);
+  add(pod,new T.PlaneGeometry(.21,.091),new T.MeshBasicMaterial({map:dial,toneMapped:false}),0,.022,.038);
   for(const s of [-1,1]){
    tube(spare,steel,[s*.075,-.05,0],[s*.287,.058,.014],.019);
    tube(spare,carbon,[s*.264,.049,.012],[s*.5,.056,.028],.023);
@@ -183,7 +185,11 @@ window.tcHelmet=(()=>{
    tyre.front.visible=window.gdRC.current()!=='quad';tyre.spin.rotation.x=-(args.spin??bike.x/(PX_PER_M*.3));tyre.front.position.y=-.113-(args.touchDeck?.045:0)+clamp(args.sag||0,0,.075)*.42;tyre.front.rotation.y=steer*.16;
    const actual=window.gdRC.current(),wide=actual==='buggy';
    install(actual,args,steer);
-   if(actual!==id){id=actual;bars.visible=!wide;wheel.visible=wide}
+   if(actual!==id){
+     id=actual;bars.visible=!wide;wheel.visible=wide;
+     const deep={electric:.276,trail:.185,yellow:.174,naked:.106}[id]||0;
+     pod.scale.setScalar(1-deep);pod.position.set(0,.026*deep,deep);
+   }
    const ink=window.tcClub.job(id).spec;
    const paint=ink.tank||ink.all;
    accent.color.set(paint&&window.tcClub.paints[paint]?.[1]||({moto140:'#ec4824',moto175:'#d33813',moto220:'#ed2839',trail:'#1f72ed',electric:'#eb4141',naked:'#b7e621',yellow:'#ffd032'})[id]||'#e74621');
