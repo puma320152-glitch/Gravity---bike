@@ -7843,7 +7843,7 @@ function loop(now) {
   }
   const inp = readInput();
   if (!loadingTrack && mode !== 'menu' && !paused) {
-    acc += dt;
+    acc += dt*(mode==='play'&&LEVELS[lvl]?.highway?.roofOnly?window.tcMetroPace(LEVELS[lvl].highway,bike.x/PX_PER_M):1);
     let steps = 0;
     { let n = Math.floor(acc / DT + 0.5); if (n > 40) n = 40; while (n-- > 0 && steps < 40) { physicsStep(inp); acc -= DT; steps++; } if (acc > DT) acc = DT; if (acc < -DT) acc = -DT; }   // v8.2: ровное число шагов на кадр — без микрорывков
     leanVis += (inp.lean - leanVis) * (1 - Math.exp(-dt * 8));
@@ -14969,6 +14969,54 @@ CAMPAIGN_MAP.seasons.push({id:4,name:'Сезон 4 «Шоссе»',unlock:{type:
 const highwaySet=SETS.length;SETS.push({season:4,name:'Сезон 4',levels:highways});
 if(store.get('gravity-set',0)===highwaySet&&mode==='menu')setSet(highwaySet);
 // Season 5. Distances include the full loops. The metre profile drives every view.
+// City Pack 5. Survey in model units [X,-Y,roofZ,width,depth,service storeys in metres].
+const metroSurvey={"141":[-5.904,-4.247,2.642,3.237,1.142,0],"142":[-0.495,2.637,3.747,1.285,6.553,0],"143":[0.563,-8.555,2.529,3.501,1.339,0],"144":[-4.764,-9.505,2.529,1.34,3.5,0],"145":[-5.2,-6.305,2.629,1.9,2.07,0],"149":[5.946,1.975,3.441,2.571,5.197,0],"159":[5.822,-5.623,5.451,4.478,4.076,0],"167":[-23.093,1.373,5.451,4.478,4.077,0],"172":[-5.146,12.364,2.529,1.832,3.5,0],"173":[-5.55,15.564,2.629,2.357,2.07,0],"174":[-7.453,-7.705,6.829,1.902,2.083,0],"176":[-7.33,10.327,7.27,2.083,1.902,0],"180":[2.307,1.983,3.441,2.59,5.191,0],"191":[-9.979,10.255,7.27,1.901,2.083,0],"194":[-10.376,12.727,2.305,1.324,2.196,0],"198":[-8.421,15.477,3.441,2.591,5.191,0],"201":[-10.384,17.934,3.441,2.591,5.19,0],"205":[-19.448,-8.924,9.4,1.902,2.083,0],"207":[-16.769,-11.328,3.747,1.284,6.553,3.25],"208":[-19.448,-12.218,9.4,1.902,2.084,0],"215":[-12.822,-8.824,5.391,3.261,1.284,0],"216":[3.713,24.004,7.27,1.901,2.083,0],"223":[-17.45,-6.293,2.305,2.196,1.324,9.75],"228":[-8.012,-12.282,3.441,2.572,5.197,0],"231":[-11.65,-12.276,3.441,2.59,5.191,0],"233":[2.75,18.748,2.642,1.143,3.237,0],"234":[5.788,16.846,2.629,2.07,1.9,0],"237":[7.759,17.639,2.305,1.324,2.197,0],"238":[-5.527,21.276,3.068,2.321,2.528,0],"244":[-8.39,19.088,2.249,1.849,1.445,0],"258":[12.285,9.119,2.529,3.501,1.339,0],"260":[10.535,14.627,5.228,2.084,1.902,0],"265":[10.207,17.131,5.228,2.084,1.902,0],"272":[10.411,19.119,2.246,1.856,1.452,0],"279":[-7.944,21.315,3.089,2.083,1.901,0],"281":[4.535,19.226,2.629,2.069,1.899,0],"283":[1.307,19.367,2.642,1.142,3.236,0],"288":[-28.642,5.804,2.529,3.501,1.339,3.25],"291":[-22.269,-12.218,11.424,1.901,2.084,0],"293":[-24.742,-9.844,13.543,2.083,1.901,0],"295":[-24.742,-7.101,13.543,2.083,1.902,0],"314":[-27.566,-4.547,7.27,1.902,2.084,6.5],"330":[-29.938,-10.333,5.451,4.478,4.076,0],"331":[-0.241,-21.162,7.27,2.084,1.902,0],"349":[1.683,-15.986,10.357,1.901,2.083,0],"351":[1.708,-18.238,11.445,1.901,2.084,0],"353":[3.816,-18.276,9.4,1.902,2.083,0],"355":[3.19,-22.209,3.279,1.998,2.905,9.75],"369":[-7.88,1.397,4.465,1.336,4.058,0],"370":[-10.514,1.397,4.465,1.336,4.058,0],"371":[-0.444,-11.278,4.465,1.336,4.058,0],"372":[-7.904,6.726,2.401,1.336,4.058,0],"373":[-10.538,6.726,2.401,1.336,4.058,0],"374":[9.353,7.658,4.465,1.336,4.058,0],"375":[-29.648,2.776,6.428,1.336,4.059,0],"376":[-31.413,6.162,8.4,1.335,4.059,0],"378":[-14.394,-11.968,4.465,1.336,4.058,0],"380":[-24.409,-13.077,6.422,1.335,4.058,0],"382":[-5.155,5.424,4.616,1.978,4,0],"383":[-12.953,5.421,4.411,1.978,3.994,0],"386":[1.693,-11.831,4.616,1.978,4,3.25],"387":[-9.669,-8.129,4.616,1.978,4,0],"389":[-22.024,-8.652,4.571,1.978,4,9.75],"390":[7.02,6.705,4.411,1.978,3.993,0],"393":[6.503,14.515,4.616,4,1.978,0],"394":[-27.511,2.349,4.616,1.978,4,0],"395":[0.565,15.791,4.549,1.978,3.247,0]};
+const metroRides=[[382,369,370,373,372,176,194,198,172,395,393,237,265],[205,223,215,231,228,174,145,143,371,386,349,351,353,355,331],[143,159,149,180,142,382,176,172,198,244,279,238,173,395,283,233,216],[258,374,390,149,159,386,371,144,174,215,378,205,291,293,295,314,394,167],[376,288,375,394,314,330,380,291,389,205,208,378,215,387,174,144,371,143,145],[355,353,351,349,386,143,144,145,141,369,372,373,191,198,173,238,279,201,194,176],[216,233,283,395,173,198,176,191,373,383,370,369,141,145,174,228,231,215,223,205,389],[260,258,374,393,265,272,281,233,283,395,173,172,194,191,372,382,142,180,149,159,143,386,349],[295,293,291,205,207,378,231,228,144,371,386,159,149,390,374,258,260,393,234,395,172,198,194,176,383],[207,205,223,215,231,228,174,145,141,369,370,383,373,191,176,382,142,180,149,390,374,260,265,237,393,395,172]];
+const metroHeight=id=>metroSurvey[id][2]*6+metroSurvey[id][5]+.32;
+function metroLayout(tiles,index){
+ const path=metroRides[index],dir=(i,j)=>{
+  const a=metroSurvey[path[i]],b=metroSurvey[path[j]],dx=b[0]-a[0],dz=b[1]-a[1],s=Math.hypot(dx,dz);
+  return [dx/s,dz/s]
+ };
+ for(const t of tiles){
+   const i=t.i,id=path[i],[x,z,h,w,d,extra]=metroSurvey[id];
+   const A=i?dir(i-1,i):dir(0,1),B=t.last?A:dir(i,i+1);
+   const reach=([u,v])=>Math.min(29,Math.max(6,Math.min(w*9/Math.abs(u),d*9/Math.abs(v))-3.6));
+   const angle=Math.atan2(A[0]*B[1]-A[1]*B[0],A[0]*B[0]+A[1]*B[1]);
+   t.site={id,X:x*18,Z:z*18,H:metroHeight(id),w:w*18,d:d*18,extra,A,B,ri:reach(A),ro:reach(B),angle};
+ }
+ for(const t of tiles)if(!t.last){
+   const s=t.site,n=t.after=tiles[t.i+1].site;
+   s.length=Math.hypot(n.X-s.X,n.Z-s.Z)-s.ro-n.ri;
+   s.dy=n.H-s.H;
+   s.arc=Math.max(1.55,s.length*.105,Math.abs(s.dy)*.39)+1.85+([143,371].includes(s.id)&&[143,371].includes(n.id)?2.55:0);
+ }
+}
+// Develop each local suspension patch on its surveyed roof. The end of each
+// curve and the start of the next share one tangent across the street.
+function metroPoint(t,x,y,z){
+ const {X,Z,H,A,B,ri,ro,dy,arc,length}=t.site;
+ const u=Math.max(0,Math.min(1,(x-t.start)/(t.edge-t.start))),v=1-u;
+ const a=Math.atan2(A[1],A[0])+t.site.angle*u*u*(3-2*u);
+ let px=X-A[0]*ri*v*v+B[0]*ro*u*u,pz=Z-A[1]*ri*v*v+B[1]*ro*u*u,py=H+y-t.y;
+ const lane=t.last?0:Math.max(0,Math.min(1,(x-t.start)/(t.a-t.start)));
+ const off=(z-t.from-(t.to-t.from)*lane*lane*(3-2*lane))*.88;
+ if(t.after&&x>t.edge){
+   const r=Math.min(1,(x-t.edge)/(t.next-t.edge));
+   px+=B[0]*length*r;pz+=B[1]*length*r;
+   py+=r*(dy+t.y-t.level)+4*r*(1-r)*arc
+ }
+ return [px-Math.sin(a)*off,py,pz+Math.cos(a)*off,a]
+}
+window.tcMetroPace=metroPace;
+window.tcMetroPoint=metroPoint;
+window.tcMetroSurvey=metroSurvey;
+function metroPace(p,x){
+ const t=p.tiles.find(t=>!t.last&&x>=t.edge-1.6&&x<t.next+1.6);
+ if(!t)return 1;
+ const f=Math.min(1,(x-t.edge+1.6)/2,(t.next+1.6-x)/2);
+ return 1-f*f*(3-2*f)*(1-Math.max(.34,Math.min(1,2.35*(t.next-t.edge)/Math.hypot(t.site.length,t.site.dy))))
+}
 // Distinct roof coordinates in metres. Positive Z is right in the cockpit.
 const deckPaths=[
  [0,5,0,-5,-5,2,7,1,-5,2,6,0],
@@ -14991,12 +15039,13 @@ function roofStage([name,env,theme,pattern,light],index){
    const to=Math.round(deckPaths[index][i]*[1.28,1.65,1.25,1.65,1.72,1.85,1.77,1.54,1.55,1.7][index]),center=(from+to)*.5,delta=Math.abs(to-from);
    const pair=feature===6&&delta===0,crane=feature===5&&delta===0;
    const width=crane?7.8:delta+(feature===2?25:16+2*(i%3));
-   const skyJump=(feature===8||feature===6)&&!pair&&k>1;
+   const ascent=metroHeight(metroRides[index][i+1])-metroHeight(metroRides[index][i]);
+   const skyJump=ascent>12&&!pair&&!crane||(feature===8||feature===6)&&!pair&&k>1;
    const w=skyJump?10:[6,7,7,8,8][k],h=skyJump?3.45:[1.32,1.67,1.85,2.27,2.6][k]+(feature===8||pair?.35:0);
-   const runway=pair?24:crane?38:Math.round(30+delta*1.45+((i*13+index*7)%13)+(feature===2||feature===7?12:0));
+   const runway=pair?24:crane?38:Math.round(30+(feature===4&&tiles[i-1]?.skyJump?10:0)+delta*1.45+((i*13+index*7)%13)+(feature===2||feature===7?12:0));
    const edge=x+runway,gap=skyJump?9:[3,4,5,6,7][k],next=edge+gap;
    const level=y+[0,.35,-.54,.58,-.73][k]+(feature===8?(i%3===2?-1.95:.32):feature===2&&i%2?-.91:0),a=edge-w;
-   const half=crane?2.75:index===0?3.48:feature===4?3.02:2.68;
+   const half=crane?2.75:index===0?3.48:feature===4?(skyJump?3.96:3.02):2.68;
    const gate=Math.round((x+7+a-3)*.5),side=i%2?1:-1;
    const jump={i,source,start:x,edge,next,y,level,width,h,w,a,k,from,to,center,feature,gate,side,half,pair,crane,skyJump};
    kickers.push(jump);tiles.push(jump);
@@ -15006,6 +15055,7 @@ function roofStage([name,env,theme,pattern,light],index){
  }
  const finish=x+32,len=finish-start;
  tiles.push({source:0,i:tiles.length,start:x,edge:finish+35,y,width:22,last:true,from,to:from,center:from,feature:-1});
+ metroLayout(tiles,index);
  pts.push([x,y],[finish,y],[finish+70,y]);
  const times={gold:Math.ceil(len/6.72+5),silver:Math.ceil(len/5.05+12)};
  return {name,start,finish,len,theme,pts,objects:[],checkpoints,stars:times,stars140:times,stars220:times,loops,kickers,
