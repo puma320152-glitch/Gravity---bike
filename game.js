@@ -5182,7 +5182,7 @@ const GD_Q = (() => { try { return new URLSearchParams(location.search); } catch
 // Скорость симуляции относительно «честного» времени оригинала (×1.33 по Micro.cpp). v6: вернули 4/3 — на нём Владимиру понравилось (v4).
 // Бодрее — ?gdspeed=2 или setGdTimeScale(2): 175cc даёт ~350 ед./с через 1 с газа и ~100°/с сальто (при 4/3: ~186 ед./с и ~60°/с).
 const GD_DEFAULT_SCALE = 4 / 3;
-let GD_TIME_SCALE = +(GD_Q.get('gdspeed') || GD_DEFAULT_SCALE);   // ?gdspeed= переопределяет
+let GD_TIME_SCALE = +(GD_Q.get('gdspeed') || GD_DEFAULT_SCALE);if(!(GD_TIME_SCALE>.2&&GD_TIME_SCALE<8))GD_TIME_SCALE=GD_DEFAULT_SCALE;   // ?gdspeed= переопределяет
 // Класс мотоцикла: индекс 0/1/2 = 140cc/175cc/220cc (round 8: 100cc больше нет, ?bike=100 = 140cc) = лиги оригинала 0/1/2 (лига 3 = 325cc доступна как ?bike=325 / ?gdleague=3). По умолчанию 175cc.
 let GD_LEAGUE = (() => { for (const k of ['bike', 'gdleague']) { const v = GD_Q.get(k); if (v !== null) { const i = GDPhysics.resolveClass(v); if (i >= 0) return i; } }
   const vm = GD_Q.get('vehicle'), mm = vm ? /^moto[_-]?(\d+)(cc)?$/i.exec(vm) : null; if (mm) { const i = GDPhysics.resolveClass(mm[1]); if (i >= 0) return i; }   // ?vehicle=moto140|moto175|moto220|moto100
@@ -5520,17 +5520,17 @@ if(st.box&&gas&&st.box.torque>0)st.box.torque=-tqRear;
       if (!lean && !st.onGround[0] && !st.onGround[1]) tqB -= P.airDamp * st.w;   // v9.2: в воздухе без наклона не «клюёт» носом сам
 
       // Settle the chassis toward the next landing once the rider releases lean.
-      if(agile&&!P.axle4&&!lean&&!st.onGround[0]&&!st.onGround[1]&&Math.abs(st.vx)>1.4){
+      if(agile&&!lean&&!st.onGround[0]&&!st.onGround[1]&&Math.abs(st.vx)>1.4){
         const angle=Math.atan2(Math.sin(st.a),Math.cos(st.a));
         if(Math.abs(angle)<1.76){
           const r=P.wheelRadius,x=(st.wx[0]+st.wx[1])*.5;
           const gap=Math.max(0,(st.wy[0]+st.wy[1])*.5-floorAt(x,r));
-          if(gap>.045){
+          if(gap>(P.axle4?.23:.045)){
             const flight=Math.min(.62,Math.max(.04,(st.vy+Math.sqrt(st.vy*st.vy+2*g*gap))/g));
             const at=x+st.vx*flight;
-            const aim=.06+Math.max(-.55,Math.min(.62,Math.atan2(floorAt(at+.82,r)-floorAt(at-.82,r),1.64)));
+            const span=P.axle4?P.wheelBase*.5:.82;const aim=(P.axle4?.018:.06)+Math.max(-.55,Math.min(.62,Math.atan2(floorAt(at+span,r)-floorAt(at-span,r),span*2)));
             const weight=Math.min(1,gap*6)*Math.min(1,(1.76-Math.abs(angle))*3);
-            tqB+=P.bodyInertia*weight*Math.max(-15,Math.min(15,10*(aim-angle)-3*st.w));
+            tqB+=P.bodyInertia*weight*(P.axle4?.69:1)*Math.max(-15,Math.min(15,10*(aim-angle)-3*st.w));
           }
         }
       }
@@ -7405,7 +7405,7 @@ const R3 = (function () {
     if (closeup) { camera.position.set(bx + closeup[0], by + closeup[1], closeup[2]); camera.lookAt(bx + (closeup[3] || 0.1), by + 0.3, 0); sun.position.set(bx - 3, by + 8, 7); sun.target.position.set(bx, by, 0); }
     if (window.__rcHook) { try { window.__rcHook({ scene, camera, M, dt, bikeG, bikeParts: __rcBikeParts, riderParts: __rcRiderParts }); } catch (e) { if (!window.__rcHookErr) { window.__rcHookErr = String(e); console.error('v7_rc hook', e); } } }   // v7_rc
     if (LEVELS[lvl] != null && !closeup && window.firstGasMaster &&
-      window.firstGasMaster({ scene, renderer, camera, camLook, trackG, skyMesh, skyGroup, photoMesh, camPos,touchDeck:showTouch,bodyRate:-bike.w,contact:wheelGround[0]||wheelGround[1],fallG:(window.tcFour?9.81:7.2)*GD_TIME_SCALE**2,framePitch:bikeG.rotation.z,spin:wheelSpin*VIS_R/VR3,sag:tcFrame?.compression[1]||0,mat:MAT,spr:SPR,theme:curTheme(),ground:hY,xs:TX,ys:TYY,quality:qualityScale })) return;
+      window.firstGasMaster({ scene, renderer, camera, camLook, trackG, skyMesh, skyGroup, photoMesh, camPos,touchDeck:showTouch,bodyRate:-bike.w,contact:wheelGround[0]||wheelGround[1],fallG:GD_VEHICLE==='unicycle'?25*.183*GD_TIME_SCALE**2*1.25:window.tcFour?8.3:7.2,framePitch:bikeG.rotation.z,spin:wheelSpin*VIS_R/VR3,sag:tcFrame?.compression[1]||0,mat:MAT,spr:SPR,theme:curTheme(),ground:hY,xs:TX,ys:TYY,quality:qualityScale })) return;
     renderer.render(scene, camera);
   }
   let closeup = null;
@@ -8705,7 +8705,7 @@ const MODES = [
   function selectMode(k) {
     closeAll();
     if(k==='arcade'){leaveCustom();F.kind=k;if(mode!=='menu')origFns.toMenu();emit('mode',k);return}
-    if (k === 'authored' || k === 'timeattack') { leaveCustom(); F.kind = k; safe(() => { if (SETS[setIdx].name !== 'Авторские') origFns.setSet(authoredIdx()); }); safe(() => { if (mode !== 'menu') origFns.toMenu(); }); emit('mode', k); return; }
+    if (k === 'authored' || k === 'timeattack') { leaveCustom(); F.kind = k; safe(() => { if (!SETS[setIdx]?.season) origFns.setSet(authoredIdx()); }); safe(() => { if (mode !== 'menu') origFns.toMenu(); }); emit('mode', k); return; }
     if (k === 'daily') {
       F.dailySeed = dateSeed();
       if (!F.dailyGen) {
@@ -8757,7 +8757,7 @@ const MODES = [
   }
   function playCustom(kind, def) {
     const sets = g.sets(); if (!sets.length) return;
-    if (F.kind !== 'daily' && F.kind !== 'endless') F.prevSet = g.setIdx();
+    if (F.kind !== 'daily' && F.kind !== 'endless' && F.kind !== 'extra') F.prevSet = g.setIdx();
     let i = sets.findIndex(s => s.gdfHidden === kind);
     if (i < 0) { sets.push({ name: kind==='extra'?'Вне серии':kind === 'daily' ? 'Трасса дня' : 'Бесконечная', levels: [def], gdfHidden: kind }); i = sets.length - 1; } else sets[i].levels = [def];
     F.kind = kind; ghostCache.key = null;
@@ -15718,7 +15718,7 @@ function advance(b,dt,t,px,pv,end){
 window.tcArcade=gridRace;
 
   const view = (() => {
-    let crankA = 0, crankPrev = null; const CRANK_RATIO = 0.55; let cur = null, stick = null, psg = null, MW = null, pads = [], m140 = null, drv140 = null, chainMat = null, g140 = null, drv220 = null, chain220 = null, g220 = null, drv175 = null, chain175 = null, g175 = null;
+    let crankA = 0, crankPrev = null; const CRANK_RATIO = 0.55; let modelWait=0,modelId='',cur = null, stick = null, psg = null, MW = null, pads = [], m140 = null, drv140 = null, chainMat = null, g140 = null, drv220 = null, chain220 = null, g220 = null, drv175 = null, chain175 = null, g175 = null;
 
 // The playable models have separate materials from the showroom. Use world contact
 // planes after GLTF skinning, so the footprint stays still while the tyre turns.
@@ -15906,7 +15906,7 @@ function drawFour(c){
     function hook(c) {
       const id = curId(); if (id !== cur) switchTo(id);
       const four=id==='quad'||id==='buggy', moto = four|| isMoto(id)||id==="yellow"||id==="electric"||id==="naked"||id==="trail";
-      const model=want(id);if(model&&!M3[model])loadGLB(model);ensureGameDriver(c.scene);window.tcReady=!moto||!!heroFactory||!!(gameDrv&&(!model||M3[model])); if (gameDrv) gameDrv.wrap.visible = false;
+      const model=want(id);if(model&&!M3[model])loadGLB(model);ensureGameDriver(c.scene);if(modelId!==id){modelId=id;modelWait=performance.now()}const loaded=!!heroFactory||!!(gameDrv&&(!model||M3[model]));if(loaded)modelWait=0;else if(!modelWait)modelWait=performance.now();window.tcReady=loaded||performance.now()-modelWait>8000; if (gameDrv) gameDrv.wrap.visible = false;
       if(window.tcReel?.shot)gridRace.replay(window.tcReel.shot.pack);else gridRace.update(c);
       for (const o of c.riderParts) o.visible = moto && !heroFactory && !gameDrv;
       if (moto) {
@@ -16127,7 +16127,7 @@ SFX7.meta.mxIdle={gain:4.15,loop:true};SFX7.meta.mxRev={gain:6,loop:true};SFX7.m
   function tick() {
     requestAnimationFrame(tick); if (!ctx || !ready) return;
     master.gain.setTargetAtTime(muted() ? 0 : .048, ctx.currentTime, 0.03);
-    const v = gdV7.getVehicle(), active = typeof mode !== 'undefined' && mode === 'play' && !paused;
+    const v = gdV7.getVehicle(), active = typeof mode !== 'undefined' && mode === 'play' && !paused && started;
     const kmh = Math.abs(bike.vx) / 50 * 3.6, P = active ? safe(() => gdV7.getPose(), null) : null, st = safe(() => gdV7.stats(), null) || {}, inp = safe(() => gdV7.input(), {}) || {};
     const want = {};
     if(window.tcFour&&v==='moto'){
@@ -16630,14 +16630,26 @@ window.firstGasMaster = (() => {
  const help=document.createElement('button');help.id='atFree';help.textContent='Вернуть на трассу';help.hidden=true;document.body.appendChild(help);
  let anchor=0,held=0;
  function free(){
-   if(mode!=='play'||!gdSim?.recover)return;
-   gdSim.recover();gdAcc=gdLeanAcc=0;gdCur=gdSnap();gdPrev=gdCur;gdApply(1);maxX=bike.x;stuckT=0;cam.x=null;GDTricks.detector.reset();
+   if(mode!=='play'||!gdSim)return;
+   if(gdSim.recover)gdSim.recover();
+   else if(GD_VEHICLE==='unicycle'&&gdVeh){
+     // Move back to a launchable patch. Never skip a checkpoint or advance the rider.
+     let best=Math.max(startX,bike.x-2*PX_PER_M),cost=Infinity;
+     for(let j=2;j<=16;j+=.5){
+      const x=Math.max(startX,bike.x-j*PX_PER_M),q=x/GD_S;
+      const delta=Math.abs(gdSim.groundAngle(q))*5+Math.abs(gdSim.groundYAt(q+4)-2*gdSim.groundYAt(q)+gdSim.groundYAt(q-4))+.035*j;
+      if(delta<cost){best=x;cost=delta}
+     }
+     const q=best/GD_S;
+     gdSim.place(q,gdSim.groundYAt(q)+(gdSim.params.radius[1]+.2)/Math.max(.55,Math.cos(gdSim.groundAngle(q))),0);
+     gdVeh.reset(gdSim);gdVCur=gdVPrev=gdVeh.pose(gdSim);gdV7ClearEdges();lastBikeX=null
+   }else return;gdAcc=gdLeanAcc=0;gdCur=gdSnap();gdPrev=gdCur;gdApply(1);maxX=bike.x;stuckT=0;cam.x=null;GDTricks.detector.reset();
    held=0;help.hidden=true;if(paused)togglePause()
  }
  window.atRecover=free;help.onclick=free;
  for(const ev of ['pointerdown','pointerup','touchstart','touchend','click'])help.addEventListener(ev,e=>e.stopPropagation());
  setInterval(()=>{
-  if(mode!=='play'||paused||!started||!gdSim?.transmission){held=0;help.hidden=true;return}
+  if(mode!=='play'||paused||!started||(!gdSim?.transmission&&(GD_VEHICLE!=='unicycle'||!gdVeh||gdVeh.stats().parked&&!gasVis))){held=0;help.hidden=true;return}
   if(!gdCur)return;const x=bike.x;if(Math.abs(bike.vx)>PX_PER_M*1.4){held=0;help.hidden=true;return}
   if(!held||Math.abs(x-anchor)>48){anchor=x;held=1}else held++;
   help.hidden=held<10;
@@ -16665,11 +16677,12 @@ window.firstGasMaster = (() => {
  const gear=hud.querySelector('.gear'),speed=hud.querySelector('b'),rpm=hud.querySelector('.rpm'),bars=hud.querySelectorAll('i');
  function tick(t){
   requestAnimationFrame(tick);
-  const box=gdSim?.transmission;
+  const mono=GD_VEHICLE==='unicycle'&&gdVeh?.stats?.();
+  const box=gdSim?.transmission||(mono?{electric:true,road:bike.vx/PX_PER_M,load:mono.throttle||0}:null);
   hud.hidden=mode!=='play'||paused||!box;
   if(hud.hidden || t-last<45)return;
   last=t;
-  hud.querySelector('.values span').textContent=window.tcFour?(window.tcFour==='quad'?'ATV 4×4':'V8 4×4'):box.electric?(window.tcElectric==='naked'?'NAKED EV':window.tcElectric==='trail'?'E-TRAIL':'E-MOTO'):window.tcYellow?'YL • AT4':[140,175,220][GD_LEAGUE]+' • AT4';
+  hud.querySelector('.values span').textContent=mono?'MONO':window.tcFour?(window.tcFour==='quad'?'ATV 4×4':'V8 4×4'):box.electric?(window.tcElectric==='naked'?'NAKED EV':window.tcElectric==='trail'?'E-TRAIL':'E-MOTO'):window.tcYellow?'YL • AT4':[140,175,220][GD_LEAGUE]+' • AT4';
   gear.textContent=box.electric?(box.reverse?'R':'⚡'):box.gear===-1?'R':String(box.gear);
   hud.classList.toggle('shift',box.shift>0);
   const id=window.gdRC?.current()||'moto140';
@@ -16677,13 +16690,13 @@ window.firstGasMaster = (() => {
     const [ink,tint,round,lean]=({
      moto140:['#ffae69','#472327',12,-14],moto175:['#89bdff','#1b3460',16,-18],moto220:['#ff776e','#602133',6,-26],
      yellow:['#ffdc45','#3b3317',8,-31],quad:['#bcf275','#27432e',4,0],buggy:['#ff9443','#563129',5,-10],
-     naked:['#b6ff3a','#304822',20,13],trail:['#5ae9ff','#124762',18,0],electric:['#a598ff','#312369',25,17]
+     unicycle:['#65ffc4','#173d37',14,0],naked:['#b6ff3a','#304822',20,13],trail:['#5ae9ff','#124762',18,0],electric:['#a598ff','#312369',25,17]
     })[id]||(box.electric?['#a598ff','#312369',25,17]:['#ff9dd8','#4b2557',23,12]);
     hud.dataset.skin=id;hud.classList.toggle('ev',!!box.electric);
     for(const [p,v] of Object.entries({dash:ink,shade:tint,round:round+'px',lean:lean+'deg'}))hud.style.setProperty('--'+p,v)
   }
   speed.textContent=started ? Math.round(3.6*Math.abs(box.road)) : 0;
-  rpm.textContent=box.electric?'ТЯГА '+Math.round(100*box.load)+'%':(Math.round(box.rpm/50)*50).toLocaleString('ru-RU')+' ОБ/МИН';
+  rpm.textContent=mono?(mono.parked?'СТОЯНКА':'НАКЛОН '+Math.round(mono.pitch*180/Math.PI)+'°'):box.electric?'ТЯГА '+Math.round(100*box.load)+'%':(Math.round(box.rpm/50)*50).toLocaleString('ru-RU')+' ОБ/МИН';
   const fill=Math.round(box.electric?box.load*20:box.rpm/500);
   bars.forEach((v,i)=>v.classList.toggle('lit',i<fill));
  }

@@ -8,6 +8,7 @@ window.tcHelmet=(()=>{
  const T=window.THREE,clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),tau=Math.PI*2;
  let enabled=false;
  try{enabled=localStorage.getItem('tc:helmet')==='1'}catch{}
+ if(new URLSearchParams(window.location?.search||'').get('view')==='fp')enabled=true;
  let slope=0,last=0,view=null,rig=null,terrain=null,anchor=0,ref,theme,section=null;
  const on=()=>enabled&&mode==='play'&&!window.tcReel?.shot&&!window.tcReel?.active;
  function toggle(){enabled=!enabled;last=0;try{localStorage.setItem('tc:helmet',enabled?'1':'0')}catch{}}
@@ -181,7 +182,253 @@ window.tcHelmet=(()=>{
   add(wheel,new T.TorusGeometry(.33,.035,9,52),carbon,0,0,-.01);
   box(wheel,accent,0,.33,-.01,.046,.071,.072);
   let prev='',id='';
-  function draw(speed,args,steer){
+  // Dedicated cockpits. Keep shared asset buffers read-only: the side camera and garage still own them.
+  const cabins=new Map();
+  function makeCabin(id){
+   const buggy=id==='buggy',mono=id==='unicycle',quad=id==='quad';
+   const rig=new T.Group(),dash=new T.Group(),handle=new T.Group(),nose=new T.Group();
+   rig.add(dash,nose);dash.add(handle);scene.add(rig);
+   const key=buggy?'rockV8':mono?'monowheel_v2':'lift4';
+   const base=mono?0x75ffc7:quad?0xdfff33:0xffac18,edge=material(base);
+   const lacquer=material(mono?0xfc611b:quad?0x00a994:0xff4619);
+   const black=0x0a1019,rubber=0x242830,al=0x697c95;
+   const lit=new T.MeshBasicMaterial({color:base,toneMapped:false});
+   const count=buggy?7:5;
+   const rotors=[],coils=[],indicators=[],guides=[];
+   let shell=null,source=null;
+   function round(p,m,x,y,z,r,h=.016){
+    let o=add(p,cyl,m,x,y,z);o.rotation.x=Math.PI/2;o.scale.set(r,h,r);return o
+   }
+   function arc(p,m,x,y,z,r,w,a=0,b=tau){
+    const o=add(p,new T.TorusGeometry(r,w,7,Math.max(20,Math.ceil(b*10)),b),m,x,y,z);o.rotation.z=a;return o
+   }
+   function hose(p,m,pts,w){
+    const c=new T.CatmullRomCurve3(pts.map(a=>new T.Vector3(...a)));
+    return add(p,new T.TubeGeometry(c,15,w,6,false),m,0,0,0)
+   }
+   function hand(p,s,x,y,z,twist){
+    const palm=new T.Group();p.add(palm);palm.position.set(s*x,y,z);palm.rotation.z=s*twist;
+    const shape=(m,a,b,c,w,h,d)=>{const o=add(palm,sphere,m,s*a,b,c);o.scale.set(w,h,d);return o};
+    tube(palm,carbon,[0,-.016,.029],[s*.069,-.275,.21],.061);
+    tube(palm,gloves,[0,0,.024],[s*.024,-.09,.09],.058);
+    tube(palm,trim,[s*.021,-.075,.078],[s*.023,-.085,.086],.059);
+    shape(gloves,0,.01,.021,.081,.055,.066);shape(black,.001,.015,.066,.065,.04,.022);
+    shape(gloves,-.055,-.011,.045,.032,.043,.033).rotation.z=-s*.54;
+    for(let i=0;i<4;i++){
+     let d=(i-1.5)*.031;
+     shape(rubber,d,.037,-.013,.018,.029,.041);shape(trim,d,.047,.035,.011,.011,.013)
+    }
+    for(let n=0;n<2;n++)box(palm,trim,s*.006,-.025-n*.014,.096,.052,.005,.006).rotation.z=-s*.29
+   }
+   const face=new T.Group();dash.add(face);
+   face.position.set(0,buggy?-.238:mono?-.25:-.223,buggy?-1.08:-.94);
+   face.scale.setScalar(buggy?1.05:mono?1.01:.95);
+   box(face,black,0,0,-.014,.287,.139,.061);
+   box(face,al,0,.002,.018,.265,.116,.014);
+   add(face,new T.PlaneGeometry(.252,.106),new T.MeshBasicMaterial({map:dial,toneMapped:false}),0,.002,.027);
+   for(let s of [-1,1])for(let k of [-1,1])round(face,steel,s*.134,k*.05,.022,.0045,.004);
+   box(face,carbon,0,.076,-.007,.298,.012,.091).rotation.x=.14;
+   for(let i=0;i<count;i++){
+     const m=new T.MeshBasicMaterial({color:0x263540,toneMapped:false});
+     indicators.push(m);box(face,m,(i-(count-1)/2)*.031,.077,.042,.025,.006,.004)
+   }
+   if(buggy){
+    // Upper and lower longitudinal cage tubes, dash nacelles, column, paddle shifters.
+    handle.position.set(0,-.282,-.765);handle.rotation.order='YXZ';
+    arc(handle,black,0,0,0,.177,.022);arc(handle,rubber,0,0,.002,.177,.023,.43,2.28);
+    box(handle,lit,0,.178,.004,.018,.046,.046);
+    round(handle,black,0,0,.004,.061,.043);round(handle,al,0,0,.032,.043,.01);
+    round(handle,carbon,0,0,.043,.033,.012);round(handle,edge,0,0,.051,.014,.005);
+    for(let i=0;i<6;i++)round(handle,steel,.037*Math.sin(i*tau/6),.037*Math.cos(i*tau/6),.045,.004,.012);
+    for(let i of [0,Math.PI,-Math.PI/2]){
+      let hub=new T.Group();hub.rotation.z=i;handle.add(hub);
+      box(hub,al,.104,-.006,0,.13,.043,.018);box(hub,black,.101,-.006,.011,.05,.016,.01);
+      round(hub,steel,.143,-.006,.015,.007,.01)
+    }
+    for(let s of [-1,1]){
+     box(handle,carbon,s*.131,.012,-.035,.048,.12,.015);
+     hand(handle,s,.173,.013,0,-.16);
+     tube(rig,carbon,[s*.406,-.247,-.677],[s*.536,.293,-.706],.033);
+     tube(rig,lacquer,[s*.437,-.245,-.697],[s*.57,.299,-.732],.028);
+     tube(rig,steel,[s*.437,-.131,-.68],[s*.441,-.11,-.683],.037);
+     tube(rig,black,[s*.399,-.251,-.71],[s*.689,-.312,-1.57],.04);
+     round(dash,carbon,s*.226,-.219,-1.006,.061,.066);round(dash,al,s*.226,-.219,-.971,.051,.01);
+     round(dash,black,s*.226,-.219,-.963,.046,.009);
+     for(let j=0;j<9;j++){
+      const a=j*.57-.7;
+      box(dash,j===8?lit:trim,s*.226+.038*Math.cos(a),-.219+.038*Math.sin(a),-.954,.003,.008,.005).rotation.z=a-Math.PI/2
+     }
+     const dialHand=new T.Group();dash.add(dialHand);dialHand.position.set(s*.226,-.219,-.948);
+     box(dialHand,lit,.014,0,0,.048,.004,.005);guides.push(dialHand)
+    }
+    tube(rig,black,[-.54,.27,-.702],[.54,.27,-.702],.036);
+    tube(rig,lacquer,[-.54,.259,-.73],[.54,.259,-.73],.021);
+    box(dash,carbon,0,-.39,-1.12,1.27,.38,.25);
+    for(let i=-3;i<=3;i++)box(dash,i===0?lit:al,.047*i,-.29,-.976,.026,.014,.04);
+   }else{
+    handle.position.set(0,mono?-.244:-.231,-.94);
+    for(let s of [-1,1]){
+      const x=mono?.309:.377;
+      if(quad){
+       hose(handle,steel,[[0,-.073,-.043],[s*.145,-.055,-.035],[s*.224,.009,0],[s*.454,.013,.028]],.017);
+       tube(handle,rubber,[s*.298,.012,.018],[s*.469,.014,.029],.026);
+       tube(handle,al,[s*.266,.029,.004],[s*.464,.065,-.023],.009);
+       tube(handle,black,[s*.078,-.083,-.026],[s*.083,-.022,-.017],.021);
+       hose(handle,carbon,[[s*.29,.03,.032],[s*.194,.092,-.014],[s*.075,.065,-.087],[0,-.062,-.119]],.006);
+       box(handle,black,s*.268,.015,.022,.065,.067,.071);
+       box(handle,s>0?0xe72821:edge,s*.256,.027,.061,.024,.024,.014);
+       box(handle,lacquer,s*.404,.032,-.056,.22,.066,.034).rotation.z=s*.1;
+       box(handle,edge,s*.425,.052,-.035,.139,.009,.018).rotation.z=s*.1
+      }else{
+       tube(handle,al,[s*.105,-.087,-.026],[s*.277,-.06,.022],.027);
+       tube(handle,black,[s*.274,-.063,.02],[s*.328,.069,.007],.03);
+       box(handle,edge,s*.327,.072,.008,.057,.022,.048);
+       box(handle,carbon,s*.205,-.017,-.014,.07,.133,.05).rotation.z=-s*.19;
+       for(let j=0;j<4;j++)box(handle,lit,s*(.211-.004*j),.021-j*.017,.015,.038,.006,.005).rotation.z=-s*.19
+      }
+      hand(handle,s,x,.017,.021,mono?-.36:0)
+    }
+   }
+   if(!mono){
+    const z=buggy?-1.73:-1.44,y=buggy?-.642:-.611;
+    for(let s of [-1,1]){
+     const pivot=new T.Group(),rotor=new T.Group();nose.add(pivot);pivot.add(rotor);
+     pivot.position.set(s*(buggy?.857:.775),y,z);rotors.push({pivot,rotor,s,y});
+     const shock=new T.Group();nose.add(shock);coils.push(shock);
+     shock.position.set(s*(buggy?.575:.535),buggy?-.202:-.224,z+.105);shock.rotation.z=s*.29;
+     tube(shock,al,[0,0,0],[0,-.39,0],.031);
+     tube(shock,black,[0,0,0],[0,-.049,0],.056);
+     for(let i=0;i<6;i++)arc(shock,edge,0,-.064-i*.032,0,.041,.009).rotation.x=Math.PI/2;
+     tube(nose,carbon,[s*.264,-.335,z],[s*.748,-.525,z],.032);
+     if(quad){
+      box(nose,lacquer,s*.475,-.307,-1.344,.299,.129,.646).rotation.z=-s*.24;
+      box(nose,edge,s*.481,-.227,-1.36,.047,.018,.37);
+      tube(nose,carbon,[s*.338,-.179,-1.32],[s*.338,-.179,-1.72],.014)
+     }
+    }
+    if(quad)for(let i=0;i<4;i++)tube(nose,carbon,[-.351,-.178,-1.32-.131*i],[.351,-.178,-1.32-.131*i],.013);
+    else{
+     box(nose,carbon,0,-.356,-1.66,1.164,.158,.95);
+     for(const s of [-1,1]){
+      box(nose,lacquer,s*.405,-.269,-1.75,.2,.032,.83);
+      for(let j=0;j<4;j++)box(nose,black,s*.21,-.259,-1.618-.065*j,.122,.034,.036).rotation.x=.19
+     }
+    }
+   }else{
+     // Split the outer casing into two side guides. The centre is an optical cutaway.
+     for(const s of [-1,1]){
+      const rail=new T.Group();rig.add(rail);rail.position.set(s*.81,0,-1.03);
+      rail.rotation.z=s<0?0:Math.PI;
+      arc(rail,carbon,0,0,0,.384,.073,Math.PI-.96,1.92);
+      arc(rail,al,0,0,.047,.41,.038,Math.PI-.93,1.86);
+      arc(rail,lit,0,0,.072,.394,.007,Math.PI-.91,1.82);
+      const belt=new T.Group();rail.add(belt);guides.push(belt);
+      for(let j=0;j<16;j++){let o=box(belt,j%4?rubber:edge,0,0,.082,.037,.009,.008);o.userData.index=j}
+     }
+   }
+   // Batch static cockpit details once per rigid assembly; retain independent wheel and needle transforms.
+   function batch(part){
+    const groups=new Map();
+    for(const o of part.children.slice()){
+     if(o.isGroup){batch(o);continue}
+     if(!o.isMesh||o.userData.index!=null||o.material.map||o.material.vertexColors||o.material.isMeshBasicMaterial)continue;
+     const key=o.material===gloves||o.material===trim||o.material===lacquer?o.material:'fixed';
+     if(!groups.has(key))groups.set(key,[]);groups.get(key).push(o)
+    }
+    for(const [mat,set] of groups){
+     if(set.length<2)continue;
+     const xyz=[],normals=[],indices=[],colors=[],v=new T.Vector3(),n=new T.Matrix3();
+     for(const o of set){
+      const a=o.geometry.attributes,off=xyz.length/3; o.updateMatrix(); n.getNormalMatrix(o.matrix);
+      for(let i=0;i<a.position.count;i++){
+       v.fromBufferAttribute(a.position,i).applyMatrix4(o.matrix);xyz.push(v.x,v.y,v.z);
+       v.fromBufferAttribute(a.normal,i).applyNormalMatrix(n);normals.push(v.x,v.y,v.z);
+       if(mat==='fixed')colors.push(o.material.color.r,o.material.color.g,o.material.color.b)
+      }
+      if(o.geometry.index)for(const j of o.geometry.index.array)indices.push(off+j);
+      else for(let i=0;i<a.position.count;i++)indices.push(off+i);
+      part.remove(o)
+     }
+     const m=new T.BufferGeometry();m.setIndex(indices);
+     for(const [k,list] of [['position',xyz],['normal',normals],['color',colors]])if(list.length)m.setAttribute(k,new T.Float32BufferAttribute(list,3));
+     part.add(new T.Mesh(m,mat==='fixed'?new T.MeshStandardMaterial({vertexColors:true,metalness:.29,roughness:.47}):mat))
+    }
+   }
+   batch(rig);
+   function mount(){
+    const model=window.gdRC._models?.[key];if(!model||model===source)return;
+    source=model;const n=model.nodes;
+    if(!mono){
+     const body=model.root.children.find(o=>o.isMesh&&o.geometry.attributes.color);
+     if(body){
+      // Take only the forward bonnet, never import a roof or the seat through the camera.
+      const geo=body.geometry,xyz=geo.attributes.position,idx=geo.index.array,tri=[];
+      for(let i=0;i<idx.length;i+=3){
+       let ok=true;for(let j=0;j<3;j++){const k=idx[i+j];if(xyz.getX(k)<(buggy?.49:.43)||xyz.getY(k)>(buggy?.725:.786))ok=false}
+       if(ok)tri.push(idx[i],idx[i+1],idx[i+2])
+      }
+      const clipped=new T.BufferGeometry();for(let k of ['position','normal','color'])clipped.setAttribute(k,geo.attributes[k]);clipped.setIndex(tri);
+      shell=add(nose,clipped,new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.56,metalness:.22}),0,buggy?-.80:-.866,buggy?-.825:-.803);
+      shell.rotation.y=Math.PI/2;shell.scale.setScalar(buggy?.78:.89)
+     }
+     const tyre=n.fourFront?.children.find(o=>o.isGroup)?.children[0];
+     if(tyre)for(let {rotor,s}of rotors){
+       const obj=new T.Mesh(tyre.geometry,tyre.geometry.attributes.color?new T.MeshStandardMaterial({vertexColors:true,metalness:.09,roughness:.72,side:T.DoubleSide}):tyre.material);
+       obj.scale.set(.94,.94,s*.94);rotor.add(obj);
+       for(let i=0;i<12;i++){const a=i*tau/12;box(rotor,i%3?black:al,.40*Math.sin(a),.40*Math.cos(a),-.119*s,.071,.042,.024).rotation.z=-a}
+       batch(rotor);
+     }
+    }else if(n.cockpit){
+     shell=new T.Group();nose.add(shell);
+     for(const obj of n.cockpit.children){
+      if(!/cockpit_shell/.test(obj.name))continue;
+      const panel=obj.clone(true);
+      panel.traverse(m=>{if(m.isMesh&&/leather|halo/i.test(m.material.name))m.visible=false});
+      shell.add(panel)
+     }
+     shell.position.set(0,-.389,-.755);shell.rotation.y=Math.PI/2;shell.scale.setScalar(1.05)
+    }
+   }
+   function update(args,v,steer,air,paint){
+    mount();rig.visible=true;
+    lacquer.color.set(paint||(buggy?0xfa491a:quad?0x049e8c:0xfd7825));
+    const q=mono?window.gdV7?.getPose?.()?.monowheel:null,swing=q?.cockpit?.swing||0;
+    const sag=clamp(args.sag||0,0,.25),load=typeof tcFrame!=='undefined'&&tcFrame?tcFrame.load||0:0;
+    const h=Math.max(.435,.75/cam.aspect)/.435;
+    rig.scale.setScalar(h);rig.scale.z=1;
+    rig.scale.x=Math.min(h,.435*h*cam.aspect/.86);
+    rig.position.y=(args.touchDeck?.019:0)+h*(clamp(air,-1,1)*.05+swing*.061-.016*load+.009*Math.sin(raceTime*15)*Math.min(.38,v*.025));
+    rig.rotation.z=-steer*(mono?.11:buggy?.018:.041);
+    dash.rotation.x=mono?swing*.13:0;
+    if(buggy)handle.rotation.z=-steer*.92;else handle.rotation.y=-steer*(mono?.135:.31);
+    if(mono){
+     const angle=q?.ring?.angle??(args.spin||0)*.3/.925;
+     for(let side=0;side<2;side++)for(let o of guides[side].children){
+       const u=o.userData.index/16+(side?-1:1)*angle/tau,t=u-Math.floor(u),a=Math.PI+1.79*(t-.5);
+       o.position.set(.451*Math.cos(a),.451*Math.sin(a),.082);o.rotation.z=a;o.visible=t>.02&&t<.98
+     }
+    }else{
+     for(let i=0;i<2;i++){
+      const {pivot,rotor,s,y}=rotors[i],travel=sag*.48+s*steer*.027;
+      pivot.position.y=y+travel;pivot.rotation.y=Math.PI/2-steer*.26;rotor.rotation.z=-(args.spin||0)*.30/(buggy?.421:.444);
+      coils[i].scale.y=1-travel*2.12
+     }
+     if(buggy){guides[0].rotation.z=3.85-4.5*clamp(v/39,0,1);guides[1].rotation.z=3.85-4.5*clamp((typeof gdSim!=='undefined'&&gdSim?.transmission?.rpm||1200)/9900,0,1)}
+    }
+    for(let i=0;i<count;i++)indicators[i].color.set(i/count<clamp(v/35,0,1)?(i>=count-2?0xf94d16:base):0x293c44)
+   }
+   return {rig,update}
+  }
+  function cabinView(id,args,v,steer,air,paint){
+   const special=id==='quad'||id==='buggy'||id==='unicycle';
+   for(const [name,c] of cabins)c.rig.visible=special&&id===name;
+   deck.visible=!special;
+   if(special){
+    if(!cabins.has(id))cabins.set(id,makeCabin(id));
+    cabins.get(id).update(args,v,steer,air,paint)
+   }
+  }
+  function draw(speed,args,steer,air){
    const pilot=window.gdRC.pilot||'A';gloves.color.set({A:0xf279aa,B:0x7546c7,C:0xe24e21,D:0x0088ac}[pilot]);trim.color.set(pilot==='D'?0x63fff1:0xfff4fa);
    tyre.front.visible=window.gdRC.current()!=='quad';tyre.spin.rotation.x=-(args.spin??bike.x/(PX_PER_M*.3));tyre.front.position.y=-.113-(args.touchDeck?.045:0)+clamp(args.sag||0,0,.075)*.42;tyre.front.rotation.y=steerTrial?0:steer*.16;
    const actual=window.gdRC.current(),wide=actual==='buggy';
@@ -194,6 +441,7 @@ window.tcHelmet=(()=>{
    }
    const ink=window.tcClub.job(id).spec;
    const paint=ink.tank||ink.all;
+   cabinView(id,args,speed,steer,air,paint&&window.tcClub.paints[paint]?.[1]);
    accent.color.set(paint&&window.tcClub.paints[paint]?.[1]||({moto140:'#ec4824',moto175:'#d33813',moto220:'#ed2839',trail:'#1f72ed',electric:'#eb4141',naked:'#b7e621',yellow:'#ffd032'})[id]||'#e74621');
    crown.scale.x=id==='trail'?.74:id==='naked'||id==='yellow'?1.25:1;
    const hint=args.flying&&Math.abs(args.balance)>.29?(args.balance>0?"ВПЕРЁД":"НАЗАД"):"";
@@ -203,7 +451,7 @@ window.tcHelmet=(()=>{
     for(let i=0;i<22;i++){c.fillStyle=i>speed*.55?'#223340':i>16?'#ff5221':'#50ffcd';c.fillRect(8+i*11,8,8,12)}
     c.font='italic 900 68px Arial';c.fillStyle='white';c.textAlign='right';c.fillText(label,148,86);
     c.font='bold 20px Arial';c.fillStyle='#ff9f49';c.fillText('KM/H',232,85);
-    c.fillStyle='#98d7fa';c.fillText(({moto140:'MX140',moto175:'MX175',moto220:'MX220',yellow:'YL',naked:'N-EV',electric:'EVO',trail:'TRAIL'})[id]||'TC',232,51);if(hint){c.fillStyle='#ffb44d';c.fillRect(0,0,256,108);c.fillStyle='#151224';c.font='900 47px Arial';c.textAlign='center';c.fillText(hint,128,72)}dial.needsUpdate=true
+    c.fillStyle='#98d7fa';c.fillText(({moto140:'MX140',moto175:'MX175',moto220:'MX220',yellow:'YL',naked:'N-EV',electric:'EVO',trail:'TRAIL',buggy:'V8',quad:'4×4',unicycle:'MONO'})[id]||'TC',232,51);if(hint){c.fillStyle='#ffb44d';c.fillRect(0,0,256,108);c.fillStyle='#151224';c.font='900 47px Arial';c.textAlign='center';c.fillText(hint,128,72)}dial.needsUpdate=true
    }
   }
   return {scene,cam,deck,draw}
@@ -214,7 +462,7 @@ window.tcHelmet=(()=>{
    const aspect=args.camera.aspect;
    cam.aspect=aspect;cam.fov=2*Math.atan(Math.max(.435,.75/aspect))*180/Math.PI;cam.updateProjectionMatrix();
    const touchLift=args.touchDeck?.061:0;deck.scale.x=args.touchDeck?.85:1;
-   draw(v,args,steer);deck.position.set(-steer*.009,touchLift-Math.max(.435,.75/aspect)*.704+.018*Math.sin(raceTime*8)*Math.min(.32,v*.026)+air*.086,-1+.065*air);
+   draw(v,args,steer,air);deck.position.set(-steer*.009,touchLift-Math.max(.435,.75/aspect)*.704+.018*Math.sin(raceTime*8)*Math.min(.32,v*.026)+air*.086,-1+.065*air);
    deck.rotation.set(air*.26,steerTrial?0:steer*.055,-steer*.063);
    const old=r.autoClear;
    try{r.autoClear=false;r.clearDepth();r.render(scene,cam)}finally{r.autoClear=old}
@@ -531,10 +779,11 @@ window.tcHelmet=(()=>{
   if(!sky&&a.photoMesh){sky=a.photoMesh.clone();sky.userData.shared=true;terrain.userData.sky=sky;terrain.add(sky)}
   const t=performance.now(),dt=clamp((t-last)/1000,0,.09);
   const contact=a.contact??false,body=a.framePitch??-bike.a,rate=a.bodyRate||0;
-  const chassis=-bike.y/PX_PER_M;
-  const air=contact?0:Math.max(0,chassis-base-.32);
+  const id=window.gdRC.current(),mono=id==='unicycle',chassis=-bike.y/PX_PER_M;
+  const tire=mono?.925:id==='quad'?.444:id==='buggy'?.421:.32;
+  const air=contact?0:Math.max(0,chassis-base-tire);
   const reset=!last||t-last>450||eye.ref!==a.xs||Math.abs(x-eye.x)>9;
-  const mid=chassis+1.12;
+  const mid=chassis+(mono?.39:id==='quad'?1.25:id==='buggy'?1.01:1.12);
   const low=contact?base+1.16:base+.9;
   const eyeGoal=Math.max(low,mid)+.06*Math.sin(body);
   const ahead=clamp(4.3+v*.24,4.3,11.4),vy=-(bike.vy||0)/PX_PER_M;
@@ -542,7 +791,7 @@ window.tcHelmet=(()=>{
   if(!contact){
     for(let i=1;i<=82;i++){
       const sec=i*.032,d=sec*bike.vx/PX_PER_M;
-      if(chassis+vy*sec-.5*(a.fallG||12.8)*sec*sec<=a.ground(x+d)+.32){land=d;hang=sec;break}
+      if(chassis+vy*sec-.5*(a.fallG||12.8)*sec*sec<=a.ground(x+d)+tire){land=d;hang=sec;break}
     }
   }
   const look=Math.max(ahead,Math.min(34,land));
@@ -801,6 +1050,47 @@ const flare=document.createElement('div');flare.id='flare95';
 flare.style.cssText='position:fixed;inset:0;pointer-events:none;background:#fff1c0;z-index:3;opacity:0';document.body.appendChild(flare);
 const master=window.firstGasMaster,load=window.firstGasLoading,read=window.readInput,draw=window.draw;
 let active=null;
+// The monowheel uses the six-point GD hub and pendulum, outside TCPhysics.
+// Keep the controller instance local: replays, retries and vehicle changes never share a speed cap.
+if(window.GDVehicles){
+ const vehicles=window.GDVehicles,make=vehicles.createController;
+ vehicles.createController=function(def,env){
+  if(!def?.monowheel)return make(def,env);
+  const C={...def.monowheel,inputLowPass:.115,brakeUp:4.1,brakeMax:1180,damping:660,climbAssist:.86};
+  const ctrl=make({...def,monowheel:C},env),tick=ctrl.tickInput;
+  ctrl.tickInput=function(sim,input,dt){
+   const s=sim.state(),x=(s.x[1]+s.x[2])*.5,unit=GD_S/PX_PER_M,m=x*unit;
+   const plan=currentPlan(),d=plan?m-(m>plan.turnAt?plan.B:plan.A):-1;
+   const road=!!plan&&d>=0&&d<=plan.N,live=road&&d>55&&d<plan.N-55;
+   const fly=live&&active?.jumping,nitro=live&&active?.nitro;
+   const cruise=road?ease((plan.N-d)/68):0;
+   const target=road?19+cruise*13+(nitro?8:0):11.6;
+   C.speedCap=target;C.omegaMax=target/(unit*GD_TIME_SCALE*C.ringRadius)*1.1;
+   const out=tick.call(this,sim,fly?{...input,lean:0,leanAxis:0,brake:false}:input,dt);
+   const contact=sim.flags().ground;
+   if(!(contact[1]||contact[2]))return out;
+   const k=unit*GD_TIME_SCALE,v=(s.vx[1]+s.vx[2])*.5*k;
+   const delta=(ax,ay)=>{for(let i=0;i<6;i++){s.vx[i]+=ax*dt/k;s.vy[i]+=ay*dt/k}};
+   if(road){
+     let assist=0;
+     if(live&&active?.slowed)assist=v>7?-14:0;
+     else if(fly)assist=clamp((20-v)/3)*12;
+     else if(input.gas&&!input.brake)assist=(6.6+(nitro?9:0))*clamp((target-v)/4);
+     if(!fly&&d>plan.N-64&&v>21)assist=Math.min(assist,-Math.min(9,(v-21)*1.8));
+     delta(assist,0)
+   }else if(input.gas&&!input.brake&&v<4){
+     // Push along the tangent of the approaching shoulder only when the ring is touching it.
+     const r=C.ringRadius,dy=sim.groundYAt(x+r*1.21)-sim.groundYAt(x);
+     const step=Math.max(0,...[.25,.55,.85].map(t=>(sim.groundYAt(x+r*(t+.36))-sim.groundYAt(x+r*t))*unit));
+     const u=clamp((dy*unit-.1)/.33)*clamp((4-v)/1.6)*(.66+.34*clamp((step-.18)/.14));
+     if(u>0)delta(8*u,12*u)
+   }
+   return out
+  };
+  return ctrl
+ }
+}
+
 const assist=TCPhysics.createBike;
 TCPhysics.createBike=function(track,config){
  const b=assist(track,config),step=b.step,p=b.P,s=b.state;
@@ -816,8 +1106,8 @@ TCPhysics.createBike=function(track,config){
   const {N}=plan;boosted=true;
   const boost=(plan.action||plan.full)&&active?.nitro?1:0,airborne=(plan.action||plan.full)&&active?.jumping;
   const high=1;
-  const rail=plan.loops?.find(l=>d+plan.A>=l.a&&d+plan.A<l.b);
-  const onRoad=d>=0&&d<=N,angle=rail?(d+plan.A-rail.a)/rail.r:0;
+  const rail=plan.loops?.find(l=>x>=l.a&&x<l.b);
+  const onRoad=d>=0&&d<=N,angle=rail?(x-rail.a)/rail.r:0;
   const initial=s.vx;
   if(!p.electric)p.ratios=ratios.map((v,i)=>i<2?v:v/(1+high*(i===2?.48:Math.max(.2,(vmax+boost*6)*v/(8.45*r)-1))));
   p.maxWheelOmega=mix(maxOmega,(vmax+boost*6)/r,high);
@@ -1152,10 +1442,12 @@ let offset=0,sideSpeed=0,trafficTime=0,turn=0,prev=0,flash=-1,fromRear=false;
 // Road-relative bicycle model. Positive yaw points toward the right shoulder.
 // The centreline supplies the bend, the rider asks for a heading relative to it.
 let bearing=0,fork=0,bank=0;
+const physicalSteer=()=>steerTrial||!!window.tcFour||window.gdRC?.current?.()==='unicycle';
 function steeringStep(dt,d,dir){
  const speed=Math.abs(bike.vx/PX_PER_M),four=window.tcFour;
- const wheelbase=four==='buggy'?2.36:four?1.48:1.30;
- const angleLimit=four?.43:.52,accel=four?13:16;
+ const mono=window.gdRC?.current?.()==='unicycle';
+ const wheelbase=four==='buggy'?2.36:four?1.48:mono?.96:1.30;
+ const angleLimit=four?.43:.52,accel=four==='buggy'?11.5:four?13:mono?11:16;
  const target=dir*Math.min(.425,Math.atan2(5.6,Math.max(.1,speed)));
  const slope=axisSlope(d),curve=steering(d)&&!simple?(axisSlope(d+1)-axisSlope(d-1))*.5/Math.pow(1+slope*slope,1.5):0;
  const lowSpeedRelease=dir===0&&speed<=6;
@@ -1186,13 +1478,13 @@ function steeringStep(dt,d,dir){
      bearing=limit(bearing,Math.min(.44,Math.atan2(5.65,Math.max(.1,speed))));
      sideSpeed=speed*Math.tan(bearing);
      const lean=limit(Math.atan((speed*speed*curve+speed*yawRate*.48+sideSpeed*.46)/9.81),.54);
-     bank+=(lean*(four?.22:1)-bank)*(1-Math.exp(-h*9));
+     bank+=(lean*(four?.22:mono?.58:1)-bank)*(1-Math.exp(-h*9));
    }
    offset=limit(offset+h*sideSpeed,width);
    if(Math.abs(offset)>=width&&sideSpeed*offset>0){bearing=sideSpeed=0;fork=lowSpeedRelease?0:Math.atan(wheelbase*curve)}
  }
 }
-function barInput(){return steerTrial?Math.tanh(fork*3.5):sideSpeed/5.6}
+function barInput(){return physicalSteer()?Math.tanh(fork*3.5):sideSpeed/5.6}
 const dNow=()=>bike.x/PX_PER_M-A;
 let banked=null;const secondView={...plan,A:plan.B,Y:0};
 const numbers=()=>({passes,hits,score,closeCalls,jumps,boosts,broken,escaped,gateHits});
@@ -1227,7 +1519,7 @@ function laneUpdate(d){
  if(paused||mode!=='play'||!dt)return;
  if(d>=55&&d<N-55)trafficTime+=dt;
  let dir=turn;if(!CLASSIC&&steering(d))dir=(held.fwd||keys.ArrowRight?1:0)-(held.back||keys.ArrowLeft?1:0);
- if(steerTrial)return steeringStep(dt,d,steering(d)?dir:0);
+ if(physicalSteer())return steeringStep(dt,d,steering(d)?dir:0);
  const target=steering(d)?dir*Math.min(5.6,Math.abs(bike.vx/PX_PER_M)*.45):0;
  sideSpeed+=(target-sideSpeed)*(1-Math.exp(-dt*8));
  offset=Math.min(width,Math.max(-width,offset+dt*sideSpeed));
@@ -2223,8 +2515,9 @@ function helmetRoad(args,d,shared){
  if(full&&d>=55&&d<N-55){if(!flow.length)createFlow();eventsAt(d,travel)}
  const jump=full?flightY:0,nose=full?tilt:0,v=Math.abs(bike.vx/PX_PER_M);
  city.aspect=a;city.near=.06;city.far=750;city.fov=Math.max(46,Math.min(69,100/a))+12*Math.tanh(v/20)+(full&&boostEnd>raceTime?4:0);city.updateProjectionMatrix();
- city.position.set(travel,ground+1.37+jump,-d);
- city.rotation.order='YXZ';city.rotation.set(pitch-.086+nose*.52,steerTrial?-bearing*.55*k:-sideSpeed*.015,steerTrial?-bank*.31*k:-sideSpeed*.017,'YXZ');city.updateMatrixWorld(true);
+ const seat=window.tcFour==='quad'?1.69:window.tcFour==='buggy'?1.43:window.gdRC?.current?.()==='unicycle'?1.315:1.37;
+ city.position.set(travel,ground+seat+jump,-d);
+ city.rotation.order='YXZ';city.rotation.set(pitch-.086+nose*.52,physicalSteer()?-bearing*.55*k:-sideSpeed*.015,physicalSteer()?-bank*.31*k:-sideSpeed*.017,'YXZ');city.updateMatrixWorld(true);
  const weight=1-ease(edge/25),onRoad=d>=0&&d<N;
  if(shared){
    city.near=shared.near;city.far=shared.far;city.fov=mix(city.fov,shared.fov,weight);
@@ -2298,9 +2591,9 @@ function renderStage(args,scene,view,d,shift){
   if(nearGate<24){r.render(scene,view);window.tcWeather.camera(view,0,d>=0&&d<N);return}
   // Same rig and wheels in both passes. Move the viewpoint into the original physics coordinate system.
   roadToGame.makeTranslation(A+d,Y,0);
-  roadToGame.multiply(temp.makeRotationX(-(steerTrial?bank:sideSpeed*.05)*orbit));
+  roadToGame.multiply(temp.makeRotationX(-(physicalSteer()?bank:sideSpeed*.05)*orbit));
   roadToGame.multiply(temp.makeRotationZ(-pitch-nose));
-  roadToGame.multiply(temp.makeRotationY(-Math.PI/2+(steerTrial?bearing:Math.atan2(sideSpeed,v+1))*orbit));
+  roadToGame.multiply(temp.makeRotationY(-Math.PI/2+(physicalSteer()?bearing:Math.atan2(sideSpeed,v+1))*orbit));
   roadToGame.multiply(temp.makeTranslation(-travel,-ground-jump,d));
   bikeToGame.multiplyMatrices(roadToGame,city.matrixWorld);
   riderView.copy(city);bikeToGame.decompose(riderView.position,riderView.quaternion,riderView.scale);
@@ -2317,7 +2610,7 @@ function render(args){
  if(!inStage()||mode==='menu')return master(args);
  if(!ready)return true;
  const shot=window.tcReel?.shot,oldLeg=second;leg(bike.x/PX_PER_M,shot);const d=dNow(),saved=shot?[offset,sideSpeed,trafficTime,fromRear,flash,flyStart,flyId,bearing,fork,bank]:null;
- if(shot){if(shot.road){[offset,sideSpeed,trafficTime]=shot.road;if(steerTrial)[bearing,fork,bank]=shot.road.slice(-3)}}else laneUpdate(d);
+ if(shot){if(shot.road){[offset,sideSpeed,trafficTime]=shot.road;if(physicalSteer())[bearing,fork,bank]=shot.road.slice(-3)}}else laneUpdate(d);
  if(window.tcHelmet.on()){
   if(d>=0&&d<N&&(simple||d>=45&&d<N-190))return helmetRoad(args,d);
   if(!simple&&d>=-202&&d<N){
@@ -2403,7 +2696,7 @@ async function prepare(){
   ready=true
 }
 const task=prepare();
-return {get nitro(){return full&&raceTime<boostEnd},get jumping(){return !!launch},snapshot:()=>{const values=full?[offset,sideSpeed,trafficTime,flightY,tilt,chase?.side||0,chase?.lead||0,clamp((boostEnd-raceTime)*2),raceTime-signalAt<.15&&jumps?1:0]:[offset,sideSpeed,trafficTime];if(steerTrial)values.push(bearing,fork,bank);return values},get stats(){if(plan.action)return roadStats();return full||(dNow()>24&&dNow()<N-24)?{passes,hits,score,closeCalls,...(full?{jumps,boosts,broken,escaped,gateHits}:{} )}:null},get slowed(){return raceTime>0&&raceTime<slowUntil},plan,render,readSteering,drawSteering,release,task,get ready(){return ready},get fallback(){return simple}}
+return {get nitro(){return full&&raceTime<boostEnd},get jumping(){return !!launch},snapshot:()=>{const values=full?[offset,sideSpeed,trafficTime,flightY,tilt,chase?.side||0,chase?.lead||0,clamp((boostEnd-raceTime)*2),raceTime-signalAt<.15&&jumps?1:0]:[offset,sideSpeed,trafficTime];if(physicalSteer())values.push(bearing,fork,bank);return values},get stats(){if(plan.action)return roadStats();return full||(dNow()>24&&dNow()<N-24)?{passes,hits,score,closeCalls,...(full?{jumps,boosts,broken,escaped,gateHits}:{} )}:null},get slowed(){return raceTime>0&&raceTime<slowUntil},plan,render,readSteering,drawSteering,release,task,get ready(){return ready},get fallback(){return simple}}
 }
 // A tag owns its payload even if the player changes stages while a request is in flight.
 window.rideZone=window.mountRoute=(...args)=>document.currentScript?.onPacket?.(...args);
@@ -2429,6 +2722,6 @@ window.firstGasMaster=args=>{
 };
 window.readInput=()=>active?active.readSteering():read();
 window.draw=function(){draw();active?.drawSteering()};
-window.tcRoads={version:'3.4',snapshot:()=>active?.snapshot(),get stats(){return active?.stats},get arcadePlan(){return currentPlan()},get route(){return currentPlan()?.label},get ready(){return !!active?.ready}};
+window.tcRoads={version:'3.5',snapshot:()=>active?.snapshot(),get stats(){return active?.stats},get arcadePlan(){return currentPlan()},get route(){return currentPlan()?.label},get ready(){return !!active?.ready}};
 if(mode==='menu'&&currentPlan()){gdSim=null;gdCur=null;gdLevelKey='';loadLevel(lvl)}
 })();

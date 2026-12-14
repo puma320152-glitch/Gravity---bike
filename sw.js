@@ -4,6 +4,8 @@ const VERSION = 'v9_5_5-endless-20261213';
 const CACHE = 'gravity-bike-3d7-' + VERSION;
 // v7_6: models-core.bin (≈2 МБ) — в предзагрузке; полный models.bin (11 МБ) докачивается позже и кэшируется при первом запросе. v7_5: гараж с прокачкой. v7_3: игра разбита на game.js и models.bin — все файлы в списке, чтобы работали без сети.
 // Все пути относительные — работает и в подпапке GitHub Pages
+const SHELL = 'tilt-crest-shell-1025cabin';
+const core = ['./','./index.html','./game.js','./campaign-roads-v1.js','./atv.dat','./buggy.dat'];
 const ASSETS = [
   './',
   './index.html',
@@ -30,20 +32,20 @@ const ASSETS = [
 // Keep downloaded seasons on the device. Only activate the new shell as a complete pair.
 self.addEventListener('install', e=>{
  e.waitUntil((async()=>{
-  const cache=await caches.open(CACHE);
+  const cache=await caches.open(SHELL),assets=await caches.open(CACHE);
   const get=async name=>{
    const r=await fetch(new Request(name,{cache:'reload'}));
    if(!r.ok)throw Error(name);
    return r;
   };
   const moduleName='./campaign-roads-v1.js';
-  const [page,module,game,quad,buggy]=await Promise.all([get('./index.html'),get(moduleName+'?v=1024center'),get('./game.js?v=1024center'),get('./atv.dat'),get('./buggy.dat')]);
-  if(!(await page.clone().text()).includes('1024center')||!(await game.clone().text()).includes('function tcWorkshop19()')||!(await module.clone().text()).includes('const lowSpeedRelease='))throw Error('Waiting for highway tour');
+  const [page,module,game,quad,buggy]=await Promise.all([get('./index.html'),get(moduleName+'?v=1025cabin'),get('./game.js?v=1025cabin'),get('./atv.dat'),get('./buggy.dat')]);
+  if(!(await page.clone().text()).includes('1025cabin')||!(await game.clone().text()).includes('modelWait=performance.now()')||!(await module.clone().text()).includes('function makeCabin(id)'))throw Error('Waiting for highway tour');
   await Promise.all([cache.put('./game.js',game),cache.put('./atv.dat',quad),cache.put('./buggy.dat',buggy)]);
   if(!(await page.clone().text()).includes('campaign-roads-v1.js')||!/javascript/i.test(module.headers.get('Content-Type')||''))throw Error('Incomplete rollout');
   await cache.put(moduleName,module);
-  await Promise.all(ASSETS.filter(f=>!['./','./index.html',moduleName].includes(f)).map(async f=>{
-    if(!await cache.match(f))await cache.add(new Request(f,{cache:'reload'})).catch(()=>{});
+  await Promise.all(ASSETS.filter(f=>!core.includes(f)).map(async f=>{
+    if(!await assets.match(f))await assets.add(new Request(f,{cache:'reload'})).catch(()=>{});
   }));
   await cache.put('./',page.clone());
   await cache.put('./index.html',page);
@@ -53,7 +55,7 @@ self.addEventListener('install', e=>{
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => (k.startsWith('gravity-bike-3d6') || k.startsWith('gravity-bike-3d7')) && k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('tilt-crest-shell-') && k !== SHELL).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -68,40 +70,20 @@ self.addEventListener('fetch', (e) => {
   if (!url.pathname.startsWith(base)) return;
   const path = url.pathname.slice(base.length);
   if (path.startsWith('first-gas-test/') || (req.mode==='navigate' && path && path!=='index.html')) return;
-  if (path==='game.js') {
-    e.respondWith((async()=>{
-      const cache=await caches.open(CACHE);
-      try {
-        const response=await fetch(new Request(req,{cache:'reload',signal:AbortSignal.timeout(12000)}));
-        if(response.ok && /javascript/i.test(response.headers.get('Content-Type')||'')){
-          const clone=response.clone();
-          e.waitUntil(cache.put('./game.js',clone).catch(()=>{}));
-          return response;
-        }
-      }catch{}
-      return (await cache.match('./game.js')) || fetch(req);
-    })());
+  if (core.includes('./'+path)) {
+    e.respondWith(caches.open(SHELL).then(async cache => {
+      const hit = await cache.match('./'+(path || 'index.html'));
+      return hit || fetch(req);
+    }));
     return;
   }
   e.respondWith(
     caches.open(CACHE).then(async (cache) => {
-      // Открытые страницы (в т.ч. «./» и «./index.html») — отдаём сохранённую index.html
-      if (req.mode === 'navigate') {
-        const page = (await cache.match('./index.html')) || (await cache.match('./'));
-        if (page) {
-          // Обновление в фоне, пока есть сеть
-          e.waitUntil(fetch(new Request('./index.html', { cache: 'reload' })).then(async r=>{if(r.ok&&(await r.clone().text()).includes('campaign-roads-v1.js'))await cache.put('./index.html',r)}).catch(() => {}));
-          return page;
-        }
-        try { const r = await fetch(req); if (r && r.ok) cache.put('./index.html', r.clone()); return r; } catch (err) {
-          return new Response('Нет сети и нет сохранённой копии игры.', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
-        }
-      }
       const hit = await cache.match(req, { ignoreSearch: true });
       if (hit) return hit;
       try {
         const r = await fetch(req);
-        if (r && r.ok && r.type === 'basic') cache.put(req, r.clone());
+        if (r && r.ok && r.type === 'basic') e.waitUntil(cache.put(req, r.clone()).catch(()=>{}));
         return r;
       } catch (err) {
         return new Response('', { status: 504 });
