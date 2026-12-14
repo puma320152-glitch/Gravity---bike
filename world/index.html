@@ -7,7 +7,7 @@ button,select,a{font:inherit;color:inherit;cursor:pointer;text-decoration:none}b
 button:active,.down{filter:brightness(1.45);transform:translateY(2px)}
 #gl,.full{position:fixed;inset:0;width:100%;height:100%;display:block}
 #hud{position:fixed;inset:3% max(2.4%,env(safe-area-inset-right)) 5% max(2.4%,env(safe-area-inset-left));pointer-events:none;text-shadow:0 2px 6px #0008}
-#hud button{pointer-events:auto}
+#hud button{pointer-events:auto}#club{letter-spacing:0}
 #nav{background:#091621ee;border-left:.35em solid #ff5e27;border-radius:6px;padding:.7em 1em;display:inline-flex;align-items:center;gap:.86em;position:relative}
 #nav b{font-size:1.19em}#nav small,#trip{display:block;font-size:.81em;color:#c0d2dc;margin-top:.25em}#mini{width:5.3em;height:5.3em;border-radius:50%;border:1px solid #88a3aa80;background:#0b1c27}
 #toolbar{display:flex;gap:.55em;position:absolute;top:0;right:0}
@@ -41,15 +41,47 @@ em{color:#ff773a}#controls p{margin:0;color:#b6cfdb;font-weight:500;font-size:.9
 #controls a:last-child{color:#fff;font-weight:bold}
 #controls p{line-height:1.25}
 #controls select{min-width:0}#controls{min-width:0}
+
+#club,#resume,#options .active,#groups .active,#challenge{color:#fff6db;background:linear-gradient(135deg,#ff7024,#c12211);border-color:#ffae68}
+#club{position:absolute;left:0;top:26%;font-style:italic;text-transform:uppercase;letter-spacing:.065em;padding:.63em .93em}
+#watch{color:#ffb16e;font-weight:800}#engine{font-size:.8em;color:#fbe5da}
+#burst,#lift{height:10.5vh;width:19vh;border-radius:1em;font-size:2.61vh;position:absolute;bottom:28vh;border:1px solid #fff6;padding:.2em}
+#burst{right:2vh;background:linear-gradient(145deg,#0e827d,#0a2335);color:#affeef}#lift{right:25vh}
+#challenge,#flash,#race{position:absolute;bottom:0;left:50%;transform:translateX(-50%);max-width:39%;font-size:.95em;text-align:center}
+#race,#flash{bottom:13%;padding:.56em 1em;background:#100f17e8;border-left:3px solid #ff5023;border-radius:.36em;font-weight:850}
+#flash{bottom:2%;color:#ffe2bc}#challenge{bottom:13%;white-space:nowrap}
+#panel{background:linear-gradient(105deg,#09090cf9,#131521ef 68%,#401b14ed);display:grid;place-items:center;padding:3vh max(5vw,env(safe-area-inset-left));border-top:.8vh solid #ff5220}
+#desk{width:min(100%,170vh);display:grid;gap:3vh}
+#desk header{display:flex;align-items:center;gap:3vw;justify-content:space-between}
+#desk h1{font-size:6vh}#who{color:#ffc48d;font-style:italic;font-weight:800}
+#groups,#cinema{display:flex;gap:1.5vh}
+#groups button{flex:1;background:#201f27;padding:2vh 1vh;font-size:3.3vh;border-color:#ffffff26}
+#options{display:grid;grid-template-columns:repeat(3,1fr);gap:1.6vh;min-height:37vh;align-content:start}
+#options button{padding:1.6vh 1vh;line-height:1.1;min-height:11.5vh;font-size:3.4vh;border-left:3px solid #ff5725;background:linear-gradient(135deg,#43353b,#1f2029);font-style:italic}
+#hint{margin:0;color:#c7c4cc;font-size:3vh;min-height:7vh;max-width:95%}
+#cinema{position:fixed;bottom:5%;left:50%;transform:translateX(-50%);white-space:nowrap}
+#cinema button{padding:.74em .99em}#portrait{z-index:9}
+@media(max-aspect-ratio:17/10){#club{top:32%}#toolbar button{padding:.63em .55em}#options button{font-size:3vh}#who{font-size:2.85vh}#race,#flash,#challenge{font-size:2.55vh;max-width:32%}}
+@keyframes pursuit{0%,49%{border-color:#f52b20;box-shadow:0 0 16px #ff432486}50%,100%{border-color:#30caff;box-shadow:0 0 16px #2266ffaa}}
+#race.pursuit{animation:pursuit .64s infinite}
+#watch{color:#ffe1c3}
+#toolbar button{font-size:.91em}
+#club{top:28%}
+@media(max-height:345px){#club{top:31%}#engine{display:none}}
 </style></head>
 <body><canvas id="gl"></canvas>
 <div id="hud">
-<div id="nav"><canvas id="mini" width="174" height="174"></canvas><div><b id="title"></b><small id="subtitle"></small><span id="trip"></span></div></div>
+<div id="nav"><canvas id="mini" width="174" height="174"></canvas><div><b id="title"></b><small id="subtitle"></small><span id="trip"></span><span id="engine"></span></div></div>
 <div id="toolbar"><button id="view" hidden>Снаружи</button><button id="recover">На дорогу</button><button id="audio">Звук</button><button id="open">Карта</button></div>
 <div id="guide" hidden></div>
 <div id="left"><button data-key="left" class="pad"><b>‹</b><small>ВЛЕВО</small></button><button data-key="right" class="pad"><b>›</b><small>ВПРАВО</small></button></div>
 <div id="right"><button data-key="brake" id="brake" class="pad"><b>−</b><small>ТОРМОЗ</small></button><button data-key="gas" id="gas" class="pad"><b>»</b><small>ГАЗ</small></button></div>
+<button id="club">Клуб　<span id="watch"></span></button>
+<button class="pad" data-key="lift" id="lift" hidden>Свеча</button><button class="pad" data-key="burst" id="burst" hidden>Турбо</button>
+<div id="flash" hidden></div><div id="race" hidden></div><button id="challenge" hidden>Вызвать</button>
 </div>
+<section class="full" id="panel" hidden><div id="desk"><header><h1>CREST <em>CLUB</em></h1><span id="who"></span><button id="resume">Продолжить　×</button></header><nav id="groups"></nav><div id="options"></div><p id="hint"></p></div></section>
+<div id="cinema" hidden><button id="frame">Дрон</button><button id="minus">−</button><button id="plus">+</button><button id="slow">1×</button><button class="hot" id="snap">Сохранить</button><button id="out">Выйти</button></div>
 <div id="sheet" class="full" hidden>
 <canvas id="map" width="720" height="854"></canvas>
 <div id="controls">
@@ -94,7 +126,7 @@ function tcWorldPass(){
  status.textContent='Собираем 40 дорог…';
  function fail(){back.hidden=false;status.textContent='Не удалось загрузить мир. Проверь соединение и обнови страницу.'}
  window.addEventListener('error',fail,{once:true});
- for(const url of ['three149.js','profiles.js','motor.js','garage34.js','ride34.js?v=1035tester']){
+ for(const url of ['three149.js','profiles.js','motor.js','garage36.js','ride36.js?v=1036club']){
    const file=document.createElement('script');file.async=false;file.src=url;file.onerror=fail;document.body.append(file)
  }
 })();</script></body></html>
