@@ -16236,13 +16236,16 @@ $('v7gg').onclick = () => { const f = GAR_FLEET[sel]; if (!unlocked(f.gid)) { if
         if(!stage){still.width=width;still.height=height}
       }
       camera.clearViewOffset();camera.fov=live?41:31;camera.aspect=width/height;
-      const a=-.045+.163*Math.sin(.46*t-.47);
-      const radius=live?Math.max(5.05,10.79/ratio)+.14*Math.cos(t*.41):4.36;
+      // One continuous 26-second dolly arc. Elevation and distance keep flowing
+      // through both turns, while the bike stays in the opening between the tiles.
+      const phase=motion?t*(Math.PI/13)-.32:0, arc=Math.sin(phase), drift=Math.cos(phase);
+      const a=-.061+.44*arc;
+      const radius=live?Math.max(5.26,11.56/ratio)+.19*drift+.09*arc+Math.max(1.25,2.56/ratio)*Math.max(0,arc)**2:4.36;
       ring.rotation.y=live?-.18:-.32;
       camera.near=Math.max(.08,radius-3.35);
       if(live){
-        camera.setViewOffset(width,height,-width*(.148-.14*a),height*.057,width,height);
-        camera.position.set(radius*Math.sin(a),1.24+.295*Math.sin(t*.42-.29),radius*Math.cos(a));
+        camera.setViewOffset(width,height,-width*(.175-.036*arc),height*.077,width,height);
+        camera.position.set(radius*Math.sin(a),1.57+.37*drift+.16*arc,radius*Math.cos(a));
         camera.lookAt(.12,.805,0)
       }else{camera.position.set(0,1.26,4.36);camera.lookAt(0,.44,0)}
       camera.updateProjectionMatrix();
