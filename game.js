@@ -6216,7 +6216,8 @@ function roofDrive(p,x,v,ground,axis,dt,time,reset=false){
  }
  // Frenet coordinates. Positive offset to the inside shortens a turn.
  d.rate=Math.max(.04,Math.cos(d.yaw))/Math.max(.58,1-(onBend?Math.sign(t.site.angle)*t.invR*d.z:0));
- if(Math.abs(d.yaw)>1.36||Math.abs(d.z)>(loop?2.26:t.crane?4.9:7.2))d.hit='girder';
+ if(Math.abs(d.yaw)>1.36)d.hit='turn';
+ else if(Math.abs(d.z)>(loop?2.26:t.crane?4.9:7.2))d.hit='girder';
  if(x<t.start+.3&&v<0&&t.i>0)d.hit='girder';
  if(!t.last){
    const dz=Math.abs(d.z-t.to);

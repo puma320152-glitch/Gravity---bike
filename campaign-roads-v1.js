@@ -1281,8 +1281,8 @@ function deckCity(T,p,first,last){
      tile(l,Math.min(l+4.8,x1),H,r,Math.min(r+4.8,z1),0,roofTint);
    for(let s of [-1,1]){
     const u=s<0?x0:x1-.2,v=s<0?z0:z1-.2;
-    box(u,H-.6,z0,.2,.64,D,dark,hue);
-    box(x0,H-.6,v,W,.64,.2,dark,hue);
+    box(u,H-.6,z0,.2,.59,D,dark,edge);
+    box(x0,H-.6,v,W,.59,.2,dark,edge);
     for(let r of [-1,1]){
      const xx=X+s*(W/2-2.9),zz=Z+r*(D/2-2.5);
      const clear=(d,v)=>Math.abs((xx-X)*v[1]-(zz-Z)*v[0])>6||d*((xx-X)*v[0]+(zz-Z)*v[1])<0;
@@ -1312,6 +1312,12 @@ function deckCity(T,p,first,last){
        const v=side*u;
        q([l,y-.64,v],[r,y-.64,v],[r,y+.014,v],[l,y+.014,v],dark);
        q([l,y+.029,v],[r,y+.029,v],[r,y+.029,v-.16*side],[l,y+.029,v-.16*side],inside?0xff5135:hue);
+       if(!inside){
+         const rail=side*(t.crane?5.06:7.42),ht=y+.29;
+         const paint=(Math.floor((l-a)/1.7)%2)?0xf6eacb:0xca4926;
+         q([l,y+.014,rail],[r,y+.014,rail],[r,ht,rail],[l,ht,rail],paint);
+         q([l,ht,rail],[r,ht,rail],[r,ht,rail+.16*side],[l,ht,rail+.16*side],paint);
+       }
        if(!inside&&Math.floor(l-a)%9<2){
          box(l,y+.035,v-.07,.14,.65,.14,dark);
          box(l,y+.67,v-.09,.18,.13,.18,0xffdb7d)
@@ -1639,7 +1645,7 @@ function roofRun(plan){
  }
  function routeHint(){
    if(mode==='crash'&&plan.drive?.hit){
-    ctx.save();ctx.setTransform(DPR,0,0,DPR,0,0);ctx.textAlign='center';ctx.font='italic 900 '+Math.max(12,H*.027)+'px system-ui';ctx.fillStyle='#181820';ctx.fillRect(W*.32,H*.19,W*.36,H*.06);ctx.fillStyle='#ffbb67';ctx.fillText(({girder:'СЪЕЗД С КРЫШИ',loop_speed:'НЕ ХВАТИЛО СКОРОСТИ',gap:'НЕДОЛЁТ'})[plan.drive.hit]||'МИМО ТРАМПЛИНА',W*.5,H*.23);ctx.restore();return
+    ctx.save();ctx.setTransform(DPR,0,0,DPR,0,0);ctx.textAlign='center';ctx.font='italic 900 '+Math.max(12,H*.027)+'px system-ui';ctx.fillStyle='#181820';ctx.fillRect(W*.32,H*.19,W*.36,H*.06);ctx.fillStyle='#ffbb67';ctx.fillText(({girder:'ЗА ГРАНИЦЕЙ ТРАССЫ',turn:'ПРОПУЩЕН ПОВОРОТ',loop_speed:'НЕ ХВАТИЛО СКОРОСТИ',gap:'НЕДОЛЁТ'})[plan.drive.hit]||'МИМО ТРАМПЛИНА',W*.5,H*.23);ctx.restore();return
    }
    if(mode!=='play'||paused||!ready)return;
    const d=plan.drive;if(!d)return;
@@ -1678,6 +1684,9 @@ function roofRun(plan){
    }else if(t.table&&x>t.table.x-9&&x<t.table.x+6)text='ДВОЙНОЙ  ·  ПРИЗЕМЛИСЬ МЕЖДУ';
    else if(t.feature===8&&x<t.a&&x>=arcEnd&&rem<=0)text+=(t.side>0?'  ВЕТЕР ▶':'  ВЕТЕР ◀');
    ctx.save();ctx.setTransform(DPR,0,0,DPR,0,0);
+   if(started&&x<t.a&&!t.loop&&Math.abs(d.z)>(t.crane?3.45:5.25)&&d.z*d.vz>=0){
+     text=d.z>0?'◀  ЛЕВЕЕ  ·  КРАЙ ТРАССЫ':'КРАЙ ТРАССЫ  ·  ПРАВЕЕ  ▶';alert=true
+   }
    const h=Math.max(18,Math.min(H*.052,32)),cx=W*.5,cy=H*.147;
    ctx.font='italic 900 '+(h*.57)+'px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
    const w=ctx.measureText(text).width+h;
