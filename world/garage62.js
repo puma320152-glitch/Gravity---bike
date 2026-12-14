@@ -824,8 +824,26 @@ async function makeFour(model){
 
     const trick=tg.live&&!tg.guest&&!boarding?tg.trick:null;
     const action=trick?.id||0,amp=trick?.v||0,phase=trick?.u||0,beat=Math.sin(2*Math.PI*phase);
+    // Photo poses use the bike's rotating frame. Move the pelvis first,
+    // switch grips during the extension, tuck knees before regaining the pegs.
+    const photo=action>=16&&action<=22;
+    const splitV=action===16,tailFlip=action===17,pike=action===18,
+          bird=action===19,tail=action===20,cross=action===21,hook=action===22;
+    const mount=seat.clone(),pulse=t=>{t=Math.min(1,Math.max(0,t));return t*t*(3-2*t)};
+    const motion=(a,b)=>pulse(phase/a)*pulse((1-phase)/b);
+    const reachOut=photo?Math.min(amp,motion(.44,.36)):0;
+    if(photo){
+      const [dx,dy,dz]=[[.36,.38,0],[-.94,.49,0],[.55,.52,0],[-.65,.88,0],[-.78,.72,0],[-.55,.56,.22],[.035,.70,0]][action-16];
+      seat.addScaledVector(f,m*dx*amp).addScaledVector(u,m*(dy*amp+.19*Math.sin(Math.PI*amp)));
+      seat.z+=m*dz*amp
+    }
+    const can=action===10?amp:0,star=action===11?amp:0,nac=action===12?amp:0;
+    const heel=action===13?amp:0,arc=action===14?amp:0,one=action===15?amp:0;
+    seat.addScaledVector(u,m*(.32*can+.35*star+.23*nac+.38*heel+.41*arc));
+    seat.addScaledVector(f,m*(.07*can-.21*heel+.35*arc-.13*nac));
+    seat.z+=m*(can*.23-nac*.19);
     const rock=action===4?amp:0,split=action===5?amp:0,hart=action===6?amp:0,cliff=action===7?amp:0,shaolin=action===8?amp:0,indian=action===9?amp:0;
-    const free=action===1?amp:0,kick=action===2?amp:0,fly=action===3?amp:rock||hart||indian;
+    const free=action===1?amp:0,kick=action===2?amp:0,fly=action===3?amp:rock||hart||indian||one;
     seat.addScaledVector(u,m*(.37*split+.47*shaolin+.82*cliff)).addScaledVector(f,m*(.39*cliff-.14*shaolin-.1*split));
     if(kick)seat.addScaledVector(u,kick*.146*m);
     if(fly&&tg.hands?.every(Boolean)){
@@ -850,10 +868,11 @@ async function makeFour(model){
       const cone=Math.acos(Math.max(-1,Math.min(1,(r*r+L*L+z*z-a*a)/(2*r*Math.max(.001,L)))));
       bow=Math.max(bow,Math.min(1.25,(Math.atan2(x,y)-cone)*1.18+.02))
     }
-    if(boarding&&bug)bow=.04+(bow-.04)*hold+.58*Math.sin(Math.PI*ease(.04,.88));
-    else if(boarding)bow=.044+(bow-.044)*hold+.164*Math.sin(Math.PI*hold)+.128*Math.sin(Math.PI*transfer);
+    if(boarding)bow=.044+(bow-.044)*hold+.164*Math.sin(Math.PI*hold)+.128*Math.sin(Math.PI*transfer);
     bow+=(1.49-bow)*fly+(.032-bow)*free;
     bow+=(.02-bow)*cliff+(.29-bow)*split+(.72-bow)*hart+(.22-bow)*shaolin;
+    bow+=(.07-bow)*star+(.52-bow)*can+(.17-bow)*heel+(.81-bow)*nac+(-.54-bow)*arc;
+    if(photo)bow+=([-.14,1.42,-.36,1.28,1.86,1.65,.87][action-16]-bow)*amp;
     daim(D,'hips',tilt(bow*.36));daim(D,'spine',tilt(bow*.94));daim(D,'chest',tilt(bow*1.12));
     daim(D,'neck',tilt(.44*bow));daim(D,'head',tilt(.15*bow-(tg.nod||0)));
     for(let i=0;i<2;i++){
@@ -883,7 +902,28 @@ async function makeFour(model){
         if(i)T.addScaledVector(u,.136*Math.sin(Math.PI*onPeg));
         if(i){const outTurn=ease(.08,.32)*(1-ease(.68,.93));pole.lerp(u.clone().multiplyScalar(.08).addScaledVector(f,.77).add(new V(0,0,1.42)),outTurn)}
       }
-      if(split||cliff||shaolin||hart||indian){
+      if(photo){
+        const len=(D.len[leg]+D.len[shin])*m,ext=reachOut;
+        const [dx,dy,dz,r]=[
+          [.70,.47,out*.82,.988],[-1,.12,out*.085,.99],[1,.18,out*.105,.99],
+          [-.94,.55,out*.21,.76],[-.52,.91,out*.135,.77],[-.92,.24+out*.19,out*.42,.84],
+          [.46,-.64,out*.22,.67]][action-16];
+        const ray=f.clone().multiplyScalar(dx).addScaledVector(u,dy);ray.z=dz;
+        const goal=hook&&tg.hands?.[i]?tg.hands[i].clone().addScaledVector(u,.08*m).addScaledVector(f,.115*m):P.clone().add(ray.setLength(len*r));
+        const tuck=Math.sin(ext*Math.PI);
+        T.lerp(goal,ext).addScaledVector(u,tuck*m*(hook?.52:.25));
+        T.z+=out*tuck*m*(pike||splitV||hook?.40:.17);
+        pole.lerp(f.clone().multiplyScalar(hook?1:bird||tail||cross?-.45:.2).addScaledVector(u,hook?.52:bird||tail||cross||tailFlip?-1:1),amp);
+        pole.z=out*(.28+.32*tuck);
+      }else if(star||heel||arc||(can&&!i)||(nac&&i)){
+        const reach=(D.len[leg]+D.len[shin])*m*.98;
+        const ray=f.clone().multiplyScalar(can?.94:star?-.42:nac?-1:heel?.92:.36);
+        ray.addScaledVector(u,can?.05:star?-.5:nac?.27:heel?.42:1);
+        ray.z=can?.51:star?out*.86:nac?-.38:heel?out*(.04+.58*Math.abs(beat)):out*.18;
+        T.lerp(P.clone().add(ray.setLength(reach)),amp);
+        pole.addScaledVector(u,(can||heel?1.12:-.77)*amp);
+        pole.z+=amp*(can?.93:nac?-.68:out*.28)
+      }else if(split||cliff||shaolin||hart||indian){
         const length=(D.len[leg]+D.len[shin])*m*.982;
         const dir=f.clone().multiplyScalar(split?out*.97*beat:cliff?.14:shaolin?.88:hart?-.28:-.96);
         dir.addScaledVector(u,split?-.40:cliff?-1:shaolin?.29:hart?.98:.19+out*.44*beat);
@@ -898,7 +938,23 @@ async function makeFour(model){
       }
       const [K,end]=twoBone(P,T,D.len[leg]*m,D.len[shin]*m,pole);
       daim(D,leg,K.clone().sub(P));daim(D,shin,end.clone().sub(K));
-      clubBoot(D,side,az+(bug||mono?.339:-.046)*down-.31*liftBoot-1.31*fly,-out*(.064+.22*liftBoot));
+      clubBoot(D,side,az+(bug||mono?.339:-.046)*down-.31*liftBoot-1.31*fly+reachOut*([.93,-1.37,1.13,-.82,-.65,-1.05,.55][action-16]||0),-out*(.064+.22*liftBoot));
+    }
+    if(photo&&tg.hands?.every(Boolean))for(let i=0;i<2;i++){
+      const out=i?1:-1;
+      if(splitV||pike||hook||cross&&i)continue;
+      const palm=bird?dpos(D,'upperarm_'+DSIDE[i]).addScaledVector(u,.50*m).addScaledVector(f,-.16*m):
+         mount.clone().addScaledVector(f,(cross?-.15:tailFlip?-.43:-.34)*m).addScaledVector(u,.052*m);
+      palm.z+=out*m*(bird?.32:.116);
+      const grab=motion(.30,.35);
+      tg.hands[i].lerp(palm,grab).addScaledVector(u,.16*m*Math.sin(grab*Math.PI))
+    }
+    if((star||one)&&tg.hands?.every(Boolean))for(let i=0;i<2;i++){
+      if(one&&!i)continue;
+      const shoulder=dpos(D,'upperarm_'+DSIDE[i]);
+      const palm=shoulder.addScaledVector(u,m*(star?.36:.52)).addScaledVector(f,m*(star?.18:-.29));
+      palm.z+=(i?1:-1)*(star?.41:.25)*m;
+      tg.hands[i].lerp(palm,amp)
     }
     if((free||rock||cliff)&&tg.hands?.every(Boolean))for(let i=0;i<2;i++){
       const shoulder=dpos(D,'upperarm_'+DSIDE[i]);
@@ -906,11 +962,6 @@ async function makeFour(model){
       palm.z+=(i?1:-1)*(rock?.3:cliff?.17:.416)*m;
       tg.hands[i].lerp(palm,rock?rock*Math.max(0,Math.min(1,(.36-Math.abs(phase-.5))*7)):amp)
     }
-
-
-
-
-
     if(tg.hands?.every(Boolean))alignGrips(D,tg,m,az);
     D.wrap.visible=true;D.wrap.updateMatrixWorld(true);
     if(driverOK(D))D.good=true;

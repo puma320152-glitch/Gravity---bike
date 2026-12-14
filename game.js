@@ -1,60 +1,141 @@
 
 // FMX controls. A tap loads the rear axle once. Sustained drive holds it up.
 window.tcFMX=(()=>{
- const names=['Поднять','Без рук','Без ног','Супермен','Рок-солид','Ножницы','Харт-атак','Клифф','Шаолинь','Индиан'],types=['wheelie','nohands','nofeet','superman','rocksolid','scissor','hart','cliff','shaolin','indian'];
- const pages=[[4,5,6],[7,8,9],[1,2,3]];let page=0,selector;
- const points=[0,12,17,30,54,32,48,51,40,45],duration=[0,.38,.47,.68,.98,.59,.81,.87,.76,.85];
+ const names=['Поднять','Без рук','Без ног','Супермен','Рок-солид','Ножницы','Харт-атак','Клифф','Шаолинь','Индиан','Кан-кан','Звезда','Нэк-нэк','Хилкликер','Кордова','Супермен одной рукой','Шпагат','Захват-флип','Пика','Свободный полёт','Двойной захват','Боковой захват','Крюк-флип'],types=['wheelie','nohands','nofeet','superman','rocksolid','scissor','hart','cliff','shaolin','indian','cancan','starfish','nacnac','heelclick','cordova','onefly','vsplit','grabflip','pike','freeflight','doublegrab','sidegrab','hookflip'];
+ const points=[0,12,17,30,54,32,48,51,40,45,38,46,43,54,65,60,57,108,62,94,81,89,111],duration=[0,.38,.47,.68,.98,.59,.81,.87,.76,.85,.81,.93,.85,.94,1.07,1.01,.90,1.12,.91,1.17,1.04,1.08,1.09];
  const cap=x=>Math.max(0,Math.min(1,x)),soft=x=>(x=cap(x),x*x*(3-2*x));
+ let upside=false,series=0,flight=0,stamp='',flash=0;
+ const compact=['Поднять','Руки','Ноги','Супер','Рок','Ножн.','Харт','Клифф','Шао','Инди','Кан','Звезда','Нэк','Хил','Арка','Супер¹','V','Хват↻','Пика','Полёт','Хват²','Бок','Крюк↻'];
  let release=0,lift=0,arm=0,up=0,time=0,score=0,air=0,ground=0,queue=0,life=0,id=0,age=0,pose=null,mask=0,pending=0;
  let box,layout='',buttons=[],visible=false,four=false,model='',prev='',world=false;
+ const flipOnly=i=>i===17||i===22;
+ const length=i=>flipOnly(i)?.34:Math.max(.245,duration[i]*.52);
+ // Shuffle once per flight. A disappearing option leaves a gap until the next deal.
+ let pool=[],slots=[],valid=0,phase='ground',remaining=0,scan=0,inverted=false,spent=false;
+ function clearFlight(){
+   pool=[];slots=[];valid=0;phase='ground';remaining=scan=0;inverted=spent=false
+ }
+ function deal(){
+   pool=types.map((_,i)=>i).filter(i=>i&&!flipOnly(i));
+   for(let i=pool.length-1;i>0;i--){
+     const j=Math.floor(Math.random()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]]
+   }
+ }
+ function options(dt,v){
+   if(!v.air||four){
+     if(phase!=='ground'||pool.length)clearFlight();
+     return
+   }
+   if(air<.055)return;
+   if(!pool.length)deal();
+   scan-=dt;remaining-=dt;
+   if(scan<=0){scan=.045;remaining=Math.min(6,Math.max(0,v.hang?.()||0))}
+   const c=Math.cos(v.pitch||0),outgoing=Math.sin(v.pitch||0)*(v.spin||0)<0;
+   inverted=inverted?c<-.24:c<-.37;
+   if(!inverted)spent=false;
+   const branch=inverted&&!((outgoing&&c>-.83)||Math.abs(v.spin||0)<.08&&c>-.9)?'flip':c>.28?'up':'edge';
+   const busy=id?Math.max(0,length(id)-age):0;
+   const budget=remaining-busy-.15;
+   const fits=i=>!(mask&(1<<i))&&length(i)<=budget;
+   if(phase!==branch||!slots.length&&branch==='up'&&budget>.25){
+     phase=branch;
+     if(branch==='flip')slots=[17,22];
+     else if(branch==='up'){
+       const available=pool.filter(fits),quick=available.find(i=>length(i)<.34);
+       const featured=available.find(i=>i>=16);
+       slots=[...new Set([featured,quick,...available].filter(Boolean))].slice(0,5);
+     }else slots=[]
+   }
+   valid=0;
+   if(!queue)for(const i of slots)if(fits(i)&&(phase!=='flip'||!spent&&!id))valid|=1<<i;
+ }
+ function timeScale(dt,live,pitch){
+   const film=live&&air>.04&&!four&&!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+   const accent=pose?Math.max(0,1-Math.abs(pose.u-.49)/.205):0;
+   const inv=cap((-Math.cos(pitch||0)-.15)*2.4);
+   const goal=film?Math.max(Math.min(1,accent*1.9),inv*inv):0;
+   const old=window.tcLens||0;
+   window.tcLens=live?old+(goal-old)*(1-Math.exp(-dt*(goal>.3?38:19))):0;
+   return 1-(inverted?.72:.57)*window.tcLens
+ }
+ // Pitch controller for the two 3D modes whose airborne position is ballistic.
+ function rotate(body,h,key){
+   const w=body.turnRate||0,angle=body.flipAngle||0;
+   const limit=6.45;
+   const delta=key?-key*limit-w:-w-2.9*Math.sin(angle);
+   body.turnRate=Math.max(-limit,Math.min(limit,w+delta*(1-Math.exp(-h*(key?6.8:9)))));
+   body.flipAngle=angle+body.turnRate*h
+ }
  function reset(){
-   release=lift=arm=up=time=air=ground=queue=life=id=age=mask=pending=0;pose=null
+   window.tcLens=0;
+   clearFlight();series=flight=flash=0;stamp="";release=lift=arm=up=time=air=ground=queue=life=id=age=mask=pending=0;pose=null
  }
  function press(i){
    if(!i){if(!up&&!lift&&air<.04)arm=1.4;return}
-   if(four||!types[i]||i===id||mask&(1<<i))return;
-   queue=queue===i?0:i;life=1.6
+   if(!(valid&(1<<i))||four||!types[i]||i===id||mask&(1<<i))return;
+   queue=i;life=.71;valid=0
  }
- function show(on,key,isWorld=false,inset=0){
+ function show(on,key,isWorld=false,inset=0,ctl={},H=0){
    if(key!==model){reset();model=key;four=key==='quad'||key==='buggy'}
    world=isWorld;visible=!!on&&!!key&&key!=='unicycle';
    if(!visible&&!box)return;
    if(!box){
      if(typeof document==='undefined'||!document.body?.appendChild)return;
      box=document.createElement('div');box.id='tc-fmx';
-     box.style.cssText='position:absolute;left:max(3%,env(safe-area-inset-left));bottom:'+(world?'28vh':'34%')+';pointer-events:none;gap:.82vmin;z-index:12;align-items:center';
+     box.style.cssText='position:absolute;left:max(3%,env(safe-area-inset-left));bottom:'+(world?'23vh':'34%')+';pointer-events:none;gap:.82vmin;z-index:12;align-items:center';
      if(!world)box.style.right='max(3%,env(safe-area-inset-right))';
      const host=world?document.getElementById('hud'):document.body;
      host.appendChild(box);
      buttons=names.map((name,i)=>{
        const b=document.createElement('button');b.textContent=name;b.type='button';
-       b.style.cssText='pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;white-space:nowrap;min-width:clamp(42px,12vmin,75px);height:clamp(34px,10vmin,52px);padding:0 1.13vmin;border-radius:2.35vmin;border:1px solid #ffffff70;box-shadow:inset 0 1px #fff2,0 3px 0 #100d11ab;color:white;font:italic 900 clamp(10px,2.48vmin,15px) system-ui;text-transform:uppercase;text-shadow:0 1px 2px #0009';
+       b.style.cssText='pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;white-space:nowrap;min-width:clamp(38px,10vmin,72px);height:clamp(34px,10vmin,52px);padding:0 1.13vmin;border-radius:2.35vmin;border:1px solid #ffffff70;box-shadow:inset 0 1px #fff2,0 3px 0 #100d11ab;color:white;font:italic 900 clamp(10px,2.48vmin,15px) system-ui;text-transform:uppercase;text-shadow:0 1px 2px #0009';
        if(!i&&!world){b.style.order=4;b.style.marginLeft='auto';b.style.marginRight='13%'}
        b.addEventListener('pointerdown',e=>{e.stopPropagation();e.preventDefault();press(i)});
        b.addEventListener('click',e=>{e.stopPropagation();if(!e.detail)press(i)});
        box.appendChild(b);return b
      });
-     selector=document.createElement('button');selector.type='button';selector.style.cssText=buttons[1].style.cssText;
-     selector.style.background='linear-gradient(#f47b29,#aa2715)';selector.style.order=3;selector.setAttribute('aria-label','Сменить набор трюков');
-     selector.addEventListener('click',e=>{e.stopPropagation();page=(page+1)%pages.length;prev='';show(visible,model,world)});
-     box.appendChild(selector);
      window.addEventListener('keydown',e=>{
        if(!visible||box.parentElement?.hidden||e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;
-       const n=['Digit1','Digit2','Digit3'].indexOf(e.code);
-       if(e.code==='KeyF'&&!four){selector.click();return}
-       const i=e.code==='Digit4'?0:(pages[page][n]??-1);
+       const n=['Digit1','Digit2','Digit3','Digit4','Digit5'].indexOf(e.code);
+       const i=e.code==='KeyR'||e.code==='Digit4'&&!air?0:(slots[n]??-1);
        if(i>=0&&(!four||!i))press(i)
      })
    }
-   if(inset&&layout!==inset){layout=inset;box.style.bottom=inset+'px'}
-   const lit=id||queue,tag=[visible,four,lit,!!(arm||up),mask].join(':');
+   if(inset&&!world&&ctl.back&&ctl.rev){
+     const left=ctl.back.x,width=ctl.fwd.x+ctl.fwd.w-left;
+     const cw=Math.max(39,Math.min(74,Math.floor(width/3.75))),ch=Math.min(48,Math.max(37,H*.102));
+     const space=ctl.rev.x-ctl.fwd.x-ctl.fwd.w;
+     const key=[left,width,ch,space,inset].join('/');
+     if(key!==layout){
+       layout=key;
+       box.style.cssText='position:absolute;display:flex;pointer-events:none;align-items:center;gap:3px;z-index:12;left:'+left+'px;bottom:'+inset+'px;height:'+ch+'px';
+       for(const [j,el] of buttons.entries()){
+         el.style.minWidth='0';el.style.padding='0';el.style.margin='0';el.style.width=(cw-2)+'px';el.style.height=ch+'px';
+         el.style.fontSize=Math.min(14,cw*.204)+'px';el.style.borderRadius='9px';el.style.boxShadow='inset 0 1px #fff2';
+         if(j<buttons.length)el.setAttribute('aria-label',names[j])
+       }
+       const upBtn=buttons[0],bottom=H-ctl.fwd.y-ctl.fwd.h;
+       upBtn.style.position='absolute';upBtn.style.width=Math.min(90,Math.max(42,space-8))+'px';
+       upBtn.style.left=(width+Math.max(3,Math.min(14,space*.12)))+'px';
+       upBtn.style.bottom=(bottom-inset)+'px';upBtn.style.height=Math.round(Math.min(58,ctl.fwd.h*.75))+'px';
+       upBtn.style.fontSize=Math.min(13,Math.max(9,(space-12)/6.8))+'px';prev=''
+     }
+   }
+   const tag=[visible,four,id,!!(arm||up),slots.join('/'),valid,layout].join(':');
    if(tag===prev)return;prev=tag;
    box.style.display=visible?'flex':'none';
-   selector.style.display=four?'none':'block';selector.textContent='FMX '+(page+1)+'›';
    buttons.forEach((b,i)=>{
-     b.style.display=(i?four||!pages[page].includes(i):world)?'none':'block';
-     b.style.background=(i?lit===i:arm||up)?'linear-gradient(#ff962f,#d83208)':i?'linear-gradient(#373137,#141419)':'linear-gradient(#993d23,#482123)';
-     b.style.opacity=i&&(mask&(1<<i))&&id!==i?'.52':'1'
+     if(!i){b.style.display=world?'none':'block';b.style.background=arm||up?'#df5417':'linear-gradient(#872a1eae,#361015a8)';return}
+     const slot=slots.indexOf(i),ok=!!(valid&(1<<i));
+     b.style.display=slot<0||four?'none':'block';
+     b.style.order=slot;if(world){b.style.width='clamp(40px,11vmin,70px)';b.style.padding='0'}
+     b.style.visibility=ok?'visible':'hidden';
+     b.disabled=!ok;
+     if(!ok)return;
+     b.textContent=compact[i];
+     b.style.fontSize=Math.min(14,(parseFloat(b.style.width)||48)/(b.textContent.length*.81+.57))+'px';
+     b.style.background=flipOnly(i)?'linear-gradient(#ff7424,#af1805)':i>=16?'linear-gradient(#962753,#451534)':'linear-gradient(#1a2737ef,#071122e8)';
+     b.style.borderColor=flipOnly(i)?'#ffca68':i>=16?'#ff929e':'#b4dbed';
    })
  }
  function tick(dt,v,award){
@@ -75,28 +156,42 @@ window.tcFMX=(()=>{
        const before=Math.floor(time);if(before>Math.floor(time-dt))give(0,5,time)
      }
    }
-   if(queue&&(life-=dt)<=0)queue=0;
-   if(air>.055&&queue&&!id&&!(mask&(1<<queue))){
-     release=0;id=queue;mask|=1<<id;queue=age=0
+   flash=Math.max(0,flash-dt);
+   if(v.air)flight+=dt;options(dt,v);
+   const flip=queue===17||queue===22;
+   const angle=Math.atan2(Math.sin(v.pitch||0),Math.cos(v.pitch||0));
+   const readyFlip=!flip||inverted;
+   if(!v.air||flip&&!inverted||queue&&(life-=dt)<=0)queue=0;
+   if(air>.055&&queue&&!id&&readyFlip&&!(mask&(1<<queue))){
+     if(flip)spent=true;
+     upside=false;release=0;id=queue;mask|=1<<id;queue=age=0;life=1.25
    }
    if(id){
-     age+=dt;
-     const u=age/duration[id];
+     age+=dt;if(Math.cos(angle)<-.87)upside=true;
+     const u=age/length(id);
      if(!v.air||u>=1){
-       if(u>=1&&v.air)pending|=1<<id;
+       if(u>=1&&v.air&&(id!==17&&id!==22||upside))pending|=1<<id;
        id=0;release=pose?.v||0
-     }else pose={id,u,v:soft(u/.35)*soft((1-u)/.4)}
+     }else pose={id,u,v:soft(u/.37)*soft((1-u)/.42)}
    }
    if(!id&&pose){
      release=Math.max(0,release-dt*9);
      pose=release?{id:pose.id,u:pose.u,v:release}:null
    }
-   if(ground>.16&&mask){
-     if(v.safe!==false)for(let i=1;i<types.length;i++)if(pending&(1<<i))give(i,points[i],0);
-     pending=mask=0
+   if(ground>.13&&flight>0){
+     if(pending&&v.safe!==false){
+       const list=types.map((_,i)=>i).filter(i=>pending&(1<<i));
+       series=Math.min(5,series+1);
+       let pts=0;
+       for(const i of list){const value=Math.round(points[i]*(1+.25*(series-1))*(list.length>1?1.5:1));give(i,value,0);pts+=value}
+       stamp=(list.length>1?'СВЯЗКА ×'+list.length:'СЕРИЯ '+series)+'  +'+pts;
+       flash=1.65;
+     }else if(flight>.57){series=0}
+     if(mask||flight>.28&&flip)queue=0;
+     pending=mask=flight=0
    }
  }
- return {show,press,tick,reset,get pose(){return pose},get lift(){return lift},get score(){return score}}
+ return {show,press,tick,reset,rotate,timeScale,get choices(){return slots.filter(i=>valid&(1<<i))},get inverted(){return inverted},get caption(){return id?names[id]+(queue?"  ›  "+names[queue]:""):queue?names[queue]:flash?stamp:""},get series(){return series},get pose(){return pose},get lift(){return lift},get score(){return score}}
 })();
 window.tcMix=(()=>{let silent=false;const gates=[];return {output(ctx,to){const node=ctx.createGain();node.gain.value=silent?0:1;node.connect(to);gates.push(node);return node},loading(on){if(silent===on)return;silent=on;for(const node of gates){let p=node.gain,t=node.context.currentTime;p.cancelScheduledValues(t);if(on){p.value=0;p.setValueAtTime(0,t);}else p.setTargetAtTime(1,t,.07)}}}})();
 window.__gdModelBuf=(function(){var singles={},CORE={bike140_mobile:1,driver_A_rigged:1},packs={},warmed=false;function load(url){if(!packs[url])packs[url]=fetch(url).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.arrayBuffer();}).then(function(buf){var n=new DataView(buf).getUint32(0,true);var idx=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,4,n)));return{buf:buf,base:4+n,idx:idx};}).catch(function(e){delete packs[url];throw e;});return packs[url];}function cut(m,name){var e=m.idx[name];if(!e)throw new Error('нет модели '+name);return m.buf.slice(m.base+e[0],m.base+e[0]+e[1]);}function warm(){if(warmed)return;warmed=true;setTimeout(function(){try{if(!(navigator.connection&&navigator.connection.saveData))load('./models.bin?v=954ride').catch(function(){});}catch(e){}},20000);}return function(name){if(name==='driver_C_rigged'){
@@ -6127,11 +6222,30 @@ function gdFeedHaptics(dt, g, s) {                    // лёгкая вибра
   if (!g[1] && !g[2]) { gdHAir += dt; gdHFall = Math.max(gdHFall, -s.vy[0] * GD_S * GD_TIME_SCALE); }
   else { if (gdHAir > 0.15) gdHaptics.landing(gdHFall); gdHAir = 0; gdHFall = 0; }
 }
+function fmxHorizon(){
+ if(window.tcRoads?.flying)return window.tcRoads.hang;
+ const plan=LEVELS[lvl]?.highway;
+ const s=gdSim.state(),k=GD_S/PX_PER_M,scale=k*GD_TIME_SCALE;
+ const x=s.x[0]*k,y=s.y[0]*k,vx=s.vx[0]*scale*(plan?.drive?.rate??1),vy=s.vy[0]*scale;
+ const g=7.2/(.183/k),list=plan?.roofOnly?plan.tiles:null;
+ let j=0;
+ for(let dt=.034;dt<3;dt+=.034){
+   const xx=x+dt*vx,yy=y+dt*vy-.5*g*dt*dt;
+   if(list){
+     while(j+1<list.length&&xx>=list[j+1].start)j++;
+     if(xx>list[j].edge+.48&&j+1<list.length&&xx<list[j+1].start-.48)continue;
+   }
+   const surface=-terrainY(xx*PX_PER_M)/PX_PER_M;
+   if(yy<surface+.45&&vy-g*dt<vx*(-slope(xx*PX_PER_M)))return dt
+ }
+ return 3
+}
 function gdFeedTricks(input) {                             // один отсчёт детектора на тик физики
   const s = gdSim.state(), g = gdSim.flags().ground;
   const flying=window.tcRoads?.flying;
   if(!gdVeh)window.tcFMX.tick(gdSim.params.tick/GD_TIME_SCALE,{
     speed:s.vx[0]*GD_S*GD_TIME_SCALE/PX_PER_M,gas:input.gas,brake:input.brake||input.reverse,
+    hang:fmxHorizon,pitch:flying?window.tcRoads.pitch:s.ang[0],spin:flying?window.tcRoads.rate:s.om[0],
     rear:!flying&&g[2],air:flying||(!g[1]&&!g[2]),crash:gdSim.crashed(),safe:flying||Math.cos(s.ang[0])>.14
   },(type,value)=>window.gdFeatures?.emitTrick({type,value}));
   gdFeedHaptics(gdSim.params.tick / GD_TIME_SCALE, g, s);
@@ -6258,7 +6372,10 @@ function gdStep(inp) {                                // вызывается к
   if(mode==='play'&&roofPlan?.roofOnly){
     const axis=inp.lean||wantLean||0,x=bike.x/PX_PER_M;
     const grounded=wheelGround[0]||wheelGround[1];
-    const d=roofDrive(roofPlan,x,bike.vx/PX_PER_M,grounded,axis,DT,raceTime);
+    const lock=grounded&&axis&&roofPlan.drive?.spinKey===axis;
+    const d=roofDrive(roofPlan,x,bike.vx/PX_PER_M,grounded,lock?0:axis,DT,raceTime);
+    d.free=grounded?0:(d.free||0)+DT;
+    d.spinKey=grounded?(lock?axis:0):(d.free>.055?axis:0);
     if(d.hit)gdSim.setCrash(d.hit);
     if(d.award)window.gdFeatures?.emitTrick({type:d.award,value:({roofpair:14,roofloop:20,roofpad:6,roofchain:11})[d.award],mult:1});
     if(d.bonus)window.gdFeatures?.emitTrick({type:'roofrisk',value:d.bonus,mult:1});
@@ -6266,7 +6383,7 @@ function gdStep(inp) {                                // вызывается к
     if(d.penalty>.68-DT)window.gdFeatures?.popup('Потеря скорости');
     if(grounded)d.airLock=axis;
     if(!axis)d.airLock=0;
-    wantLean=grounded||d.airLock===axis?0:axis;
+    wantLean=grounded||d.free<.055?0:axis;
     if(vi)vi.lean=wantLean;
   }
   window.__gdWantLean = mode === 'play' ? wantLean : 0;   // v8: наклон от кнопок/телефона для позы водителя (раньше у мотоцикла он до водителя не доходил)
@@ -7876,7 +7993,7 @@ function loop(now) {
   if(window.tcIntroKey!==window.tcRaceSerial){
     window.tcIntroKey=window.tcRaceSerial;window.tcArrival=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches?0:1
   }
-  window.tcFMX.show(mode==='play'&&!paused&&!loadingTrack&&window.tcReady!==false&&started,window.gdRC?.current(),false,ctl.back?Math.ceil(H-ctl.back.y+11):0);
+  window.tcFMX.show(mode==='play'&&!paused&&!loadingTrack&&window.tcReady!==false&&started,window.gdRC?.current(),false,ctl.back?Math.ceil(H-ctl.back.y+6):0,ctl,H);
   if(mode!=='play'||started)window.tcArrival=0;
   else if(!paused&&!loadingTrack&&window.tcReady!==false)window.tcArrival=Math.max(0,window.tcArrival-dt/1.36);
   if(mode==='play'&&!paused&&LEVELS[lvl]?.infinite){
@@ -7888,7 +8005,7 @@ function loop(now) {
   }
   const inp = readInput();
   if (!loadingTrack && mode !== 'menu' && !paused) {
-    acc += dt;
+    acc += dt*window.tcFMX.timeScale(dt,mode==='play'&&!gdVeh,window.tcRoads?.flying?window.tcRoads.pitch:-bike.a);
     let steps = 0;
     { let n = Math.floor(acc / DT + 0.5); if (n > 40) n = 40; while (n-- > 0 && steps < 40) { physicsStep(inp); acc -= DT; steps++; } if (acc > DT) acc = DT; if (acc < -DT) acc = -DT; }   // v8.2: ровное число шагов на кадр — без микрорывков
     leanVis += (inp.lean - leanVis) * (1 - Math.exp(-dt * 8));
@@ -8873,11 +8990,11 @@ html.gd-pt .gdf-crashbar{top:calc(112px + var(--sat,0px))}
   function hideCrashBar() { crashBar.style.display = 'none'; }
 
   // ======================= 4. ТРЮКИ =======================
-  const TRICK_NAMES = { roofpad:'В цель',roofloop:'Мёртвая петля',roofchain:'Трое ворот подряд',roofpair:'Двойной прыжок',roofrisk:'Золотой маршрут',roofgate:'Точная линия',rocksolid:"Рок-солид",scissor:"Ножницы",hart:"Харт-атак",cliff:"Клиффхэнгер",shaolin:"Шаолинь",indian:"Индиан-эйр", nohands:'Без рук', nofeet:'Без ног', superman:'Супермен', backflip: 'Сальто назад', frontflip: 'Сальто вперёд', flip: 'Сальто', air: 'Полёт', bigair: 'Полёт', wheelie: 'Вилли', stoppie: 'Стоппи', landing: 'Чистое приземление', combo: 'Комбо' };
+  const TRICK_NAMES = { vsplit:'Шпагат',grabflip:'Захват-флип',pike:'Пика',freeflight:'Свободный полёт',doublegrab:'Двойной захват',sidegrab:'Боковой захват',hookflip:'Крюк-флип',cancan:'Кан-кан',starfish:'Звезда',nacnac:'Нэк-нэк',heelclick:'Хилкликер',cordova:'Кордова',onefly:'Супермен одной рукой',roofpad:'В цель',roofloop:'Мёртвая петля',roofchain:'Трое ворот подряд',roofpair:'Двойной прыжок',roofrisk:'Золотой маршрут',roofgate:'Точная линия',rocksolid:"Рок-солид",scissor:"Ножницы",hart:"Харт-атак",cliff:"Клиффхэнгер",shaolin:"Шаолинь",indian:"Индиан-эйр", nohands:'Без рук', nofeet:'Без ног', superman:'Супермен', backflip: 'Сальто назад', frontflip: 'Сальто вперёд', flip: 'Сальто', air: 'Полёт', bigair: 'Полёт', wheelie: 'Вилли', stoppie: 'Стоппи', landing: 'Чистое приземление', combo: 'Комбо' };
   // Семантика комбо (согласовано с детектором gd.js): цепочку продлевают только отдельные трюки —
   // backflip / frontflip / wheelie / stoppie / bigair (и air встроенного детектора). Вилли/стоппи детектор объявляет ОДИН раз,
   // когда они закончились. 'landing' очки даёт, но цепочку не продлевает. Служебное событие 'combo' — не трюк: игнорируется.
-  const CHAIN_TYPES = new Set(['nohands','nofeet','superman','rocksolid','scissor','hart','cliff','shaolin','indian','backflip', 'frontflip', 'flip', 'air', 'bigair', 'wheelie', 'stoppie']);
+  const CHAIN_TYPES = new Set(['nohands','nofeet','superman','rocksolid','scissor','hart','cliff','shaolin','indian','cancan','starfish','nacnac','heelclick','cordova','onefly','vsplit','grabflip','pike','freeflight','doublegrab','sidegrab','hookflip','backflip', 'frontflip', 'flip', 'air', 'bigair', 'wheelie', 'stoppie']);
   const SCORED_TYPES = new Set([...CHAIN_TYPES, 'landing','roofgate','roofrisk','roofpad','roofpair','roofloop','roofchain']);
   let tricksSrc = null, stub = null;
   function trickLabel(ev, pts) {
@@ -8887,7 +9004,7 @@ html.gd-pt .gdf-crashbar{top:calc(112px + var(--sat,0px))}
     return `${name} +${pts}`;
   }
   function deckCombo(run,type){
-    if(!['nohands','nofeet','superman','rocksolid','scissor','hart','cliff','shaolin','indian'].includes(type))return 0;
+    if(!['nohands','nofeet','superman','rocksolid','scissor','hart','cliff','shaolin','indian','cancan','starfish','nacnac','heelclick','cordova','onefly','vsplit','grabflip','pike','freeflight','doublegrab','sidegrab','hookflip'].includes(type))return 0;
     const line=run.roofCombo??=[];
     if(line.includes(type))line.length=0;
     line.push(type);
@@ -8907,7 +9024,7 @@ html.gd-pt .gdf-crashbar{top:calc(112px + var(--sat,0px))}
     const variety=LEVELS[lvl]?.highway?.roofOnly?deckCombo(r,ev.type):0;
     const pts = val * mult; r.score += pts+variety; r.tricksSeen++;
     if(variety)popup('Три разных трюка +25');
-    if(['wheelie','nohands','nofeet','superman','rocksolid','scissor','hart','cliff','shaolin','indian'].includes(ev.type))window.tcRoads?.fmxCredit(pts);
+    if(['wheelie','nohands','nofeet','superman','rocksolid','scissor','hart','cliff','shaolin','indian','cancan','starfish','nacnac','heelclick','cordova','onefly','vsplit','grabflip','pike','freeflight','doublegrab','sidegrab','hookflip'].includes(ev.type))window.tcRoads?.fmxCredit(pts);
     if (ev.type === 'wheelie' || ev.type === 'stoppie') {   // завершаем живой попап «Вилли 2.3 с» этим же элементом
       const lp = pops.find(x => x.key === 'live:' + ev.type); if (lp) { lp.live = false; }
       popup(trickLabel(ev, pts), null, 'live:' + ev.type);
@@ -15703,8 +15820,26 @@ async function makeFour(model){
 
     const trick=tg.live&&!tg.guest&&!boarding?(window.tcReel?.active?window.tcReel.shot?.fmx:window.tcFMX?.pose):null;
     const action=trick?.id||0,amp=trick?.v||0,phase=trick?.u||0,beat=Math.sin(2*Math.PI*phase);
+    // Photo poses use the bike's rotating frame. Move the pelvis first,
+    // switch grips during the extension, tuck knees before regaining the pegs.
+    const photo=action>=16&&action<=22;
+    const splitV=action===16,tailFlip=action===17,pike=action===18,
+          bird=action===19,tail=action===20,cross=action===21,hook=action===22;
+    const mount=seat.clone(),pulse=t=>{t=Math.min(1,Math.max(0,t));return t*t*(3-2*t)};
+    const motion=(a,b)=>pulse(phase/a)*pulse((1-phase)/b);
+    const reachOut=photo?Math.min(amp,motion(.44,.36)):0;
+    if(photo){
+      const [dx,dy,dz]=[[.36,.38,0],[-.94,.49,0],[.55,.52,0],[-.65,.88,0],[-.78,.72,0],[-.55,.56,.22],[.035,.70,0]][action-16];
+      seat.addScaledVector(f,m*dx*amp).addScaledVector(u,m*(dy*amp+.19*Math.sin(Math.PI*amp)));
+      seat.z+=m*dz*amp
+    }
+    const can=action===10?amp:0,star=action===11?amp:0,nac=action===12?amp:0;
+    const heel=action===13?amp:0,arc=action===14?amp:0,one=action===15?amp:0;
+    seat.addScaledVector(u,m*(.32*can+.35*star+.23*nac+.38*heel+.41*arc));
+    seat.addScaledVector(f,m*(.07*can-.21*heel+.35*arc-.13*nac));
+    seat.z+=m*(can*.23-nac*.19);
     const rock=action===4?amp:0,split=action===5?amp:0,hart=action===6?amp:0,cliff=action===7?amp:0,shaolin=action===8?amp:0,indian=action===9?amp:0;
-    const free=action===1?amp:0,kick=action===2?amp:0,fly=action===3?amp:rock||hart||indian;
+    const free=action===1?amp:0,kick=action===2?amp:0,fly=action===3?amp:rock||hart||indian||one;
     seat.addScaledVector(u,m*(.37*split+.47*shaolin+.82*cliff)).addScaledVector(f,m*(.39*cliff-.14*shaolin-.1*split));
     if(kick)seat.addScaledVector(u,kick*.146*m);
     if(fly&&tg.hands?.every(Boolean)){
@@ -15732,6 +15867,8 @@ async function makeFour(model){
     if(boarding)bow=.044+(bow-.044)*hold+.164*Math.sin(Math.PI*hold)+.128*Math.sin(Math.PI*transfer);
     bow+=(1.49-bow)*fly+(.032-bow)*free;
     bow+=(.02-bow)*cliff+(.29-bow)*split+(.72-bow)*hart+(.22-bow)*shaolin;
+    bow+=(.07-bow)*star+(.52-bow)*can+(.17-bow)*heel+(.81-bow)*nac+(-.54-bow)*arc;
+    if(photo)bow+=([-.14,1.42,-.36,1.28,1.86,1.65,.87][action-16]-bow)*amp;
     daim(D,'hips',tilt(bow*.36));daim(D,'spine',tilt(bow*.94));daim(D,'chest',tilt(bow*1.12));
     daim(D,'neck',tilt(.44*bow));daim(D,'head',tilt(.15*bow-(tg.nod||0)));
     for(let i=0;i<2;i++){
@@ -15757,7 +15894,28 @@ async function makeFour(model){
         if(i)T.addScaledVector(u,.136*Math.sin(Math.PI*onPeg));
         if(i){const outTurn=ease(.08,.32)*(1-ease(.68,.93));pole.lerp(u.clone().multiplyScalar(.08).addScaledVector(f,.77).add(new V(0,0,1.42)),outTurn)}
       }
-      if(split||cliff||shaolin||hart||indian){
+      if(photo){
+        const len=(D.len[leg]+D.len[shin])*m,ext=reachOut;
+        const [dx,dy,dz,r]=[
+          [.70,.47,out*.82,.988],[-1,.12,out*.085,.99],[1,.18,out*.105,.99],
+          [-.94,.55,out*.21,.76],[-.52,.91,out*.135,.77],[-.92,.24+out*.19,out*.42,.84],
+          [.46,-.64,out*.22,.67]][action-16];
+        const ray=f.clone().multiplyScalar(dx).addScaledVector(u,dy);ray.z=dz;
+        const goal=hook&&tg.hands?.[i]?tg.hands[i].clone().addScaledVector(u,.08*m).addScaledVector(f,.115*m):P.clone().add(ray.setLength(len*r));
+        const tuck=Math.sin(ext*Math.PI);
+        T.lerp(goal,ext).addScaledVector(u,tuck*m*(hook?.52:.25));
+        T.z+=out*tuck*m*(pike||splitV||hook?.40:.17);
+        pole.lerp(f.clone().multiplyScalar(hook?1:bird||tail||cross?-.45:.2).addScaledVector(u,hook?.52:bird||tail||cross||tailFlip?-1:1),amp);
+        pole.z=out*(.28+.32*tuck);
+      }else if(star||heel||arc||(can&&!i)||(nac&&i)){
+        const reach=(D.len[leg]+D.len[shin])*m*.98;
+        const ray=f.clone().multiplyScalar(can?.94:star?-.42:nac?-1:heel?.92:.36);
+        ray.addScaledVector(u,can?.05:star?-.5:nac?.27:heel?.42:1);
+        ray.z=can?.51:star?out*.86:nac?-.38:heel?out*(.04+.58*Math.abs(beat)):out*.18;
+        T.lerp(P.clone().add(ray.setLength(reach)),amp);
+        pole.addScaledVector(u,(can||heel?1.12:-.77)*amp);
+        pole.z+=amp*(can?.93:nac?-.68:out*.28)
+      }else if(split||cliff||shaolin||hart||indian){
         const length=(D.len[leg]+D.len[shin])*m*.982;
         const dir=f.clone().multiplyScalar(split?out*.97*beat:cliff?.14:shaolin?.88:hart?-.28:-.96);
         dir.addScaledVector(u,split?-.40:cliff?-1:shaolin?.29:hart?.98:.19+out*.44*beat);
@@ -15772,7 +15930,23 @@ async function makeFour(model){
       }
       const [K,end]=twoBone(P,T,D.len[leg]*m,D.len[shin]*m,pole);
       daim(D,leg,K.clone().sub(P));daim(D,shin,end.clone().sub(K));
-      clubBoot(D,side,az+(bug||mono?.339:-.046)*down-.31*liftBoot-1.31*fly,-out*(.064+.22*liftBoot));
+      clubBoot(D,side,az+(bug||mono?.339:-.046)*down-.31*liftBoot-1.31*fly+reachOut*([.93,-1.37,1.13,-.82,-.65,-1.05,.55][action-16]||0),-out*(.064+.22*liftBoot));
+    }
+    if(photo&&tg.hands?.every(Boolean))for(let i=0;i<2;i++){
+      const out=i?1:-1;
+      if(splitV||pike||hook||cross&&i)continue;
+      const palm=bird?dpos(D,'upperarm_'+DSIDE[i]).addScaledVector(u,.50*m).addScaledVector(f,-.16*m):
+         mount.clone().addScaledVector(f,(cross?-.15:tailFlip?-.43:-.34)*m).addScaledVector(u,.052*m);
+      palm.z+=out*m*(bird?.32:.116);
+      const grab=motion(.30,.35);
+      tg.hands[i].lerp(palm,grab).addScaledVector(u,.16*m*Math.sin(grab*Math.PI))
+    }
+    if((star||one)&&tg.hands?.every(Boolean))for(let i=0;i<2;i++){
+      if(one&&!i)continue;
+      const shoulder=dpos(D,'upperarm_'+DSIDE[i]);
+      const palm=shoulder.addScaledVector(u,m*(star?.36:.52)).addScaledVector(f,m*(star?.18:-.29));
+      palm.z+=(i?1:-1)*(star?.41:.25)*m;
+      tg.hands[i].lerp(palm,amp)
     }
     if((free||rock||cliff)&&tg.hands?.every(Boolean))for(let i=0;i<2;i++){
       const shoulder=dpos(D,'upperarm_'+DSIDE[i]);
@@ -17868,7 +18042,7 @@ window.firstGasMaster = (() => {
       const classicWidth = Math.min(26, a <= 1 ? Math.min(8, 15*a) : Math.max(13, 4.82*a));
       const wideWidth = Math.min(26, 15 * a, Math.max(a * 10.8, a < 1 ? 9 : 18)) / zoom;
       const shot=window.tcReel?.shot;
-      const width = (window.tcZoomRail||1)*2 / (1 / classicWidth + 1 / wideWidth) * (shot?((shot.angle?.87:.67)-shot.push*.115)/(shot.photo?.z||1):1-(window.tcArrival||0)*.53);
+      const width = (window.tcZoomRail||1)*2 / (1 / classicWidth + 1 / wideWidth) * (shot?((shot.angle?.87:.67)-shot.push*.115)/(shot.photo?.z||1):1-(window.tcArrival||0)*.53-.146*(window.tcLens||0));
       const offsetY = width * (.075 / classicWidth + .39 / wideWidth);
       const height = width / a;
       const cx = Math.min(generated||extension?Infinity:42*course.tiles.length-16-width/2,Math.max(width/2-16,camLook.x+camera.position.x-camPos.x+(mode==="menu" && a>1 ? width*.105 : 0)));
