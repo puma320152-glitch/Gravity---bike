@@ -2,24 +2,60 @@
 // FMX controls. A tap loads the rear axle once. Sustained drive holds it up.
 window.tcFMX=(()=>{
  const names=['Поднять','Без рук','Без ног','Супермен','Рок-солид','Ножницы','Харт-атак','Клифф','Шаолинь','Индиан','Кан-кан','Звезда','Нэк-нэк','Хилкликер','Кордова','Супермен одной рукой','Шпагат','Захват-флип','Пика','Свободный полёт','Двойной захват','Боковой захват','Крюк-флип'],types=['wheelie','nohands','nofeet','superman','rocksolid','scissor','hart','cliff','shaolin','indian','cancan','starfish','nacnac','heelclick','cordova','onefly','vsplit','grabflip','pike','freeflight','doublegrab','sidegrab','hookflip'];
- const pages=[[4,5,6],[7,8,9],[1,2,3],[10,11,12],[13,14,15],[16,18,19],[20,21],[17,22]];let page=Math.max(0,Math.min(pages.length-1,(Number(new URLSearchParams(location.search).get('fmx'))|0)-1)),selector;
  const points=[0,12,17,30,54,32,48,51,40,45,38,46,43,54,65,60,57,108,62,94,81,89,111],duration=[0,.38,.47,.68,.98,.59,.81,.87,.76,.85,.81,.93,.85,.94,1.07,1.01,.90,1.12,.91,1.17,1.04,1.08,1.09];
  const cap=x=>Math.max(0,Math.min(1,x)),soft=x=>(x=cap(x),x*x*(3-2*x));
- let upside=false,second=0,series=0,flight=0,stamp='',flash=0;
+ let upside=false,series=0,flight=0,stamp='',flash=0;
  const compact=['Поднять','Руки','Ноги','Супер','Рок','Ножн.','Харт','Клифф','Шао','Инди','Кан','Звезда','Нэк','Хил','Арка','Супер¹','V','Хват↻','Пика','Полёт','Хват²','Бок','Крюк↻'];
  let release=0,lift=0,arm=0,up=0,time=0,score=0,air=0,ground=0,queue=0,life=0,id=0,age=0,pose=null,mask=0,pending=0;
  let box,layout='',buttons=[],visible=false,four=false,model='',prev='',world=false;
+ const flipOnly=i=>i===17||i===22;
+ const length=i=>flipOnly(i)?.34:Math.max(.245,duration[i]*.52);
+ // Shuffle once per flight. A disappearing option leaves a gap until the next deal.
+ let pool=[],slots=[],valid=0,phase='ground',remaining=0,scan=0,inverted=false,spent=false;
+ function clearFlight(){
+   pool=[];slots=[];valid=0;phase='ground';remaining=scan=0;inverted=spent=false
+ }
+ function deal(){
+   pool=types.map((_,i)=>i).filter(i=>i&&!flipOnly(i));
+   for(let i=pool.length-1;i>0;i--){
+     const j=Math.floor(Math.random()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]]
+   }
+ }
+ function options(dt,v){
+   if(!v.air||four){
+     if(phase!=='ground'||pool.length)clearFlight();
+     return
+   }
+   if(air<.055)return;
+   if(!pool.length)deal();
+   scan-=dt;remaining-=dt;
+   if(scan<=0){scan=.045;remaining=Math.min(6,Math.max(0,v.hang?.()||0))}
+   const c=Math.cos(v.pitch||0),outgoing=Math.sin(v.pitch||0)*(v.spin||0)<0;
+   inverted=inverted?c<-.24:c<-.37;
+   if(!inverted)spent=false;
+   const branch=inverted&&!((outgoing&&c>-.83)||Math.abs(v.spin||0)<.08&&c>-.9)?'flip':c>.28?'up':'edge';
+   const busy=id?Math.max(0,length(id)-age):0;
+   const budget=remaining-busy-.15;
+   const fits=i=>!(mask&(1<<i))&&length(i)<=budget;
+   if(phase!==branch||!slots.length&&branch==='up'&&budget>.25){
+     phase=branch;
+     if(branch==='flip')slots=[17,22];
+     else if(branch==='up'){
+       const available=pool.filter(fits),quick=available.find(i=>length(i)<.34);
+       const featured=available.find(i=>i>=16);
+       slots=[...new Set([featured,quick,...available].filter(Boolean))].slice(0,5);
+     }else slots=[]
+   }
+   valid=0;
+   if(!queue)for(const i of slots)if(fits(i)&&(phase!=='flip'||!spent&&!id))valid|=1<<i;
+ }
  function reset(){
-   second=series=flight=flash=0;stamp="";release=lift=arm=up=time=air=ground=queue=life=id=age=mask=pending=0;pose=null
+   clearFlight();series=flight=flash=0;stamp="";release=lift=arm=up=time=air=ground=queue=life=id=age=mask=pending=0;pose=null
  }
  function press(i){
    if(!i){if(!up&&!lift&&air<.04)arm=1.4;return}
-   if(four||!types[i]||i===id||mask&(1<<i))return;
-   if(queue===i){queue=second;second=0}
-   else if(second===i)second=0;
-   else if(!queue)queue=i;
-   else second=i;
-   life=2.75
+   if(!(valid&(1<<i))||four||!types[i]||i===id||mask&(1<<i))return;
+   queue=i;life=.71;valid=0
  }
  function show(on,key,isWorld=false,inset=0,ctl={},H=0){
    if(key!==model){reset();model=key;four=key==='quad'||key==='buggy'}
@@ -40,27 +76,22 @@ window.tcFMX=(()=>{
        b.addEventListener('click',e=>{e.stopPropagation();if(!e.detail)press(i)});
        box.appendChild(b);return b
      });
-     selector=document.createElement('button');selector.type='button';selector.style.cssText=buttons[1].style.cssText;
-     selector.style.background='linear-gradient(#f47b29,#aa2715)';selector.style.order=3;selector.setAttribute('aria-label','Сменить набор трюков');
-     selector.addEventListener('click',e=>{e.stopPropagation();page=(page+1)%pages.length;prev='';show(visible,model,world)});
-     box.appendChild(selector);
      window.addEventListener('keydown',e=>{
        if(!visible||box.parentElement?.hidden||e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;
-       const n=['Digit1','Digit2','Digit3'].indexOf(e.code);
-       if(e.code==='KeyF'&&!four){selector.click();return}
-       const i=e.code==='Digit4'?0:(pages[page][n]??-1);
+       const n=['Digit1','Digit2','Digit3','Digit4','Digit5'].indexOf(e.code);
+       const i=e.code==='KeyR'||e.code==='Digit4'&&!air?0:(slots[n]??-1);
        if(i>=0&&(!four||!i))press(i)
      })
    }
    if(inset&&!world&&ctl.back&&ctl.rev){
      const left=ctl.back.x,width=ctl.fwd.x+ctl.fwd.w-left;
-     const cw=Math.max(33,Math.floor(width/4)),ch=Math.min(48,Math.max(34,H*.088));
+     const cw=Math.max(39,Math.min(74,Math.floor(width/3.75))),ch=Math.min(48,Math.max(37,H*.102));
      const space=ctl.rev.x-ctl.fwd.x-ctl.fwd.w;
      const key=[left,width,ch,space,inset].join('/');
      if(key!==layout){
        layout=key;
        box.style.cssText='position:absolute;display:flex;pointer-events:none;align-items:center;gap:3px;z-index:12;left:'+left+'px;bottom:'+inset+'px;height:'+ch+'px';
-       for(const [j,el] of [...buttons,selector].entries()){
+       for(const [j,el] of buttons.entries()){
          el.style.minWidth='0';el.style.padding='0';el.style.margin='0';el.style.width=(cw-2)+'px';el.style.height=ch+'px';
          el.style.fontSize=Math.min(14,cw*.204)+'px';el.style.borderRadius='9px';el.style.boxShadow='inset 0 1px #fff2';
          if(j<buttons.length)el.setAttribute('aria-label',names[j])
@@ -72,15 +103,21 @@ window.tcFMX=(()=>{
        upBtn.style.fontSize=Math.min(13,Math.max(9,(space-12)/6.8))+'px';prev=''
      }
    }
-   const lit=id||queue,tag=[visible,four,lit,!!(arm||up),mask,queue,second,layout].join(':');
+   const tag=[visible,four,id,!!(arm||up),slots.join('/'),valid,layout].join(':');
    if(tag===prev)return;prev=tag;
    box.style.display=visible?'flex':'none';
-   selector.style.display=four?'none':'block';selector.textContent='FMX '+(page+1)+'›';selector.style.marginLeft=!four&&pages[page].length===2?(parseFloat(buttons[1].style.width)+3)+'px':'0';
    buttons.forEach((b,i)=>{
-     b.style.display=(i?four||!pages[page].includes(i):world)?'none':'block';
-     b.textContent=(i&&queue===i?'1·':i&&second===i?'2·':'')+compact[i];if(i)b.style.fontSize=Math.min(13,(parseFloat(b.style.width)||48)/(b.textContent.length*.9+1))+'px';
-     b.style.background=(i?(lit===i||queue===i||second===i):arm||up)?'linear-gradient(#ff962f,#d83208)':i?'linear-gradient(#151b2aba,#090e18a8)':'linear-gradient(#872a1eae,#361015a8)';
-     b.style.opacity=i&&(mask&(1<<i))&&id!==i?'.52':'1'
+     if(!i){b.style.display=world?'none':'block';b.style.background=arm||up?'#df5417':'linear-gradient(#872a1eae,#361015a8)';return}
+     const slot=slots.indexOf(i),ok=!!(valid&(1<<i));
+     b.style.display=slot<0||four?'none':'block';
+     b.style.order=slot;
+     b.style.visibility=ok?'visible':'hidden';
+     b.disabled=!ok;
+     if(!ok)return;
+     b.textContent=compact[i];
+     b.style.fontSize=Math.min(14,(parseFloat(b.style.width)||48)/(b.textContent.length*.81+.57))+'px';
+     b.style.background=flipOnly(i)?'linear-gradient(#ff7424,#af1805)':i>=16?'linear-gradient(#962753,#451534)':'linear-gradient(#1a2737ef,#071122e8)';
+     b.style.borderColor=flipOnly(i)?'#ffca68':i>=16?'#ff929e':'#b4dbed';
    })
  }
  function tick(dt,v,award){
@@ -102,17 +139,18 @@ window.tcFMX=(()=>{
      }
    }
    flash=Math.max(0,flash-dt);
-   if(v.air)flight+=dt;
+   if(v.air)flight+=dt;options(dt,v);
    const flip=queue===17||queue===22;
    const angle=Math.atan2(Math.sin(v.pitch||0),Math.cos(v.pitch||0));
-   const readyFlip=!flip||Math.abs(angle)>1.44&&(Math.abs(angle)>2.61||angle*v.spin>0);
-   if(queue&&!id&&(!flip||!v.air)&&(life-=dt)<=0)queue=second=0;
+   const readyFlip=!flip||inverted;
+   if(!v.air||flip&&!inverted||queue&&(life-=dt)<=0)queue=0;
    if(air>.055&&queue&&!id&&readyFlip&&!(mask&(1<<queue))){
-     upside=false;release=0;id=queue;mask|=1<<id;queue=second;second=age=0;life=1.25
+     if(flip)spent=true;
+     upside=false;release=0;id=queue;mask|=1<<id;queue=age=0;life=1.25
    }
    if(id){
-     age+=dt;if(Math.cos(angle)<-.91)upside=true;
-     const u=age/Math.max(.245,duration[id]*.52);
+     age+=dt;if(Math.cos(angle)<-.87)upside=true;
+     const u=age/length(id);
      if(!v.air||u>=1){
        if(u>=1&&v.air&&(id!==17&&id!==22||upside))pending|=1<<id;
        id=0;release=pose?.v||0
@@ -131,11 +169,11 @@ window.tcFMX=(()=>{
        stamp=(list.length>1?'СВЯЗКА ×'+list.length:'СЕРИЯ '+series)+'  +'+pts;
        flash=1.65;
      }else if(flight>.57){series=0}
-     if(mask||flight>.28&&flip)queue=second=0;
+     if(mask||flight>.28&&flip)queue=0;
      pending=mask=flight=0
    }
  }
- return {show,press,tick,reset,get caption(){return !id&&(queue===17||queue===22)?names[queue]+' · В ВОЗДУХЕ ДЕРЖИ ◀ ИЛИ ▶':flash?stamp:id?names[id]+(queue?"  ›  "+names[queue]:""):queue?names[queue]+(second?"  ›  "+names[second]:""):""},get series(){return series},get pose(){return pose},get lift(){return lift},get score(){return score}}
+ return {show,press,tick,reset,get choices(){return slots.filter(i=>valid&(1<<i))},get inverted(){return inverted},get caption(){return id?names[id]+(queue?"  ›  "+names[queue]:""):queue?names[queue]:flash?stamp:""},get series(){return series},get pose(){return pose},get lift(){return lift},get score(){return score}}
 })();
 window.tcMix=(()=>{let silent=false;const gates=[];return {output(ctx,to){const node=ctx.createGain();node.gain.value=silent?0:1;node.connect(to);gates.push(node);return node},loading(on){if(silent===on)return;silent=on;for(const node of gates){let p=node.gain,t=node.context.currentTime;p.cancelScheduledValues(t);if(on){p.value=0;p.setValueAtTime(0,t);}else p.setTargetAtTime(1,t,.07)}}}})();
 window.__gdModelBuf=(function(){var singles={},CORE={bike140_mobile:1,driver_A_rigged:1},packs={},warmed=false;function load(url){if(!packs[url])packs[url]=fetch(url).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.arrayBuffer();}).then(function(buf){var n=new DataView(buf).getUint32(0,true);var idx=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,4,n)));return{buf:buf,base:4+n,idx:idx};}).catch(function(e){delete packs[url];throw e;});return packs[url];}function cut(m,name){var e=m.idx[name];if(!e)throw new Error('нет модели '+name);return m.buf.slice(m.base+e[0],m.base+e[0]+e[1]);}function warm(){if(warmed)return;warmed=true;setTimeout(function(){try{if(!(navigator.connection&&navigator.connection.saveData))load('./models.bin?v=954ride').catch(function(){});}catch(e){}},20000);}return function(name){if(name==='driver_C_rigged'){
@@ -6166,12 +6204,30 @@ function gdFeedHaptics(dt, g, s) {                    // лёгкая вибра
   if (!g[1] && !g[2]) { gdHAir += dt; gdHFall = Math.max(gdHFall, -s.vy[0] * GD_S * GD_TIME_SCALE); }
   else { if (gdHAir > 0.15) gdHaptics.landing(gdHFall); gdHAir = 0; gdHFall = 0; }
 }
+// Project the wheel pair over actual solid roof faces. Skip free space across gaps.
+function roofAirtime(){
+ const plan=LEVELS[lvl]?.highway;
+ if(!plan?.vertical||!gdSim)return 0;
+ const s=gdSim.state(),k=GD_S/PX_PER_M,scale=k*GD_TIME_SCALE;
+ const x=s.x[0]*k,y=s.y[0]*k,vx=s.vx[0]*scale*(plan.drive?.rate??1),vy=s.vy[0]*scale;
+ const g=7.2/(.183/k),list=plan.tiles;
+ let j=0;
+ for(let dt=.025;dt<=5;dt+=.025){
+   const xx=x+dt*vx,yy=y+dt*vy-.5*g*dt*dt;
+   while(j+1<list.length&&xx>=list[j+1].start)j++;
+   const t=list[j];
+   if(xx>t.edge+.58&&j+1<list.length&&xx<list[j+1].start-.58)continue;
+   const surface=window.tcVert.surface5(t,Math.min(t.edge,xx));
+   if(yy<surface+.81&&vy-g*dt<0)return dt
+ }
+ return 5
+}
 function gdFeedTricks(input) {                             // один отсчёт детектора на тик физики
   const s = gdSim.state(), g = gdSim.flags().ground;
   const flying=window.tcRoads?.flying;
   if(!gdVeh)window.tcFMX.tick(gdSim.params.tick/GD_TIME_SCALE,{
     speed:s.vx[0]*GD_S*GD_TIME_SCALE/PX_PER_M,gas:input.gas,brake:input.brake||input.reverse,
-    pitch:s.ang[0],spin:s.om[0],rear:!flying&&g[2],air:flying||(!g[1]&&!g[2]),crash:gdSim.crashed(),safe:flying||Math.cos(s.ang[0])>.14
+    hang:roofAirtime,pitch:s.ang[0],spin:s.om[0],rear:!flying&&g[2],air:flying||(!g[1]&&!g[2]),crash:gdSim.crashed(),safe:flying||Math.cos(s.ang[0])>.14
   },(type,value)=>window.gdFeatures?.emitTrick({type,value}));
   gdFeedHaptics(gdSim.params.tick / GD_TIME_SCALE, g, s);
   GDTricks.detector.update({ dt: gdSim.params.tick / GD_TIME_SCALE, rear: g[2], front: g[1], angle: Math.atan2(s.y[1] - s.y[2], s.x[1] - s.x[2]),
@@ -8009,10 +8065,10 @@ function loop(now) {
     const canFilm=LEVELS[lvl]?.highway?.vertical&&mode==='play'&&!wheelGround[0]&&!wheelGround[1]&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     // Hit the apex only. Keep the wind-up and recovery quick, even in a combo.
     const accent=act?Math.max(0,1-Math.abs(act.u-.49)/.205):0;
-    const inverted=Math.min(1,Math.max(0,(-Math.cos(bike.a)-.5)*2));
+    const inverted=Math.min(1,Math.max(0,(-Math.cos(bike.a)-.15)*2.4));
     const wanted=canFilm?Math.max(Math.min(1,accent*1.9),inverted*inverted):0;
     window.tcLens=((window.tcLens||0)+(wanted-(window.tcLens||0))*(1-Math.exp(-dt*(wanted>.3?38:19))));
-    acc+=dt*(1-.57*window.tcLens);
+    acc+=dt*(1-(window.tcFMX.inverted?.72:.57)*window.tcLens);
     let steps = 0;
     { let n = Math.floor(acc / DT + 0.5); if (n > 40) n = 40; while (n-- > 0 && steps < 40) { physicsStep(inp); acc -= DT; steps++; } if (acc > DT) acc = DT; if (acc < -DT) acc = -DT; }   // v8.2: ровное число шагов на кадр — без микрорывков
     leanVis += (inp.lean - leanVis) * (1 - Math.exp(-dt * 8));
