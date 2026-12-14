@@ -1285,7 +1285,7 @@ canvas.addEventListener('pointerup', releasePointer);
 canvas.addEventListener('pointercancel', releasePointer);
 ['touchstart', 'touchmove', 'gesturestart'].forEach(t => document.addEventListener(t, e => {
   const tg = e.target;   // v5.1: DOM-кнопки (Режимы/Гараж/Призрак, модалки) должны получать click
-  if (tg && tg.closest && tg.closest('#gdf-root')) return;
+  if (tg?.closest?.('#gdf-root,#v7gar,#tcClub,button,input,select,[role=dialog]')) return;
   if (e.cancelable) e.preventDefault();
 }, { passive: false }));
 document.addEventListener('contextmenu', e => e.preventDefault());
@@ -5579,8 +5579,8 @@ const tcPit=(()=>{
  function get(id){
   if(!cache.has(id)){
    let raw=null;try{raw=JSON.parse(localStorage.getItem(key(id)))}catch{}
-   const read=k=>[-1,1].includes(raw?.[k])?raw[k]:0;
-   cache.set(id,{engine:read('engine'),spring:read('spring'),rubber:read('rubber')})
+   const read=k=>Math.min(1,Math.max(-1,Number(raw?.[k])||0));
+   cache.set(id,{engine:read('engine'),spring:read('spring'),rubber:read('rubber'),brake:read('brake'),damping:read('damping'),pressure:read('pressure')})
   }
   return {...cache.get(id)}
  }
@@ -5598,8 +5598,8 @@ function tcSurfaceSetup(P,setup){
    const soft=row.id==='snow'||row.id==='mud'||row.id==='desert';
    const custom=+level.grip;
    const mu=row.id!=='asphalt'&&custom>0&&custom<=2?(row.id==='mud'?custom:row.mu*custom):row.mu;
-   const factor=setup.rubber<0?(soft?1.12:row.id==='asphalt'?.89:1.025):setup.rubber>0?(soft?.89:row.id==='asphalt'?1.055:.965):1;
-   return {...row,mu:mu*factor,rolling:row.rolling+(setup.rubber<0?.009:0)}
+   const edge=setup.rubber<0?(soft?1.12:row.id==='asphalt'?.89:1.025):setup.rubber>0?(soft?.89:row.id==='asphalt'?1.055:.965):1;
+   const factor=1+(edge-1)*Math.abs(setup.rubber);return {...row,mu:mu*factor*(1+.02*(window.gdUpg?.levels?.().tires||0)),rolling:row.rolling+Math.max(-setup.rubber,0)*.009}
  }
  P.dirtTrack=compound(base);P.tarmac=compound(TC_SURFACES.asphalt);
  const unit=.183*PX_PER_M/GD_S;
@@ -5644,12 +5644,12 @@ const TCCompat = (function () {
 const machine=window.tcFour||(window.tcYellow?'yellow':window.tcElectric)||['moto140','moto175','moto220'][opts?.league||0];
 const setup=tcPit.get(machine);
 BIKE.friction=window.tcFour?1.78:TCPhysics.DEFAULTS.friction;
-BIKE.engineRamp=setup.engine<0?3.65:setup.engine>0?8.75:6;
+BIKE.engineRamp=6+setup.engine*(setup.engine<0?2.35:2.75);BIKE.brakeTorque*=1+.22*setup.brake;BIKE.brakeTorque*=1+.04*(upgrades.brakes||0);
 BIKE.engineTorque*=1+.055*setup.engine;
 BIKE.wheelieTorque*=1+.06*setup.engine;
 BIKE.springK=(BIKE.springK||TCPhysics.DEFAULTS.springK)*(1+.145*setup.spring);
-BIKE.springC=(BIKE.springC||TCPhysics.DEFAULTS.springC)*(1+.08*setup.spring);
-BIKE.tireK=(BIKE.tireK||TCPhysics.DEFAULTS.tireK)*(1+.08*setup.rubber);
+BIKE.springC=(BIKE.springC||TCPhysics.DEFAULTS.springC)*(1+.08*setup.spring+.23*setup.damping);
+BIKE.tireK=(BIKE.tireK||TCPhysics.DEFAULTS.tireK)*(1+.08*setup.rubber+.14*setup.pressure);
 
     let world=null,objectDt=1/240,terrain=[];
     const candidates=[],vel={x:0,y:0};
@@ -7238,7 +7238,7 @@ function draw() {
     drawHUD();
     if (ctlActive()) drawControls();
   }
-  drawOverlays();
+  drawOverlays();window.tcPanel?.sync();
 }
 
 // ===================== Главный цикл: фиксированный шаг физики 240 Гц =====================
@@ -7760,20 +7760,20 @@ const trafficStats=window.tcRoads?.stats;const results=window.tcArcade?.order;if
     button('o-settings', sx + 2 * (pwid + sg) + ib + sg, sy, ib, sh, () => window.gdV6 && gdV6.openSettings(), { kind: 'dark', r: 16 * U, content: (cx, cy) => icon('settings-2', cx, cy, 24 * U, { lw: 2.6 }) });
     // --- сетка уровней ---
     const gy0 = sy + sh + 12 * U, bottom = land ? H - pb - 10 * U : H - Math.max(DOCK_H, 0) - pb - 8 * U, gap = 9 * U;
-    const cols = land ? (aw >= 470 * U ? 3 : 2) : (aw >= 520 * U ? 3 : 2), rows = Math.ceil(n / cols);
+    const cols = land ? 3 : (aw >= 520 * U ? 3 : 2), rows = Math.ceil(n / cols);
     const cw = (aw - (cols - 1) * gap) / cols, ch = Math.max(46 * U, Math.min(104 * U, (bottom - gy0 - (rows - 1) * gap) / rows));
     const totH = rows * ch + (rows - 1) * gap, gy = gy0 + Math.max(0, (bottom - gy0 - totH) * 0.3);
-    for (let i = 0; i < n; i++) { const col = i % cols, row = (i / cols) | 0; drawCard(i, sx + col * (cw + gap), gy + row * (ch + gap), cw, ch, kind, gf); }
+    for (let i = 0; i < n; i++) { const col = i % cols, row = (i / cols) | 0; drawCard(i, sx + col * (cw + gap), gy + row * (ch + gap), (n===10&&i===9&&cols===3?aw:cw), ch, kind, gf); }
     // подсказка для клавиатуры
     if (!showTouch && land && H > 440) { txt('Газ — W или стрелка вверх · тормоз — S', pl, H - pb - 156 * U, { size: 11, color: C.mut, w: 500 }); txt('Наклон — A / D · пауза — P · заново — R', pl, H - pb - 140 * U, { size: 11, color: C.mut, w: 500 }); }
   }
   function drawCard(i, x, y, w, h, kind, gf) {
     const L = LEVELS[i], sel = i === lvl, id = 'lv' + i, pr = isPressed(id), th = THEME[L.theme] || THEME.meadow, comp = h < 82 * U, yy = y + (pr ? 2 * U : 0);
     const key = setIdx + '-' + i, stars = (kind === 'daily' || kind === 'endless') ? (sel && gf ? gf.getStars() : 0) : (gf ? gf.getStars(key) : 0), t = bestTime(i);
-    const bs=Math.min(w*.218,h*.62),bx=x+6*U,by=yy+(h-bs)/2;
+    const bs=Math.min(w*.218,h*.62,48*U),bx=x+6*U,by=yy+(h-bs)/2;
     ctx.save();rr(x,yy,w,h,4*U);ctx.clip();
     ctx.fillStyle=lg(x,yy,x+w,yy+h,sel?[[0,'#972317'],[.68,'#43130f'],[1,'#211315']]:[[0,'#353335'],[1,'#161619']]);ctx.fillRect(x,yy,w,h);
-    ctx.fillStyle=sel?'#ff5831':'#726860';ctx.fillRect(x,yy,3*U,h);
+    window.tcPanel?.backdrop(L.theme,x,yy,w,h,i,sel);ctx.fillStyle=sel?'#ff5831':'#726860';ctx.fillRect(x,yy,3*U,h);
     ctx.lineWidth=2*U;ctx.strokeStyle=sel?'#ff7850':'#ffffff29';ctx.strokeRect(x,yy,w,h);
     ctx.translate(bx+bs*.5,yy+h*.5);ctx.transform(1,0,-.17,1,0,0);ctx.textBaseline='middle';ctx.textAlign='center';ctx.font=fD(Math.min(24,bs/U*.72));ctx.fillStyle=sel?'#fff2dd':'#e8dfcc';ctx.fillText(String(i+1).padStart(2,'0'),0,0,bs);ctx.restore();
 
@@ -7796,7 +7796,7 @@ const trafficStats=window.tcRoads?.stats;const results=window.tcArcade?.order;if
     const rx = x + w - 10 * U - rwid, ry = sy2 + 1;
     if(!safe(()=>window.gdV6.isLocked(setIdx,i),false)){txt(rtxt, rx, ry, { size: rfs, color: t || rec ? '#fff' : C.mut }); icon(ric, rx - 11 * U, ry, 14 * U, { color: rcol, fill: !!t && !rec, lw: 2.3, shadow: false });}
     const lockd = safe(() => window.gdV6.isLocked(setIdx, i), false);
-    if (lockd) { ctx.save(); ctx.fillStyle = 'rgba(7,6,6,.35)'; rr(x, yy, w, h, 4 * U); ctx.fill(); ctx.restore(); icon('lock', x+w-16*U,yy+h*.69,14*U, { color: '#eadfc9', lw: 2.6 }); }
+    if (lockd) { ctx.save(); ctx.fillStyle = 'rgba(7,6,6,.21)'; rr(x, yy, w, h, 4 * U); ctx.fill(); ctx.restore(); icon('lock', x+w-16*U,yy+h*.69,14*U, { color: '#eadfc9', lw: 2.6 }); }
     uiBtns.push({ x, y, w, h, fn: () => lockd ? safe(() => gdV6.lockedMsg(setIdx, i)) : startLevel(i), id });
   }
   // ---------- подмена ----------
@@ -8422,7 +8422,7 @@ const MODES = [
     const gr = el('div', 'gdf-grid');
     MODES.forEach(([k, name, note]) => {
       let extra = '';
-      if (k === 'daily') extra = ` · сид ${dateSeed()}` + (F.dailyGen ? '' : ' · генератор не подключён');
+      if(k==='daily'&&!F.dailyGen)extra=' · нет данных';
       if (k === 'endless') { const bd = LS.get('endless:best', 0); if (bd) extra = ` · рекорд ${bd} м`; }
       const u = MODE_UI[k] || MODE_UI.authored;
       const b = el('button', 'gdf-mode' + (F.kind === k ? ' cur' : ''), `<span class="mic" style="--c1:${u[1]};--c2:${u[2]};--c3:${u[3]}">${ic(u[0])}</span><span class="mt"><span>${name}</span><small>${note}${extra}</small></span>`); b.type = 'button'; b.dataset.mode = k;
@@ -8584,7 +8584,7 @@ const MODES = [
     dailySeed: dateSeed,
     on(ev, cb) { (F.listeners[ev] = F.listeners[ev] || []).push(cb); },
     openModes, openGarage, closeAll, selectMode, setGhost, setBikeClass: setBikeClassSafe, applyColors,
-    getStars, totalStars, starTimes, levelKey, popup,
+    paintList:PLASTIC,teamList:GEAR,getStars, totalStars, starTimes, levelKey, popup,
     emitTrick(ev) { onTrick(ev); },
     respawn,
     get state() { return { kind: F.kind, ghostOn: F.ghostOn, run: { frames: F.run.rec.length, score: F.run.score, combo: F.run.combo, cpIdx: F.run.cpIdx, respawns: F.run.respawns }, lastFinish: F.lastFinish || null, tricksReal: realTricks(), hookedRender }; },
@@ -9086,28 +9086,25 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
   }
   const TH = () => safe(() => window.gdUI.THEME, {}) || {};
   const SNAME = { 1: 'Первые горы', 2: 'Пустыня и лёд', 3: 'Чёрная гравитация' };
-  function openMap() {
-    const c = modal('v6-map', 'map', 'Кампания');
-    const curSeason = safe(() => SETS[setIdx].season, 0);
-    for (const s of [1, 2, 3, 4]) {
-      const si = seasonSet(s); if (si < 0) continue;
-      const unl = seasonUnlocked(s), st = starsIn(s), S = SETS[si];
-      const box = el('div', 'v6-season' + (unl ? '' : ' locked') + (s === curSeason ? ' cur' : ''));
-      box.append(el('div', 'v6-sh', `<span class="sn">Сезон ${s}</span><span class="sd">«${(seasonDef(s) && /«(.+)»/.exec(seasonDef(s).name) || [0, SNAME[s]])[1]}»</span><span class="v6-pill">${svg('star', { fill: 1 })}${st}/30</span>`));
-      box.append(el('div', 'v6-prog', `<i style="width:${Math.round(st / 30 * 100)}%"></i>`));
-      const grid = el('div', 'v6-lv');
-      S.levels.forEach((L, i) => {
-        const lk = isLocked(si, i), th = TH()[L.theme] || ['#5ad05a', '#2f9a3c'], n = starsOf(s, i);
-        const b = el('button', 'v6-tile' + (lk ? ' lock' : '') + (si === setIdx && i === lvl ? ' sel' : ''), lk ? svg('lock') : `${i + 1}<small>${'★'.repeat(n)}<i>${'★'.repeat(3 - n)}</i></small>`);
-        b.style.setProperty('--c1', th[0]); b.style.setProperty('--c2', th[1]); b.title = L.name;
-        tap(b, () => { if (lk) return pop(levelLockReason(s, i), '#ff6b6b'); selectSeason(si); closeModal(); startLevel(i); });
-        grid.append(b);
-      });
-      box.append(grid);
-      if (!unl) box.append(el('div', 'v6-why', svg('lock-keyhole') + '<span>' + levelLockReason(s, 0) + '</span>'));
-      else box.firstChild.append(tap(el('button', 'gdf-btn v6-pick' + (s === curSeason ? ' green' : ''), (s === curSeason ? svg('check') : svg('play')) + `<span>${s === curSeason ? 'Выбран' : 'Выбрать'}</span>`), () => { selectSeason(si); closeModal(); }));
-      c.append(box);
+  function openMap(){
+    const c=modal('v6-map','map','Кампания');
+    const nav=el('div','seasons'),row=el('div','v6-sh'),grid=el('div','v6-lv');
+    c.append(nav,row,grid);
+    function show(s){
+      const si=seasonSet(s),unl=seasonUnlocked(s);
+      row.replaceChildren();grid.replaceChildren();
+      [...nav.children].forEach((b,j)=>{b.classList.toggle('sel',j===s-1);b.setAttribute('aria-pressed',String(j===s-1))});
+      row.append(el('span','',unl?('Сезон '+s+'　·　'+starsIn(s)+' / 30 ★'):levelLockReason(s,0)));
+      if(unl)row.append(tap(el('button','gdf-btn v6-pick',si===setIdx?'К трассам':'Выбрать сезон'),()=>{selectSeason(si);closeModal()}));
+      SETS[si].levels.forEach((L,i)=>{
+       const locked=isLocked(si,i),n=starsOf(s,i),b=el('button','v6-tile'+(locked?' lock':'')+(si===setIdx&&i===lvl?' sel':''));
+       b.textContent=(i+1)+' · '+L.name;
+       b.append(el('small','',locked?'Закрыто':'★'.repeat(n)+'☆'.repeat(3-n)));
+       tap(b,()=>{if(locked){row.firstChild.textContent=levelLockReason(s,i);return}selectSeason(si);closeModal();startLevel(i)});grid.append(b)
+      })
     }
+    for(let i=1;i<=4;i++)nav.append(tap(el('button','','Сезон '+i+'<small>'+(SNAME[i]||'Шоссе')+'</small>'),()=>show(i)));
+    show(SETS[setIdx]?.season||1)
   }
   function selectSeason(si) {
     const k = safe(() => gdFeatures.state.kind, 'authored');
@@ -9139,13 +9136,14 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
     const hOk = safe(() => gdHaptics.isSupported(), false), hOn = safe(() => gdHaptics.isEnabled(), false);
     row('vibrate', 'Вибрация', hOk ? 'приземления, аварии, финиш' : 'не поддерживается этим браузером (iPhone)', '', hOn && hOk, () => { if (hOn) safe(() => gdHaptics.disable()); else { safe(() => gdHaptics.enable()); safe(() => gdHaptics.finish()); } openSettings(); });
     // v8: качество графики и диагностика
-    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · Студия Ворон · v9.5.5 · AT4</small></div>`);
+    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · Студия Ворон · 10.05 · AT4</small></div>`);
     let vtm = null; const vOn = () => { vtm = setTimeout(() => { vtm = null; const on = !LSg('gdv6:unlockAll', false); LSs('gdv6:unlockAll', on); pop(on ? 'Режим тестера: всё открыто' : 'Режим тестера выключен', on ? '#7dff7d' : '#ffd166'); setTimeout(() => location.reload(), 900); }, 10000); }, vOff = () => { if (vtm) { clearTimeout(vtm); vtm = null; } };
     vr.addEventListener('pointerdown', vOn); ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => vr.addEventListener(ev, vOff)); c.append(vr); }
     { const cur = safe(() => R3.preset, 'auto'), names = [['auto', 'Авто'], ['high', 'Высокое'], ['med', 'Среднее'], ['low', 'Низкое']];
       c.append(el('div', 'v6-set', `<div class="si">${svg('gauge')}</div><div class="st">Качество графики<small>«Авто» подстраивается само. Если тормозит — выбери ниже</small></div>`));
       const sub = el('div', 'v6-sub'); names.forEach(([k, t]) => sub.append(tap(el('button', 'gdf-btn' + (cur === k ? ' on' : ''), `<span>${t}</span>`), () => { safe(() => R3.setPreset(k)); openSettings(); })));
       c.append(sub); }
+    row('ghost','Призрак','Лучший заезд рядом','',gdFeatures.state.ghostOn,()=>{gdFeatures.setGhost(!gdFeatures.state.ghostOn);openSettings()});
     row('circle-gauge', 'Показывать FPS', 'для отладки: кадры в секунду, рывки, нагрузка', '', !!safe(() => R3.diag, false), () => { safe(() => R3.setDiag(!R3.diag)); openSettings(); });
   }
   // наклон был включён в прошлый раз: включаем по первому касанию (на iOS разрешение даётся только из жеста)
@@ -9295,15 +9293,15 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
     c.append(el('div', 'v6-row', `<span class="v6-pill">${svg('coins')}${coins()}</span><span class="v6-pill">${svg('flame', { fill: 1 })}серия ${live} ${plural(live, 'день', 'дня', 'дней')}</span><span class="v6-pill">${svg('trophy', { fill: 1 })}лучшая ${st.best || 0}</span>`));
     const task=window.tcClub.daily();
     c.append(el('div','v6-q'+(task.paid?' done':''),'<div class="qi" style="--c1:#ffc143;--c2:#ec673a;--c3:#913421">'+svg(task.paid?'check':'trophy')+'</div><div class="qt"><b>'+task.trial[0]+'</b><small>Испытание дня · '+task.n+' / '+task.trial[2]+(task.paid?' · выполнено':'')+'</small></div><div class="rw">'+svg('coins')+'+35</div>'));
-    const link=el('button','tcEntry','Карьера · награды и турнир');link.onclick=()=>{closeModal();window.tcClub.open()};c.append(link);
+    const link=el('button','tcEntry','Карьера и награды');link.onclick=()=>{closeModal();window.tcClub.open()};c.append(link);
     r.quests.forEach(q => { const t = TIER[q.tier] || TIER.easy, tgt = TARGET(q), pr = Math.min(1, (q.progress || 0) / tgt), rw = safe(() => CAT.types.find(x => x.id === q.type).rewards[q.tier], 20);
       const showN = tgt > 1 && !q.done ? ` · ${(+(q.progress || 0)).toFixed(Number.isInteger(tgt) ? 0 : 1)}/${tgt}` : '';
       const e = el('div', 'v6-q' + (q.done ? ' done' : ''), `<div class="qi" style="--c1:${t[1]};--c2:${t[2]};--c3:${t[3]}">${svg(q.done ? 'check' : (QIC[q.type] || 'target'))}</div>
         <div class="qt"><b></b><small>${t[0]}${showN}${q.done ? ' · выполнено' : ''}</small><div class="v6-prog"><i style="width:${Math.round(pr * 100)}%"></i></div></div><div class="rw">${svg('coins')}+${rw}</div>`);
       e.querySelector('b').textContent = questText(q); c.append(e); });
     const all = r.quests.every(q => q.done);
-    c.append(el('div', 'v6-why', svg('sparkles') + `<span>${all ? 'Три основных задания выполнены · бонус +50 получен!' : 'Выполни все 3 — бонус +50 монет. Серия от 2 дней — до +70 за первое задание дня.'}</span>`));
-    c.append(el('div', 'v6-why', svg('clock') + '<span>Новые задания в полночь по местному времени</span>'));
+    c.append(el('div', 'v6-why', svg('sparkles') + `<span>${all ? 'Три основных задания выполнены · бонус +50 получен!' : 'Три основных задания · бонус +50. Серия дней · до +70.'}</span>`));
+    c.append(el('div','v6-why','Новые задания в полночь'));
   }
   const questsLeft = () => safe(() => dayRec().quests.filter(q => !q.done).length+(window.tcClub?.daily().paid?0:1), 0);
 
@@ -9390,11 +9388,11 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
   // Двигатель: момент +3%, набор момента +3%, предел оборотов заднего колеса +1.5% за уровень (ур.5 ≈ на 6-7% быстрее).
   // Подвеска: демпфирование передней вилки и задней подвески +10% за уровень (ур.5 ≈ на 35-55% меньше аварий на жёстких приземлениях).
   const UPG_KEY = 'gdv8:upg', UPG_MAX = 5, UPG_PRICES = [100, 200, 350, 550, 800];
-  const UPG_DEF = { engine: { name: 'Двигатель', icon: 'zap', note: 'Быстрее разгон и выше скорость', c: ['#ffe35c', '#ff8a1c'] },
+  const UPG_DEF = { brakes:{name:'Тормоза'},tires:{name:'Шины'},engine: { name: 'Двигатель', icon: 'zap', note: 'Быстрее разгон и выше скорость', c: ['#ffe35c', '#ff8a1c'] },
                     susp: { name: 'Подвеска', icon: 'vibrate', note: 'Мягче приземления, меньше аварий', c: ['#6fe3ff', '#1f9ad8'] } };
   function upgLv() {
     const u = LSg(UPG_KEY, {}) || {}, f = k => Math.max(0, Math.min(UPG_MAX, Math.floor(+u[k]) || 0));
-    return { engine: f('engine'), susp: f('susp') };
+    return { engine: f('engine'), susp: f('susp'),brakes:f('brakes'),tires:f('tires') };
   }
   function upgParams(lg) {   // добавка к параметрам физики мотоцикла (null = без прокачки)
     const L = upgLv(); if (!L.engine && !L.susp) return null;
@@ -14564,7 +14562,7 @@ async function makeFour(model){
     });
     const helmet=makeHelmet(id);helmet.quaternion.copy(b.head.getWorldQuaternion(new THREE.Quaternion())).invert();
     helmet.position.y=-.012;helmet.scale.setScalar(id==='B'?1:.96);b.head.add(helmet);
-    return enabled=>{helmet.visible=enabled;uniform.value=enabled?1:0;for(const o of hair)o.visible=!enabled}
+    return enabled=>{colors[0].set(LSg('tc:suit:'+id,kit[0])).convertSRGBToLinear();helmet.visible=enabled;uniform.value=enabled?1:0;for(const o of hair)o.visible=!enabled}
   }
   function makeDriver(g,driverId=DRV_ID) {
     if (!g) return null; const root = g.scene, b = {};
@@ -14853,60 +14851,57 @@ async function makeFour(model){
 @media(orientation:portrait){#pitCrew{grid-template-columns:repeat(4,auto);top:25%;left:50%;transform:translateX(-50%)}#pitCrew i{width:15vw}}
 @media(orientation:landscape) and (max-height:465px){#v7gar .ar{top:57%;height:52px;line-height:42px;width:44px}#pitCrew i{width:clamp(38px,12vh,57px)}#pitCrew button{font-size:10px}#pitCrew{gap:3px}#v7gar .cr{font-size:8px}}#v7gar #pitMode{bottom:6vh;right:max(8px,env(safe-area-inset-right));height:clamp(38px,10vh,50px);gap:7px;font-size:13px}#pitMode svg{width:18px;height:18px}#pitMode.active{border-color:#67edd5!important;color:#94fce5!important}@media(orientation:portrait){#v7gar #pitMode{bottom:17%;font-size:11px;padding:0 6px}#pitMode svg{display:none}}`;
     document.head.appendChild(css2);
-function pitPanel(id){
- const garage=el;if(!garage||id==='unicycle'||garage.querySelector('.tc-pit'))return;
- const panel=document.createElement('div');panel.className='tc-pit';panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');panel.setAttribute('aria-label','Настройка техники');
- panel.innerHTML=`<style>
-#v7gar .tc-pit{position:absolute;inset:0;z-index:15;background:#02091ccc;display:grid;place-items:center;color:white;backdrop-filter:blur(6px);touch-action:pan-y}
-.tc-pit *{box-sizing:border-box}
-.tc-pit section{background:linear-gradient(152deg,#1e3760,#101f3b 52%,#0b1731);border:1px solid #5e789f;border-radius:22px;width:min(650px,94%);max-height:96%;overflow:auto;padding:clamp(8px,3vh,20px) clamp(12px,3vw,24px);box-shadow:0 18px 60px #030b19}
-.tc-pit header,.tc-pit footer,.tc-pit .tc-opt{display:flex;gap:10px;align-items:center;justify-content:space-between}
-.tc-pit header{font-weight:850;font-size:clamp(18px,4.8vh,26px);font-style:italic}
-.tc-pit header span{font-style:normal;font-weight:750;color:#ffca69;font-size:13px;margin-left:12px}
-.tc-pit button{cursor:pointer;appearance:none;color:#e4ecfa;border:1px solid #607498;border-radius:12px;font:700 13px system-ui;background:linear-gradient(#324c76,#1a2e52);min-height:40px;padding:0 12px;touch-action:manipulation}
-.tc-pit button:active{transform:translateY(1px)}
-.tc-pit .tc-opt{margin:9px 0 6px;border-top:1px solid #53688a61;padding-top:10px}
-.tc-pit .tc-name{width:34%;font-weight:800;font-size:14px}
-.tc-pit small{display:block;color:#b9d2f5;font:550 11px/1.25 system-ui;margin-top:3px;min-height:1.25em}
-.tc-pit .tc-options{flex:1;display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
-.tc-pit .tc-options button{padding:0 2px;font-size:clamp(11px,1.72vw,14px)}
-.tc-pit button[aria-pressed=true]{background:#0f514f;color:#b4ffef;border:2px solid #5de7d3;box-shadow:0 0 14px #08d9cd18}
-.tc-pit footer{margin-top:14px}
-.tc-pit footer button:last-child{color:#21190f;border-color:#ffdc8a;background:linear-gradient(#ffd466,#ff8d19);font-size:15px;min-width:34%}
-.tc-pit footer button:first-child{border-color:#455e81;background:#142443;color:#bfd6fb}
-.tc-pit [data-cancel]{min-width:40px;font-size:21px}
-@media(max-width:560px){.tc-pit .tc-opt{display:block}.tc-pit .tc-name{width:100%;margin-bottom:7px}.tc-pit header span{display:block;margin:2px 0}.tc-pit footer button{font-size:12px}}
-@media(max-height:335px){.tc-pit .tc-opt{margin:6px 0;padding-top:6px}.tc-pit footer{margin-top:7px}.tc-pit button{min-height:36px}}
-</style><section><header><div>Настройка<span></span></div><button data-cancel aria-label="Отмена">×</button></header><main></main><footer><button data-reset>Стандарт</button><button data-save>Сохранить</button></footer></section>`;
- const data=tcPit.get(id);
- panel.querySelector('header span').textContent=byId(id).name;
- const choices=[
-  ['engine','Двигатель',['Плавный','Баланс','Спорт'],['Мягкий отклик, ровная тяга','Штатная отдача мотора','Резкий газ, больше тяги']],
-  ['spring','Подвеска',['Мягкая','Баланс','Жёсткая'],['Сглаживает мелкие кочки','Штатная работа пружин','Меньше пробоев на прыжках']],
-  ['rubber','Шины',['Грунт','Универсал','Шоссе'],['Зацеп на песке, в грязи и снегу','Для смешанных трасс','Выше сцепление на асфальте']]
- ];
- const repaint=[];
- for(const [key,title,labels,help] of choices){
-  const row=document.createElement('div');row.className='tc-opt';row.innerHTML='<div class="tc-name">'+title+'<small></small></div><div class="tc-options" role="group" aria-label="'+title+'"></div>';
-  const options=row.lastElementChild,sub=row.querySelector('small');
-  const refresh=()=>{sub.textContent=help[data[key]+1];Array.from(options.children).forEach((b,j)=>b.setAttribute('aria-pressed',String(j===data[key]+1)))};
-  for(let i=0;i<3;i++){const b=document.createElement('button');b.textContent=labels[i];b.onclick=()=>{data[key]=i-1;refresh()};options.append(b)}
-  panel.querySelector('main').append(row);repaint.push(refresh);refresh()
+function pitPanel(id,page='setup'){
+ if(!el||el.querySelector('.tc-pit'))return;
+ const p=document.createElement('div'),data=tcPit.get(id),q=s=>p.querySelector(s),car=byId(id);
+ p.className='tc-pit '+page;p.setAttribute('role','dialog');el.append(p);
+ let confirm='',msg='';
+ function close(){p.remove();label();if(st)st.camera.clearViewOffset()}
+ function frame(title,html,footer=''){
+   p.innerHTML='<section><header><strong>'+title+'</strong><button aria-label="Закрыть раздел" data-x>×</button></header><main>'+html+'</main>'+footer+'</section>';
+   q('[data-x]').onclick=close
  }
- const close=()=>{panel.remove();garage.querySelector('#pitMode').focus({preventScroll:true})};
- panel.querySelector('[data-cancel]').onclick=close;
- panel.querySelector('[data-reset]').onclick=()=>{data.engine=data.spring=data.rubber=0;repaint.forEach(f=>f())};
- panel.querySelector('[data-save]').onclick=()=>{
-  const stored=tcPit.put(id,data);
-  if(curId()===id&&mode==='menu'){gdSim=null;gdCur=null;gdPrev=null;loadLevel(lvl)}
-  close();label();
-  if(!stored)pop('Настройка только до перезагрузки','#ffca66')
- };
- panel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();close()}});
- panel.addEventListener('click',e=>{if(e.target===panel)close()});
- garage.append(panel);panel.querySelector('[data-cancel]').focus({preventScroll:true})
+ function setup(){
+   const rows=[['engine','Отклик газа','Плавный','Резкий'],['brake','Сила тормоза','Мягче','Сильнее'],['spring','Жёсткость пружин','Мягче','Жёстче'],['damping','Гашение колебаний','Свободнее','Плотнее'],['rubber','Сцепление шин','Грунт','Асфальт'],['pressure','Давление шин','Ниже','Выше']];
+   frame('Настройка · '+car.name,rows.map(([k,name,a,b])=>'<label>'+name+'<output></output><input aria-label="'+name+'" type="range" min="-100" max="100" step="5" value="'+Math.round(data[k]*100)+'" data-k="'+k+'"><small>'+a+'<span>'+b+'</span></small></label>').join(''),'<footer><button data-default>Стандарт</button><span>Бесплатно · для этой модели</span><button class="hot" data-ok>Сохранить</button></footer>');
+   const sliders=p.querySelectorAll('input');
+   sliders.forEach(b=>{b.oninput=()=>{data[b.dataset.k]=Number(b.value)/100;b.previousElementSibling.textContent=(b.value>0?'+':'')+b.value};b.oninput()});
+   q('[data-default]').onclick=()=>sliders.forEach(b=>{b.value=0;b.oninput()});
+   q('[data-ok]').onclick=()=>{const saved=tcPit.put(id,data);if(id===curId()){gdSim=null;gdCur=null;gdPrev=null;loadLevel(lvl)}close();if(!saved)pop('Сохранено до перезапуска','#ffca66')}
+ }
+ function tune(){
+   const u=window.gdUpg,levels=u.levels(),money=window.gdV6.coins();
+   const specs=[['engine','Двигатель','Крутящий момент',3],['susp','Подвеска','Гашение колебаний',10],['brakes','Тормоза','Тормозной момент',4],['tires','Шины','Сцепление',2]];
+   frame('Тюнинг · '+money+' монет',specs.map(([k,title,desc,step])=>{
+     const l=levels[k],max=l>=u.max,price=u.prices[l],low=price>money;
+     return '<article><strong>'+title+'　'+l+' / '+u.max+'</strong><small>'+desc+'　+'+step*l+'%'+(max?'':' → +'+step*(l+1)+'%')+'</small><div class="pips">'+Array.from({length:u.max},(_,i)=>'<i class="'+(i<l?'lit':'')+'"></i>').join('')+'</div><button data-buy="'+k+'" '+(max||low?'disabled':'class="hot"')+'>'+(max?'Максимум':low?'Не хватает '+(price-money)+' из '+price:confirm===k?'Купить за '+price+'?':'Улучшить · '+price)+'</button></article>'
+   }).join(''),'<footer>'+(msg||'Общие улучшения для байков, квадроцикла и багги. Действуют постоянно.')+'</footer>');
+   p.querySelectorAll('[data-buy]').forEach(b=>b.onclick=()=>{const k=b.dataset.buy;if(confirm===k){msg=u.buy(k)?'Установлено · '+specs.find(s=>s[0]===k)[1]:'Покупка не прошла';confirm=''}else{confirm=k;msg='Подтверди покупку повторным нажатием'}tune()})
+ }
+ function paint(){
+   const c=window.tcClub,tot=window.gdFeatures.totalStars(),info=c.cups(),count=info.reduce((v,k)=>v+k.n,0),ok=[true,count>=1,info.reduce((v,k)=>v+k.total,0)>=12,info.some(a=>a.n===10)];
+   frame('Окраска', '<b>Эмаль · '+tot+' ★</b><div class="inks">'+window.gdFeatures.paintList.map(([name,color,need],i)=>'<button aria-label="'+name+'" style="--ink:'+color+'" data-ink="'+(i+4)+'" '+(need>tot?'disabled':'')+'>'+(need>tot?need+' ★':window.tcPaint===i+4?'✓':'')+'</button>').join('')+'</div><div class="rare">'+c.paints.slice(0,4).map(([name,a,b],i)=>'<button data-ink="'+i+'" style="--ink:'+a+';--flake:'+b+'" '+(ok[i]?'':'disabled')+'>'+(window.tcPaint===i?'✓ ':'')+name+(!ok[i]?'<small>'+['','1 финиш','12 ★','Кубок'][i]+'</small>':'')+'</button>').join('')+'</div><small>Для всей техники · '+c.paints[window.tcPaint][0]+'</small>');
+   p.querySelectorAll('[data-ink]').forEach(b=>b.onclick=()=>{c.paint(+b.dataset.ink);paint()});
+   if(st){const w=el.clientWidth,h=el.clientHeight;st.camera.setViewOffset(w,h,-q('section').offsetWidth*.49,0,w,h)}
+ }
+ function riders(){
+   const i='ABCD'.indexOf(DRV_ID),gear=gearOn(DRV_ID);
+   frame('Гонщицы', ['Alice','Riley','Zoe','Suzanne'].map((name,j)=>'<button class="face" aria-pressed="'+(i===j)+'" data-who="'+j+'"><i style="background-position:'+(j%2*100)+'% '+(j>1?100:0)+'%"></i>'+name+'</button>').join(''),'<footer><button data-kit>'+(gear?'✓ Экипировка №'+crewKit[DRV_ID][4]:'Без шлема')+'</button><button class="hot" data-done>Готово</button></footer>');
+   const swatches=document.createElement('div');swatches.className='teamColors';
+   const base=crewKit[DRV_ID][0],current=LSg('tc:suit:'+DRV_ID,base);
+   for(const [name,costColor,need]of [['Родной',base,0],...window.gdFeatures.teamList]){
+    const sw=document.createElement('button');sw.setAttribute('aria-label',name);sw.style.background=costColor;
+    sw.disabled=window.gdFeatures.totalStars()<need;sw.textContent=sw.disabled?need+'★':current===costColor?'✓':'';
+    sw.onclick=()=>{LSs('tc:suit:'+DRV_ID,costColor);LSs('tc:gear:'+DRV_ID,true);seatDrivers();label();riders()};swatches.append(sw)
+   }
+   q('footer').insertBefore(swatches,q('[data-done]'));
+   p.querySelectorAll('[data-who]').forEach(b=>b.onclick=()=>{DRV_ID='ABCD'[+b.dataset.who];LSs('gdv7:driver',DRV_ID);seatDrivers();label();riders()});
+   q('[data-kit]').onclick=()=>{LSs('tc:gear:'+DRV_ID,!gear);seatDrivers();label();riders()};q('[data-done]').onclick=close
+ }
+ p.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();close()}});
+ p.onclick=e=>{if(e.target===p)close()};
+ ({setup,tune,paint,riders})[page]()
 }
-
     function dom() {
       el = document.createElement('div'); el.id = 'v7gar';
       el.innerHTML = '<canvas></canvas><div class="u t" id="v7gt"></div><div class="u s" id="v7gs"></div><div class="u ld" id="v7gl">Загрузка…</div>' +
@@ -14927,7 +14922,7 @@ function pitPanel(id){
       function sun(c,i,x,y,z){const l=new T.DirectionalLight(c,i);l.position.set(x,y,z);scene.add(l);return l}
       const key=sun(0xfff5ed,1.18,3,5,3);key.castShadow=true;key.shadow.mapSize.set(1024,1024);
       Object.assign(key.shadow.camera,{left:-2,right:2,top:2,bottom:-2,near:.1,far:14});key.shadow.normalBias=.009;key.shadow.bias=-.00025;
-      sun(0xff5039,1.45,-3,2,-4);sun(0xffd58b,.85,4,1,-2);
+      sun(0xff4932,1.27,-3,2,-4);sun(0xffdfab,.93,4,1,-2);
       function mesh(geo,mat,y){let o=new T.Mesh(geo,mat);o.position.y=y;scene.add(o);return o}
       function flat(c){return new T.MeshBasicMaterial({color:c,toneMapped:false})}
       function texture(w,h,draw){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=new T.CanvasTexture(c);t.encoding=T.sRGBEncoding;t.anisotropy=Math.min(4,r.capabilities.getMaxAnisotropy());return t}
@@ -14942,7 +14937,11 @@ function pitPanel(id){
         pool(1024,624,450,'#090909f0');
         for(let side of [-1,1]){
           g.save();g.translate(1024,0);g.scale(side,1);
-          pool(315,550,290,'#ff231288');
+          pool(315,550,290,'#ff2312c0');pool(526,605,212,'#802fff9c');
+          for(let j=0;j<32;j++){
+            let peak=2+Math.floor(4*rand()+7*Math.pow(Math.sin(j*.32),4));
+            for(let k=0;k<peak;k++){g.fillStyle=k<5?'#dc3320':k<8?'#ff7224':'#ffd55b';g.fillRect(18+j*6,685-k*7,4,4)}
+          }
           for(let x of [273,550,780]){
             g.fillStyle='#101013';g.fillRect(x,0,35,768);g.fillStyle='#504442';g.fillRect(x,0,2,768);
             for(let y=40;y<760;y+=40){g.fillStyle='#827878';g.fillRect(x+5,y,3,3)}
@@ -14982,7 +14981,7 @@ function pitPanel(id){
 
 
       mesh(new T.PlaneGeometry(15,5.625),new T.MeshBasicMaterial({map:wall,toneMapped:false}),2.59).position.z=-4.6;
-      const ground=mesh(new T.PlaneGeometry(40,40),flat(0x171417),-.105);ground.rotation.x=-Math.PI/2;
+      const ground=mesh(new T.PlaneGeometry(40,40),new T.MeshBasicMaterial({map:texture(1024,1024,(g,w,h)=>{const a=g.createRadialGradient(512,512,20,512,512,160);a.addColorStop(0,'#f35624');a.addColorStop(.25,'#5c211d');a.addColorStop(.7,'#2d1722');a.addColorStop(1,'#121013');g.fillStyle=a;g.fillRect(0,0,w,h);for(let i=0;i<w;i+=26){g.fillStyle='#07070b90';g.fillRect(i,0,1,w);g.fillRect(0,i,w,1)}}),toneMapped:false}),-.105);ground.rotation.x=-Math.PI/2;
       mesh(new T.CylinderGeometry(1.59,1.62,.1,128),new T.MeshStandardMaterial({color:0x332f30,metalness:.46}),-.055);
       const deck=texture(1024,1024,(g,w,h)=>{
         const gr=g.createRadialGradient(492,475,80,512,512,515);gr.addColorStop(0,'#756961');gr.addColorStop(.77,'#2d2827');gr.addColorStop(1,'#161517');g.fillStyle=gr;g.fillRect(0,0,w,h);
@@ -15027,7 +15026,8 @@ function pitPanel(id){
       const f = GAR_FLEET[sel], v = byId(f.gid), ok = unlocked(f.gid), cur = curId() === f.gid, go = document.getElementById('v7gg');
       document.getElementById('v7gt').textContent = v.name; document.getElementById('v7gd').textContent = 'Гонщица: ' + (DRV_ID === 'A' ? 'Alice' : DRV_ID==='B'?'Riley':DRV_ID==='C'?'Zoe':'Suzanne');
       document.getElementById('v7gs').textContent = (sel + 1) + ' / ' + GAR_FLEET.length + ' · + ' + v.plus + ' · − ' + v.minus + (ok ? '' : ' · ' + lockText(f.gid));
-      const kit=el.querySelector('#kitSwitch');
+      const rider=el.querySelector('#tcGirls');if(rider){const j='ABCD'.indexOf(DRV_ID);rider.innerHTML='<i style="background-position:'+(j%2)*100+'% '+(j>1?100:0)+'%"></i><span>Гонщицы<br>'+['Alice','Riley','Zoe','Suzanne'][j]+'</span>'}
+ const kit=el.querySelector('#kitSwitch');
       if(kit){const on=gearOn(DRV_ID);kit.textContent=on?'Шлем №'+crewKit[DRV_ID][4]+'  ✓':'Без шлема';kit.style.borderColor=crewKit[DRV_ID][0];kit.setAttribute('aria-pressed',String(on));kit.title='Сменить экипировку'}
       el.querySelectorAll('#pitCrew button:has(i)').forEach((b,i)=>b.setAttribute('aria-pressed',String('ABCD'[i]===DRV_ID)));
       go.className = 'u b go' + (ok && cur ? ' off' : ''); go.textContent = ok ? (cur ? '✓ Выбрано' : 'ВЫБРАТЬ') : (price(f.gid) ? 'Купить · ' + price(f.gid) : '🔒 Закрыто');
@@ -15059,7 +15059,7 @@ function pitPanel(id){
       const endDrag = e => { if (down) { const dx = e.offsetX - down.x0, dy = e.offsetY - down.y0; if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.3) pick(dx < 0 ? sel + 1 : sel - 1); } down = null; };
       cv.addEventListener('pointerup', endDrag); cv.addEventListener('pointercancel', () => { down = null; });
       // стрелки: срабатывают по pointerdown (touch/mouse), click/touchend — запасные; защита от двойного срабатывания 350 мс
-      const arrow = (id, d) => { let last = 0; const h = e => { e.preventDefault(); e.stopPropagation(); const t = performance.now(); if (t - last < 350) return; last = t; pick(sel + d); }; const b = $(id); ['pointerdown', 'touchend', 'click'].forEach(ev => b.addEventListener(ev, h)); };
+      const arrow = (id, d) => { let last = -500; const h = e => { e.preventDefault(); e.stopPropagation(); const t = performance.now(); if (e.type!=='pointerdown' && t - last < 350) return; last = t; pick(sel + d); }; const b = $(id); ['pointerdown', 'touchend', 'click'].forEach(ev => b.addEventListener(ev, h)); };
       arrow('v7gp', -1); arrow('v7gn', 1); $('v7gx').onclick = () => api.close();
  $('pitMode').onclick=()=>pitPanel(GAR_FLEET[sel].gid);
       const names=['Alice','Riley','Zoe','Suzanne'];
@@ -15079,8 +15079,14 @@ function pitPanel(id){
         };
         group.insertBefore(button,gear)
       })
-      $('v7gu').onclick = () => { api.close(); skipOld = true; safe(() => gdFeatures.openGarage()); setTimeout(() => { skipOld = false; }, 600); setTimeout(() => safe(() => { const b = document.querySelector('#gdf-garage .v8-upg'), sc = document.querySelector('#gdf-garage .gdf-scroll'); if (b && sc) sc.scrollTop = Math.max(0, b.offsetTop - sc.offsetTop - 8); }), 250); };   // v8: сразу к блоку «Улучшения»
-      $('v7gg').onclick = () => { const f = GAR_FLEET[sel]; if (!unlocked(f.gid)) { if (price(f.gid) && buy(f.gid)) { select(f.gid); label(); } else if (!price(f.gid)) pop(lockText(f.gid), '#ff6b6b'); label(); return; } select(f.gid); label(); setTimeout(() => api.close(), 250); };
+      const rack=document.createElement('nav');rack.className='rack';el.append(rack);
+ const girls=document.createElement('button');girls.id='tcGirls';girls.className='b';girls.onclick=()=>pitPanel(GAR_FLEET[sel].gid,'riders');
+ paintBtn.className='b';paintBtn.textContent='Окраска';paintBtn.removeAttribute('style');paintBtn.onclick=()=>pitPanel(GAR_FLEET[sel].gid,'paint');
+ $('v7gu').textContent='Тюнинг';$('v7gu').onclick=()=>pitPanel(GAR_FLEET[sel].gid,'tune');
+ $('pitMode').textContent='Настройка';
+ rack.append(girls,paintBtn,$('v7gg'),$('v7gu'),$('pitMode'));
+ label();
+$('v7gg').onclick = () => { const f = GAR_FLEET[sel]; if (!unlocked(f.gid)) { if (price(f.gid) && buy(f.gid)) { select(f.gid); label(); } else if (!price(f.gid)) pop(lockText(f.gid), '#ff6b6b'); label(); return; } select(f.gid); label(); setTimeout(() => api.close(), 250); };
       addEventListener('keydown', e => { if (!opened||el.querySelector('.tc-pit')) return; if (e.key === 'ArrowLeft') pick(sel - 1); if (e.key === 'ArrowRight') pick(sel + 1); if (e.key === 'Escape') api.close(); });
       addEventListener('resize', () => { if (st && opened) fit(); });
     }
@@ -15117,7 +15123,7 @@ function pitPanel(id){
         const cur = GAR_FLEET.findIndex(f => f.gid === curId()); st.goal.set(0,.54,0); st.target.copy(st.goal); fit(); pick(cur < 0 ? 5 : cur, true);
         if (!raf) loop();
       },
-      close() { opened = false;el?.querySelector('.tc-pit')?.remove();document.getElementById('crewClose').hidden=true; if (el) el.style.display = 'none'; cancelAnimationFrame(raf); raf = 0; },
+      close() { opened = false;st?.camera.clearViewOffset();el?.querySelector('.tc-pit')?.remove();document.getElementById('crewClose').hidden=true; if (el) el.style.display = 'none'; cancelAnimationFrame(raf); raf = 0; },
       get skipOld() { return skipOld; }, isOpen: () => opened, pick: i => pick(i, true), state: () => st,
     };
     return api;
@@ -16361,6 +16367,7 @@ window.tcClub=(()=>{
  }
  hook();
  const paints=[['Заводская','#a3b4ce','#c9d9e9'],['Янтарь','#ff891d','#fff291'],['Полярное сияние','#15efde','#6549ff'],['Чёрное золото','#241c36','#ffd959']];
+ paints.push(...window.gdFeatures.paintList.map(([name,c])=>[name,c,c]));
  const tones={tcCoat:{value:0},tcBase:{value:new THREE.Color()},tcFlake:{value:new THREE.Color()}};
  function selectPaint(i){
    data.paint=i;window.tcPaint=i;tones.tcCoat.value=i;
@@ -16458,13 +16465,13 @@ function extraTrack(i){
    const ok=[true,count>=1,stars>=12,won>0],rules=['Базовое покрытие','Финиш на одной трассе','12 звёзд кампании','Кубок любого сезона'];
    let html='<header><strong>Карьера　<span class="gold">'+stars+' ★</span></strong><button class="close" aria-label="Закрыть карьеру" data-exit>×</button></header><nav>'+tabs.map((t,i)=>'<button aria-pressed="'+(tab===i)+'" data-page="'+i+'">'+t+'</button>').join('')+'</nav>';
    if(tab===0){
-     html+='<section>'+list.map(({name,n,total},i)=>'<article><strong style="color:'+(n===10?'#ffcc56':'#a6bcdb')+'">'+cup+name+'</strong><small>'+(n===10?'Кубок получен':n+' из 10 финишей')+'　·　'+total+' / 30 ★</small><div class="bar"><i style="width:'+n*10+'%"></i></div></article>').join('')+'</section><p>Для кубка пройди все 10 разных трасс сезона.</p><button data-tasks>Задания дня</button>'
+     html+='<section>'+list.map(({name,n,total},i)=>'<article><strong style="color:'+(n===10?'#ffcc56':'#a6bcdb')+'">'+cup+name+'</strong><small>'+(n===10?'Кубок получен':n+' из 10 финишей')+'　·　'+total+' / 30 ★</small><div class="bar"><i style="width:'+n*10+'%"></i></div></article>').join('')+'</section><p>Кубок за 10 разных трасс сезона.</p><button data-tasks>Задания дня</button>'
    }
    if(tab===1){
      const t=table(season,skill);
      html+='<select aria-label="Сезон" id="tcSeason">'+options(names,season-1)+'</select> <select aria-label="Сложность" id="tcSkill">'+options(levels,skill)+'</select><p>Аркада · '+t.rounds+' / 10 этапов · зачёт на этом устройстве</p>';
      html+=t.rows.map((r,j)=>'<div class="line"><b class="gold">'+(t.rounds?j+1:'–')+'</b><strong>'+r.name+(r.i===pilot()?' · ты':'')+'</strong><span>'+r.wins+' побед</span><span class="gold">'+r.pts+' очк.</span></div>').join('');
-     html+='<p>За места с 1-го по 4-е начисляется 10, 6, 4 и 2 очка. Учитывается последний финиш на каждой карте. При равенстве важны победы.</p><button data-arc>Выбрать сложность аркады</button>'
+     html+='<p>За места — 10, 6, 4, 2 очка. Засчитывается последний финиш на каждой карте. При равенстве решают победы.</p><button data-arc>Выбрать сложность аркады</button>'
    }
    if(tab===2){
      html+='<div class="run"><b>Учебный круг · 360 м</b><button class="go" data-stage="0">Тренировка</button></div><p>Секретные трассы · пройдено разных карт кампании — '+count+'</p><section>';
@@ -16475,7 +16482,7 @@ function extraTrack(i){
      html+='</section>'
    }
    if(tab===3){
-    html+='<section>'+paints.map(([name,a,b],i)=>'<article><div class="swatch" style="background:linear-gradient(113deg,'+a+' 0% 48%,'+b+' 49% 56%,'+a+' 57% 60%,'+b+' 61%)"></div><strong>'+name+'</strong><small>'+rules[i]+'</small><button data-paint="'+i+'" aria-pressed="'+(data.paint===i)+'" '+(ok[i]?'':'disabled')+'>'+(ok[i]?(data.paint===i?'✓ Выбрано':'Применить'):'Закрыто')+'</button></article>').join('')+'</section><p>Покрытие меняет цвет окрашенных деталей всей техники. Заводской вид можно вернуть в любой момент.</p>'
+    html+='<section>'+paints.slice(0,4).map(([name,a,b],i)=>'<article><div class="swatch" style="background:linear-gradient(113deg,'+a+' 0% 48%,'+b+' 49% 56%,'+a+' 57% 60%,'+b+' 61%)"></div><strong>'+name+'</strong><small>'+rules[i]+'</small><button data-paint="'+i+'" aria-pressed="'+(data.paint===i)+'" '+(ok[i]?'':'disabled')+'>'+(ok[i]?(data.paint===i?'✓ Выбрано':'Применить'):'Закрыто')+'</button></article>').join('')+'</section><p>Все цвета и примерка доступны в гараже.</p>'
    }
    if(tab===4)html+='<section>'+crew.map((name,i)=>{
      const q=data.stats[i]||{};
@@ -16500,7 +16507,42 @@ function extraTrack(i){
  }
  function open(i=0){season=SETS[setIdx].season||1;skill=window.arcadeSkill??1;tab=i;render();if(!box.open)box.showModal()}
  for(const k of ['pointerdown','pointerup','click','touchstart','touchend'])box.addEventListener(k,e=>e.stopPropagation());
- return {open,coat,mark,daily,table,cups,extraTrack}
+ return {open,coat,mark,daily,table,cups,extraTrack,paints,paint(i){selectPaint(i);save()}}
 })();
 
 ;(()=>{const style=document.createElement('style');style.textContent="body .gdf-bar .gdf-btn,body .gdf-bar button,#v7gar .b,#v7gar .ar,#v7gar #pitCrew button,body .gdf-card button,body #tcClub button{border-radius:5px!important;background:linear-gradient(160deg,#414041,#201f21 58%,#141416)!important;color:#fff5e7!important;border:1px solid #827974!important;box-shadow:inset 0 2px #ffffff14,0 3px 0 #060608!important}\nbody #gdf-btn-play,#v7gar #v7gg,body #tcClub button[aria-pressed=true],body .gdf-card .gdf-mode.cur,#v7gar #pitCrew [aria-pressed=true]{background:linear-gradient(114deg,#8f1515,#f2311a 60%,#a51210)!important;border-color:#ff7650!important;box-shadow:0 3px 0 #530504,inset 0 1px #ffaf8b!important;color:#fff!important}\nbody #gdf-btn-play{font-style:italic;letter-spacing:.06em;clip-path:polygon(4% 0,100% 0,100% 80%,96% 100%,0 100%,0 20%)}\nbody .gdf-card,body #tcClub{border-radius:10px!important;background:linear-gradient(120deg,#2f2c2c,#141416 60%,#211516)!important;border-color:#706665!important}\nbody #tcClub article,body #tcClub .line,body #tcClub .run,body #tcClub select,body .gdf-card .v6-q{background:#111113!important;color:#fff4e3!important;border-radius:5px}\nbody #tcClub .bar i{background:#fc4123!important}body #tcClub small,body #tcClub p,.gdf-card .gdf-mode small,#v7gar .s{color:#d9ccbf!important}\n#v7gar .t{text-transform:uppercase;color:#fff7e9;letter-spacing:.035em;text-shadow:2px 2px #8d1f10}\n#v7gar .cr{color:#c9bdad}#v7gar #pitCrew button[aria-pressed=true]{color:white!important;border:1px solid #ff6943!important}\n#v7gar #pitCrew i{border-radius:3px}\n";document.head.append(style)})();
+;window.tcPanel=(()=>{
+ const photos={},keys=document.createElement('div');keys.id='tcKeys';
+ let last='';
+ function backdrop(theme,x,y,w,h,i,sel){
+  const index=({snow:4,desert:10,night:20,mud:17,meadow:0})[theme]??0;
+  if(!photos[index]){const img=new Image();photos[index]=img;img.src=['./first-gas/','./season1/5/','./season2/1/','./season2/8/','./season3/1/'][[0,4,10,17,20].indexOf(index)]+'valley.webp'}
+  const img=photos[index];
+  if(img.naturalWidth){
+   const sw=img.naturalWidth*.54,sh=Math.min(img.naturalHeight,sw*h/w);
+   ctx.globalAlpha=sel?.87:.71;ctx.drawImage(img,img.naturalWidth*((i*17)%43)/100,(img.naturalHeight-sh)*.52,sw,sh,x,y,w,h);ctx.globalAlpha=1
+  }
+  const shade=ctx.createLinearGradient(x,y+h,x+w,y);
+  shade.addColorStop(0,sel?'#d92a10f0':'#060609ed');shade.addColorStop(.56,'#13111999');shade.addColorStop(1,sel?'#d6361133':'#100c110f');ctx.fillStyle=shade;ctx.fillRect(x,y,w,h);
+  ctx.fillStyle=sel?'#ffdb67':({night:'#b792ff',snow:'#7beaff',desert:'#ffbc48',mud:'#fc7957'})[theme]||'#59dfb7';
+  for(let j=0;j<3;j++){ctx.beginPath();const a=x+w-10-7*j;ctx.moveTo(a,y);ctx.lineTo(a+4,y);ctx.lineTo(a-1,y+7);ctx.lineTo(a-5,y+7);ctx.fill()}
+ }
+ function sync(){
+   if(mode!=='menu'){if(!keys.hidden)keys.hidden=true;return}
+   const root=document.getElementById('gdf-root');if(!root)return;
+   if(!keys.parentNode)root.prepend(keys);
+   keys.hidden=false;
+   const code=[W,H,CLASSIC,lvl,setIdx,uiBtns.length,uiBtns.at(-1)?.y].join('/');
+   if(last===code)return;last=code;keys.replaceChildren();
+   for(const v of uiBtns){
+    const id=v.id;if(!id||!/^lv|^o-/.test(id))continue;
+    const b=document.createElement('button'),i=Number(id.slice(2));
+    b.type='button';b.setAttribute('aria-label',({'o-ctrl':'Управление','o-set':'Выбор сезона','o-quests':'Задания дня','o-settings':'Настройки'})[id]||(id.startsWith('lv')?(i+1)+'. '+LEVELS[i]?.name:'Настройки'));
+    b.style.cssText='left:'+v.x+'px;top:'+v.y+'px;width:'+v.w+'px;height:'+v.h+'px';
+    b.onclick=e=>{e.stopPropagation();const target=uiBtns.find(o=>o.id===id);if(mode!=='menu'||!target)return;try{Sound.init();Sound.click()}catch{}target.fn()};
+    keys.append(b)
+   }
+ }
+ return {backdrop,sync}
+})();
+;(()=>{const s=document.createElement("style");s.textContent="#v7gar #pitCrew,#v7gar:has(.tc-pit) .u,#v7gar:has(.tc-pit) .rack{display:none!important}\n#v7gar .rack{position:absolute;left:max(9px,env(safe-area-inset-left));right:max(9px,env(safe-area-inset-right));bottom:7%;display:grid;grid-template-columns:1fr 1fr 1.24fr 1fr 1fr;gap:7px;align-items:center}\n#v7gar .rack button.b,#v7gar .rack #v7gu,#v7gar .rack #pitMode{position:static!important;transform:none!important;min-width:0;max-width:none!important;min-height:44px;height:12vh;white-space:normal;padding:3px;font:800 clamp(11px,1.74vw,17px)/1.14 GDText,system-ui!important;display:flex;align-items:center;justify-content:center;gap:6px;cursor:pointer}\n#v7gar .rack #pitMode[hidden]{display:none!important}\n#v7gar .rack button i{background:url('./living/roster.jpg') 0 0/200% 200%;height:min(10vh,44px);aspect-ratio:1;border-radius:4px}\n#v7gar .rack #pitPaint:before{content:'';width:15px;height:25px;transform:skew(-18deg);background:linear-gradient(90deg,#ff4034 33%,#ffb517 33% 66%,#45becf 66%)}\n#v7gar .rack #v7gu{border-color:#ffb450!important;color:#ffd391!important}\n#v7gar .rack #v7gg{font-style:italic!important;background:linear-gradient(115deg,#b01012,#ff4022 65%,#ba1117)!important}\n#v7gar .tc-pit{position:absolute;inset:0;z-index:18;background:#07080ad9;display:grid;place-items:center;color:#fff;font:700 clamp(12px,1.7vw,17px) GDText,system-ui;touch-action:manipulation}\n#v7gar .tc-pit *{box-sizing:border-box}\n.tc-pit section{background:linear-gradient(125deg,#35282b,#14151a 63%,#1e2129);border:1px solid #71696b;border-top:3px solid #ff4423;padding:clamp(9px,3vh,22px) 2.5%;width:min(95%,990px);max-height:99%;overflow:auto;border-radius:8px}\n.tc-pit header,.tc-pit footer{display:flex;align-items:center;justify-content:space-between;gap:8px}\n.tc-pit header{font:italic 900 clamp(16px,4.8vh,27px) GDDisplay,system-ui}\n.tc-pit footer{font-size:clamp(10px,2.9vh,14px);color:#ffe1b1}\n.tc-pit button{background:linear-gradient(#45444a,#222227);font:inherit;color:white;border:1px solid #77737a;min-height:clamp(35px,10vh,46px);min-width:42px;padding:4px 11px;border-radius:5px;cursor:pointer;touch-action:manipulation}\n.tc-pit button:disabled{opacity:.59}\n.tc-pit button.hot,.tc-pit button[aria-pressed=true]{background:linear-gradient(120deg,#a81214,#ff4b24);border-color:#ff9061}\n.tc-pit main{display:grid;grid-template-columns:1fr 1fr;gap:clamp(5px,2vh,15px) 3%;margin:2vh 0}\n.tc-pit label,.tc-pit article{display:block;border-top:1px solid #ffffff30;padding-top:1.4vh}\n.tc-pit label output,.tc-pit label span{float:right}\n.tc-pit label output{color:#ffae50;font:italic 900 1.09em system-ui}\n.tc-pit input{display:block;width:100%;height:clamp(21px,6.5vh,42px);margin:0;accent-color:#ff5229;touch-action:none}\n.tc-pit small{display:block;color:#d5c8c5;font-size:.84em}\n.tc-pit article{position:relative;background:#08091277;padding:1.5vh 10px}\n.tc-pit article button{font-size:.91em;width:100%;min-height:9vh}\n.tc-pit .pips{display:flex;gap:4px;margin:1.6vh 0}\n.tc-pit .pips i{flex:1;height:5px;background:#54535b}.tc-pit .pips .lit{background:#ffb329}\n#v7gar .tc-pit.paint{background:linear-gradient(90deg,#0d0c11,transparent 55%);justify-items:start}\n.tc-pit.paint section{width:min(39%,375px);margin-left:max(9px,env(safe-area-inset-left));padding:1.9vh 1.5%;font-size:clamp(11px,1.6vw,14px)}\n.tc-pit.paint main{display:flex;flex-direction:column;margin-bottom:0}\n.inks,.rare{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}\n.rare{grid-template-columns:repeat(2,1fr)}\n.tc-pit .inks button,.tc-pit .rare button{min-width:0;padding:3px;min-height:10.5vh;text-shadow:0 1px 3px black;background:linear-gradient(125deg,#ffffff49,transparent 50%,#0004),var(--ink)}\n.tc-pit .rare button{background:linear-gradient(115deg,var(--ink) 8%,var(--flake) 8% 13%,#242328 13%);padding-left:10%}\n.tc-pit.riders main{grid-template-columns:repeat(4,1fr);gap:1.2vw}\n.tc-pit .face{padding:4px 4px 8px}.tc-pit .face i{display:block;width:min(100%,46vh);margin:0 auto 6px;aspect-ratio:1;background:url('./living/roster.jpg') 0 0/200% 200%}\n@media(max-height:355px){.tc-pit main{margin:4px 0;gap:4px 10px}.tc-pit label{padding-top:3px}.tc-pit article{padding:3px 7px}.tc-pit article button{min-height:30px}.tc-pit section{padding:6px 12px}}\n#tcKeys{position:absolute;inset:0;pointer-events:none}\n#tcKeys button{position:absolute;background:transparent;pointer-events:auto;touch-action:manipulation;appearance:none;cursor:pointer;border:0;padding:0;outline-offset:-2px}\n#tcKeys button:active{background:#ffbd6644}\n#tcKeys button:focus-visible{outline:2px solid #ffcf4c}\n#gdf-root .gdf-modal.open{padding:max(5px,var(--sat,0px)) max(10px,var(--sar,0px)) max(5px,var(--sab,0px)) max(10px,var(--sal,0px));background:#08080bea}\n#gdf-root .gdf-modal:not(#gdf-garage) .gdf-card{max-width:1100px;width:100%;min-height:95%;margin:auto;padding:9px 16px;animation:none!important;border:0!important;border-top:3px solid #f43b21!important}\n#gdf-root .gdf-scroll{padding:0 2px 5px;margin:0;touch-action:pan-y}\n#gdf-root .gdf-head{margin:0 48px 9px 0;gap:9px;min-height:40px}\n#gdf-root .gdf-head h2{font-size:clamp(17px,5vh,30px);font-style:italic;color:#fff1dd}\n#gdf-root .gdf-head .hic{height:35px;width:35px;font-size:20px;background:#e03721;border-radius:6px;box-shadow:none}\n#gdf-root .gdf-x{top:5px;right:9px;z-index:6;width:44px;height:44px;pointer-events:auto}\n#gdf-root button,body #tcClub button{cursor:pointer;touch-action:manipulation;pointer-events:auto}\n#gdf-root button:active,#v7gar button:active{filter:brightness(1.44)}\n#gdf-root .gdf-btn::after{display:none}\n#gdf-root .gdf-pops{z-index:210;max-width:92%}\n#gdf-root .gdf-pop{white-space:normal;max-width:100%;line-height:1.2}\n#gdf-modes .gdf-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}\n#gdf-modes .gdf-mode{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;min-height:clamp(80px,29vh,168px);gap:6px;padding:9px 12px;font-size:clamp(14px,2.15vw,22px);line-height:1.04;background:linear-gradient(115deg,#24232a 42%,#403335)!important;border:1px solid #635357!important;border-left:3px solid #ff5f31!important}\n#gdf-modes .gdf-mode.cur{background:linear-gradient(118deg,#b71d1e,#561418)!important}\n#gdf-modes .mic{width:32px;height:32px;border-radius:5px;box-shadow:none;font-size:21px}\n#gdf-modes .mt{padding:0;gap:3px}\n#gdf-modes .mt small{font-size:clamp(10px,1.45vw,14px)}\n#gdf-modes .gdf-note,#gdf-modes .gdf-close:has(.gdi){display:none}\n#gdf-modes .gdf-close{min-height:37px;margin-top:10px}\n#v6-quests .gdf-scroll,#v6-settings .gdf-scroll{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;align-content:start}\n#v6-quests .tcEntry{grid-area:1/2;min-height:37px;font:700 13px GDText,system-ui}\n#v6-quests .v6-row,#v6-quests .v6-why{margin:0;gap:5px;font-size:11px;line-height:1.18}\n#v6-quests .v6-q{padding:7px;gap:7px;margin:0;min-height:clamp(58px,20vh,118px);border-left:3px solid #ff933a}\n#v6-quests .v6-q.done{border-left-color:#48e2ae;box-shadow:none}\n#v6-quests .v6-q .qt b{font-size:clamp(11px,1.55vw,16px)}\n#v6-quests .v6-q .qi,#v6-settings .si{width:30px;height:30px;min-width:30px;font-size:17px;border-radius:4px;box-shadow:none}\n#v6-quests .v6-pill{font-size:11px;padding:3px 6px;min-height:29px}\n#v6-settings .v6-set,#v6-settings .v6-sub{padding:4px 6px;gap:7px;margin:0;min-height:46px;background:#101014;border-radius:5px}\n#v6-settings .v6-set .st{font-size:13px}\n#v6-settings .v6-set small{font-size:10px;line-height:1.12}\n#v6-settings .gdf-btn{min-width:0;min-height:37px;font-size:12px;padding:4px 7px;flex-shrink:0}\n#v6-settings .gdf-btn.on,body #v6-map .sel{background:#a62319!important;border-color:#ff935e!important}\n#v6-settings .v6-sub{grid-column:1/-1;display:flex}\n#v6-settings .v6-sub button{flex:1}\n#v6-map .seasons,#v6-map .v6-lv{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}\n#v6-map .v6-lv{grid-template-columns:repeat(5,minmax(0,1fr))}\n#v6-map .v6-tile,#v6-map .seasons button{font:700 clamp(11px,1.6vw,18px) GDText,system-ui;min-height:clamp(43px,15vh,93px);padding:4px;line-height:1.12}\n#v6-map .seasons small,#v6-map .v6-tile small{display:block;font:600 .85em GDText,system-ui;color:#ffd18c;margin-top:3px}\n#v6-map .v6-tile.lock{opacity:.68}\n#v6-map .v6-sh{margin:6px 0;justify-content:space-between;font-weight:800}\n#v6-map .v6-pick{min-height:37px!important}\nbody #tcClub{width:min(97%,1100px);max-width:98%;max-height:98%;padding:9px 14px;min-height:91%;box-sizing:border-box}\nbody #tcClub nav{overflow:visible;touch-action:manipulation;justify-content:center;margin-top:-45px;margin-left:15%;margin-right:5%;padding:3px 0 13px}\nbody #tcClub button,body #tcClub select{font-size:clamp(11px,1.65vw,16px);padding:5px 9px;min-height:37px}\nbody #tcClub p,body #tcClub small{font-size:clamp(11px,1.48vw,15px);line-height:1.2;margin:6px 0}\nbody #tcClub .line{padding:5px 10px;margin-top:4px}\nbody #tcClub section{gap:8px}\nbody #tcClub article{padding:9px;border-left:3px solid #ff5427}\nbody #tcClub section:has(.photo),body #tcClub section:has(.swatch){grid-template-columns:repeat(4,minmax(0,1fr))}\nbody #tcClub i.photo{float:none;display:block;width:min(20vh,82px);height:min(20vh,82px);margin:0 0 5px}\nbody #tcClub section:has([data-stage]) article{display:grid;grid-template-columns:1fr auto;align-items:center}\nbody #tcClub [data-stage]{grid-column:2;grid-row:1/3}\nbody #tcClub button:disabled{opacity:.5}\nbody #tcClub .run{padding:5px}\nbody #tcClub header{min-height:42px}\nbody #tcClub strong{font-size:clamp(13px,1.7vw,20px)}\n@media(max-height:360px){#gdf-root .gdf-modal:not(#gdf-garage) .gdf-card{padding:5px 9px}#gdf-modes .gdf-mode{min-height:26vh;padding:5px 9px;gap:3px}#v6-settings .v6-set,#v6-settings .v6-sub{min-height:38px}#v6-settings .si{display:none}#v6-settings .v6-set small{display:none}#v6-settings .gdf-btn{min-height:32px}#v6-quests .v6-q{min-height:54px}body #tcClub .line{padding:3px}body #tcClub article{padding:6px}}\n@media(max-width:680px){body #tcClub nav{margin-left:18%;gap:3px}body #tcClub nav button{padding:3px 6px}#gdf-modes .gdf-mode .mt small{font-size:10px}}\n@media(orientation:portrait){html:not(.gd-rot) #tcClub nav{margin:0;flex-wrap:wrap}html:not(.gd-rot) #gdf-modes .gdf-grid,html:not(.gd-rot) #tcClub section{grid-template-columns:1fr 1fr!important}}\n.tc-pit .teamColors{display:flex;gap:4px}.tc-pit .teamColors button{width:clamp(29px,5vw,55px);min-width:0;padding:0;font-weight:900;text-shadow:1px 1px black;border-radius:20px}\n#v7gar .rack #v7gg.off{background:linear-gradient(115deg,#563332,#872116)!important}\n#tcClub .run{margin:0}\n#tcClub .run [data-stage]{grid-area:auto}\n#tcClub .photo{background-size:200% 200%}\n@media(max-width:720px){.tc-pit .teamColors button{width:31px}.tc-pit.riders footer{gap:3px}.tc-pit.riders footer>button{padding:2px 5px;font-size:11px}}\n";document.head.append(s)})();
