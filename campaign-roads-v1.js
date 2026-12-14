@@ -318,7 +318,7 @@ window.tcHelmet=(()=>{
      // Anchor the controls to the lower cradle. Keep both returns beyond the top of the visor.
      box(nose,black,0,-.422,-1.03,.536,.183,.238);
      box(nose,lacquer,0,-.349,-.989,.434,.056,.128);
-     box(nose,carbon,0,-.311,-.975,.198,.148,.16);
+     box(nose,carbon,0,-.357,-1.079,.152,.155,.108);
      for(let s of [-1,1]){
        hose(nose,black,[[s*.753,-.289,-1.033],[s*.667,-.353,-1.014],[s*.453,-.398,-1.012],[s*.155,-.369,-1.021]],.062);
        hose(nose,al,[[s*.753,-.289,-.997],[s*.662,-.349,-.978],[s*.453,-.394,-.974],[s*.155,-.365,-.986]],.033);
