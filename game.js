@@ -1083,7 +1083,7 @@ store.getS = (k, def) => { try { const v = localStorage.getItem(k); return v ===
 const DEFAULT_CLASSIC = 1;
 let CLASSIC = store.get('gravity-ctrl', DEFAULT_CLASSIC) === 1;
 setIdx = Math.min(SETS.length - 1, store.get('gravity-set', 0)); LEVELS = SETS[setIdx].levels;
-const recKey = (kind, i) => LEVELS[i]?.tcExtra?'tc-extra-'+LEVELS[i].tcExtra+'-'+kind+'-'+Number(CLASSIC):`gravity-${kind}-${setIdx}-${CLASSIC ? 'c' : 'e'}-${i}` + (kind==='top' && SETS[setIdx]?.season===4?'-long1':'');   // рекорды отдельно для набора и режима
+const recKey = (kind, i) => LEVELS[i]?.loops?'tc-loop1-'+i+'-'+kind+'-'+Number(CLASSIC):LEVELS[i]?.tcExtra?'tc-extra-'+LEVELS[i].tcExtra+'-'+kind+'-'+Number(CLASSIC):`gravity-${kind}-${setIdx}-${CLASSIC ? 'c' : 'e'}-${i}` + (kind==='top' && SETS[setIdx]?.season===4?'-long1':'');   // рекорды отдельно для набора и режима
 const topTimes = i => String(store.getS(recKey('top', i), '')).split(',').filter(Boolean).map(Number).slice(0, 5);   // v6: топ-5, мс
 const bestTime = i => topTimes(i)[0] || 0;                  // мс, 0 — нет рекорда
 const bestDist = i => store.get(recKey('dist', i), 0);      // м
@@ -5605,8 +5605,8 @@ function tcSurfaceSetup(P,setup){
  const unit=.183*PX_PER_M/GD_S;
  P.regions=level.infinite?[P.dirtTrack,compound(TC_SURFACES.desert),compound(TC_SURFACES.snow),P.dirtTrack]:null;
  P.regionStart=4*unit;P.regionLength=360*unit;
- P.tarmacBegin=plan?.full?-Infinity:plan?plan.A*unit:Infinity;
- P.tarmacEnd=plan?.full?Infinity:plan?(plan.A+plan.N)*unit:-Infinity;
+ P.tarmacBegin=plan?plan.A*unit:Infinity;
+ P.tarmacEnd=plan?(plan.A+plan.N)*unit:-Infinity;
 }
 function tcContactSurface(P,x){
  if(P.regions)return P.regions[Math.max(0,Math.floor((x-P.regionStart)/P.regionLength))%4];
@@ -14071,6 +14071,40 @@ window.GD_RC_VEHICLES = [
   SETS.push({ name: 'Испытания', v7: true, levels: CH.map(c => Object.assign({}, c, { name: (CHN[c.v7vehicle] || c.v7vehicle) + ' · ' + c.name.split('_')[1], v7id: c.name, len: Math.round(c.finish - c.start) })) });
 
 // Append after challenges to keep all pre-existing save keys.
+// Fourth season: distance is measured along the rail, including the full circumference.
+function stuntRoute(def){
+ const p=def.highway,i=p.index,n=[1,1,1,2,2,2,2,3,3,3][i];
+ const loops=[],kickers=[],pts=[[-32,0],[0,0]],start=def.start;
+ const loop=(a,r)=>{const b=a+Math.PI*2*r;loops.push({a,b,r});return b};
+ const jump=(a,w,h)=>{kickers.push({a,w,h});return a+w};
+ const smooth=v=>{const t=Math.max(0,Math.min(1,v));return t*t*(3-2*t)};
+ let x=loop(98+8*(i%3),6.5+.36*i);
+ x=jump(x+41,25+i*.6,5.3+i*.19);
+ const A=Math.ceil(x+173+i*5),N=p.N;
+ let y=jump(A+N+34,29+i*.55,6.8+i*.23);
+ y+=179+i*4;
+ for(let j=1;j<n;j++)y=loop(y+(j===2?22:0),7.6+i*.31+j*.65);
+ if(i>=4)y=jump(y+42,29,6.4+i*.28)+172;
+ const finish=Math.ceil(y+54),len=finish-start;
+ function height(x){
+   for(const k of kickers){
+    const u=x-k.a;
+    if(u<0||u>k.w+151)continue;
+    if(u<=k.w)return k.h*(u/k.w)**2;
+    const d=u-k.w;
+    return k.h*(1-smooth(d/17))-(2.8+i*.17)*smooth(d/34)*(1-smooth((d-76)/54))+1.2*Math.sin(d*.13+i)*smooth((d-112)/16)*(1-smooth((d-133)/18))
+   }
+   if(x>start&&x<75)return 1.17*Math.sin((x-start)*(.08+.006*i))*smooth((x-start)/20)*smooth((75-x)/23);
+   return 0
+ }
+ for(let a=1;a<A;a++)pts.push([a,height(a)]);
+ for(let a=A;a<A+N;a+=8)pts.push([a,0]);
+ for(let a=A+N;a<=finish+65;a++)pts.push([a,height(a)]);
+ for(const key of ['stars','stars140','stars220'])for(const tier of ['gold','silver'])def[key][tier]+=Math.ceil((len-def.len)/(tier==='gold'?20:15));
+ Object.assign(p,{A,loops,kickers,mixed:true});
+ Object.assign(def,{pts,finish,len,checkpoints:[A-18,A+Math.round(N*.5),A+N+8],loops,kickers});
+ return def
+}
 const highways=[
  ['Свободная полоса','ny','meadow',2400,22],
  ['Городской поток','metro','meadow',2650,28],
@@ -14088,6 +14122,7 @@ const highways=[
  return {name,start,finish,len,theme,pts:Array.from({length:Math.ceil((N+24)/8)+1},(_,i)=>[i*8,0]),objects:[],checkpoints:[],stars:times(25),stars140:times(23),stars220:times(26.7),
  highway:{name,label:name,index,season:4,A:0,Y:0,N,env,theme,density,full:true}}
 });
+highways.forEach(stuntRoute);
 CAMPAIGN_MAP.seasons.push({id:4,name:'Сезон 4 «Шоссе»',unlock:{type:'always'},levels:highways.map((h,i)=>({id:'s4_'+(i+1),name:h.name,unlock:i?{type:'finish',level:'s4_'+i}:{type:'always'}}))});
 const highwaySet=SETS.length;SETS.push({season:4,name:'Сезон 4',levels:highways});
 if(store.get('gravity-set',0)===highwaySet&&mode==='menu')setSet(highwaySet);
@@ -15125,7 +15160,7 @@ const gridRace=(()=>{
   if(!jobs[i])jobs[i]=build(i).catch(e=>{console.warn('Arcade',e);jobs[i]=null});
  }
  function init(){
-  def=LEVELS[lvl];road=window.tcRoads?.arcadePlan;pilot=ids.indexOf(DRV_ID);time=0;rank=1;order=null;
+  group.userData.arcRiders=true;def=LEVELS[lvl];road=window.tcRoads?.arcadePlan;pilot=ids.indexOf(DRV_ID);time=0;rank=1;order=null;
   lastStart=startX;deadline=performance.now()+12000;
   for(const f of fleet)if(f){f.shell.visible=false;f.D.dress(gearOn(f.D.id))}
   pack=[0,1,2,3].filter(i=>i!==pilot).map((i,j)=>{
@@ -15198,7 +15233,7 @@ const gridRace=(()=>{
 function advance(b,dt,t,px,pv,end){
   if(b.done)return;
   const {i,x,seed}=b,d=road?x-road.A:-1;
-  const fast=road?.full?1:d>=0&&d<=road.N?clamp(Math.min((d-8)/43,(road.N-d-12)/72),0,1):0;
+  const fast=road?.mixed||d>=0&&d<=road?.N?1:0;
   style(b,t,end,d);const climb=height(x+1.6)-height(x),rough=Math.abs(climb);
   const pace=b.stylePace+[8.76,8.39,9.18,8.55][i]+Math.sin(t*1.18+seed)*1.12+Math.cos(x*.21+seed)*.64;
   const roadPace=b.stylePace*1.7+[25.2,23.8,26.9,25.5][i]+Math.sin(t*.76+seed)*1.9;
@@ -15247,6 +15282,13 @@ function advance(b,dt,t,px,pv,end){
     b.y=Math.max(floor,y)
    }
    shell.position.set(x,b.y,-.64-b.j*.98);shell.rotation.set(0,0,0);
+   if(def.loops)for(const l of def.loops){
+     const a=clamp((x-l.a)/l.r,0,Math.PI*2),c=clamp(px,l.a,l.b);
+     if(Math.abs(px-c)>38)continue;
+     shell.position.x+=c-clamp(x,l.a,l.b)+(l.r-b.y)*Math.sin(a);
+     shell.position.y=l.r-(l.r-b.y)*Math.cos(a);
+     shell.rotation.z=a
+   }
    model.rotation.y=0;model.rotation.z=a*clamp(1-(b.y-floor)*1.4,0,1);
    n.evFront.rotation.z=n.evRear.rotation.z=-x/.289;
    tag.visible=Math.abs(px-x)>.95;tag.position.set(0,1.87,0);tag.scale.set(1.36,.34,1);stunt(b,f,x,false);
@@ -15970,7 +16012,7 @@ window.firstGasMaster = (() => {
         p.scale.set((i%2?-1:1)*w*s,10.66*s,1);
       }
       trees.layers.set(1);
-      trees.visible=true;
+      trees.visible=!(route.loops?.some(l=>cx>l.a-34&&cx<l.b+34));
     }
     return bg;
   }
@@ -15981,13 +16023,13 @@ window.firstGasMaster = (() => {
   }
   window.firstGasLoading = active => {
     if (!active) { failed=false; unavailable.clear(); entering = true; reveal(); return false; }
-    const custom = !SETS[setIdx].season || lvl>=10;
+    const custom = !!LEVELS[lvl]?.loops || !SETS[setIdx].season || lvl>=10;
     const courseIndex = SETS[setIdx].season===4 ? [0,1,10,4,2,11,20,21,22,23][lvl] : custom ? 30 : (setIdx-1)*10+lvl;
     if (current !== courseIndex || (custom && route!==LEVELS[lvl])) {
       release(); reveal(); unavailable.clear();
       current = courseIndex; generated=custom; route=LEVELS[lvl];
       const kind=SETS[setIdx].gdfHidden;
-      biome=kind==='endless'?1:kind==='extra'?route.land:kind==='daily'?({snow:4,night:20,desert:10}[route.theme]||1):[1,10,4,20][lvl%4];
+      biome=route.loops?({night:20,snow:4,desert:10}[route.theme]||1):kind==='endless'?1:kind==='extra'?route.land:kind==='daily'?({snow:4,night:20,desert:10}[route.theme]||1):[1,10,4,20][lvl%4];
       course = courses[custom?biome:current];
       if(custom&&route.theme==="mud")course=courses[17]; failed = false; entering = true;
     }
@@ -16143,7 +16185,7 @@ window.firstGasMaster = (() => {
       const classicWidth = Math.min(26, a <= 1 ? Math.min(8, 15*a) : Math.max(13, 4.82*a));
       const wideWidth = Math.min(26, 15 * a, Math.max(a * 10.8, a < 1 ? 9 : 18)) / zoom;
       const shot=window.tcReel?.shot;
-      const width = 2 / (1 / classicWidth + 1 / wideWidth) * (shot?((shot.angle?.87:.67)-shot.push*.115)/(shot.photo?.z||1):1-(window.tcArrival||0)*.53);
+      const width = (window.tcZoomRail||1)*2 / (1 / classicWidth + 1 / wideWidth) * (shot?((shot.angle?.87:.67)-shot.push*.115)/(shot.photo?.z||1):1-(window.tcArrival||0)*.53);
       const offsetY = width * (.075 / classicWidth + .39 / wideWidth);
       const height = width / a;
       const cx = Math.min(generated?Infinity:42*course.tiles.length-16-width/2,Math.max(width/2-16,camLook.x+camera.position.x-camPos.x+(mode==="menu" && a>1 ? width*.105 : 0)));
@@ -16161,7 +16203,7 @@ window.firstGasMaster = (() => {
         cy - (current === 0 ? Math.min(.02 * height, .08 * cy) : .02 * height), -9);
       hidden = [trackG, skyMesh, skyGroup, photoMesh].filter(o => o && o.visible);
       for (const o of hidden) o.visible = false;
-      if(!shot)hillside(cx,width,ground,finishX/PX_PER_M,generated?biome:current);
+      if(!shot&&!LEVELS[lvl]?.loops)hillside(cx,width,ground,finishX/PX_PER_M,generated?biome:current);
       else {visitors.visible=false;flock();for(const rock of stones)rock.visible=false}
       if(!shot&&!LEVELS[lvl]?.highway)roadside(cx,width,ground,quality,finishX/PX_PER_M,generated?biome:current);
       scene.add(group);
