@@ -83,7 +83,7 @@ window.tcHelmet=(()=>{
   let prev='',id='';
   function draw(speed,args,steer){
    const pilot=window.gdRC.pilot||'A';gloves.color.set({A:0xf279aa,B:0x7546c7,C:0xe24e21,D:0x0088ac}[pilot]);trim.color.set(pilot==='D'?0x63fff1:0xfff4fa);
-   tyre.front.visible=window.gdRC.current()!=='quad';tyre.spin.rotation.x=-(args.spin??bike.x/(PX_PER_M*.3));tyre.front.position.y=-.113+clamp(args.sag||0,0,.075)*.42;tyre.front.rotation.y=steer*.16;
+   tyre.front.visible=window.gdRC.current()!=='quad';tyre.spin.rotation.x=-(args.spin??bike.x/(PX_PER_M*.3));tyre.front.position.y=-.113-(args.touchDeck?.045:0)+clamp(args.sag||0,0,.075)*.42;tyre.front.rotation.y=steer*.16;
    const actual=window.gdRC.current(),wide=actual==='buggy';
    if(actual!==id){id=actual;bars.visible=!wide;wheel.visible=wide}
    const ink=window.tcClub.job(id).spec;
@@ -105,7 +105,8 @@ window.tcHelmet=(()=>{
    const r=args.renderer,{scene,cam,deck,draw}=rig,v=Math.abs(bike.vx/PX_PER_M);
    const aspect=args.camera.aspect;
    cam.aspect=aspect;cam.fov=2*Math.atan(Math.max(.435,.75/aspect))*180/Math.PI;cam.updateProjectionMatrix();
-   draw(v,args,steer);deck.position.set(-steer*.009,-Math.max(.435,.75/aspect)*.704+.018*Math.sin(raceTime*8)*Math.min(.32,v*.026)+air*.08,-1);
+   const touchLift=args.touchDeck?.061:0;deck.scale.x=args.touchDeck?.85:1;
+   draw(v,args,steer);deck.position.set(-steer*.009,touchLift-Math.max(.435,.75/aspect)*.704+.018*Math.sin(raceTime*8)*Math.min(.32,v*.026)+air*.08,-1);
    deck.rotation.set(air*.15,steer*.055,-steer*.063);
    const old=r.autoClear;
    try{r.autoClear=false;r.clearDepth();r.render(scene,cam)}finally{r.autoClear=old}

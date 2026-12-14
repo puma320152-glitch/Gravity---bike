@@ -1190,7 +1190,7 @@ function toggleMusic() { Sound.init(); Sound.music(); }
 const keys = {};
 const held = {};               // удерживаемые экранные кнопки: name -> true
 const ptrBtn = new Map();      // id указателя -> имя экранной кнопки
-let showTouch = (window.matchMedia && matchMedia('(pointer: coarse)').matches) || 'ontouchstart' in window;
+let showTouch = new URLSearchParams(location.search).get('pads')==='1'|| (window.matchMedia && matchMedia('(pointer: coarse)').matches) || 'ontouchstart' in window;
 function readInput() {
   const H_ = n => !!held[n];
   let lean = 0;
@@ -7365,7 +7365,7 @@ const R3 = (function () {
     if (closeup) { camera.position.set(bx + closeup[0], by + closeup[1], closeup[2]); camera.lookAt(bx + (closeup[3] || 0.1), by + 0.3, 0); sun.position.set(bx - 3, by + 8, 7); sun.target.position.set(bx, by, 0); }
     if (window.__rcHook) { try { window.__rcHook({ scene, camera, M, dt, bikeG, bikeParts: __rcBikeParts, riderParts: __rcRiderParts }); } catch (e) { if (!window.__rcHookErr) { window.__rcHookErr = String(e); console.error('v7_rc hook', e); } } }   // v7_rc
     if (LEVELS[lvl] != null && !closeup && window.firstGasMaster &&
-      window.firstGasMaster({ scene, renderer, camera, camLook, trackG, skyMesh, skyGroup, photoMesh, camPos,framePitch:bikeG.rotation.z,spin:wheelSpin*VIS_R/VR3,sag:tcFrame?.compression[1]||0,mat:MAT,spr:SPR,theme:curTheme(),ground:hY,xs:TX,ys:TYY,quality:qualityScale })) return;
+      window.firstGasMaster({ scene, renderer, camera, camLook, trackG, skyMesh, skyGroup, photoMesh, camPos,touchDeck:showTouch,framePitch:bikeG.rotation.z,spin:wheelSpin*VIS_R/VR3,sag:tcFrame?.compression[1]||0,mat:MAT,spr:SPR,theme:curTheme(),ground:hY,xs:TX,ys:TYY,quality:qualityScale })) return;
     renderer.render(scene, camera);
   }
   let closeup = null;
@@ -7777,6 +7777,7 @@ window.__game = {
     ctl.gas = { x: W - mr - gb, y: bottom - gb, w: gb, h: gb }; ctl.brake = { x: W - mr - gb - gap - bs, y: bottom - bs, w: bs, h: bs }; ctl.rev = { x: W - mr - gb - 2 * gap - 2 * bs, y: bottom - bs, w: bs, h: bs };
   }
   function drawControls2() {
+    ctx.save();if(window.tcHelmet?.on())ctx.globalAlpha=.68;
     for (const n of (gdVeh ? ['back', 'fwd', 'brake', 'gas'] : ['back', 'fwd', 'rev', 'brake', 'gas'])) {
       const r = ctl[n], on = !!held[n], cx = r.x + r.w / 2, cy = r.y + r.h / 2, s = on ? 0.94 : 1;
       if (LEVELS[lvl] && LEVELS[lvl].theme === 'night') { ctx.save(); ctx.fillStyle = 'rgba(225,228,240,.30)'; ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.lineWidth = 2.5; rr(r.x - 3, r.y - 3, r.w + 6, r.h + 6, n === 'gas' ? (r.w + 6) / 2 : r.w * 0.33); ctx.fill(); ctx.stroke(); ctx.restore(); }   // v6: контраст ночью
@@ -7793,6 +7794,7 @@ window.__game = {
       }
       ctx.restore();
     }
+    ctx.restore();
   }
   // ---------- модальная карточка (пауза, авария, финиш) ----------
   const TONE = { orange: ['#ffe05a', '#ff8a1c', '#a73a0a'], green: ['#7cf5b0', '#25c978', '#0a6a3a'], red: ['#ff8a8a', '#ff4b5f', '#7a1226'] };
@@ -9279,7 +9281,7 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
     const hOk = safe(() => gdHaptics.isSupported(), false), hOn = safe(() => gdHaptics.isEnabled(), false);
     row('vibrate', 'Вибрация', hOk ? 'приземления, аварии, финиш' : 'не поддерживается этим браузером (iPhone)', '', hOn && hOk, () => { if (hOn) safe(() => gdHaptics.disable()); else { safe(() => gdHaptics.enable()); safe(() => gdHaptics.finish()); } openSettings(); });
     // v8: качество графики и диагностика
-    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · Студия Ворон · 10.13 · AT4</small></div>`);
+    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · Студия Ворон · 10.14 · AT4</small></div>`);
     let vtm = null; const vOn = () => { vtm = setTimeout(() => { vtm = null; const on = !LSg('gdv6:unlockAll', false); LSs('gdv6:unlockAll', on); pop(on ? 'Режим тестера: всё открыто' : 'Режим тестера выключен', on ? '#7dff7d' : '#ffd166'); setTimeout(() => location.reload(), 900); }, 10000); }, vOff = () => { if (vtm) { clearTimeout(vtm); vtm = null; } };
     vr.addEventListener('pointerdown', vOn); ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => vr.addEventListener(ev, vOff)); c.append(vr); }
     { const cur = safe(() => R3.preset, 'auto'), names = [['auto', 'Авто'], ['high', 'Высокое'], ['med', 'Среднее'], ['low', 'Низкое']];
