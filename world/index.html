@@ -104,6 +104,8 @@ em{color:#ff773a}#controls p{margin:0;color:#b6cfdb;font-weight:500;font-size:.9
 #controls #target{color:#ffb079;font-size:1em;font-weight:800}
 @media(max-height:360px){#sheet #controls{gap:1vh}#controls h1{font-size:6vh}#controls p{font-size:3.1vh}#controls .picker select{min-height:34px}#controls .actions button{padding:.65em .25em}}
 @media(max-aspect-ratio:17/10){#map{width:37vw;height:min(84vh,45vw)}#sheet{gap:2.2%}#controls{font-size:min(2.1vw,3.2vh)}}
+.cities{display:flex;gap:.6em}.cities button{font-size:.93em;padding:.55em .1em;flex:1;border-color:#6fd2ff99;color:#bdf6ff}.cities button:nth-child(2){color:#ffbea2;border-color:#ff724c99}.cities button:last-child{color:#ffecad;border-color:#ffda7099}#sheet #controls{gap:1.35vh}
+@media(max-height:360px){#sheet #controls{gap:1vh}#controls h1{display:none}}
 </style></head>
 <body><canvas id="gl"></canvas>
 
@@ -131,10 +133,10 @@ em{color:#ff773a}#controls p{margin:0;color:#b6cfdb;font-weight:500;font-size:.9
 <h1>TILT <em>CREST</em></h1><p><span id="garageLabel">Открытый мир</span> · 40 трасс</p>
 <div class="picker"><button id="prevTrack" aria-label="Предыдущая трасса">‹</button><select id="track" aria-label="Трасса"></select><button id="nextTrack" aria-label="Следующая трасса">›</button></div>
 <div class="picker"><button id="prevPoint" aria-label="Предыдущая точка">‹</button><select id="sector" aria-label="Участок"></select><button id="nextPoint" aria-label="Следующая точка">›</button></div>
-<p id="target" aria-live="polite"></p>
+<div class="cities"><button id="district0">Неон-Сити</button><button id="district1">Зона пепла</button><button id="district2">Высотки</button></div><p id="target" aria-live="polite"></p>
 <div class="actions"><button id="jump" class="hot">К точке</button><button id="ride">Назад в мир</button></div>
-<p>Коснись дороги или выбери участок стрелками. Нажми «К точке», чтобы переместиться.</p>
-<div><a href="map.png" target="_blank">Обзор</a>　<a href="models.html" target="_blank">3D-макеты</a>　<a href="credits.html" target="_blank">Авторы</a>　<a href="../">Главное меню</a></div>
+<p>Выбери улицу или район и нажми «К точке».</p>
+<div><a href="map.png" target="_blank">Обзор</a>　<a href="models.html" target="_blank">3D-макеты</a>　<a href="districts.html" target="_blank">Авторы</a>　<a href="../">Главное меню</a></div>
 </div></div>
 <div id="wait" class="full"><h1>TILT <em>CREST</em></h1><b>ОТКРЫТЫЙ МИР</b><div id="bar"><i></i></div><a hidden id="menu" href="../">В главное меню</a><div id="status">Проверяем кубки…</div></div><div id="portrait">Поверни телефон горизонтально</div>
 <script>
@@ -170,7 +172,7 @@ function tcWorldPass(){
  status.textContent='Собираем 40 дорог…';
  function fail(){back.hidden=false;status.textContent='Не удалось загрузить мир. Проверь соединение и обнови страницу.'}
  window.addEventListener('error',fail,{once:true});
- for(const url of ['three149.js','profiles.js','motor.js','garage52.js','ride53.js?v=1053atlas']){
+ for(const url of ['three149.js','profiles.js','motor.js','garage52.js','ride54.js?v=1054blocks']){
    const file=document.createElement('script');file.async=false;file.src=url;file.onerror=fail;document.body.append(file)
  }
 })();</script></body></html>
