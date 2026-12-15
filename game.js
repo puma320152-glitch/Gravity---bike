@@ -6451,6 +6451,7 @@ function roofDrive(p,x,v,ground,axis,dt,time,reset=false,brake=false){
    d.jump=null
  }
  if(p.collapse)window.tcVert.hazards84(p,t,d,x,v,ground,dt,time,give);
+ else if(p.express)window.tcVert.rival87(p,t,d,x,v,ground,dt,time,give);
  d.last=x;return d
 }
 function gdStep(inp) {                                // вызывается каждый DT игры
@@ -8370,7 +8371,7 @@ const trafficStats=window.tcRoads?.stats;const results=window.tcArcade?.order;if
       if(trafficStats&&!results){chipItems.length=0;for(const [key,label] of (trafficStats.jumps!=null?[['passes','Обгоны'],['jumps','Прыжки'],['boosts','Нитро'],...(trafficStats.escaped?[['escaped','Отрывы']]:[])]:[['passes','Обгоны'],['closeCalls','Рядом'],['hits','Контакты']]))chipItems.push({s:label+' '+trafficStats[key],ic:'zap',col:'#87e6ff'})} const chipW = chipItems.map(it => tw(it.s, 12, false, 700) + 34 * U), chipPw = Math.min(W - dMetrics().pl - dMetrics().pr, 400 * U) - 24 * U, chipRows = [];
       { let cur = [], cw = -6 * U; chipItems.forEach((it, i) => { const w = chipW[i]; if (cur.length && cw + 6 * U + w > chipPw) { chipRows.push(cur); cur = []; cw = -6 * U; } cur.push(i); cw += w + 6 * U; }); if (cur.length) chipRows.push(cur); }
       const bodyH = ((cp ? 156 : 182) + Math.max(0, chipRows.length - 1) * 32) * U;
-      modal(results?('АРКАДА · '+window.tcArcade.rank+' / 4'):'ФИНИШ!', 'green', bodyH, (y, cx, pw) => {
+      modal(!results&&LEVELS[lvl]?.highway?.express?(LEVELS[lvl].highway.drive?.lead>=0?'ТЫ ОБОГНАЛ ЭКСПРЕСС':'ЭКСПРЕСС БЫСТРЕЕ'):results?('АРКАДА · '+window.tcArcade.rank+' / 4'):'ФИНИШ!', 'green', bodyH, (y, cx, pw) => {
         const R = Math.min((cp ? 24 : 30) * U, pw / 8), sy0 = y + (cp ? 28 : 36) * U;
         for (let i = 0; i < 3; i++) { const sc = ease((t0 - 0.12 - i * 0.2) / 0.4), sx = cx + (i - 1) * R * 2.35, sy = sy0 - (i === 1 ? 6 * U : 0);
           ctx.save(); ctx.translate(sx, sy); ctx.scale(Math.max(0.001, sc), Math.max(0.001, sc)); star(0, 0, R * (i === 1 ? 1.2 : 1), i < nStars); ctx.restore(); }
@@ -15521,9 +15522,116 @@ function collapseStage(){
  return {name,start,finish,len,theme,pts,objects:[],checkpoints,stars:times,stars140:times,stars220:times,loops,kickers,
  highway:{collapse:true,vertical:true,roofOnly:true,name,label:name,index:2,season:5,A:finish-1,Y:y,N:0,env:'metro',theme,full:true,loops,kickers,tiles,finish,light:0xff8136}}
 }
-window.tcVert={hazards84,sling84,train84,rot84,split84,band5,bed5,surface5,wall5,path5};
+// Timetabled express. Distances on the railway are independent of the rooftop course.
+function railway87(tiles,finish){
+ const samples=[],dist=[],clock=[],low=-210,high=Math.ceil(finish)+260;
+ const crosses=tiles.filter(t=>t.kind==='platform'||t.kind==='weave'||t.kind==='curve'||t.kind==='finale');
+ const ease=band5;
+ function sample(x){
+   const t=tiles.find(t=>x<(t.next||t.edge))||tiles.at(-1);
+   const [X,Z,a]=path5(t,x);
+   let z=-13,y=bed5(t,x)-.71;
+   // Rails pass beneath the open span and clear the side of the next tower before the deck resumes.
+   let below=0;
+   for(const c of crosses){
+     const f=ease((x-c.edge+2)/(c.next-c.edge+4));
+     z+=26*f*(c===crosses[0]||c===crosses[2]?1:-1);
+     below+=ease((x-c.edge+58)/53)*ease((c.next+58-x)/53)
+   }
+   for(const v of tiles)if(v.next&&v.level!==v.y+v.fall){
+     const dh=v.level-v.y-v.fall;
+     y+=dh*(ease((x-v.edge+52)/(v.next-v.edge+104))-(x>=v.next?1:0))
+   }
+   y-=below*6.8;
+   const under=ease((x-1750)/84)*ease((1934-x)/78);
+   z-=6*Math.sin(Math.PI*under);z+=26*under;y+=16*ease((x-1690)/68)*ease((2002-x)/68);
+   // The service hall runs straight through the block. The express skirts the outside.
+   for(const v of tiles)if(v.hall)z+=Math.sign(z)*26*ease((x-v.start+14)/64)*ease((v.edge-x+6)/65);
+   return [X-z*Math.sin(a),300+y,Z+z*Math.cos(a),a,z]
+ }
+ for(let x=low;x<=high;x++){
+    const i=x-low,v=sample(x),u=samples[i-1];samples.push(v);
+    dist[i]=u?dist[i-1]+Math.hypot(v[0]-u[0],v[1]-u[1],v[2]-u[2]):0;
+    const ref=tiles.find(t=>x<(t.next||t.edge))||tiles.at(-1);
+    const b=ref.turnLength?ease((x-ref.turnStart+30)/32)*ease((ref.turnStart+ref.turnLength+25-x)/32):0;
+    const speed=26.5-b*4.95-(ref.hall?4.2:0)-17*(1-ease(x/138))-10.6*ease((x-3270)/122);
+    clock[i]=u?clock[i-1]+(dist[i]-dist[i-1])/speed:0
+ }
+ const find=(arr,v)=>{let a=0,b=arr.length-1;while(b-a>1){const m=(a+b)>>1;if(arr[m]>v)b=m;else a=m}return low+a+Math.min(1,Math.max(0,(v-arr[a])/(arr[b]-arr[a])))};
+ const mix=(arr,x)=>{const k=Math.max(0,Math.min(arr.length-1.0001,x-low)),i=k|0;return arr[i]+(arr[i+1]-arr[i])*(k-i)};
+ const pos=x=>{
+    const k=Math.max(0,Math.min(samples.length-1.0001,x-low)),i=k|0;
+    return samples[i].map((a,n)=>a+(samples[i+1][n]-a)*(k-i))
+ };
+ const startTime=mix(clock,29);
+ return {pos,at:x=>mix(clock,x)-startTime,front:t=>find(clock,t+startTime),behind:(x,m)=>find(dist,mix(dist,x)-m),time:mix(clock,finish)-startTime}
+}
+function rival87(p,t,d,x,v,ground,dt,time,give){
+ const line=p.express;
+ if(d.departure==null)d.departure=x>12?time-line.at(x)+.42:0;
+ const elapsed=time-d.departure;
+ d.lead=line.at(x)-elapsed;
+ d.nose=line.front(elapsed);
+ d.clock=elapsed;
+ d.detour=false;
+ if(t.hall){
+   const q=x-t.start;
+   if(q>28&&x<t.edge-28){
+     const side=t.kind==='gallery'?1:-1;
+     if(d.insideId!==t.i){d.insideId=t.i;d.inside=d.z*side<1.6}
+     if(ground){
+       if(d.inside&&d.z*side>1.4||!d.inside&&d.z*side<1.8){d.z=side*(d.inside?1.4:1.8);d.yaw=0;d.rub=.16}
+       d.detour=!d.inside
+     }
+   }
+   if(x>=t.edge-28&&d.last<t.edge-28&&d.inside)give('roofgate',35)
+ }
+ if(t.railJump&&x>=t.edge+19&&d.last<t.edge+19&&d.nose>=x-2&&d.nose<x+94)give('roofrisk',55)
+}
+function expressStage(){
+ const tiles=[],checkpoints=[],pts=[[-32,0]],kickers=[],loops=[];
+ let x=0,y=0,X=-525,Z=-515,a=0;
+ function part(kind,n,settings={}){
+   const {turn=0,lead=0,r=45,fall=0,s0=0,m=n,ease=18,w=0,h=0,gap=0,level=0,loop=0,table=0,gate=0}=settings;
+   const i=tiles.length,site={X,Z,angle:turn,heading:a,radius:r,H:y+300,length:gap,dy:level};
+   const edge=x+n,landing=y+fall+level;
+   const t={kind,hall:['gallery','terminal'].includes(kind),railJump:['platform','weave','curve','finale'].includes(kind),vertical:true,site,start:x,i,y,edge,level:landing,next:edge+gap,turnStart:x+lead,turnLength:Math.abs(turn)*r,invR:1/r,fall,m,s0,ease,a:edge-w,h,w,half:6.86,link:!gap,side:1,center:0,to:0,from:0,gate:x+gate,feature:gate?1:6,skyJump:level>0};
+   if(loop)t.loop={a:x+loop,radius:6.75,length:TAU5*6.75};
+   if(table)t.table={x:x+table,h:1.35};
+   if(i)tiles[i-1].after=site;
+   if(i&&kind!=='station'&&kind!=='finale')checkpoints.push(x+2);
+   for(let j=0;j<n*4;j++)pts.push([x+j*.25,surface5(t,x+j*.25)]);
+   if(gap)pts.push([edge,surface5(t,edge)]);
+   tiles.push(t);kickers.push(t);
+   [X,Z,a]=path5(t,t.next);x=t.next;y=landing
+ }
+ part('platform',165,{w:12,h:2.46,gap:42,level:-3});
+ part('flyby',230,{lead:72,r:72,turn:1.21});
+ part('gallery',156,{w:10,h:1.82,gap:23,level:2});
+ part('orchard',172,{table:72,w:9,h:1.48,gap:17,level:-2});
+ part('weave',207,{lead:67,r:69,turn:-.91,w:13,h:2.72,gap:46,level:-8});
+ part('bypass',265,{lead:85,r:83,turn:.98,w:11,h:2.16,gap:25,level:3});
+ part('terminal',187,{w:9,h:1.31,gap:21,level:-4});
+ part('ribbon',186,{lead:67,r:66,turn:.94});
+ part('overpass',212,{s0:20,m:118,fall:-13,w:14,h:2.92,gap:42,level:2});
+ part('market',172,{w:10,h:1.62,gap:22,level:2});
+ part('hotel',250,{lead:76,r:72,turn:1.38,w:12,h:2.26,gap:27,level:-4});
+ part('garden',224,{table:68,w:11,h:2.16,gap:28,level:2});
+ part('curve',249,{lead:74,r:75,turn:.97,w:13,h:2.67,gap:48,level:-7});
+ part('lastmile',177,{table:82});
+ part('finale',153,{w:15,h:3.23,gap:49,level:2});
+ part('station',85);
+ const end=tiles.at(-1);end.last=true;end.next=null;kickers.pop();
+ pts.push([x,y],[x+70,y]);
+ const start=3,finish=x-18,len=finish-start,name='Гонка с экспрессом',theme='meadow';
+ const times={gold:Math.ceil(len/21)+7,silver:Math.ceil(len/16)+10};
+ return {name,start,finish,len,theme,pts,objects:[],checkpoints,stars:times,stars140:times,stars220:times,loops,kickers,
+ highway:{express:railway87(tiles,finish),vertical:true,roofOnly:true,name,label:name,index:3,season:5,A:finish-1,Y:y,N:0,env:'metro',theme,full:true,loops,kickers,tiles,finish,light:0xff8136}}
+}
+window.tcVert={rival87,hazards84,sling84,train84,rot84,split84,band5,bed5,surface5,wall5,path5};
 roofs[1]=verticalStage();
 roofs[2]=collapseStage();
+roofs[3]=expressStage();
 
 CAMPAIGN_MAP.seasons.push({id:5,name:'Сезон 5 «Крыши»',unlock:{type:'always'},levels:roofs.map((h,i)=>({id:'s5_'+(i+1),name:h.name,unlock:i?{type:'finish',level:'s5_'+i}:{type:'always'}}))});
 const rooftopSet=SETS.length;SETS.push({season:5,name:'Сезон 5',levels:roofs});
