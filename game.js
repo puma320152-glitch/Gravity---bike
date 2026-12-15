@@ -964,11 +964,17 @@ window.__GD_SFX7={"meta":{"bike_brake_squeal":{"gain":0.5,"loop":false,"loopEnd"
     },
 
     /** Короткий победный джингл (финиш). */
-    finish: function () {
+    finish: function (liveSet) {
       try {
         if (!ready()) return;
         var t = now() + 0.01;
         var dest = buses.sfx;
+        if(liveSet){
+          // Short palm-muted power chords, routed through the normal SFX bus.
+          [40,40,43,40,45,47,52].forEach((key,i)=>{
+            for(const k of [0,7,12])note(dest,t+i*.123,midiHz(key+k),i===6?.78:.105,{type:'sawtooth',gain:k?.055:.092,attack:.003,release:i===6?.28:.04,lowpass:1650,decay:.061,sustain:.44})
+          });return
+        }
         var seq = [72, 76, 79, 84];          // C5 E5 G5 C6
         for (var i = 0; i < seq.length; i++) {
           var dur = i === seq.length - 1 ? 0.45 : 0.11;
@@ -1375,6 +1381,7 @@ function loadLevel(i) {
   window.tcRaceSerial=(window.tcRaceSerial||0)+1;
   lvl = Math.max(0, Math.min(LEVELS.length - 1, i));
   const def = LEVELS[lvl];
+  if(def.highway?.show)window.tcVert?.startShow(def.highway);
   if(def.infinite&&def.drove){def.resetRoad();def.drove=false}
   startX = def.pts ? def.start * PX_PER_M : 150;
   TV = buildTrack(def); tIdx = 0;
@@ -5559,7 +5566,7 @@ let gdWorld = GDObjects.createWorld(), gdLevelKey = null, gdLevelCbs = [], gdLea
 
     // Height of a wheel centre above the solid polyline, including rounded crests.
     function floorAt(x,r) {
-      const a=track.segs;let lo=0,hi=a.length-1,y=track.deckPlan?-200:-Infinity;
+      const a=track.segs;let lo=0,hi=a.length-1,y=track.deckPlan?(track.deckPlan.show===5?-520:-200):-Infinity;
       while(lo<hi){const m=(lo+hi)>>1;if(a[m].x1<x-r)lo=m+1;else hi=m}
       for(let i=lo;i<a.length && a[i].x0<=x+r;i++){
         const s=a[i],u=Math.max(s.x0,Math.min(s.x1,x+r*s.dy)),dx=x-u;
@@ -6451,6 +6458,7 @@ function roofDrive(p,x,v,ground,axis,dt,time,reset=false,brake=false){
    d.jump=null
  }
  if(p.collapse)window.tcVert.hazards84(p,t,d,x,v,ground,dt,time,give);
+ else if(p.show)window.tcVert.roofEvent(p,t,d,x,v,ground,dt,time,give);
  else if(p.express)window.tcVert.rival87(p,t,d,x,v,ground,dt,time,give);
  d.last=x;return d
 }
@@ -6475,7 +6483,7 @@ function gdStep(inp) {                                // вызывается к
     if(d.award)window.gdFeatures?.emitTrick({type:d.award,value:d.value||({roofpair:14,roofloop:20,roofpad:6,roofchain:11})[d.award],mult:1});
     if(d.bonus)window.gdFeatures?.emitTrick({type:'roofrisk',value:d.bonus,mult:1});
     if(d.prize)window.gdFeatures?.emitTrick({type:'roofgate',value:d.prize,mult:1});
-    if(d.penalty>.68-DT)window.gdFeatures?.popup('Потеря скорости');
+    if(!roofPlan.show&&d.penalty>.68-DT)window.gdFeatures?.popup('Потеря скорости');
     if(grounded)d.airLock=axis;
     if(!axis)d.airLock=0;
     wantLean=grounded||!(d.free>.05)?0:axis;
@@ -6530,6 +6538,7 @@ function restoreCheckpoint(opts) {
   if (mode !== 'play' && mode !== 'crash') return false;
   gdEnsure();
   if(LEVELS[lvl]?.highway?.roofOnly)LEVELS[lvl].highway.drive=null;
+  if(LEVELS[lvl]?.highway?.event)LEVELS[lvl].highway.event.clean=false;
   gdWorld.restore(c.objs);                            // мосты/брёвна/качели — как на момент сохранения
   if (opts && opts.exact) gdSim.restoreExact(c.snap); else gdSim.restoreAtRest(c.snap, c.x / GD_S, c.explicit ? Infinity : undefined);
   gdLeanAcc = 0;
@@ -6759,7 +6768,8 @@ function finish() {
   newBest = !b || ms < b;
   newRank = addTime(lvl, ms);
   store.set(recKey('dist', lvl), Math.max(bestDist(lvl), LEVELS[lvl].len));
-  Sound.finish();
+  const plan=LEVELS[lvl]?.highway;if(plan?.show)window.tcVert.closeShow(plan,raceTime);
+  Sound.finish(plan?.show===10);
 }
 
 // ===================== Камера =====================
@@ -7958,7 +7968,7 @@ window.tcReel=(()=>{
      if(last&&(Math.abs(last.x-bike.x)>370||last.fall&&mode==='play'||raceTime<last.time-.03)){clear();last=null}
      if(!last||clock-last.t>=.032||mode==='crash'&&crashAt===null){
        const fall=mode==='crash',road=window.tcRoads?.snapshot?.(),s={t:clock,time:raceTime,...bike,fall,fallAge:crashTimer,road,spin:wheelSpin,lean:leanVis,
-         fmx:window.tcFMX.pose,pose:gdPose,frame:tcFrame,vehicle:gdVeh?getPose():null,pack:window.tcArcade?.snapshot?.(),
+         roof:LEVELS[lvl]?.highway?.show?((d)=>d&&({z:d.z,yaw:d.yaw,fork:d.fork,bank:d.bank}))(LEVELS[lvl].highway.drive):null,fmx:window.tcFMX.pose,pose:gdPose,frame:tcFrame,vehicle:gdVeh?getPose():null,pack:window.tcArcade?.snapshot?.(),
          pts:fall&&rag?Object.fromEntries(Object.entries(rag.pts).map(([k,v])=>[k,{x:v.x,y:v.y}])):null};
        ring.push(s);while(ring.length>150||ring[0].t<clock-4.3)ring.shift();
        for(const b of best)if(clock<=b.end&&b.seq.at(-1).t<s.t)b.seq.push(s);
@@ -7974,6 +7984,11 @@ window.tcReel=(()=>{
              if(duration>.27)keep('air',duration+rot*.36,clock-Math.min(.73,duration*.45),rot>5.35?'Сальто':duration>.8?'Большой прыжок':'В полёте');
              air=null
            }
+         }
+         const take=LEVELS[lvl]?.highway?.event?.take;
+         if(take&&!take.saved&&mode==='play'){
+           take.saved=true;
+           keep('take'+(take.fire?'fire':take.flip?'flip':'pose'),take.id+1,clock-.82,take.fire?'Огненное кольцо':take.flip?'Сальто в кадре':'Дубль '+(take.id+1))
          }
          const stats=window.tcRoads?.stats;
          if(stats&&stats.score>lastStats)keep('pass',stats.score-lastStats+Math.abs(s.vx)/5000,clock,s.road?.[8]>0?'Прыжок с автовоза':'Обгон');
@@ -8035,6 +8050,10 @@ window.tcReel=(()=>{
    if(serial!==window.tcRaceSerial||!['finish','crash'].includes(mode))return;
    queue=best.filter(b=>b.kind!=='speed'||!best.some(c=>c.kind!=='speed'&&Math.abs(c.mark-b.mark)<2.3))
       .sort((a,b)=>a.mark-b.mark);
+   if(mode==='finish'&&LEVELS[lvl]?.highway?.show===10){
+      const selected=queue.filter(c=>c.kind.startsWith('take'));
+      queue=queue.filter(c=>c.kind.startsWith('take')||c.kind==='air'&&!selected.some(v=>Math.abs(v.mark-c.mark)<2.4))
+   }
    if(mode==='crash')queue=queue.filter(b=>b.kind==='crash').slice(-1);
    if(!queue.length)queue=best.slice(-1);
    angle=0;part=0;next();if(!clip)return;
@@ -8062,6 +8081,7 @@ window.tcReel=(()=>{
      gdPose=a.pose&&b.pose?a.pose.map((p,i)=>point(p,b.pose[i])):a.pose;
      tcFrame=a.frame&&b.frame?{...a.frame,angle:blend(a.frame.angle,b.frame.angle),compression:a.frame.compression.map((v,i)=>f(v,b.frame.compression[i]))}:a.frame;
      rag=a.pts?{pts:Object.fromEntries(Object.entries(a.pts).map(([k,p])=>[k,b.pts?.[k]?point(p,b.pts[k]):p]))}:null;
+     if(a.roof&&b.roof)shot.roof=Object.fromEntries(Object.keys(a.roof).map(k=>[k,f(a.roof[k],b.roof[k])]));
      if(a.road&&b.road)shot.road=a.road.map((v,i)=>f(v,b.road[i]));
      api.waiting=false;R3.replayRender();
      if(api.waiting){wait+=dt;if(wait>5)at=end+.1}
@@ -8371,7 +8391,9 @@ const trafficStats=window.tcRoads?.stats;const results=window.tcArcade?.order;if
       if(trafficStats&&!results){chipItems.length=0;for(const [key,label] of (trafficStats.jumps!=null?[['passes','Обгоны'],['jumps','Прыжки'],['boosts','Нитро'],...(trafficStats.escaped?[['escaped','Отрывы']]:[])]:[['passes','Обгоны'],['closeCalls','Рядом'],['hits','Контакты']]))chipItems.push({s:label+' '+trafficStats[key],ic:'zap',col:'#87e6ff'})} const chipW = chipItems.map(it => tw(it.s, 12, false, 700) + 34 * U), chipPw = Math.min(W - dMetrics().pl - dMetrics().pr, 400 * U) - 24 * U, chipRows = [];
       { let cur = [], cw = -6 * U; chipItems.forEach((it, i) => { const w = chipW[i]; if (cur.length && cw + 6 * U + w > chipPw) { chipRows.push(cur); cur = []; cw = -6 * U; } cur.push(i); cw += w + 6 * U; }); if (cur.length) chipRows.push(cur); }
       const bodyH = ((cp ? 156 : 182) + Math.max(0, chipRows.length - 1) * 32) * U;
-      modal(!results&&LEVELS[lvl]?.highway?.express?(LEVELS[lvl].highway.drive?.lead>=0?'ТЫ ОБОГНАЛ ЭКСПРЕСС':'ЭКСПРЕСС БЫСТРЕЕ'):results?('АРКАДА · '+window.tcArcade.rank+' / 4'):'ФИНИШ!', 'green', bodyH, (y, cx, pw) => {
+      const show=LEVELS[lvl]?.highway,rec=show?.event;
+      const title=!results&&rec&&({5:'В СТВОРЕ  '+rec.count+' / '+show.jumps,6:'СЕРИЯ  ×'+rec.count,7:rec.count?'ОТРЫВ  ·  ЗАСЕЧЕК '+rec.count:'УШЛИ БЕЗ СЛЕДА',8:rec.record?'НОВАЯ ТЕНЬ!':rec.echo&&raceTime<rec.echo.t?'ОТРЫВ ОТ ТЕНИ':'ФИНИШ!',9:'В ЦЕНТРЕ  '+rec.count+' / '+show.jumps,10:'СНЯТО  '+rec.shots+' / '+show.jumps})[show.show];
+      modal(title||(!results&&LEVELS[lvl]?.highway?.express?(LEVELS[lvl].highway.drive?.lead>=0?'ТЫ ОБОГНАЛ ЭКСПРЕСС':'ЭКСПРЕСС БЫСТРЕЕ'):results?('АРКАДА · '+window.tcArcade.rank+' / 4'):'ФИНИШ!'), 'green', bodyH, (y, cx, pw) => {
         const R = Math.min((cp ? 24 : 30) * U, pw / 8), sy0 = y + (cp ? 28 : 36) * U;
         for (let i = 0; i < 3; i++) { const sc = ease((t0 - 0.12 - i * 0.2) / 0.4), sx = cx + (i - 1) * R * 2.35, sy = sy0 - (i === 1 ? 6 * U : 0);
           ctx.save(); ctx.translate(sx, sy); ctx.scale(Math.max(0.001, sc), Math.max(0.001, sc)); star(0, 0, R * (i === 1 ? 1.2 : 1), i < nStars); ctx.restore(); }
@@ -9085,12 +9107,12 @@ html.gd-pt .gdf-crashbar{top:calc(112px + var(--sat,0px))}
   function hideCrashBar() { crashBar.style.display = 'none'; }
 
   // ======================= 4. ТРЮКИ =======================
-  const TRICK_NAMES = { vsplit:'Шпагат',grabflip:'Захват-флип',pike:'Пика',freeflight:'Свободный полёт',doublegrab:'Двойной захват',sidegrab:'Боковой захват',hookflip:'Крюк-флип',cancan:'Кан-кан',starfish:'Звезда',nacnac:'Нэк-нэк',heelclick:'Хилкликер',cordova:'Кордова',onefly:'Супермен одной рукой',roofdrop:'Свободное падение',roofwall:'Проезд по стене',roofglass:'Сквозь стекло',roofpad:'В цель',roofloop:'Мёртвая петля',roofchain:'Трое ворот подряд',roofpair:'Двойной прыжок',roofrisk:'Золотой маршрут',roofgate:'Точная линия',rocksolid:"Рок-солид",scissor:"Ножницы",hart:"Харт-атак",cliff:"Клиффхэнгер",shaolin:"Шаолинь",indian:"Индиан-эйр", nohands:'Без рук', nofeet:'Без ног', superman:'Супермен', backflip: 'Сальто назад', frontflip: 'Сальто вперёд', flip: 'Сальто', air: 'Полёт', bigair: 'Полёт', wheelie: 'Вилли', stoppie: 'Стоппи', landing: 'Чистое приземление', combo: 'Комбо' };
+  const TRICK_NAMES = { ice90:'В створ',bowl90:'Смена борта',escape90:'Уход от погони',echo90:'Впереди тени',wind90:'Против ветра',film90:'Снято!', vsplit:'Шпагат',grabflip:'Захват-флип',pike:'Пика',freeflight:'Свободный полёт',doublegrab:'Двойной захват',sidegrab:'Боковой захват',hookflip:'Крюк-флип',cancan:'Кан-кан',starfish:'Звезда',nacnac:'Нэк-нэк',heelclick:'Хилкликер',cordova:'Кордова',onefly:'Супермен одной рукой',roofdrop:'Свободное падение',roofwall:'Проезд по стене',roofglass:'Сквозь стекло',roofpad:'В цель',roofloop:'Мёртвая петля',roofchain:'Трое ворот подряд',roofpair:'Двойной прыжок',roofrisk:'Золотой маршрут',roofgate:'Точная линия',rocksolid:"Рок-солид",scissor:"Ножницы",hart:"Харт-атак",cliff:"Клиффхэнгер",shaolin:"Шаолинь",indian:"Индиан-эйр", nohands:'Без рук', nofeet:'Без ног', superman:'Супермен', backflip: 'Сальто назад', frontflip: 'Сальто вперёд', flip: 'Сальто', air: 'Полёт', bigair: 'Полёт', wheelie: 'Вилли', stoppie: 'Стоппи', landing: 'Чистое приземление', combo: 'Комбо' };
   // Семантика комбо (согласовано с детектором gd.js): цепочку продлевают только отдельные трюки —
   // backflip / frontflip / wheelie / stoppie / bigair (и air встроенного детектора). Вилли/стоппи детектор объявляет ОДИН раз,
   // когда они закончились. 'landing' очки даёт, но цепочку не продлевает. Служебное событие 'combo' — не трюк: игнорируется.
   const CHAIN_TYPES = new Set(['nohands','nofeet','superman','rocksolid','scissor','hart','cliff','shaolin','indian','cancan','starfish','nacnac','heelclick','cordova','onefly','vsplit','grabflip','pike','freeflight','doublegrab','sidegrab','hookflip','backflip', 'frontflip', 'flip', 'air', 'bigair', 'wheelie', 'stoppie']);
-  const SCORED_TYPES = new Set([...CHAIN_TYPES,'roofwall','roofglass','roofdrop', 'landing','roofgate','roofrisk','roofpad','roofpair','roofloop','roofchain']);
+  const SCORED_TYPES = new Set([...CHAIN_TYPES,'ice90','bowl90','escape90','echo90','wind90','film90','roofwall','roofglass','roofdrop', 'landing','roofgate','roofrisk','roofpad','roofpair','roofloop','roofchain']);
   let tricksSrc = null, stub = null;
   function trickLabel(ev, pts) {
     const name = TRICK_NAMES[ev.type] || ev.type, v = +ev.value || 0;
@@ -15363,6 +15385,7 @@ function slope5(dx,n,e){
  return (v<f?v*v/(2*f):v>n-f?n-f-(n-v)**2/(2*f):v-f*.5)/(n-f)
 }
 function bed5(t,x){
+ if(t.kind==="bowl")return t.y-6*Math.sin(Math.PI*band5((x-t.start-14)/(t.a-t.start-20)))**2;
  return t.y+t.fall*slope5(x-t.start-t.s0,t.m,t.ease)
 }
 function surface5(t,x){
@@ -15375,6 +15398,7 @@ function surface5(t,x){
  return bed
 }
 function wall5(t,x,z){
+ if(t.kind==="bowl"){const b=band5((x-t.start-12)/27)*band5((t.a-x)/30),r=Math.max(0,Math.abs(z)-2);return [b*r*r*.096,Math.sign(z)*Math.atan(b*r*.192)]}
  const k=t.kind==='wall'?band5((x-t.start-20)/37)*band5((t.a-10-x)/40):0;
  const r=Math.max(0,z-1.6);
  return [k*r*r*.145,Math.atan(k*r*.29)]
@@ -15628,10 +15652,183 @@ function expressStage(){
  return {name,start,finish,len,theme,pts,objects:[],checkpoints,stars:times,stars140:times,stars220:times,loops,kickers,
  highway:{express:railway87(tiles,finish),vertical:true,roofOnly:true,name,label:name,index:3,season:5,A:finish-1,Y:y,N:0,env:'metro',theme,full:true,loops,kickers,tiles,finish,light:0xff8136}}
 }
-window.tcVert={rival87,hazards84,sling84,train84,rot84,split84,band5,bed5,surface5,wall5,path5};
+
+// Each plan is authored in metres along the riding line.
+// roof length, clear span, lip height, landing delta, quarter turns, descent,
+// roof feature, straight lead, bend radius, take-off run.
+function skylineStage(n){
+ const [name,theme,base,light,rows]=({
+ 5:['Лавина','snow',541,0xff5435,[
+ [194,38,1.72,-14,0,-24,'chalet'],[216,0,0,0,.78,-18,'flags'],[159,46,2.16,-17,0,-19,'double'],
+ [252,26,1.43,-7,-.77,-22,'flags'],[165,31,1.56,-9,0,-12,'lift'],[245,0,0,0,1,-24,'hotel'],
+ [179,48,2.1,-20,0,-18,'double'],[232,24,1.45,-7,.71,-16,'flags'],[138,18,1.27,-6,0,-9,'lift'],
+ [258,0,0,0,-.64,-17,'hotel'],[207,39,1.97,-12,0,-17,'flags'],[231,0,0,0,1,-14,'lift'],
+ [176,51,2.33,-20,0,-18,'double'],[225,28,1.55,-8,.65,-9,'flags'],[173,29,1.56,-9,0,-8,'chalet'],[135]
+ ]],
+ 6:['Чаша','desert',252,0xffba25,[
+ [176,29,2.25,0,0,0,'bowl'],[157,28,2.13,1,0,0,'bowl'],[167,35,2.38,-3,0,0,'bowl'],
+ [365,0,0,0,2,0,'stands',61,78],[172,33,2.35,0,0,0,'bowl'],[216,0,0,0,0,0,'loop'],
+ [175,31,2.21,-2,0,0,'bowl'],[240,0,0,0,-1,0,'stands'],[154,25,2.06,0,0,0,'bowl'],
+ [233,0,0,0,-1,0,'stands'],[167,27,2.07,1,0,0,'bowl'],[178,32,2.4,-1,0,0,'bowl'],
+ [185,36,2.62,2,0,0,'bowl'],[365,0,0,0,1.87,0,'stands',61,78],[196,0,0,0,0,0,'loop'],
+ [190,44,2.93,-4,0,0,'bowl'],[128]
+ ]],
+ 7:['Вне закона','night',294,0xff4068,[
+ [186,32,2.04,-3,0,0,'sweep'],[237,0,0,0,-1,0,'solar'],[188,34,2.12,-4,0,0,'sweep'],
+ [227,21,1.58,0,.85,0,'solar'],[162,26,1.99,1,0,0,'sign'],[262,32,1.96,-4,1,-9,'sweep'],
+ [195,0,0,0,0,0,'solar'],[173,34,2.17,-2,0,0,'sweep'],[239,0,0,0,.72,0,'solar'],
+ [216,0,0,0,0,0,'loop'],[241,25,1.75,-1,-.74,0,'sweep'],[177,24,1.79,2,0,0,'sign'],
+ [231,0,0,0,1,0,'solar'],[179,27,1.78,-3,0,0,'sweep'],[254,33,2.09,-4,1,0,'solar'],
+ [175,45,2.86,-5,0,0,'sweep'],[129]
+ ]],
+ 8:['Двойник','night',274,0x49fff6,[
+ [182,33,2.2,-3],[235,0,0,0,.94,-13],[176,36,2.26,-4],[243,23,1.68,0,-.92,9],
+ [179,27,1.86,1,0,0,'table'],[254,0,0,0,1,-12],[169,38,2.44,-3],
+ [252,28,1.82,-2,1,9],[144,24,1.65,0],[164,27,1.85,-2],[243,0,0,0,-.84,-11],
+ [185,36,2.3,-4],[232,0,0,0,.8,8],[172,29,2.08,2,0,0,'table'],[240,24,1.65,-3,1,0],
+ [190,44,2.84,-6],[140]
+ ]],
+ 9:['Ветер в лицо','meadow',239,0x0af6d9,[
+ [188,34,2.1,-3],[172,24,1.65,-1],[248,0,0,0,-1,-11,'dock'],[196,41,2.55,-5],
+ [242,0,0,0,1,0,'dock'],[174,29,1.93,-3],[165,32,2.21,1],[245,0,0,0,1,-12,'dock'],
+ [196,44,2.8,-4],[258,25,1.68,-2,.78,0],[180,33,2.19,1],[245,0,0,0,-.72,-10,'dock'],
+ [193,41,2.63,-5],[149,24,1.74,0],[251,0,0,0,1,0,'dock'],[178,36,2.35,0],
+ [209,48,3,-6],[147]
+ ]],
+ 10:['Один дубль','night',327,0xff4378,[
+ [184,34,2.23,-4],[173,39,2.48,-4],[254,0,0,0,1,-11,'led'],[180,42,2.68,-5],
+ [211,0,0,0,0,0,'loop'],[249,28,2.02,1,-1,0,'led'],[186,39,2.52,-3,0,0,'sign'],
+ [253,0,0,0,1,-9,'led'],[168,30,2,-4],[174,33,2.2,0],[246,0,0,0,1,0,'led'],
+ [198,45,2.84,-5],[202,0,0,0,0,0,'loop'],[215,0,0,0,0,0,'loop'],[249,25,1.7,-2,-.8,0,'led'],
+ [187,36,2.42,-1],[261,0,0,0,.85,0,'led'],[204,48,3.13,-5,0,0,'fire'],[159,0,0,0,0,0,'gig']
+ ]]
+ })[n];
+ const tiles=[],checkpoints=[],pts=[[-32,0]],kickers=[],loops=[];
+ let x=0,y=0,X=0,Z=0,a=0,k=0;
+ rows.forEach(([length,gap=0,h=0,level=0,arc=0,fall=0,kind='roof',lead=58,r=69,w=h>2.75?14:h>2.24?12:h>1.75?11:10],i)=>{
+   const edge=x+length,turn=arc*Math.PI*.5,landing=y+fall+level;
+   const site={X,Z,angle:turn,heading:a,radius:r,H:y+base,length:gap,dy:level};
+   const t={kind,show:n,vertical:true,site,start:x,i,y,edge,level:landing,next:edge+gap,turnStart:x+lead,turnLength:Math.abs(turn)*r,invR:1/r,fall,m:length-44,s0:19,ease:23,a:edge-(gap?w:0),h,w,half:7.15,link:!gap,side:k%2?-1:1,center:0,to:0,from:0,gate:x+86,feature:kind==='sign'?1:6,skyJump:level>0,jumpNo:k};
+   if(gap)k++;
+   if(kind==='loop')t.loop={a:x+74,radius:7.45,length:TAU5*7.45};
+   if(kind==='table')t.table={x:x+65,h:1.17};
+   if(i){tiles[i-1].after=site;if(i<rows.length-1)checkpoints.push(x+2)}
+   for(let j=0;j<length*4;j++)pts.push([x+j*.25,surface5(t,x+j*.25)]);
+   if(gap)pts.push([edge,surface5(t,edge)]);
+   tiles.push(t);kickers.push(t);
+   [X,Z,a]=path5(t,t.next);x=t.next;y=landing
+ });
+ for(const key of ['X','Z']){
+   const vs=tiles.map(t=>t.site[key]),mid=(Math.min(...vs)+Math.max(...vs))*.5;
+   for(const t of tiles)t.site[key]-=mid
+ }
+ const end=tiles.at(-1);end.last=true;end.next=null;kickers.pop();
+ pts.push([x,y],[x+70,y]);
+ const start=3,finish=x-18,len=finish-start;
+ const times={gold:Math.ceil(len/21)+7,silver:Math.ceil(len/16)+10};
+ return {name,start,finish,len,theme,pts,objects:[],checkpoints,stars:times,stars140:times,stars220:times,loops,kickers,
+ highway:{show:n,base,jumps:k,vertical:true,roofOnly:true,name,label:name,index:n-1,season:5,A:finish-1,Y:y,N:0,env:'metro',theme,full:true,loops,kickers,tiles,finish,light}}
+}
+
+// The same functions drive road signs, 3D props, replay and actual scoring.
+const echoKey='tc:roofs:echo:v1';
+function startShow(p){
+ const state=p.event={count:0,exposure:0,prev:0,chain:0,steps:[],clean:true,shots:0,seen:new Set()};
+ if(p.show===8)try{
+   const o=JSON.parse(localStorage.getItem(echoKey));
+   if(o?.len===p.finish&&o.t>0&&o.samples?.length>10&&o.samples.length<7200&&o.samples.every((a,i)=>Array.isArray(a)&&a.length===5&&a.every(Number.isFinite)&&(!i||a[0]>o.samples[i-1][0])))state.echo=o
+ }catch{}
+ return state
+}
+function closeShow(p,time){
+ const e=p.event;if(!e||p.show!==8||!e.clean||e.steps.length<10||e.echo&&time>=e.echo.t)return;
+ try{localStorage.setItem(echoKey,JSON.stringify({t:time,len:p.finish,samples:e.steps}));e.record=true}catch{}
+}
+function ghostPoint(p,time){
+ const r=p.event?.echo?.samples;
+ if(!r)return [Math.min(p.finish,27+22.6*time*time/(time+1.68)),0,null,0];
+ let lo=0,hi=r.length-1;
+ while(hi-lo>1){const i=(lo+hi)>>1;if(r[i][0]<time*100)lo=i;else hi=i}
+ const a=r[lo],b=r[hi],u=Math.max(0,Math.min(1,(time*100-a[0])/(b[0]-a[0])));
+ return [1,2,3,4].map(i=>(a[i]+(b[i]-a[i])*u)/100)
+}
+function twinOffset(t,x){
+ const f=t.link?0:band5((x-t.edge)/t.site.length),k=t.side*(1-2*f);
+ return [k*16,3+5*Math.sin((x-t.start)/(t.edge-t.start)*Math.PI)**2+f*(1-f)*10]
+}
+function sweepZone(t,x,time){
+ const side=t.side;
+ const hidden=t.kind==='solar'&&x>t.start+18&&x<t.edge-22;
+ return {beam:6*Math.sin(time*1.46+.86*t.i),side,hidden}
+}
+function crosswind(t){return t.link?0:t.side*[2.4,3.7,4.5,3.1,3.9,5.2,2.6][t.jumpNo%7]}
+function roofEvent(p,t,d,x,v,ground,dt,time,give){
+ const n=p.show,e=p.event||startShow(p),fmx=window.tcFMX?.pose;
+ 
+ if(n===7){
+   const z=sweepZone(t,x,time),shield=z.hidden&&d.z*z.side>1.15;
+   const lit=!shield&&Math.abs(d.z-z.beam)<2.65;
+   d.cover=shield;d.lit=lit;
+   e.exposure=Math.max(0,Math.min(1,e.exposure+dt*(shield?-.7:lit?.38:-.12)));
+   if(shield)d.lastShelter=t.i;
+   if(e.exposure>=1){e.exposure=.28;d.penalty=1.4;e.count++;d.caught=time}
+   if(t.kind==='solar'&&x>=t.edge-22&&d.last<t.edge-22&&d.lastShelter===t.i)give('escape90',38)
+ }
+ if(n===8){
+   const last=e.steps.at(-1);
+   if(e.clean&&e.steps.length<7199&&(!last||time*100>=last[0]+9.5)){
+     const y=Number.isFinite(d.bodyY)?d.bodyY:surface5(t,x)+.85;
+     e.steps.push([Math.round(time*100),Math.round(x*100),Math.round(d.z*100),Math.round(y*100),Math.round((d.bank||0)*100)])
+   }
+   if(x>=t.start+45&&d.last<t.start+45&&x>ghostPoint(p,time)[0]){give('echo90',18);e.count++}
+ }
+ if(n===9){
+   const gust=crosswind(t);
+   if(ground){d.push=0;d.wind=gust}
+   else if(!t.link&&x>t.edge-1||d.push){
+     d.push=((d.push||0)+(d.wind||0)*dt)*Math.exp(-dt*1.16);
+     d.z+=d.push*dt
+   }
+ }
+ if(n===6&&t.kind==='bowl'&&ground&&Math.abs(d.z)>3.28&&x<t.a-18&&x>t.start+23)d.sideHit=Math.sign(d.z);
+ if(!t.link&&x>=t.edge&&d.last<t.edge){
+   d.flight={tile:t,side:d.sideHit||0,twist:0,move:0};d.sideHit=0
+ }
+ const a=d.flight;
+ if(!a)return;
+ if(!ground){
+   if(fmx?.v>.32)a.move=fmx.id;
+   a.twist+=dt*(d.rot||0);
+   if(n===10&&a.tile.kind==='fire'&&x>a.tile.edge+22&&x<a.tile.edge+25&&Math.abs(d.z)<5.45)a.fire=true
+ }else if(t.i>a.tile.i&&x>t.start+.35){
+   d.flight=null;
+   if(e.seen.has(a.tile.i))return;
+   e.seen.add(a.tile.i);
+   const offset=x-t.start,flip=Math.abs(a.twist)>5.35;
+   if(n===5){
+     const accurate=offset>=8&&offset<=35&&Math.abs(d.z)<4.3;
+     if(accurate){give('ice90',a.tile.kind==='double'?75:35);e.count++}
+     else {d.snow=time;d.penalty=.56;d.water=true}
+   }
+   if(n===6){
+     if(a.side&&a.side!==e.prev)e.chain++;else e.chain=a.side?1:0;
+     e.prev=a.side;
+     if(e.chain){give('bowl90',e.chain*14+16+(a.move||flip?32:0));e.count=Math.max(e.count,e.chain)}
+   }
+   if(n===7&&(a.move||flip)){e.exposure=Math.max(0,e.exposure-.43);give('escape90',40)}
+   if(n===9&&Math.abs(d.z)<2.35){give('wind90',Math.round(10+Math.abs(crosswind(a.tile))*8));e.count++}
+   if(n===10){
+     const j=a.tile.jumpNo,ok=a.tile.kind==='fire'?a.fire:j%3===0?a.move:j%3===1?flip:a.move&&a.move!==e.lastMove;
+     if(ok){give('film90',a.fire?120:65);e.shots++;e.take={id:j,time,fire:!!a.fire,flip};if(a.move)e.lastMove=a.move}
+   }
+ }
+}
+
+window.tcVert={roofEvent,startShow,closeShow,crosswind,sweepZone,twinOffset,ghostPoint,skylineStage,rival87,hazards84,sling84,train84,rot84,split84,band5,bed5,surface5,wall5,path5};
 roofs[1]=verticalStage();
 roofs[2]=collapseStage();
 roofs[3]=expressStage();
+for(let n=5;n<=10;n++)roofs[n-1]=skylineStage(n);
 
 CAMPAIGN_MAP.seasons.push({id:5,name:'Сезон 5 «Крыши»',unlock:{type:'always'},levels:roofs.map((h,i)=>({id:'s5_'+(i+1),name:h.name,unlock:i?{type:'finish',level:'s5_'+i}:{type:'always'}}))});
 const rooftopSet=SETS.length;SETS.push({season:5,name:'Сезон 5',levels:roofs});
