@@ -40,7 +40,7 @@ self.addEventListener('install', e=>{
    return r;
   };
   const moduleName='./campaign-roads-v1.js';
-  const [page,module,game,quad,buggy]=await Promise.all([get('./index.html'),get(moduleName+'?v=1100air'),get('./game.js?v=1100air'),get('./atv.dat'),get('./buggy.dat')]);
+  const [page,module,game,quad,buggy]=await Promise.all([get('./index.html?v=1100air'),get(moduleName+'?v=1100air'),get('./game.js?v=1100air'),get('./atv.dat'),get('./buggy.dat')]);
   const html=await page.clone().text();
   if(!html.includes('src="game.js?v=1100air"')||!html.includes('src="campaign-roads-v1.js?v=1100air"')||!(await game.clone().text()).includes("generated!==custom")||!(await module.clone().text()).includes("fmxTilt*clamp((Math.abs(fmxTilt)-.64)/1.24,0,1)"))throw Error('Waiting for the airborne camera update');
   await Promise.all([cache.put('./game.js',game),cache.put('./atv.dat',quad),cache.put('./buggy.dat',buggy)]);
