@@ -994,6 +994,84 @@ async function makeFour(model){
     _q2.setFromAxisAngle(_Z,angle).multiply(new THREE.Quaternion().setFromAxisAngle(UPV,yaw)).multiply(D.bindFeet[side]);
     b.quaternion.copy(_q1.invert().multiply(_q2));b.updateMatrixWorld(true)
   }
+  function workshopPose120(D,hip,face,hands,feet,job,pitch,gesture){
+  const V=THREE.Vector3,Q=THREE.Quaternion,g=gesture||{},up=new V(0,1,0);
+  const clamp=x=>Math.max(0,Math.min(1,x)),low=clamp((.845-hip.y)/.32);
+  const look=Math.max(-.86,Math.min(.86,g.look||0));
+  const pad=job==='map'||job==='scan'||job==='photo';
+  const gaze=face.clone().sub(hip).normalize(),sideways=clamp(Math.abs(gaze.z)*3);
+  restDriver(D);D.wrap.scale.setScalar(1);D.wrap.quaternion.identity();
+  D.wrap.position.copy(hip).sub(D.H0);D.wrap.updateMatrixWorld(true);
+  function twist(joint,axis,rad){
+    if(!rad)return;
+    const b=D.b[joint];
+    const turn=b.getWorldQuaternion(new Q()).premultiply(new Q().setFromAxisAngle(axis,rad));
+    b.quaternion.copy(b.parent.getWorldQuaternion(new Q()).invert().multiply(turn));b.updateMatrixWorld(true)
+  }
+  // The gaze leads the shoulders. The pelvis stays centred over the planted boot.
+  daim(D,'hips',up.clone().lerp(gaze,.22+.16*low));
+  daim(D,'spine',gaze);
+  daim(D,'chest',up.clone().lerp(gaze,.86+.08*low));
+  twist('chest',up,look*.24);
+  daim(D,'neck',up.clone().lerp(gaze,.57));
+  daim(D,'head',up.clone().lerp(gaze,.26));
+  bendWorldZ(D,'head',pitch||0);twist('head',up,look*.76);
+  // Project the hips onto the leg/arm reach spheres before solving joints.
+  // Feet have the last word so an extended tool never pulls a boot off the floor.
+  const links=[],shift=new V(),delta=new V();
+  for(const leg of [false,true])for(let i=0;i<2;i++){
+    const s=DSIDE[i],a=(leg?'thigh_':'upperarm_')+s,b=(leg?'shin_':'forearm_')+s;
+    const diff=(leg?feet:hands)[i].clone().sub(dpos(D,a));
+    links.push([diff,(D.len[a]+D.len[b])*(leg?.991:.994)])
+  }
+  for(let pass=0;pass<6;pass++){
+    let valid=true;
+    for(const [target,r] of links){
+      delta.copy(target).sub(shift);
+      const d=delta.length();
+      if(d>r+.00001){shift.addScaledVector(delta,1-r/d);valid=false}
+    }
+    if(valid)break
+  }
+  if(shift.lengthSq()>1e-10){D.wrap.position.add(shift);D.wrap.updateMatrixWorld(true)}
+  for(let i=0;i<2;i++){
+    const s=DSIDE[i],side=i?1:-1,leg='thigh_'+s,shin='shin_'+s;
+    const P=dpos(D,leg),step=clamp((feet[i].y-.095)*9);
+    const knee=new V(1,.045+.18*step,side*(.138+.245*low+.08*sideways));
+    const [K,F]=twoBone(P,feet[i],D.len[leg],D.len[shin],knee);
+    daim(D,leg,K.clone().sub(P));daim(D,shin,F.clone().sub(K));
+    clubBoot(D,s,-.18*step,-side*(.105+.19*low));
+    const upper='upperarm_'+s,fore='forearm_'+s,hand='hand_'+s;
+    const A=dpos(D,upper),goal=hands[i],raise=clamp((goal.y-A.y+.42)/.35);
+    // Continuous pole through chin height avoids the former binary elbow snap.
+    const pole=new V(-.97+.67*raise,-.24-.76*raise,side*(.24+.26*raise+.23*low));
+    const [E,W]=twoBone(A,goal,D.len[upper],D.len[fore],pole);
+    daim(D,upper,E.clone().sub(A));daim(D,fore,W.clone().sub(E));
+    const hint=i?g.right:g.left;
+    if(hint&&hint.lengthSq()>1e-7){
+      // Neutral grip: thumb up for a forward reach, palms facing each other.
+      const axis=hint.clone().normalize(),y=axis.clone().negate();
+      const z=new V(0,0,1).addScaledVector(y,-y.z);
+      if(z.lengthSq()<.002)z.set(1,0,0).addScaledVector(y,-y.x);
+      z.normalize();
+      const x=new V().crossVectors(y,z).normalize();
+      const q=new Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x,y,z));
+      const rest=new V(.08,-1,-side*.025).normalize();
+      q.multiply(new Q().setFromUnitVectors(rest,new V(0,-1,0)));
+      q.premultiply(new Q().setFromAxisAngle(axis,(i?g.rollR:g.rollL)||0));
+      q.multiply(D.bindHands[s]);
+      const wrist=D.b[hand];
+      wrist.quaternion.copy(wrist.parent.getWorldQuaternion(new Q()).invert().multiply(q));
+      wrist.updateMatrixWorld(true)
+    }else{
+      const dir=W.clone().sub(E).normalize().lerp(new V(.11,-1,0),.64-.46*raise);
+      if(job==='coffee'&&i)dir.set(.9,.26,-.1);
+      if(pad)dir.set(1,0,-side*.3);
+      daim(D,hand,dir)
+    }
+  }
+  D.wrap.visible=true;D.wrap.updateMatrixWorld(true)
+}
   function clubStand(D,hip,head,hands,feet,task=''){
     const V=THREE.Vector3,u=new V(0,1,0);
     restDriver(D);D.wrap.scale.setScalar(1);D.wrap.quaternion.identity();
@@ -2035,8 +2113,8 @@ function walk(v,dt,t,resting,activity=''){
  bendWorldZ(D,'neck',.045*wave);
  if(!D.modern&&D.helmet.visible){D.b.head.getWorldQuaternion(_q1);D.helmet.quaternion.copy(_q1.invert())}
 }
-function service107(actor,hip,face,hands,feet,task,pitch){
- if(actor.modern)clubStand(actor,hip,face,hands,feet,task);
+function service107(actor,hip,face,hands,feet,task,pitch,gesture){
+ if(actor.modern)return workshopPose120(actor,hip,face,hands,feet,task,pitch,gesture);
  else{restDriver(actor);poseDriver(actor,hip,face,hands,feet,null,1.12)}
  bendWorldZ(actor,'head',pitch)
 }

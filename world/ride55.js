@@ -3196,13 +3196,17 @@ function attachRider(unit,drive=garage.drive,guest=false){
  const floorRig=new T.Group();floorRig.add(shadow);shadow.rotation.x=-PI/2;
  S.add(floorRig,armature);armature.visible=floorRig.visible=false;
  const setVisible=v=>{armature.visible=v;floorRig.visible=v};
+ let planted120=0;
  const pose=(p,grade,sag,road,hover,solve=true)=>{
   // Reset the outer frame so world-space bone queries stay in bike coordinates.
   armature.position.set(0,0,0);armature.quaternion.identity();yaw.rotation.y=0;chassis.rotation.set(0,0,0);chassis.position.set(0,0,0);
   armature.updateMatrixWorld(true);
   if(drive.mono)sag=0;
-  const w116=unit.support116(p,solve&&!drive.four&&p.grounded&&hover<.065&&!window.tcArrival&&
+  // Throttled guest skeletons must keep the same lean between animation ticks.
+  const riding120=unit.crew.wrap.parent===unit.frame;
+  if(solve||!riding120)planted120=unit.support116(p,solve&&riding120&&!drive.four&&p.grounded&&hover<.065&&!window.tcArrival&&
     !p.fmx&&!p.street110&&abs(p.lift||0)<.014&&abs(p.bank)<.11&&abs(p.pitch||0)<.72);
+  const w116=planted120;
   const roll116=lerp(p.bank,drive.mono?0:unit.id==='trail'?.218:.148,w116);
   const deck116=(drive.radius-sag)*cos(roll116)+.054*abs(sin(roll116));
   const y114=deck116,half113=drive.base*.5;
@@ -6049,7 +6053,7 @@ const crossing=group();
     const getting=escort&&st.phase!=='idle'&&st.phase!=='return';
     if(getting&&st.mount>.7){
        if(b.unit.crew.wrap.parent!==b.unit.frame){b.unit.frame.add(b.unit.crew.wrap);b.stand.visible=false;b.unit.style()}
-       b.rig.pose({...q,a:st.base.a+a,v:0,bank:0,fork:0,spin:0},0,.018,q.y,0,true);
+       b.rig.pose({...q,a:st.base.a+a,v:0,bank:0,fork:0,spin:0,grounded:true},0,.018,q.y,0,true);
        return
     }
     if(st.age-b.last<.032)return;b.last=st.age;
@@ -6057,13 +6061,25 @@ const crossing=group();
     if(D.wrap.parent!==g)g.add(D.wrap);
     g.visible=true;
     const side=i===1?1:-1;
-    const job=window.tcPitCrew107.animate(b,T,D,g,st.age,b.ix,[0,2,1][i],st,false,b.unit.service107);
+    b.rig.pose({...q,a:st.base.a+a,v:0,bank:0,fork:0,spin:0},0,.018,q.y,0,false);
+    // Work with the displayed axle positions in metres, even on a rotated bay.
+    // Keep the identity of the array stable during the whole shift.
+    const nodes120=b.unit.model.nodes,axes120=b.axes120??=[new V(),new V()];
+    const heading120=st.base.a+a;
+    for(let j=0;j<2;j++){
+      const axle=j?nodes120.evFront||nodes120.wheel_F:nodes120.evRear||nodes120.wheel_R;
+      if(!axle){axes120[j]=null;continue}
+      const v=axes120[j]??=new V();
+      axle.getWorldPosition(v).sub(q);
+      v.set(v.x*sin(heading120)+v.z*cos(heading120),v.y-.009,0)
+    }
+    const job=window.tcPitCrew107.animate(b,T,D,g,st.age,b.ix,[0,2,1][i],st,false,b.unit.service107,axes120,side);
     const dist=.71+job.z;
     const dx=x+side*dist*cos(a)+job.x*sin(a),dz=z-side*dist*sin(a)+job.x*cos(a);
     const aim=a-side*PI/2;
     g.position.copy(roomPoint(dx,dz,.025));g.rotation.y=st.base.a+aim-PI*.5-side*job.yaw;
     g.updateMatrixWorld(true);
-    b.rig.pose({...q,a:st.base.a+a,v:0,bank:0,fork:0,spin:0},0,.018,q.y,0,false);
+
  }
  function backOn(actor){actor.frame.add(actor.crew.wrap);actor.style()}
  function buildGym110(){
