@@ -7034,7 +7034,7 @@ function drawOverlays() {
       uiButton('', x, yy, cw, bh, () => startLevel(i));
       const fs = bh < 40 * U ? 15 : 19;
       ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.fillStyle = '#000'; ctx.font = fontOf(fs, true); ctx.fillText(`${i + 1}  ${L.name}`, x + 12 * U, yy + bh * 0.36);
-      ctx.fillStyle = '#666'; ctx.font = fontOf(bh < 40 * U ? 10 : 12); ctx.fillText(`${L.len} м`, x + 12 * U, yy + bh * 0.76);
+      ctx.fillStyle = '#666'; ctx.font = fontOf(bh < 40 * U ? 10 : 12); ctx.fillText(`${Math.round(L.len)} м`, x + 12 * U, yy + bh * 0.76);
       ctx.textAlign = 'right'; ctx.fillStyle = t ? '#006a00' : '#888'; ctx.font = fontOf(bh < 40 * U ? 13 : 15);
       ctx.fillText(t ? `★ ${formatTime(t / 1000)}` : (cols === 2 ? '—' : 'нет рекорда'), x + cw - 12 * U, yy + bh / 2 + 1);
     });
@@ -8349,7 +8349,7 @@ window.__game = {
     if (paused) {
       const L = LEVELS[lvl];
       modal('ПАУЗА', 'orange', 88 * U, (y, cx, pw) => { txt(`Уровень ${lvl + 1}`, cx, y + 20 * U, { d: 1, size: 20, align: 'center', color: C.yel });
-        txt(L.name, cx, y + 44 * U, { size: 16, align: 'center' }); txt(`${CLASSIC ? 'Классика' : 'Лёгкий'} · ${L.len} м`, cx, y + 66 * U, { size: 12, align: 'center', color: C.mut, w: 500 }); },
+        txt(L.name, cx, y + 44 * U, { size: 16, align: 'center' }); txt(`${CLASSIC ? 'Классика' : 'Лёгкий'} · ${Math.round(L.len)} м`, cx, y + 66 * U, { size: 12, align: 'center', color: C.mut, w: 500 }); },
       [{ id: 'm-resume', label: 'Продолжить', icon: 'play', fn: togglePause, kind: 'primary' }, { id: 'm-restart', label: 'Заново', icon: 'rotate-ccw', fn: restart }, { id: 'm-menu', label: 'В меню', icon: 'house', fn: toMenu }, ...(gdSim?.recover && started ? [{id:'m-free',label:'Вернуть на трассу',icon:'rotate-ccw',fn:window.atRecover}]:[]) ]);
     } else if (mode === 'crash' && crashTimer > 1.4) {
       const left = Math.max(0, Math.ceil(CRASH_AUTO - crashTimer));
@@ -8470,7 +8470,7 @@ const trafficStats=window.tcRoads?.stats;const results=window.tcArcade?.order;if
     const nx = bx + bs + 9 * U, nw = x + w - nx - 30 * U;
     ctx.save(); ctx.beginPath(); ctx.rect(nx, yy, x + w - nx - 4 * U, h); ctx.clip();
     const nsz = fitSize(L.name, nw, comp ? 13 : 14.5, true); txt(L.name, nx, comp ? yy + h * 0.31 : by + bs * 0.34, { d: 1, size: nsz, shadow: 1.2 });
-    if (!comp) txt(`${L.len} м`, nx, by + bs * 0.8, { size: 11, color: C.mut, w: 500 });
+    if (!comp) txt(`${Math.round(L.len)} м`, nx, by + bs * 0.8, { size: 11, color: C.mut, w: 500 });
     ctx.restore();
     icon(th[2], x + w - 17 * U, comp ? yy + h * 0.31 : by + 10 * U, 15 * U, { color: th[0], lw: 2.4, shadow: false, alpha: 0.9 });
     // звёзды + рекорд
