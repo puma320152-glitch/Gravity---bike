@@ -2039,9 +2039,10 @@ const cockpit=(()=>{
  // A short exposure on the rubber only. Sample the actual crown so the hub, model,
  // sidewalls and paint stay sharp. One indexed strip, no fullscreen postprocessing.
  function shutter105(rim,radius,wide){
-   const knots=[],p=new T.Vector3();let width=0,maxR=0;
+   const knots=[],p=new T.Vector3();let width=0,maxR=0,pads=null;
    for(const part of rim.children){
-     if(!part.isMesh||part.isInstancedMesh)continue;
+     if(part.isInstancedMesh){pads=part;continue}
+     if(!part.isMesh)continue;
      part.updateMatrix();const a=part.geometry.attributes.position;
      for(let i=0;i<a.count;i++){
        p.fromBufferAttribute(a,i).applyMatrix4(part.matrix);
@@ -2058,13 +2059,15 @@ const cockpit=(()=>{
      let top=0;
      for(const [w,r]of knots)if(w>=Math.abs(z)-width*.095)top=Math.max(top,r);
      const edge=Math.abs(u),channel=Math.exp(-Math.pow((edge-.5)*17,2));
-     profile.push([z,(top||maxR)+.0018,1-.39*edge*edge-.35*channel+.08*Math.cos(u*24)])
+     // The staggered blocks on road tyres rise 3 mm above the base mesh.
+     const crown=pads&&edge<.62?maxR+.0045:(top||maxR)+.0018;
+     profile.push([z,crown,1-.4*edge*edge-.48*channel+.14*Math.cos(u*24)])
    }
    for(let i=0;i<n;i++){
      const a=i*tau/n,c=Math.cos(a),s=Math.sin(a);
      for(let j=0;j<=lanes;j++){
-       const [z,r,band]=profile[j],q=a+Math.abs(z/width)*.19;
-       const value=(wide?.030:.023)*band*(1+.27*Math.cos(q)+.11*Math.sin(q*2+.6)+.07*Math.cos(q*3));
+       const [z,r,band]=profile[j],q=a+Math.abs(z/width)*.32;
+       const value=(wide?.029:.025)*band*(1+.28*Math.cos(q)+.17*Math.sin(q*2+.6)+.16*Math.cos(q*3)+.07*Math.sin(q*4));
        pos.push(r*c,r*s,z);ink.push(value*.94,value,value*1.1);
        const k=(lanes+1)*i+j,b=(lanes+1)*((i+1)%n)+j;
        if(j<lanes)idx.push(k,b,k+1,b,b+1,k+1)
@@ -2074,12 +2077,13 @@ const cockpit=(()=>{
    g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('color',new T.Float32BufferAttribute(ink,3));
    const m=new T.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:0,depthWrite:false,toneMapped:false});
    const strip=new T.Mesh(g,m);strip.name='Rubber exposure';strip.visible=false;strip.userData.disposeMat=true;rim.add(strip);
-   let previous,avg=0;
+   const padTone=pads?.material.color.clone();let previous,avg=0;
    return angle=>{
      const da=previous==null?0:Math.abs(angle-previous);previous=angle;
      avg+=((da<5?da:0)-avg)*(da>avg?.55:.32);
      const u=Math.max(0,Math.min(1,(avg-.045)/.32));
-     strip.visible=u>.025;m.opacity=.91*u*u*(3-2*u)
+     strip.visible=u>.025;m.opacity=(wide?.76:.85)*u*u*(3-2*u);
+     if(pads){const k=1-.64*m.opacity;pads.material.color.copy(padTone).multiplyScalar(k)}
    }
  }
  function factoryFront({root,nodes:n}){
