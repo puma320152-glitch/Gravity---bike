@@ -1648,6 +1648,9 @@ function lightDeck103(mat,p){
 let facadeTexture,trimPending,roofPaving;
 const roofViews=new WeakMap();
 function roofTexture(T){return facadeTexture}
+function trickFov123(degrees,film){
+  return film?360/Math.PI*Math.atan(Math.tan(degrees*Math.PI/360)*(1+.06*film)):degrees
+}
 function roofMaterials(T,p,live){
  const [name,row]=[['bay',1],['bay',1],['volt',1],['bay',0],['ice',0],['bay',1],['volt',2],['volt',0],['bay',0],['show',1]][p.index];
  const fetchMap=id=>new Promise(resolve=>{
@@ -2572,10 +2575,10 @@ function standardRun(plan){
    }
    grade=smooth(grade,Math.max(-.60,Math.min(.46,look)),9);
    if(side){
-     view.fov=47-6.7*(window.tcLens||0);
+     const film=shot?0:window.tcSide123||0;view.fov=trickFov123(47,film);
      const orbit=(shot?.angle?-.45:0)+.26*Math.sin(x*.094);
      view.position.set(x-5.45+orbit,follow+.91+Math.min(.7,Math.max(0,vy*.11)),z+4.28+.37*m-turned*4);
-     view.lookAt(x+1.92-1.5*(window.tcLens||0),focus+.1*m+grade*4-.53*(1-Math.cos(flipPitch)),z+turned*2);
+     view.lookAt(x+1.92-1.5*film,focus+.1*m+grade*4-.53*(1-Math.cos(flipPitch)),z+turned*2);
    }else{
      const nose=Math.max(-.36,Math.min(.16,-.115+slope*.25+vy*.019-(land?.10:0)));
      tilt=smooth(tilt,nose+grade*.92,11);
@@ -4018,10 +4021,10 @@ function roofRun(plan){
      // See the outside wall from the open side, leading the banking by
      // several bike lengths. Blend back only after clearing its last panel.
      const wallStage=plan.tiles.find(v=>v.kind==='wall'),blend=!wallStage?0:window.tcVert.band5((x-wallStage.start+57)/60)*window.tcVert.band5((wallStage.edge+45-x)/68);
-     const film=window.tcLens||0;
-      const arm=4.65+.51*m-turned*4+film*.75;
+     const film=shot?0:window.tcSide123||0;
+      const arm=4.65+.51*m-turned*4+film*.35;
      const offset=(1-blend)*Math.min(arm,Math.max(1.15,7.8-z))-blend*Math.min(5.05+.49*m,Math.max(1.15,z+7.8));
-     view.position.set(x-5.45+orbit-1.7*blend+film*1.16,follow+.91+blend*1.62+Math.min(.7,Math.max(0,vy*.11)),z+offset);
+     view.position.set(x-5.45+orbit-1.7*blend,follow+.91+blend*1.62+Math.min(.7,Math.max(0,vy*.11)),z+offset);
      view.lookAt(x+1.92-film*1.70,focus+.1*m+grade*4*(1-film)-.56*(1-Math.cos(flipPitch)),z+turned*2-(express?1.12*(1-window.tcVert.band5(x/65)):0));
    }else{
      const nose=Math.max(-.39,Math.min(.16,-.11+Math.sin(angle)*.21+vy*.012-(land?.08:0)));
@@ -4031,7 +4034,7 @@ function roofRun(plan){
      view.lookAt(x+9,follow+rise+9*Math.tan(tilt-drop),z+.09*shift+9*turned);
      view.rotateZ((d?.bank||0)*.32+(id===5||id===9?roll*Math.sin(u*Math.PI*2):roll))
    }
-   view.fov-=(side?9.8:6.2)*(window.tcLens||0);
+   if(side)view.fov=trickFov123(view.fov,shot?0:window.tcSide123||0);else view.fov-=6.2*(window.tcLens||0);
    if(shot?.photo){
     const ph=shot.photo;view.fov=360/Math.PI*Math.atan(Math.tan(view.fov*Math.PI/360)/(ph.z||1));view.rotateY(-(ph.x||0)*.063);view.rotateX((ph.y||0)*.10)
    }
@@ -7301,7 +7304,7 @@ function renderStage(args,scene,view,d,shift){
   const targetX=mix(cx-A,d+1.55,orbit),targetY=mix(view.position.y-Y,1.03+pitch*1.5,orbit);
   const raise=mix(targetY+1.17,shot?Math.max(.85,(shot.angle?3.65:1.52)+(shot.photo?.y||0)):2.25+orbit*.8,lift);
   city.aspect=a;city.near=Math.max(.16,radius-6.45);city.far=750;
-  city.fov=2*Math.atan(mix(h,shot?(5.9-shot.push*.85)/(shot?.photo?.z||1):7.3+v*.02+.43*jump+.81*thrust-2.1*(window.tcArrival||0),orbit)*.5/radius)*180/Math.PI-5.7*(window.tcLens||0);
+  city.fov=2*Math.atan(mix(h,shot?(5.9-shot.push*.85)/(shot?.photo?.z||1):7.3+v*.02+.43*jump+.81*thrust-2.1*(window.tcArrival||0),orbit)*.5/radius)*180/Math.PI-5.7*orbit*(window.tcLens||0);
   city.updateProjectionMatrix();
   city.position.set(travel*.86+Math.cos(bend)*radius,ground+raise+jump*.92,-targetX+Math.sin(bend)*radius);
   city.lookAt(travel*.86,ground+targetY+jump*.69,-targetX);

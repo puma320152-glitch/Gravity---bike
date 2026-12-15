@@ -7694,6 +7694,13 @@ const R3 = (function () {
 
   // ---------- камера и состояние эффектов ----------
   const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(); let camInit = false, shake = 0;
+  let followSerial123=-1,prevX123=0,prevY123=0,dip123=1;
+  // Integrate a linearly moving target, even when two display frames have unequal lengths.
+  function follow123(pos,from,to,k){
+    if(k<=0)return pos;
+    const f=-Math.expm1(-k);
+    return pos+(from-pos)*f+(to-from)*(1-f/k)
+  }
   let lastT = performance.now(), airT3 = 0, prevMode = mode, dustAcc = 0;
   let pr = Math.min(window.devicePixelRatio || 1, (window.matchMedia && matchMedia('(pointer: coarse)').matches) ? 1.5 : 2), slowT = 0, frames = 0, fpsT = 0, fps = 60;
   let lastW = 0, lastH = 0;
@@ -7804,7 +7811,8 @@ const R3 = (function () {
     // эффекты
     const gr = wheelGround[0] || wheelGround[1];
     if (mode === 'play' && !paused) {
-      if (!gr) airT3 += dt; else { if (airT3 > 0.35) { const pw = Math.min(1, airT3 / 1.2); sparkBurst(rh.x, rh.y - 0.2, 10 + pw * 18 | 0, 0.6 + pw); shake = Math.max(shake, 0.06 + pw * 0.14); } airT3 = 0; }
+      if (!gr) airT3 += dt; else { if (airT3 > 0.35) { const pw = Math.min(1, airT3 / 1.2); sparkBurst(rh.x, rh.y - 0.2, 10 + pw * 18 | 0, 0.6 + pw); if(SETS[setIdx]?.season&&!window.tcHelmet?.on()&&!window.tcReel?.active){dip123=0;shake=.025+.048*pw}
+          else shake = Math.max(shake, 0.06 + pw * 0.14); } airT3 = 0; }
       if (gasVis && wheelGround[0]) { dustAcc += dt * (20 + Math.min(40, Math.abs(bike.vx) * 0.08));
         while (dustAcc > 1) { dustAcc--; dust.emit(rh.x - 0.15, rh.y - 0.18, (Math.random() - 0.5) * 0.4, -1.5 - Math.random() * 2 - Math.max(0, bike.vx * M * 0.15), 0.6 + Math.random() * 1.3, (Math.random() - 0.5) * 1.6, 0.5 + Math.random() * 0.4, DUSTC, 1.2); } }
     } else airT3 = 0;
@@ -7820,14 +7828,32 @@ const R3 = (function () {
     const off = new THREE.Vector3(-0.32, 0.26, 1).normalize().multiplyScalar(dist);
     if (!camInit) { camLook.set(tgtX, tgtY, 0); camInit = true; }
     window.__camDt = (window.__camDt || dt); window.__camDt += (Math.min(dt, 0.05) - window.__camDt) * 0.1; const cdt = window.__camDt;   // v8.3: сглаженное время кадра — камера без дрожи
-    camLook.x += (tgtX - camLook.x) * (1 - Math.exp(-cdt * 6)); camLook.y += (tgtY - camLook.y) * (1 - Math.exp(-cdt * 3.5));
+    const side123=mode==='play'&&!window.tcReel?.active&&SETS[setIdx]?.season&&!window.tcHelmet?.on();
+    if(side123&&!paused&&frameSeconds123>0){
+      if(followSerial123!==window.tcRaceSerial||Math.abs(prevX123-tgtX)>10||Math.abs(prevY123-tgtY)>8){
+        prevX123=tgtX;prevY123=tgtY;followSerial123=window.tcRaceSerial;shake=0;dip123=1
+      }
+      camLook.x=follow123(camLook.x,prevX123,tgtX,frameSeconds123*6);
+      camLook.y=follow123(camLook.y,prevY123,tgtY,frameSeconds123*3.5);
+      prevX123=tgtX;prevY123=tgtY;
+    }else if(!side123){
+      followSerial123=-1;
+      camLook.x += (tgtX - camLook.x) * (1 - Math.exp(-cdt * 6)); camLook.y += (tgtY - camLook.y) * (1 - Math.exp(-cdt * 3.5));
+    }
     if (camLook.y < by - 2.5) camLook.y = by - 2.5; if (camLook.y > by + 2.5) camLook.y = by + 2.5;
     const shot=window.tcReel?.shot;
     if(shot){camLook.set(bx+(shot.angle?-.35:.55)+(shot.photo?.x||0),by+.61+(shot.photo?.y||0),0);shake=0}
     else if(window.tcArrival&&!LEVELS[lvl]?.highway){const t=Math.min(1,window.tcArrival*2);camLook.lerp(new THREE.Vector3(bx+.08,by+.55,0),t*t*(3-2*t))}
     camPos.copy(camLook).add(off);
-    shake *= Math.exp(-dt * 6);
-    camera.position.copy(camPos).add(tv.set((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake, 0));
+    if(side123){
+      if(!paused)dip123=Math.min(1,dip123+frameSeconds123/.235);
+      camera.position.copy(camPos);
+      camera.position.y-=shake*Math.sin(Math.PI*dip123)**2;
+      if(dip123===1)shake=0
+    }else{
+      shake *= Math.exp(-dt * 6);
+      camera.position.copy(camPos).add(tv.set((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake, 0));
+    }
     camera.lookAt(camLook);
     // солнце-тень следует за байком; небо и горы — с параллаксом
     sun.position.copy(camLook).add(SUN_OFF); sun.target.position.copy(camLook);
@@ -7851,7 +7877,7 @@ function draw() {
   uiBtns.length = 0;
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   ctx.clearRect(0, 0, W, H);
-  if (R3.ok) R3.render();
+  if (R3.ok) drawBike123();
   else { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H); drawTerrain(); drawBike(mode !== 'crash'); if (mode === 'crash') drawRagdoll(); }
   if (mode !== 'menu') {
     window.tcWeather?.draw();
@@ -8046,6 +8072,42 @@ window.tcReel=(()=>{
  return api
 })();
 
+// Use the fraction left by the nearest-step clock. Simulation and replay data stay authoritative.
+const pose123={points:Array.from({length:6},()=>({x:0,y:0})),valid:false};
+let frameSeconds123=0;
+function capture123(){
+  const p=pose123;
+  p.valid=mode==='play'&&started&&!gdVeh&&!!gdPose&&!!SETS[setIdx]?.season;
+  if(!p.valid)return;
+  p.serial=window.tcRaceSerial;p.x=bike.x;p.y=bike.y;p.a=bike.a;
+  p.frame=tcFrame;p.nodes=gdPose;
+}
+function drawBike123(){
+  const p=pose123;
+  if(!p.valid||mode!=='play'||paused||!started||gdVeh||!gdPose||window.tcReel?.active||
+     p.serial!==window.tcRaceSerial||Math.abs(bike.x-p.x)+Math.abs(bike.y-p.y)>PX_PER_M*.75)return R3.render();
+  const x=bike.x,y=bike.y,a=bike.a,frame=tcFrame,nodes=gdPose;
+  const u=Math.max(0,Math.min(1,.5+acc/DT));
+  try{
+    bike.x=p.x+(x-p.x)*u;bike.y=p.y+(y-p.y)*u;bike.a=p.a+wrapAngle(a-p.a)*u;
+    for(let j=0;j<6;j++){
+      const old=p.nodes[j],next=nodes[j],v=p.points[j];
+      v.x=old.x+(next.x-old.x)*u;v.y=old.y+(next.y-old.y)*u
+    }
+    gdPose=p.points;
+    if(frame&&p.frame)tcFrame={...frame,...rollPose105(p.frame,frame,u),
+      angle:p.frame.angle+wrapAngle(frame.angle-p.frame.angle)*u,
+      compression:frame.compression.map((v,i)=>p.frame.compression[i]+(v-p.frame.compression[i])*u)};
+    R3.render()
+  }finally{bike.x=x;bike.y=y;bike.a=a;gdPose=nodes;tcFrame=frame}
+}
+function trickView123(dt){
+  const target=mode==='play'&&SETS[setIdx]?.season?(window.tcLens||0):0;
+  const old=window.tcSide123||0;
+  window.tcSide123=old+(target-old)*(1-Math.exp(-dt*16));
+  if(!target&&window.tcSide123<.0001)window.tcSide123=0
+}
+
 function loop(now) {
   let dt = (now - last) / 1000; last = now;
   if (dt > 0.1) dt = 0.1;                                 // защита от скачков после сворачивания вкладки
@@ -8058,7 +8120,7 @@ function loop(now) {
   }
   const loadingTrack = window.firstGasLoading?.(R3.ok && LEVELS[lvl] != null);
   if(window.tcIntroKey!==window.tcRaceSerial){
-    window.tcIntroKey=window.tcRaceSerial;window.tcArrival=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches?0:1
+    pose123.valid=false;window.tcSide123=0;window.tcIntroKey=window.tcRaceSerial;window.tcArrival=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches?0:1
   }
   if(mode!=='play'||started)window.tcArrival=0;
   else if(!paused&&!loadingTrack&&window.tcReady!==false)window.tcArrival=Math.max(0,window.tcArrival-dt/1.36);
@@ -8069,12 +8131,14 @@ function loop(now) {
       // gdEnsure updates contact geometry without changing the current pose or gearbox.
     }
   }
+  frameSeconds123=Math.max(0,dt);
   let movieScale=1;const inp = readInput();
   if (!loadingTrack && mode !== 'menu' && !paused) {
     movieScale=window.tcFMX.timeScale(dt,mode==='play'&&!gdVeh,window.tcRoads?.flying?window.tcRoads.pitch:-bike.a);
+    trickView123(dt);
     acc+=dt*movieScale;
     let steps = 0;
-    { let n = Math.floor(acc / DT + 0.5); if (n > 40) n = 40; while (n-- > 0 && steps < 40) { physicsStep(inp); acc -= DT; steps++; } if (acc > DT) acc = DT; if (acc < -DT) acc = -DT; }   // v8.2: ровное число шагов на кадр — без микрорывков
+    { let n = Math.floor(acc / DT + 0.5); if (n > 40) n = 40; while (n-- > 0 && steps < 40) { if(!n)capture123();physicsStep(inp); acc -= DT; steps++; } if (acc > DT) acc = DT; if (acc < -DT) acc = -DT; }   // v8.2: ровное число шагов на кадр — без микрорывков
     leanVis += (inp.lean - leanVis) * (1 - Math.exp(-dt * 8));
     if(tcFrame)wheelSpin=tcFrame.rollF*PX_PER_M/VIS_R;
     else if (lastBikeX !== null) wheelSpin += (bike.x - lastBikeX) / VIS_R;
@@ -19559,11 +19623,12 @@ window.firstGasMaster = (() => {
       const classicWidth = Math.min(26, a <= 1 ? Math.min(8, 15*a) : Math.max(13, 4.82*a));
       const wideWidth = Math.min(26, 15 * a, Math.max(a * 10.8, a < 1 ? 9 : 18)) / zoom;
       const shot=window.tcReel?.shot;
-      const width = (window.tcZoomRail||1)*2 / (1 / classicWidth + 1 / wideWidth) * (shot?((shot.angle?.87:.67)-shot.push*.115)/(shot.photo?.z||1):1-(window.tcArrival||0)*.53-.146*(window.tcLens||0));
+      const trick123=shot?0:window.tcSide123||0;
+      const width = (window.tcZoomRail||1)*2 / (1 / classicWidth + 1 / wideWidth) * (shot?((shot.angle?.87:.67)-shot.push*.115)/(shot.photo?.z||1):1-(window.tcArrival||0)*.53+(SETS[setIdx]?.season?.06*trick123:-.146*(window.tcLens||0)));
       const offsetY = width * (.075 / classicWidth + .39 / wideWidth);
       const height = width / a;
-      const cx = Math.min(generated||extension?Infinity:42*course.tiles.length-16-width/2,Math.max(width/2-16,camLook.x+camera.position.x-camPos.x+(mode==="menu" && a>1 ? width*.105 : 0)));
-      const cy = Math.max(current===0 ? height/2-12.45 : -Infinity,camLook.y+offsetY+camera.position.y-camPos.y);
+      const cx = Math.min(generated||extension?Infinity:42*course.tiles.length-16-width/2,Math.max(width/2-16,camLook.x-.42*trick123+camera.position.x-camPos.x+(mode==="menu" && a>1 ? width*.105 : 0)));
+      const cy = Math.max(current===0 ? height/2-12.45 : -Infinity,camLook.y+offsetY-.24*trick123+camera.position.y-camPos.y);
       view.position.set(cx, cy, 16);
       view.left = -width / 2; view.right = width / 2;
       view.top = height / 2; view.bottom = -height / 2;
