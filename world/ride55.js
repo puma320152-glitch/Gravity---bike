@@ -3105,7 +3105,7 @@ const cockpit=(()=>{
      pod.scale.setScalar(1-deep);pod.position.set(0,.026*deep,deep);
    }
    const ink=window.tcClub.job(id).spec;
-   const paint=ink.tank||ink.all;
+   const paint=ink[0]??ink.tank??ink.all;
    cabinView(id,args,speed,steer,air,paint&&window.tcClub.paints[paint]?.[1]);
    accent.color.set(paint&&window.tcClub.paints[paint]?.[1]||({moto140:'#ec4824',moto175:'#d33813',moto220:'#ed2839',trail:'#1f72ed',electric:'#eb4141',naked:'#b7e621',yellow:'#ffd032'})[id]||'#e74621');
    crown.scale.x=id==='trail'?.74:id==='naked'||id==='yellow'?1.25:1;

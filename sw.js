@@ -4,7 +4,7 @@ const VERSION = 'v9_5_5-endless-20261213';
 const CACHE = 'gravity-bike-3d7-' + VERSION;
 // v7_6: models-core.bin (≈2 МБ) — в предзагрузке; полный models.bin (11 МБ) докачивается позже и кэшируется при первом запросе. v7_5: гараж с прокачкой. v7_3: игра разбита на game.js и models.bin — все файлы в списке, чтобы работали без сети.
 // Все пути относительные — работает и в подпапке GitHub Pages
-const SHELL = 'tilt-crest-shell-1117club';
+const SHELL = 'tilt-crest-shell-1118chain';
 const core = ['./','./index.html','./pit-crew107.js','./air110.js','./game.js','./campaign-roads-v1.js','./atv.dat','./buggy.dat'];
 const ASSETS = [
   './',
@@ -53,12 +53,12 @@ self.addEventListener('install', e=>{
   await Promise.all([cache.put('./game.js',game),cache.put('./atv.dat',quad),cache.put('./buggy.dat',buggy)]);
   if(!/javascript/i.test(module.headers.get('Content-Type')||''))throw Error('Incomplete rollout');
   await cache.put(moduleName,module);
-  const world=await get('./world/index.html?v=1116crest');
-  if(!(await world.clone().text()).includes('ride55.js?v=1116crest'))throw Error('World page is not current');
-  const ride=await get('./world/ride55.js?v=1116crest');
-  const worldSource116=await ride.clone().text();if(!['function sampleClock116(','function parkFans116(','function floor116('].every(part=>worldSource116.includes(part)))throw Error('World controls are not current');
-  const rig=await get('./world/garage62.js?v=1116crest');
-  if(!(await rig.clone().text()).includes('function plantLegs116('))throw Error('Waiting for FMX rig');
+  const world=await get('./world/index.html?v=1118chain');
+  if(!(await world.clone().text()).includes('ride55.js?v=1118chain'))throw Error('World page is not current');
+  const ride=await get('./world/ride55.js?v=1118chain');
+  const worldSource116=await ride.clone().text();if(!['ink[0]??ink.tank','function sampleClock116(','function parkFans116(','function floor116('].every(part=>worldSource116.includes(part)))throw Error('World controls are not current');
+  const rig=await get('./world/garage62.js?v=1118chain');
+  if(!(await rig.clone().text()).includes('chainMaterial118?.map?.clone()'))throw Error('Waiting for independent chain UVs');
   await cache.put('./world/garage62.js',rig);
   await cache.put('./world/ride55.js',ride);
   await cache.put('./world/index.html',world);
@@ -98,7 +98,7 @@ self.addEventListener('fetch', (e) => {
   if(path==='world/ride55.js'){
     e.respondWith(caches.open(SHELL).then(async cache=>{
       const hit=await cache.match('./world/ride55.js');if(hit)return hit;
-      const r=await fetch(new Request('./world/ride55.js?v=1116crest',{cache:'reload'}));
+      const r=await fetch(new Request('./world/ride55.js?v=1118chain',{cache:'reload'}));
       if(r.ok)await cache.put('./world/ride55.js',r.clone()).catch(()=>{});
       return r;
     }));

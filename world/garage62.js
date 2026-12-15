@@ -1869,7 +1869,10 @@ async function load(id=window.worldGarage.id,pilot=DRV_ID,guest=false){
  const factory={moto140:createBike140Driver,moto175:createBike175Driver,moto220:createBike220Driver}[id];
  const cast=factory?.(T,root);
  const stock=n['bike'+car.cc+'_rider'];if(stock)stock.visible=false;
- const chain=n['bike'+car.cc+'_chain']?.material?.map;
+ // GLTFLoader shares the atlas across the whole bike. Only the chain UVs may scroll.
+ const chainMaterial118=n['bike'+car.cc+'_chain']?.material;
+ const chain=chainMaterial118?.map?.clone();
+ if(chain){chainMaterial118.map=chain;chain.needsUpdate=true}
  const anchor=mono?n.seat:n.hips;
  if(!anchor)throw Error('Missing seat '+id);
  const handles=[n.hand_L,n.hand_R].map(h=>h&&h.position.clone());
