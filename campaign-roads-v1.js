@@ -4245,7 +4245,7 @@ function ridgeCourse(p,old,B,end,finish){
   const zones=[...order].map((id,i)=>{
    const k=+id,start=a+pad+i*L,stop=start+L,style=(p.index*3+p.season+i+j*2)%6;
    const goal='SJAGDHFL'.indexOf(codes[i][0]),h=+codes[i].slice(1);
-   const v=[],pin=(x,y)=>v.push([x,y]);
+   const rings=[],v=[],pin=(x,y)=>v.push([x,y]);
    const middle=j&&!long&&i===1;
    // Preserve a level recovery strip across the 52% checkpoint.
    const cp=Math.round((b-a)*.52)+a-start;
@@ -4260,12 +4260,26 @@ function ridgeCourse(p,old,B,end,finish){
    // Curved takeoff, last three metres straight. After the lip use a
    // descending catch slope long enough for both the stock and tuned bikes.
    function jump(x,y,tall,small=false){
-    const rise=(small?2.05:tall?3.12:2.51)*power;
+    // Banked launch, tabletop, step-down or a long catch ramp.
+    const shape=(style+i+k+rings.length)%4;
+    const rise=(small?2.33:tall?3.86:3.07)*power;
     const run=small?9:tall?12:10,drop=small?4.5:tall?7.6:5.9;
     pin(x-run-3,y-rise);pin(x-run,y-rise);
-    pin(x-run*.56,y-.74*rise);pin(x-3,y-1.57*rise*3/run);
-    pin(x,y);pin(x+3,y-.74);pin(x+12,y-drop*.62);
-    pin(x+(small?20:24),y-drop);
+    pin(x-run*.56,y-.78*rise);pin(x-3,y-1.55*rise*3/run);
+    const span=small?20:24;
+    pin(x,y);
+    if(shape===0){
+      pin(x+5,y-2.35);pin(x+10,y-2.35);pin(x+span-3,y-drop);
+    }else if(shape===1){
+      pin(x+7,y-2.62);pin(x+11,y-1.86);pin(x+14,y-1.86);
+    }else if(shape===2){
+      pin(x+4,y-1.9);pin(x+span-6,y-drop-.85);
+    }else{
+      pin(x+3,y-.81);pin(x+12,y-drop*.58);
+    }
+    pin(x+span,y-drop);
+    const lip=start+x,reach=small?3:tall?5:4;
+    rings.push({lip,x:lip+reach,run,shape,reach});
    }
    // Different entries: benches, reed beds, scree chutes and split ridges.
    function approach(span,level){
@@ -4319,6 +4333,10 @@ function ridgeCourse(p,old,B,end,finish){
    // clear space on either side of every boundary for the respawn wheels.
    if(room>=87&&(k===1||k===6||k===3||k===9)){
     jump(snap(x+room*.49),k===3?3:k===9?1:0,k===9);
+   }else if(room>=61&&!(middle&&cp>x-4)){
+    // Second kick off a short, level recovery deck.
+    const take=snap(x+room*.48);
+    jump(take,Math.max(-2,Math.min(3,y+2)),false,true);
    }else if(room>48){
     const crest=[2,3,-4,2,5,-2,2,6,-3,4][k];
     pin(x+room*.49,Math.min(crest,y+room*.174));
@@ -4332,7 +4350,7 @@ function ridgeCourse(p,old,B,end,finish){
     const l=n?grade(n-1):0,r=n+1<v.length?grade(n):0;
     v[n][2]=l*r>0?2*l*r/(l+r):0;
    }
-   return {start,stop,mark:start+mark,i,style,k,goal,target,profile:v}
+   return {start,stop,mark:start+mark,i,style,k,goal,target,profile:v,rings}
   });
   return {title:rec[j],a,b,pad,L,zones}
  });
@@ -5069,7 +5087,7 @@ function ridgeLandmarks(T,p,ground,helmet=false,sampleZ=null,from=-Infinity,to=I
  const parts=[],moves=[],lights=[];
  const steel=0x1a242e,white=0xffefce;
  for(const [act,section] of p.ridges.entries())for(const z of section.zones){
-  const x=z.mark;if(x<from-65||x>to+65)continue;
+  const x=z.mark;if(z.stop<from-8||z.start>to+8)continue;
   const y=ground(x),base=helmet?sampleZ(x):x;
   const box=(u,h,w,H,d,c,rot=0,depth=-6)=>parts.push([u,h,w,H,d,c,rot,depth,base,y]);
   const beam=(a,b,c,d,r,col,depth=-6)=>box((a+c)/2,(b+d)/2,Math.hypot(c-a,d-b),r,r,col,Math.atan2(d-b,c-a),depth);
@@ -5077,6 +5095,27 @@ function ridgeLandmarks(T,p,ground,helmet=false,sampleZ=null,from=-Infinity,to=I
     const start=parts.length;draw();if(parts.length>start)moves.push({x,start,end:parts.length,fn});
   }
   storyArt98(p,act,z,box,beam,moving,ground);
+  // Share the existing instanced draw call. Align the decks to the collision grid.
+  for(const r of z.rings){
+    const gold=0xffc436,accent=[0x29dfff,0xff5a28,0x77ffae,0xbc90ff][r.shape];
+    for(let j=0;j<r.run;j++){
+      const x0=r.lip-r.run+j,u=x0-x,h=ground(x0)-y,h1=ground(x0+1)-y;
+      beam(u,h+.035,u+1,h1+.035,.13,j%3===2?white:accent,-.39);
+      if(j%3===2)box(u,h+.21,.12,.44,.13,steel,0,-1.1)
+    }
+    const first=parts.length;
+    for(let n=0;n<12;n++){
+      const a=n*Math.PI/6,b=a+Math.PI/6,R=1.13;
+      const u=r.x-x,v=r.y-y;
+      if(!helmet)beam(u+R*Math.cos(a),v+R*Math.sin(a),u+R*Math.cos(b),v+R*Math.sin(b),.138,n%4===0?white:gold,-.62);
+      else {
+        const t=(a+b)/2;
+        box(u,v+R*Math.sin(t),.599,.133,.13,n%4===0?white:gold,t+Math.PI/2,R*Math.cos(t));
+        parts.at(-1)[10]=true
+      }
+    }
+    lights.push({z:r,first,end:parts.length,hue:gold,state:0})
+  }
   const hue=[0xff781d,0x02cdff,0xffc838,0x65e6a7,0xed556f,0x52c1fc,0xf561b1,0x7fe9ac][z.goal];
   const first=parts.length;
   const H=[2.42,3.1,3.75,2.1,3.17,3.6,4.03,2.37][z.goal];
@@ -5108,7 +5147,7 @@ function ridgeLandmarks(T,p,ground,helmet=false,sampleZ=null,from=-Infinity,to=I
   const [u,h,w,H,d,c,rot,depth,base,y]=parts[i];
   const cs=Math.cos(a),sn=Math.sin(a),dx=pu+du+(u-pu)*cs-(h-ph)*sn,dy=ph+dh+(u-pu)*sn+(h-ph)*cs;
   tmp.position.set(helmet?depth:base+dx,y+dy,helmet?base-dx:depth);
-  tmp.rotation.set(0,helmet?Math.PI/2:0,rot+a,'YXZ');tmp.scale.set(w,H,d);
+  tmp.rotation.set(0,helmet&&!parts[i][10]?Math.PI/2:0,rot+a,'YXZ');tmp.scale.set(w,H,d);
   tmp.updateMatrix();mesh.setMatrixAt(i,tmp.matrix)
  }
  parts.forEach((row,i)=>{matrix(i);mesh.setColorAt(i,paint.setHex(row[5]))});
@@ -5160,7 +5199,7 @@ function runLeg(x,gr,dt){
  const section=p.ridges.find(r=>x>=r.a&&x<r.b);
  const zone=section?.zones.find(z=>x>=z.start&&x<z.stop)||null;
  if(b.respawns!==run.respawns||Math.abs(x-b.last)>12){
-   b.respawns=run.respawns;b.active=null;b.chain=0
+   b.respawns=run.respawns;b.active=null;b.chain=0;b.streak=0
  }
  if(b.active!==zone){
    if(b.section!==section)b.chain=0;
@@ -5168,7 +5207,19 @@ function runLeg(x,gr,dt){
    b.landed=false;b.section=section;b.last=x;
  }
  const last=b.last;b.last=x;
- if(!zone||b.hit.has(zone)||x>zone.mark+3||x<last-.04)return;
+ if(!zone||x<last-.04)return;
+  for(const r of zone.rings){
+    if(last>=r.x||x<r.x||b.hit.has(r))continue;
+    b.hit.add(r);
+    if(!gr&&Math.abs(-bike.y/PX_PER_M-r.y)<=1.13){
+      b.won.add(r);b.rings=(b.rings||0)+1;
+      b.streak=(b.streak||0)+1;
+      const bonus=15+5*Math.min(4,b.streak-1);
+      run.score=(run.score||0)+bonus;
+      gdFeatures.popup('Кольца '+b.rings+'/'+p.ringCount+(b.streak>1?'  Серия '+b.streak:'')+'  +'+bonus,'#ffcf50','ring121')
+    }else b.streak=0
+  }
+  if(b.hit.has(zone)||x>zone.mark+3)return;
  b.gr=gr;b.v=Math.max(0,bike.vx/PX_PER_M);
  if(!gr){
    b.air+=Math.max(0,x-last);b.airtime+=dt;b.hang+=dt;b.arc=Math.max(b.arc,b.air)
@@ -5192,12 +5243,13 @@ function ridgeBadge(){
  if(!z||mode!=='play'||paused||window.tcReel?.shot||b.p!==active?.plan||b.hit.has(z)||b.run!==gdFeatures._internal.F.run)return;
  const remain=Math.ceil(z.mark-bike.x/PX_PER_M);if(remain<0||remain>115)return;
  const [goal,ok,ratio]=ridgeTask98(b);
+  const ring=z.rings.find(r=>!b.hit.has(r)&&r.x>bike.x/PX_PER_M&&r.x-bike.x/PX_PER_M<40);
  ctx.save();ctx.setTransform(DPR,0,0,DPR,0,0);
  const w=ctx.canvas.width/DPR,h=ctx.canvas.height/DPR,size=Math.max(9,Math.min(16,h*.03,w*.0165)),cx=w*.5,cy=size*5.42;
  const span=size*16.4,left=cx-span*.5,accent=ok?'#6fffb8':'#ffb240';
  ctx.fillStyle='#101217e6';ctx.beginPath();ctx.moveTo(left+.39*size,cy);ctx.lineTo(left+span,cy);ctx.lineTo(left+span-.39*size,cy+size*2.56);ctx.lineTo(left,cy+size*2.56);ctx.fill();
  ctx.fillStyle=accent;ctx.fillRect(left,cy+2.56*size,(span-size*.39)*Math.min(1,Math.max(.015,ratio||0)),size*.14);
- ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='italic 900 '+size+'px system-ui';ctx.fillText(b.section.title,cx,cy+.72*size,span-size);
+ ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='italic 900 '+size+'px system-ui';ctx.fillText(ring?"◎  Прыжок в кольцо  ·  "+Math.ceil(ring.x-bike.x/PX_PER_M)+" м":b.section.title,cx,cy+.72*size,span-size);
  ctx.fillStyle='#ecf6f7';ctx.font='bold '+.9*size+'px system-ui';ctx.fillText(goal+' · '+remain+' м',cx,cy+1.85*size,span-size);
  ctx.restore()
 }
@@ -5216,7 +5268,22 @@ function mountainLeg(def,p){
  for(let x=Math.floor(old)+1;x<B;x++)pts.push([x,level*(1-fade((x-old)/Math.max(135,Math.abs(level)*5.3)))+hill(x-old,B-old,0)]);
  for(let x=B;x<end;x+=8)pts.push([x,0]);
  for(let x=end;x<=finish+48;x++)pts.push([x,hill(x-end,final,1)]);
- const checkpoints=[...def.checkpoints,old+5,Math.round((old+B)*.5),B-8,B+Math.round(p.N*.5),end+6,end+Math.round(final*.52)].sort((a,b)=>a-b).filter((x,i,arr)=>x<finish&&(!i||x-arr[i-1]>7));
+ // Sample the finished metre grid, including the descent from the original route.
+  const first=Math.floor(old)+1,baseIndex=pts.findIndex(t=>t[0]===first);
+  const exitIndex=pts.findIndex(t=>t[0]===end);
+  // Limit the approach grade for stock bikes. Keep takeoff heights and the city seams.
+  for(const [lo,hi] of [[baseIndex,baseIndex+B-first-1],[exitIndex,pts.length-1]]){
+    for(let i=hi-1;i>=lo;i--)pts[i][1]=Math.max(pts[i][1],pts[i+1][1]-.59);
+    for(let i=lo+1;i<=hi;i++)pts[i][1]=Math.max(pts[i][1],pts[i-1][1]-.64)
+  }
+  p.ringCount=0;
+  for(const [j,ridge] of p.ridges.entries())for(const z of ridge.zones)for(const ring of z.rings){
+    const at=x=>pts[(j?exitIndex:baseIndex)+Math.round(x-(j?end:first))][1];
+    const slope=(at(ring.lip)-at(ring.lip-3))/3;
+    ring.y=Math.max(at(ring.x)+1.34,at(ring.lip)+.6+ring.reach*slope*.62);
+    ring.id=++p.ringCount
+  }
+  const checkpoints=[...def.checkpoints,old+5,Math.round((old+B)*.5),B-8,B+Math.round(p.N*.5),end+6,end+Math.round(final*.52)].sort((a,b)=>a-b).filter((x,i,arr)=>x<finish&&(!i||x-arr[i-1]>7));
  for(const key of ['stars','stars100','stars140','stars175','stars220'])if(def[key])for(const tier of ['gold','silver']){
    if(Number.isFinite(def[key][tier]))def[key][tier]+=Math.ceil((p.N/22+(L+final)/(long?16:9.8))*(tier==='gold'?1:1.31))
  }
@@ -5241,12 +5308,12 @@ window.addTime=function(i,ms){
 };
 const ls=window.gdFeatures?._internal?.LS;
 if(ls){
- const key=k=>/^ghost:[1234]-[0-9]$/.test(k)?'pass4:'+k:k;
+ const key=k=>/^ghost:[1235]-[0-9]$/.test(k)?'pass5:'+k:/^ghost:4-[0-9]$/.test(k)?'pass4:'+k:k;
  for(const method of ['get','set','del']){
   const f=ls[method];ls[method]=(k,...args)=>f(key(k),...args)
  }
  const keys=ls.keys;
- ls.keys=prefix=>prefix==='ghost:'&&currentPlan()?keys('pass4:ghost:').map(k=>k.slice(6)):keys(prefix);
+ ls.keys=prefix=>prefix==='ghost:'&&currentPlan()?.ridges?keys('pass5:ghost:').map(k=>k.slice(6)):keys(prefix);
 }
 const flare=document.createElement('div');flare.id='flare95';
 flare.style.cssText='position:fixed;inset:0;pointer-events:none;background:#fff1c0;z-index:3;opacity:0';document.body.appendChild(flare);
@@ -5518,12 +5585,13 @@ return {coachwork,convoyModel}}
 
 // Campaign traffic only.
 
+let roadGrainBytes=null;
 function createStage(plan){
 const T=window.THREE,S=new T.Scene(),$=id=>document.getElementById(id);
 let {A,Y}=plan,second=false;const {env,N,index,season,label,theme}=plan,full=!!(plan.action||plan.full),def=(season===5?roofSet:season===4?tourSet:SETS[season]).levels[index],inStage=()=>LEVELS[lvl]===def;
 const curved=['arc','saba','kow'].includes(env);
 const lengthFactor=1;
-let cancelled=false,ready=false;
+let cancelled=false,ready=false,warmRenderer=null;
 const cancelJobs=new Set();
 function packet(filename,accept){
  return new Promise((ok,fail)=>{
@@ -5909,13 +5977,19 @@ function xlSky(){
 function xlGrain(){
  // Mipmapped stone aggregate, bitumen repairs and damp patches in separate channels.
  let seed=3097183;const rand=()=>{seed=seed*16807%2147483647;return seed/2147483647};
- const n=512,b=new Uint8Array(n*n*4);for(let i=0;i<b.length;i+=4){b[i]=rand()*255;b[i+1]=124;b[i+2]=255;b[i+3]=255}
+ const n=512,b=roadGrainBytes||new Uint8Array(n*n*4);
+ if(!roadGrainBytes){
+ for(let i=0;i<b.length;i+=4){b[i]=rand()*255;b[i+1]=124;b[i+2]=255;b[i+3]=255}
  for(let m=4;m<=128;m*=2){
   let a=Float32Array.from({length:m*m},()=>rand()-.5);
-  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
-   const u=x*m/n,v=y*m/n,i=Math.floor(u),j=Math.floor(v),l=(i+1)%m,k=(j+1)%m;
-   const s=mix(mix(a[i+j*m],a[l+j*m],u-i),mix(a[i+k*m],a[l+k*m],u-i),v-j);
-   let idx=(y*n+x)*4+1;b[idx]=Math.max(0,Math.min(255,b[idx]+s*(m===4?104:56)))
+  const gain=m===4?104:56;
+  for(let y=0;y<n;y++){
+   const v=y*m/n,j=v|0,row=j*m,next=((j+1)%m)*m;
+   for(let x=0;x<n;x++){
+    const u=x*m/n,i=u|0,l=(i+1)%m;
+    const s=mix(mix(a[i+row],a[l+row],u-i),mix(a[i+next],a[l+next],u-i),v-j);
+    const idx=(y*n+x)*4+1,value=b[idx]+s*gain;b[idx]=value<0?0:value>255?255:value
+   }
   }
  }
  for(let j=0;j<14;j++){
@@ -5923,6 +5997,8 @@ function xlGrain(){
   for(let i=0;i<52+rand()*64;i++){
    a+=(rand()-.5)*.7;x+=Math.sin(a);y+=Math.cos(a);let k=((Math.floor(y+n)%n)*n+Math.floor(x+n)%n)*4;b[k+2]=84+rand()*111
   }
+ }
+ roadGrainBytes=b;
  }
  const t=new T.DataTexture(b,n,n);t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=4;t.generateMipmaps=true;t.magFilter=T.LinearFilter;t.minFilter=T.LinearMipmapLinearFilter;t.needsUpdate=true;return t
 }
@@ -6549,11 +6625,24 @@ function xlArchitecture(){
   S.add(block)
  }
 }
-function xlReady(atlas,imported){
+async function xlReady(atlas,imported){
  if(imported)xlArchitecture();
  path=[];xlSky();
  let tar=xlSurface(),kit=xlDetails(atlas);secondKit=[tar,kit,atlas];
- for(let t=-96;t<N+288;t+=96)xlRegion(t,t+96,tar,kit,atlas);
+ let tick=performance.now();
+ for(let t=-96;t<N+288;t+=96){
+  xlRegion(t,t+96,tar,kit,atlas);
+  if(performance.now()-tick>8){
+   await yieldRoad();if(cancelled)return;
+   tick=performance.now()
+  }
+ }
+ // At the second entry d is just below zero. Bake its six chunks under the loading cover.
+ if(Number.isFinite(plan.B)){
+  second=true;
+  try{for(let t=-192;t<=288;t+=96)xlRegion(t,t+96,tar,kit,atlas)}
+  finally{second=false}
+ }
 }
 
 // Coachwork, glazing, lights, trim and wheels share a vertex stream and one draw call.
@@ -7224,7 +7313,7 @@ function renderStage(args,scene,view,d,shift){
 }
 function render(args){
  if(!inStage()||mode==='menu')return master(args);
- if(!ready)return true;
+ if(!ready){warmRenderer=args.renderer;return true}
  const shot=window.tcReel?.shot,oldLeg=second;leg(bike.x/PX_PER_M,shot);const d=dNow(),saved=shot?[offset,sideSpeed,trafficTime,fromRear,flash,flyStart,flyId,bearing,fork,bank]:null;
  if(shot){if(shot.road){[offset,sideSpeed,trafficTime]=shot.road;if(physicalSteer())[bearing,fork,bank]=shot.road.slice(-3)}}else laneUpdate(d);
  if(window.tcHelmet.on()){
@@ -7308,6 +7397,18 @@ function release(){
   if(roofViews.has(plan)){assets.add(roofViews.get(plan));roofViews.delete(plan)}
  for(const a of assets)a.dispose?.()
 }
+const yieldRoad=()=>new Promise(resolve=>setTimeout(resolve,0));
+function warmRoad(r){
+ if(!r?.getScissor||r.getRenderTarget?.()||r.getContext?.().isContextLost?.())return;
+ const rect=r.getScissor(new T.Vector4()),clip=r.getScissorTest();
+ try{
+  // Upload entry geometry, textures and shaders before the bike reaches the highway.
+  positionRoad(-21);
+  city.position.set(0,2,24);city.lookAt(0,1,0);sky.position.copy(city.position);
+  r.setScissor(0,0,1,1);r.setScissorTest(true);
+  r.render(S,city)
+ }finally{r.setScissor(rect);r.setScissorTest(clip)}
+}
 async function prepare(){
  xlKit.visible=false;S.add(xlKit);
   let asphaltTimer,atlasTimer,imported=true;
@@ -7320,8 +7421,16 @@ async function prepare(){
   }catch(e){imported=false;for(const stop of [...cancelJobs])stop();console.warn('Road scenery',e.message)}
   finally{clearTimeout(asphaltTimer)}
   let [atlas]=await Promise.all([plants,roofReady]);clearTimeout(atlasTimer);if(cancelled){atlas?.dispose();roofViews.get(plan)?.dispose();roofViews.delete(plan);return}
-  try{xlReady(atlas,imported)}
-  catch(e){console.error('Highway scenery',e);plainRoad()}
+  try{await xlReady(atlas,imported)}
+  catch(e){if(cancelled)return;console.error('Highway scenery',e);plainRoad()}
+  if(cancelled)return;
+  await yieldRoad();if(cancelled)return;
+  try{
+   createFlow();
+   await yieldRoad();if(cancelled)return;
+   warmRoad(warmRenderer)
+  }catch(e){console.warn('Highway warmup',e)}
+  finally{warmRenderer=null}
   ready=true
 }
 const roofReady=season===5?roofMaterials(T,plan):null;const task=prepare();
@@ -7357,7 +7466,7 @@ function saveRoad109(){
  const p=currentPlan();if(!p||active?.plan!==p)return null;
  const e=p.roofOnly&&p.event,b=beaconRun?.p===p?beaconRun:null;
  return {p,traffic:active.saveTraffic109?.(),
-   ridge:b&&{hit:[...b.hit],won:[...b.won]},
+   ridge:b&&{hit:[...b.hit],won:[...b.won],rings:b.rings},
    roof:e&&{...e,steps:[],seen:new Set(e.seen),take:null}}
 }
 function restoreRoad109(c){
@@ -7365,7 +7474,7 @@ function restoreRoad109(c){
  if(c.roof)c.p.event={...c.roof,steps:[],seen:new Set(c.roof.seen),clean:false,chain:0};
  const run=gdFeatures._internal.F.run;
  beaconRun=c.ridge?{run,p:c.p,t:raceTime,last:bike.x/PX_PER_M,respawns:run.respawns,
-   hit:new Set(c.ridge.hit),won:new Set(c.ridge.won),active:null,chain:0}:null;
+   rings:c.ridge.rings,hit:new Set(c.ridge.hit),won:new Set(c.ridge.won),active:null,chain:0}:null;
  active.restoreTraffic109?.(c.traffic)
 }
 window.tcRoads={saveRoad109,restoreRoad109,runLeg,version:'3.7',get pitch(){return active?.pitch||0},get rate(){return active?.rate||0},get hang(){return active?.hang||0},get flying(){return !!active?.flying},fmxCredit:n=>{if(n>0&&beaconRun?.active&&beaconRun?.p===active?.plan)beaconRun.fmx++;active?.fmxCredit(n)},snapshot:()=>active?.snapshot(),get stats(){return active?.stats},get arcadePlan(){return currentPlan()},get route(){return currentPlan()?.label},get ready(){return !!active?.ready}};

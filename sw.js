@@ -4,7 +4,7 @@ const VERSION = 'v9_5_5-endless-20261213';
 const CACHE = 'gravity-bike-3d7-' + VERSION;
 // v7_6: models-core.bin (≈2 МБ) — в предзагрузке; полный models.bin (11 МБ) докачивается позже и кэшируется при первом запросе. v7_5: гараж с прокачкой. v7_3: игра разбита на game.js и models.bin — все файлы в списке, чтобы работали без сети.
 // Все пути относительные — работает и в подпапке GitHub Pages
-const SHELL = 'tilt-crest-shell-1120pit';
+const SHELL = 'tilt-crest-shell-1121ride';
 const core = ['./','./index.html','./pit-crew107.js','./air110.js','./game.js','./campaign-roads-v1.js','./atv.dat','./buggy.dat'];
 const ASSETS = [
   './',
@@ -40,26 +40,26 @@ self.addEventListener('install', e=>{
    return r;
   };
   const moduleName='./campaign-roads-v1.js';
-  const [page,module,game,quad,buggy]=await Promise.all([get('./index.html?v=1120pit'),get(moduleName+'?v=1114wheels'),get('./game.js?v=1120pit'),get('./atv.dat'),get('./buggy.dat')]);
+  const [page,module,game,quad,buggy]=await Promise.all([get('./index.html?v=1121ride'),get(moduleName+'?v=1121ride'),get('./game.js?v=1121ride'),get('./atv.dat'),get('./buggy.dat')]);
   const html=await page.clone().text();
   const air=await get('./air110.js?v=1112resume');
   if(!html.includes('air110.js?v=1112resume')||!(await air.clone().text()).includes('function track112('))throw Error('Missing air show');
   await cache.put('./air110.js',air);
-  const crew=await get('./pit-crew107.js?v=1120pit');
-  if(!html.includes('pit-crew107.js?v=1120pit')||!(await crew.clone().text()).includes('function attachTablet120('))throw Error('Waiting for workshop');
+  const crew=await get('./pit-crew107.js?v=1121ride');
+  if(!html.includes('pit-crew107.js?v=1121ride')||!(await crew.clone().text()).includes('function attachTablet120('))throw Error('Waiting for workshop');
   await cache.put('./pit-crew107.js',crew);
   const gameText120=await game.clone().text();
-  const helmetSrc=await module.clone().text();if(!helmetSrc.includes('!n.evFront.geometry.userData.section114'))throw Error('Waiting for tyres');
-  if(!html.includes('src="game.js?v=1120pit"')||!html.includes('src="campaign-roads-v1.js?v=1114wheels"')||!gameText120.includes("const move=window.tcFMX.style110(")||!gameText120.includes("if(st)releaseStand();")||!["const raw110=shot?.fmx","function contactGrid107(","const padTone=","function shutter105(","float grainPatch103=","function lightDeck103(","function housing103(","function visorStreet103(","function wildMesh103(","function skylineHelmet103("].every(marker=>helmetSrc.includes(marker)))throw Error('Waiting for checkpoint support');
+  const helmetSrc=await module.clone().text();if(!helmetSrc.includes('function warmRoad(')||!helmetSrc.includes('p.ringCount=0')||!helmetSrc.includes('!n.evFront.geometry.userData.section114'))throw Error('Waiting for tyres');
+  if(!gameText120.includes('dailyGen:F.dailyGen')||!html.includes('src="game.js?v=1121ride"')||!html.includes('src="campaign-roads-v1.js?v=1121ride"')||!gameText120.includes("const move=window.tcFMX.style110(")||!gameText120.includes("if(st)releaseStand();")||!["const raw110=shot?.fmx","function contactGrid107(","const padTone=","function shutter105(","float grainPatch103=","function lightDeck103(","function housing103(","function visorStreet103(","function wildMesh103(","function skylineHelmet103("].every(marker=>helmetSrc.includes(marker)))throw Error('Waiting for checkpoint support');
   await Promise.all([cache.put('./game.js',game),cache.put('./atv.dat',quad),cache.put('./buggy.dat',buggy)]);
   if(!/javascript/i.test(module.headers.get('Content-Type')||''))throw Error('Incomplete rollout');
   await cache.put(moduleName,module);
-  const world=await get('./world/index.html?v=1120pit');
+  const world=await get('./world/index.html?v=1121ride');
   const worldPage120=await world.clone().text();
-  if(!['ride55.js?v=1120pit','garage62.js?v=1120pit','pit-crew107.js?v=1120pit'].every(p=>worldPage120.includes(p)))throw Error('World page is not current');
-  const ride=await get('./world/ride55.js?v=1120pit');
-  const worldSource116=await ride.clone().text();if(!['const nodes120=','let planted120=','ink[0]??ink.tank','function sampleClock116(','function parkFans116(','function floor116('].every(part=>worldSource116.includes(part)))throw Error('World controls are not current');
-  const rig=await get('./world/garage62.js?v=1120pit');
+  if(!worldPage120.includes('id="retry121"')||!['ride55.js?v=1121ride','garage62.js?v=1121ride','pit-crew107.js?v=1121ride'].every(p=>worldPage120.includes(p)))throw Error('World page is not current');
+  const ride=await get('./world/ride55.js?v=1121ride');
+  const worldSource116=await ride.clone().text();if(!['function hudText121(','window.worldLoadError121(','m.trick=m.air=m.high=0','const nodes120=','let planted120=','ink[0]??ink.tank','function sampleClock116(','function parkFans116(','function floor116('].every(part=>worldSource116.includes(part)))throw Error('World controls are not current');
+  const rig=await get('./world/garage62.js?v=1121ride');
   const rigSource119=await rig.clone().text();
   if(!rigSource119.includes('function workshopPose120(')||!gameText120.includes('function workshopPose120(')||!gameText120.includes('function gridSupport120(')||!rigSource119.includes('chainMaterial118?.map?.clone()')||!rigSource119.includes('function stopStep119(')||!gameText120.includes('function stopStep119('))throw Error('Waiting for support leg update');
   await cache.put('./world/garage62.js',rig);
@@ -90,38 +90,28 @@ self.addEventListener('fetch', (e) => {
   const base = new URL(self.registration.scope).pathname;
   if (!url.pathname.startsWith(base)) return;
   const path = url.pathname.slice(base.length);
-  if(path==='world/'||path==='world/index.html'){
-    e.respondWith(caches.open(SHELL).then(async cache=>(await cache.match('./world/index.html'))||fetch(req)));
+  const worldFile=path==='world/'?'world/index.html':path;
+  const isWorld=['world/index.html','world/garage62.js','world/ride55.js'].includes(worldFile);
+  if(isWorld||core.includes('./'+path)){
+    e.respondWith((async()=>{
+      // Safari can temporarily deny storage. A working network must still boot the game.
+      try{
+        const cache=await caches.open(SHELL);
+        const hit=await cache.match('./'+(worldFile||'index.html'));
+        if(hit)return hit;
+      }catch{}
+      return fetch(req);
+    })());
     return;
   }
-  if(path==='world/garage62.js'){
-    e.respondWith(caches.open(SHELL).then(async cache=>(await cache.match('./world/garage62.js'))||fetch(req)));
-    return;
-  }
-  if(path==='world/ride55.js'){
-    e.respondWith(caches.open(SHELL).then(async cache=>{
-      const hit=await cache.match('./world/ride55.js');if(hit)return hit;
-      const r=await fetch(new Request('./world/ride55.js?v=1120pit',{cache:'reload'}));
-      if(r.ok)await cache.put('./world/ride55.js',r.clone()).catch(()=>{});
-      return r;
-    }));
-    return;
-  }
-  if (path.startsWith('first-gas-test/') || (req.mode==='navigate' && path && path!=='index.html')) return;
-  if (core.includes('./'+path)) {
-    e.respondWith(caches.open(SHELL).then(async cache => {
-      const hit = await cache.match('./'+(path || 'index.html'));
-      return hit || fetch(req);
-    }));
-    return;
-  }
+  if(path.startsWith('first-gas-test/')||req.mode==='navigate')return;
   e.respondWith(
-    caches.open(CACHE).then(async (cache) => {
-      const hit = await cache.match(req, { ignoreSearch: true });
+    caches.open(CACHE).catch(()=>null).then(async (cache) => {
+      const hit = cache && await cache.match(req, { ignoreSearch: true }).catch(()=>null);
       if (hit) return hit;
       try {
         const r = await fetch(req);
-        if (r && r.ok && r.type === 'basic') e.waitUntil(cache.put(req, r.clone()).catch(()=>{}));
+        if (cache && r && r.ok && r.type === 'basic') e.waitUntil(cache.put(req, r.clone()).catch(()=>{}));
         return r;
       } catch (err) {
         return new Response('', { status: 504 });

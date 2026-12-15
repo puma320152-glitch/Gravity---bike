@@ -922,8 +922,9 @@ function resize() {
   readSafeArea();
   DPR = Math.min(window.devicePixelRatio || 1, window.GD_UI_DPR || 2);   // потолок 2: меньше пикселей — выше FPS на слабых телефонах
   W = window.innerWidth; H = window.innerHeight;
-  canvas.width = Math.round(W * DPR);
-  canvas.height = Math.round(H * DPR);
+  const nextW=Math.round(W*DPR),nextH=Math.round(H*DPR);
+  if(canvas.width!==nextW)canvas.width=nextW;
+  if(canvas.height!==nextH)canvas.height=nextH;
   // Ландшафт: ~950 ед. мира в ширину; портрет: ~470 — байк остаётся крупным, а обзор вперёд достаточным
   S = W > H ? Math.max(0.6, Math.min(1.8, W / 880, H / 440)) : Math.max(0.7, Math.min(1.5, W / 400));
   U = Math.max(0.8, Math.min(1.5, Math.min(W, H) / 420));
@@ -1378,11 +1379,12 @@ canvas.addEventListener('pointermove', e => {
   if (!ptrBtn.has(e.pointerId)) return;
   // v5.1: указатель закреплён за кнопкой, нажатой первой; съезд с неё не включает соседнюю. Отпустили кнопку, только если палец ушёл далеко за её край.
   const own = ptrBtn.get(e.pointerId), r = ctl[own];
-  if (r) { const pad = 28; const inside = gdPX(e) >= r.x - pad && gdPX(e) <= r.x + r.w + pad && gdPY(e) >= r.y - pad && gdPY(e) <= r.y + r.h + pad;
-    if (!inside) ptrBtn.delete(e.pointerId); }
-  syncHeld();
+  if(!r)return;
+  const x=gdPX(e),y=gdPY(e),pad=28;
+  if(x>=r.x-pad&&x<=r.x+r.w+pad&&y>=r.y-pad&&y<=r.y+r.h+pad)return;
+  releasePointer(e);
 });
-const releasePointer = e => { ptrBtn.delete(e.pointerId); syncHeld(); };
+const releasePointer = e => { if(ptrBtn.delete(e.pointerId))syncHeld(); };
 canvas.addEventListener('pointerup', releasePointer);
 canvas.addEventListener('pointercancel', releasePointer);
 canvas.addEventListener('lostpointercapture', releasePointer);
@@ -7830,7 +7832,7 @@ const R3 = (function () {
     if (closeup) { camera.position.set(bx + closeup[0], by + closeup[1], closeup[2]); camera.lookAt(bx + (closeup[3] || 0.1), by + 0.3, 0); sun.position.set(bx - 3, by + 8, 7); sun.target.position.set(bx, by, 0); }
     if (window.__rcHook) { try { window.__rcHook({ scene, camera, M, dt, bikeG, bikeParts: __rcBikeParts, riderParts: __rcRiderParts }); } catch (e) { if (!window.__rcHookErr) { window.__rcHookErr = String(e); console.error('v7_rc hook', e); } } }   // v7_rc
     if (LEVELS[lvl] != null && !closeup && window.firstGasMaster &&
-      window.firstGasMaster({ scene, renderer, camera, camLook, trackG, skyMesh, skyGroup, photoMesh, camPos,touchDeck:showTouch,bodyRate:-bike.w,contact:wheelGround[0]||wheelGround[1],fallG:GD_VEHICLE==='unicycle'?25*.183*GD_TIME_SCALE**2*1.25:window.tcFour?8.3:7.2,framePitch:bikeG.rotation.z,spin:wheelSpin*VIS_R/VR3,wheelPitch:tcFrame?.angle||0,sag:tcFrame?.compression[1]||0,mat:MAT,spr:SPR,theme:curTheme(),ground:hY,xs:TX,ys:TYY,quality:qualityScale })) return;
+      window.firstGasMaster({ scene, renderer, textureRenderer:renderer, camera, camLook, trackG, skyMesh, skyGroup, photoMesh, camPos,touchDeck:showTouch,bodyRate:-bike.w,contact:wheelGround[0]||wheelGround[1],fallG:GD_VEHICLE==='unicycle'?25*.183*GD_TIME_SCALE**2*1.25:window.tcFour?8.3:7.2,framePitch:bikeG.rotation.z,spin:wheelSpin*VIS_R/VR3,wheelPitch:tcFrame?.angle||0,sag:tcFrame?.compression[1]||0,mat:MAT,spr:SPR,theme:curTheme(),ground:hY,xs:TX,ys:TYY,quality:qualityScale })) return;
     renderer.render(scene, camera);
   }
   let closeup = null;
@@ -8901,7 +8903,7 @@ html.gd-pt .gdf-crashbar{top:calc(112px + var(--sat,0px))}
     pushSample(true);
     const gh = r.rec.length>1 ? LS.get('ghost:' + key, null) : null;
     let ghostSaved = false;
-    if (r.rec.length>1 && (!gh || t < gh.t)) ghostSaved = saveGhost(key, t, r.rec);
+    if (r.rec.length>1 && (!gh || t < gh.t || !Number.isFinite(gh.t) || gh.t<=0 || !validGhost121(gh))) ghostSaved = saveGhost(key, t, r.rec);
     const lines = [];
     lines.push(`Время ${g.fmt(t)}` + (st ? ` · золото ${g.fmt(st.gold)} · серебро ${g.fmt(st.silver)}${st.est ? ' (оценка)' : ''}` : ''));
     if (F.kind === 'timeattack' && st) lines.push(t <= st.gold ? '<span style="color:#006a00">Золото побито!</span>' : `<span style="color:#c01818">До золота не хватило ${(t - st.gold).toFixed(2)} с</span>`);
@@ -8955,9 +8957,15 @@ html.gd-pt .gdf-crashbar{top:calc(112px + var(--sat,0px))}
     const u8 = new Uint8Array(buf.buffer); let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
     return { v: 1, hz: GHOST_HZ, base, n, d: btoa(s) };
   }
+  function validGhost121(p) {
+    if(p?.v!==1||!Number.isSafeInteger(p.n)||p.n<2||!Number.isFinite(p.hz)||p.hz<=0||
+       !Array.isArray(p.base)||p.base.length!==4||!p.base.every(Number.isFinite)||
+       typeof p.d!=='string'||p.d.length!==4*Math.ceil(p.n*8/3))return false;
+    try{const bin=atob(p.d);return bin.length===p.n*8&&bin}catch{return false}
+  }
   function unpackGhost(p) {
-    if (!p || p.v !== 1) return null;
-    const bin = atob(p.d), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    const bin=validGhost121(p);if(!bin)return null;
+    const u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
     const buf = new Int16Array(u8.buffer), sc = [2, 2, 1000, 100], cur = p.base.slice(), out = new Float32Array(p.n * 4);
     for (let i = 0; i < p.n; i++) for (let k = 0; k < 4; k++) { cur[k] += buf[i * 4 + k]; out[i * 4 + k] = cur[k] / sc[k]; }
     return { hz: p.hz, n: p.n, f: out };
@@ -9713,7 +9721,7 @@ function tcWorldPass(){
     paintList:PLASTIC,teamList:GEAR,getStars, totalStars, starTimes, levelKey, popup,
     emitTrick(ev) { onTrick(ev); },
     respawn,
-    get state() { return { kind: F.kind, ghostOn: F.ghostOn, run: { frames: F.run.rec.length, score: F.run.score, combo: F.run.combo, cpIdx: F.run.cpIdx, respawns: F.run.respawns }, lastFinish: F.lastFinish || null, tricksReal: realTricks(), hookedRender }; },
+    get state() { return { kind: F.kind, dailyGen:F.dailyGen, ghostOn: F.ghostOn, run: { frames: F.run.rec.length, score: F.run.score, combo: F.run.combo, cpIdx: F.run.cpIdx, respawns: F.run.respawns }, lastFinish: F.lastFinish || null, tricksReal: realTricks(), hookedRender }; },
     _internal: { F, LS, packGhost, unpackGhost, ghostData, ghost: () => ghostObj, flags: () => flagMeshes, mats: () => mats, origFns }
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
@@ -10355,7 +10363,7 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
   // ---------- заезд: счётчики для заданий ----------
   const run = { crashes: 0, respawns: 0, brake: 0, cc: 175, wheelD: 0, wT: 0, wD: 0, air: false, airT: 0, y0: 0, apex: 0, fromTr: false, maxAir: 0, trApex: 0, br: null, brPending: false, lastX: 0 };
   function newRun() { trampFireT=-9; Object.assign(run, { crashes: 0, respawns: 0, brake: 0, cc: safe(() => getBikeClass().cc, 175), wheelD: 0, wT: 0, wD: 0, air: false, airT: 0, maxAir: 0, trApex: 0, br: null, brPending: false, lastX: safe(() => bike.x, 0) }); }
-  ['startLevel', 'restart'].forEach(n => { const f = window[n]; if (typeof f === 'function') window[n] = function () { const r = f.apply(this, arguments); newRun(); return r; }; });
+  ['loadLevel'].forEach(n => { const f = window[n]; if (typeof f === 'function') window[n] = function () { const r = f.apply(this, arguments); newRun(); return r; }; });
   const _gdStep = window.gdStep;
   if (typeof _gdStep === 'function') window.gdStep = function (inp) { const r = _gdStep.apply(this, arguments); safe(() => sample(inp)); return r; };
   function sample(inp) {
@@ -10370,7 +10378,7 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
       if (!run.br && bx >= x1 && bx <= x2 && (rear || front) && Math.abs(ym - o.def.y) < 1.2) run.br = { o, ok: true };
       if (run.br && run.br.o === o && bx > x2 + 0.6) { if (ym > o.def.y - 1.5) run.brPending = true; run.br = null; } }
   }
-  function curLevelCode() { const k = safe(() => gdFeatures.state.kind, 'authored'); if (k === 'daily') return 'daily'; const s = safe(() => SETS[setIdx].season, 0); return s ? s + '-' + (lvl + 1) : null; }
+  function curLevelCode() { const k = safe(() => gdFeatures.state.kind, 'authored'); if (k === 'daily') return String(SETS[setIdx]?.dayStamp)===today()?'daily':null; const s = safe(() => SETS[setIdx].season, 0); return s ? s + '-' + (lvl + 1) : null; }
   const levelMatch = q => !q.params.level || q.params.level === 'any' || q.params.level === curLevelCode();
   function hookQuests() {
     const gf = window.gdFeatures; if (!gf || !gf.on) return setTimeout(hookQuests, 400);
@@ -10381,16 +10389,16 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
       if (e.type === 'landing') progressQuest('clean_landings', q => (q.progress || 0) + 1);
       if (e.combo >= 2) progressQuest('trick_combo', () => e.combo); });
     gf.on('crash', () => { run.crashes++; run.brPending = false; run.br = null; });
-    gf.on('respawn', () => { run.respawns++; });
+    gf.on('respawn', () => { run.respawns++; trampFireT=-9; run.air=false; run.airT=run.wT=run.wD=0; run.lastX=bike.x; run.br=null; run.brPending=false; });
     gf.on('checkpoint', () => { if (run.brPending) { run.brPending = false; progressQuest('bridge_cross', () => true); } });
     gf.on('finish', e => {
       if (run.brPending) { run.brPending = false; progressQuest('bridge_cross', () => true); }
       const clean = run.crashes === 0 && run.respawns === 0, t = raceTime, code = curLevelCode(), L = safe(() => LEVELS[lvl], {}), cc = safe(() => getBikeClass().cc, 175);
       progressQuest('finish_no_crash', q => levelMatch(q) && clean ? true : null);
-      progressQuest('daily_finish', q => code === 'daily' && (q.tier === 'easy' || (clean && (q.tier === 'medium' || t <= ((L.stars && L.stars.silver) || 1e9)))) ? true : null);
+      progressQuest('daily_finish', q => code === 'daily' && (q.tier === 'easy' || (q.tier === 'medium' ? clean : t < e?.silver)) ? true : null);
       progressQuest('gold_on_level', q => levelMatch(q) && e && e.stars >= 3 ? true : null);
       progressQuest('time_under', q => levelMatch(q) && q.params.t > 0 && t < q.params.t ? true : null);
-      progressQuest('finish_bike_class', q => levelMatch(q) && cc === +q.params.cc && run.cc === cc ? true : null);
+      progressQuest('finish_bike_class', q => levelMatch(q) && window.gdRC?.current() === 'moto'+cc && cc === +q.params.cc && run.cc === cc ? true : null);
       progressQuest('no_brake', q => levelMatch(q) && run.brake === 0 ? true : null);
       progressQuest('theme_finish', q => L.theme === q.params.theme && (q.tier !== 'hard' || clean) ? true : null);
       setTimeout(() => { if (newRank === 1 && safe(() => topTimes(lvl).length, 0) > 1) sfx('record_jingle', 0.9); }, 1700);   // новый рекорд уровня
@@ -19183,7 +19191,10 @@ window.firstGasMaster = (() => {
       }
       const p=actors[used++], k=heights[id]*size/pixels[id];
       const frame=Math.floor((clock*([.55,1.4,1.5,.78,1.42,1.65,.72,.64,.94][id])+phase)*12)%12;
-      paint(p,frame/12,id/9,1/12,1/9,flip);
+      const cell121=(id*12+frame)*2+Number(flip);
+      if(p.userData.cell121!==cell121){
+        paint(p,frame/12,id/9,1/12,1/9,flip);p.userData.cell121=cell121
+      }
       p.position.set(x,ground(x)+.08+(foot[id]-60)*k+air,-2.1);
       p.scale.set(160*k,120*k,1);p.visible=true;
       p.material.color.setRGB(...(night?[.66,.75,.89]:[.69,.69,.69]));
@@ -19247,7 +19258,23 @@ window.firstGasMaster = (() => {
     geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
     geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(ids);return geo;
   }
-  function scenic(cx,width,ground,xs,ys){
+  // Each strip in ribbon() has six vertices and twelve indices. Keep the complete
+  // mesh for replays and reversal, but send only nearby strips to the GPU.
+  function windowRoad121(geo,cx,width){
+    const bin=Math.floor(cx/16),pad=Math.ceil(width/16)+3;
+    const state=geo.userData;
+    if(state.bin121===bin&&state.pad121===pad)return;
+    state.bin121=bin;state.pad121=pad;
+    const pos=geo.attributes.position.array,n=geo.index.count/12;
+    function find(x){
+      let a=0,b=n;
+      while(a<b){const m=(a+b)>>>1;if(pos[m*18]<x)a=m+1;else b=m}
+      return a
+    }
+    const start=Math.max(0,find((bin-pad)*16)-1),end=find((bin+pad+1)*16);
+    geo.setDrawRange(start*12,(end-start)*12)
+  }
+  function scenic(cx,width,ground,xs,ys,extension){
     lastUse=performance.now();if(!timer)timer=setTimeout(idle,6000);
     if(route.infinite){
       const regions=[1,10,4,20],section=Math.max(0,Math.floor((cx-4)/360)),next=regions[section%4];
@@ -19263,23 +19290,27 @@ window.firstGasMaster = (() => {
     if(road.userData.path!==xs){
       road.geometry.dispose();road.geometry=ribbon(xs,ys);road.userData.path=xs;
     }
+    if(extension||route.infinite)windowRoad121(road.geometry,cx,width);
     road.visible=bg.visible=true;
     if(trees){
       const w=biome===10?6:biome===4?10:13;
       const start=biome===10?22:biome===4?5.5:0;
-      paint(trees,start*36/1024,0,w*36/1024,1,false);
+      const block=Math.floor(cx/18),memo=trees.userData;
+      trees.visible=!(route.loops?.some(l=>cx>l.a-34&&cx<l.b+34));
+      if((extension||route.infinite)&&memo.block121===block&&memo.path121===xs&&memo.land121===biome)return bg;
+      if(memo.land121!==biome)paint(trees,start*36/1024,0,w*36/1024,1,false);
+      memo.land121=biome;memo.path121=xs;memo.block121=extension||route.infinite?block:null;
       for(let j=0;j<4;j++){
         if(!trees.children[j]){
           const p=new T.Mesh(trees.geometry,trees.material);p.renderOrder=-2050;trees.add(p);
         }
-        const i=Math.floor(cx/18)+j-1;
+        const i=block+j-1;
         const x=i*18+7+3*Math.sin(i*31);
         const p=trees.children[j],s=.8+.19*Math.cos(i*7.2);
         p.position.set(x,Math.min(ground(x),ground(x-w*s*.36),ground(x+w*s*.36))+5.33*s-.38,-6);
         p.scale.set((i%2?-1:1)*w*s,10.66*s,1);
       }
       trees.layers.set(1);
-      trees.visible=!(route.loops?.some(l=>cx>l.a-34&&cx<l.b+34));
     }
     return bg;
   }
@@ -19409,14 +19440,33 @@ window.firstGasMaster = (() => {
     if(cover&&((map&&window.tcReady!==false)||lastUse-since>8500))reveal();
     return map;
   };
-  function prepare(cx, width, hd) {
+  // Decode/upload an offscreen neighbour between frames. Never retain an evicted mesh.
+  let warming121=false;
+  function warm121(renderer,key,slot){
+    if(warming121||!renderer?.initTexture||!slot?.mesh||slot.mesh.visible||slot.warm||document.hidden)return;
+    warming121=slot.warm=true;
+    const image=slot.mesh.material.map.image;
+    const schedule=()=>{
+      const upload=()=>{
+        warming121=false;
+        if(cache.get(key)!==slot||slot.mesh.visible||mode==='menu'||document.hidden)return;
+        try{renderer.initTexture(slot.mesh.material.map)}catch{}
+      };
+      if(window.requestIdleCallback)window.requestIdleCallback(upload,{timeout:180});
+      else setTimeout(upload,0)
+    };
+    if(typeof image.decode==='function')image.decode().then(schedule,schedule);
+    else schedule()
+  }
+  function prepare(cx, width, textureRenderer, hd) {
     lastUse = performance.now();
     if (!timer) timer = setTimeout(idle, 6000);
     const mid = indexAt(cx), left = indexAt(cx - width / 2), right = indexAt(cx + width / 2);
     const bg = request(valley);
     const keep = new Set([valley]);if(route?.tourStart){for(const k of ['road'+biome,'grove'+biome]){keep.add(k);request(k)}}
     function want(key) { keep.add(key); return request(key); }
-    // Decode the current tile and its neighbours. Only visible meshes reach WebGL.
+    // Keep at most three HD panels. Stage the next one before it enters the viewport.
+    const ahead=mid+(bike.vx<0?-1:1);
     let ready = hd, fallback = !hd;
     if (hd) {
       for (const i of (mode==='menu'?[...new Set([left,mid,right])]:[mid,mid+1,mid-1])) {
@@ -19428,7 +19478,14 @@ window.firstGasMaster = (() => {
           if (!slot || lastUse-slot.start>4500 || (!cover && (lastUse - slot.start > 1800 || cache.has(lowKey(i))))) fallback = true;
         }
         // A slow or failed neighbour gets a low-resolution safety copy in advance.
-        if (!slot || (!slot.mesh && lastUse - slot.start > 1800)) want(lowKey(i));
+        if (!slot || (!slot.mesh && lastUse - slot.start > (mode==='play'&&!cover?350:1800))) {
+          want(lowKey(i));
+          // Both sides must be ready in the same resolution before crossing a seam.
+          if(mode==='play'&&!cover){
+            want(lowKey(mid));
+            if(i>=left&&i<=right)fallback=true;
+          }
+        }
       }
     } else {
       // Keep only nearby original banks in the 36 px/m comparison too.
@@ -19446,12 +19503,20 @@ window.firstGasMaster = (() => {
     let complete = !!bg.mesh && (ready || fallback);
     for (const [key,slot] of cache) {
       if (!keep.has(key)) drop(key);
-      else if (slot.mesh) slot.mesh.visible = show.has(key);
+      else if (slot.mesh) {
+        slot.mesh.visible = show.has(key);
+        if(slot.mesh.visible)slot.warm=true;
+      }
       else if (show.has(key)) complete = false;
+    }
+    if(complete&&mode==='play'&&ahead>=0&&ahead<course.tiles.length){
+      const next=hd&&cache.get(highKey(ahead))?.mesh?highKey(ahead):lowKey(ahead);
+      warm121(textureRenderer,next,cache.get(next));
+      warm121(textureRenderer,lowKey(mid),cache.get(lowKey(mid)))
     }
     return complete ? bg.mesh : null;
   }
-  return ({scene,renderer,camera,camLook,trackG,skyMesh,skyGroup,photoMesh,camPos,ground,xs,ys,quality,extension}) => {
+  return ({scene,renderer,textureRenderer,camera,camLook,trackG,skyMesh,skyGroup,photoMesh,camPos,ground,xs,ys,quality,extension}) => {
     if (failed || renderer.capabilities.maxTextureSize < (current===0?3024:2048)) {
       reveal();
       return false;
@@ -19472,7 +19537,7 @@ window.firstGasMaster = (() => {
       view.top = height / 2; view.bottom = -height / 2;
       view.updateProjectionMatrix();
       if(extension&&!generated)for(const [id,o] of cache)if(o.mesh&&id!==valley)o.mesh.visible=false;
-      const bg = route?.highway?.season===5&&mode!=='menu'?{position:view.position.clone(),scale:view.position.clone()}:generated||extension?scenic(cx,width,ground,xs,ys):prepare(cx, width, preferHD && renderer.capabilities.maxTextureSize >= Math.max(3040, ...course.tiles.map(t => t[1]*72)));
+      const bg = route?.highway?.season===5&&mode!=='menu'?{position:view.position.clone(),scale:view.position.clone()}:generated||extension?scenic(cx,width,ground,xs,ys,extension):prepare(cx, width, textureRenderer, preferHD && renderer.capabilities.maxTextureSize >= Math.max(3040, ...course.tiles.map(t => t[1]*72)));
       // During cold start keep the opaque cover until the selected bank is drawn.
       if (!bg || (mode!=='menu' && window.tcReady===false)) { if(shot){window.tcReel.waiting=true;return true} if(mode==='menu')return true; if(!cover){entering=true;window.firstGasLoading(true)}return true; }
       const span = Math.max(1.36 * width, 2.12 * height);
@@ -19586,11 +19651,27 @@ window.tcClub=(()=>{
  function read(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}}
  function write(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch{return false}}
  const data=Object.assign({results:{},stats:{},paint:0},read(key,{}));
+ for(const k of ['stats','results'])if(!data[k]||typeof data[k]!=='object'||Array.isArray(data[k]))data[k]={};
+ // Refresh before a new event, never during mark(): the reward may save a partial finish.
+ function careerRaw121(){try{return localStorage.getItem(key)}catch{return null}}
+ let snapshot121=careerRaw121();
+ function refreshCareer121(){
+   const raw=careerRaw121();
+   if(!raw||snapshot121===raw)return;
+   let latest;try{latest=JSON.parse(raw)}catch{return}
+   snapshot121=raw;
+   if(latest&&typeof latest==='object'&&!Array.isArray(latest)){
+     Object.assign(data,latest);
+     for(const k of ['results','stats','liveries'])if(!data[k]||typeof data[k]!=='object'||Array.isArray(data[k]))data[k]={};
+   }
+ }
+ window.addEventListener('pageshow',refreshCareer121);
+ window.addEventListener('storage',e=>{if(e.key===key)refreshCareer121()});
  function syncDay112(){
    const prior=read(key,null)?.day;
    if(prior?.stamp===day()&&(prior.paid||(!data.day?.paid&&prior.n>(data.day?.n||0))))data.day=prior
  }
- const save=()=>{syncDay112();return write(key,data)},pilot=()=>Math.max(0,'ABCD'.indexOf(read('gdv7:driver','A')));
+ const save=()=>{syncDay112();const ok=write(key,data);if(ok)snapshot121=careerRaw121();return ok},pilot=()=>Math.max(0,'ABCD'.indexOf(read('gdv7:driver','A')));
  const day=()=>{const d=new Date();return d.getFullYear()*10000+100*(d.getMonth()+1)+d.getDate()};
  const trials=[['Финишируй в аркаде','arcade',1],['Выполни три трюка','trick',3],['Заверши заезд без падений','clean',1],['Доедь до двух чекпоинтов','cp',2],['Заработай 5 очков за заезд','score',5]];
  function daily(){
@@ -19617,14 +19698,20 @@ window.tcClub=(()=>{
  }
  const rankPoints=[10,6,4,2];
  function table(s,d){
-   const races=Object.values(data.results[s+'-'+d]||{});
+   const races=Object.values(data.results?.[s+'-'+d]||{}).filter(order=>Array.isArray(order)&&order.length===4&&crew.every((_,i)=>order.includes(i)));
    return {rounds:races.length,rows:crew.map((name,i)=>{
      const pos=races.map(order=>order.indexOf(i));
      return {name,i,pts:pos.reduce((a,j)=>a+rankPoints[j],0),wins:pos.filter(j=>j===0).length}
    }).sort((a,b)=>b.pts-a.pts||b.wins-a.wins||a.i-b.i)}
  }
  let recorded=-1,crashed=false,run=-1;
- function stat(){const i=pilot();return data.stats[i]??={runs:0,wins:0,crashes:0,metres:0,best:0,stunts:0,passes:0,arc:0}}
+ function stat(){
+   refreshCareer121();
+   if(!data.stats||typeof data.stats!=='object')data.stats={};
+   const i=pilot(),q=data.stats[i]={...data.stats[i]};
+   for(const k of ['runs','wins','crashes','metres','best','stunts','passes','arc'])if(!Number.isFinite(q[k]))q[k]=0;
+   return q
+ }
  function mark(){
    if(run!==window.tcRaceSerial){run=window.tcRaceSerial;crashed=false}
    if(mode!=='finish'||recorded===run||LEVELS[lvl]?.training)return;
@@ -19646,13 +19733,13 @@ window.tcClub=(()=>{
        }
      }
    }
-   save()
+   if(!save())window.gdFeatures?.popup('Не удалось сохранить результат карьеры. Проверь свободное место.','#ff856b')
  }
  function hook(){
    const gf=window.gdFeatures;if(!gf)return setTimeout(hook,300);
    gf.on('trick',()=>{if(!LEVELS[lvl]?.training){stat().stunts++;advance('trick');save()}});
    gf.on('crash',()=>{if(!LEVELS[lvl]?.training){crashed=true;stat().crashes++;save()}});
-   gf.on('checkpoint',()=>advance('cp'))
+   gf.on('checkpoint',()=>{refreshCareer121();advance('cp')})
  }
  hook();
  const paints=[['Заводская','#a3b4ce','#c9d9e9'],['Янтарь','#ff891d','#fff291'],['Полярное сияние','#15efde','#6549ff'],['Чёрное золото','#241c36','#ffd959']];
@@ -19680,7 +19767,9 @@ window.tcClub=(()=>{
    j.spec[part]=i;j.sync();if(!preview)commit(id)
  }
  function commit(id){
-   data.liveries[id]={...job(id).spec};window.tcPaint=(window.tcPaint||0)+1;save()
+   refreshCareer121();
+   data.liveries[id]={...job(id).spec};window.tcPaint=(window.tcPaint||0)+1;
+   if(!save())window.gdFeatures?.popup('Не удалось сохранить окраску. Проверь свободное место.','#ff856b')
  }
  function coat(root,id,studio=false){
   const j=job(id),mx=/^moto/.test(id),quad=id==='quad'||id==='buggy';

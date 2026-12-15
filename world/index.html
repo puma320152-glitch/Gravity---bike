@@ -36,7 +36,7 @@ em{color:#ff773a}#controls p{margin:0;color:#b6cfdb;font-weight:500;font-size:.9
 
 #wait{gap:2.7vh;background:radial-gradient(ellipse at 42% 30%,#43201a8c,#0b090bee),url('../first-gas/valley.webp') center /cover}
 #wait h1{letter-spacing:-.045em}#wait a{font-weight:900;letter-spacing:.04em;font-style:italic;text-transform:uppercase;padding:.88em 2em;background:linear-gradient(#ff5b23,#bb200d);border-radius:5px;box-shadow:inset 0 1px #ffab73,0 3px #63190a}
-#wait a[hidden]{display:none}#status{max-width:90%;text-align:center;font-weight:650}
+#wait #loadingActions121{display:flex;align-items:center;justify-content:center;gap:12px}#loadingActions121:has(#menu[hidden]){display:none}#loadingActions121>*{min-height:44px;display:grid;place-items:center;padding:.6em 1em}#wait a[hidden]{display:none}#status{max-width:90%;text-align:center;font-weight:650}
 #bar span{display:none}#wait .lock{font-size:1.24em;color:#ffdea5}
 #controls a:last-child{color:#fff;font-weight:bold}
 #controls p{line-height:1.25}
@@ -150,6 +150,19 @@ em{color:#ff773a}#controls p{margin:0;color:#b6cfdb;font-weight:500;font-size:.9
 #back112 strong:before{content:"Ⅱ";margin-right:.55em;color:#ff652b}
 #carry112{font-weight:900;font-style:italic;text-transform:uppercase;background:linear-gradient(115deg,#ff781d,#de2a0a);border:1px solid #ffbb81;border-radius:.3em;box-shadow:0 4px 0 #771c09;padding:.95em 2.7em;font-size:clamp(15px,4vh,24px)}
 #back112 a{font-weight:700;padding:.8em 1.6em;color:#ffe4ce}
+#lobby #fm{right:max(4%,env(safe-area-inset-right))}
+#lobby #practice110{left:max(4%,env(safe-area-inset-left))}
+#steps,#ignite{bottom:max(6vh,env(safe-area-inset-bottom))}
+@media (orientation:landscape) and (pointer:coarse){
+ #lobby header button,#lobby #practice110,#lobby #fm button,#groups button{min-height:40px}
+ #lobby #fm button{min-width:40px}
+ #sheet{padding-bottom:max(4vh,env(safe-area-inset-bottom));align-items:flex-start}
+ #sheet #controls,#sheet #map{margin-block:auto}
+ #controls .cities button{min-height:clamp(32px,9.5vh,42px)}
+ #controls{min-width:0;grid-template-columns:minmax(0,1fr)}
+ @media(max-height:460px){#sheet #controls{gap:1vh}#controls h1{display:none}}
+}
+@media (orientation:landscape) and (max-aspect-ratio:3/2){#lobby #practice110,#lobby #fm{top:32%}#startTip{bottom:22vh;width:62%}}
 </style></head>
 <body><canvas id="gl"></canvas>
 
@@ -190,7 +203,7 @@ em{color:#ff773a}#controls p{margin:0;color:#b6cfdb;font-weight:500;font-size:.9
 <div><a href="map.png" target="_blank">Обзор</a>　<a href="models.html" target="_blank">3D-макеты</a>　<a href="districts.html" target="_blank">Авторы</a>　<a href="../">Главное меню</a></div>
 </div></div>
 <section id="back112" hidden role="dialog" aria-modal="true" aria-labelledby="leave112"><strong id="leave112">Пауза</strong><button id="carry112">Продолжить ›</button><a href="../">В главное меню</a></section>
-<div id="wait" class="full"><h1>TILT <em>CREST</em></h1><b>ОТКРЫТЫЙ МИР</b><div id="bar"><i></i></div><a hidden id="menu" href="../">В главное меню</a><div id="status">Проверяем кубки…</div></div><div id="portrait">Поверни телефон горизонтально</div>
+<div id="wait" class="full"><h1>TILT <em>CREST</em></h1><b>ОТКРЫТЫЙ МИР</b><div id="bar"><i></i></div><div id="loadingActions121"><button id="retry121" hidden>Повторить</button><a hidden id="menu" href="../">В главное меню</a></div><div id="status" role="status">Проверяем кубки…</div></div><div id="portrait">Поверни телефон горизонтально</div>
 <script>
 function tcWorldPass(){
  // The campaign's persistence keys are set IDs. Set 0 is generated, set 4 is challenges.
@@ -222,9 +235,15 @@ function tcWorldPass(){
  window.addEventListener('pageshow',e=>{if(e.persisted&&(!tcWorldPass().unlocked||garageState()!==entered))location.reload()});
  window.addEventListener('storage',()=>{if(!tcWorldPass().unlocked)location.reload()});
  status.textContent='Собираем 40 дорог…';
- function fail(){back.hidden=false;status.textContent='Не удалось загрузить мир. Проверь соединение и обнови страницу.'}
+ const retry=document.getElementById('retry121');
+ retry.onclick=()=>location.reload();
+ window.worldLoadError121=message=>{
+   if(document.getElementById('wait').hidden)return;
+   back.hidden=retry.hidden=false;status.textContent=message
+ };
+ function fail(){window.worldLoadError121('Не удалось загрузить мир. Проверь соединение и повтори попытку.')}
  window.addEventListener('error',fail,{once:true});
- for(const url of ['three149.js','profiles.js','motor.js','../pit-crew107.js?v=1120pit','../air110.js?v=1112resume','garage62.js?v=1120pit','ride55.js?v=1120pit']){
+ for(const url of ['three149.js','profiles.js','motor.js','../pit-crew107.js?v=1121ride','../air110.js?v=1112resume','garage62.js?v=1121ride','ride55.js?v=1121ride']){
    const file=document.createElement('script');file.async=false;file.src=url;file.onerror=fail;document.body.append(file)
  }
 })();</script></body></html>

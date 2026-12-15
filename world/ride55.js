@@ -2411,7 +2411,7 @@ document.title='Tilt Crest • '+cityName116;
 $('garageLabel').textContent=cityName116+' · '+garage.label;
 const driver={x:0,z:0,y:0,v:0,vy:0,a:0,fork:0,bank:0,pitch:0,spin:0,front105:0,diff105:0,airR:0,airF:0,grounded:true};
 $('lift').addEventListener?.('pointerdown',()=>window.tcFMX.press(0));
-const keys=new Set(),touch=new Map(),held=k=>{if(keys.has(k))return true;for(const v of touch.values())if(v===k)return true;return false};
+const keys=new Map(),touch=new Map(),held=k=>{for(const v of keys.values())if(v===k)return true;for(const v of touch.values())if(v===k)return true;return false};
 let current=MAPS[0],seconds=0,lastSafe=[0,0,1],distance=0;
 const wrap=a=>atan2(sin(a),cos(a));
 function place(m,s,sign=1){
@@ -3720,7 +3720,8 @@ function releasePad109(e){
  const k=touch.get(e.pointerId);
  if(!k)return;
  touch.delete(e.pointerId);
- if(!held(k))for(const b of pads)if(b.dataset.key===k)b.classList.remove('down')
+ for(const v of touch.values())if(v===k)return;
+ for(const b of pads)if(b.dataset.key===k)b.classList.remove('down')
 }
 for(let b of pads){
  b.onpointerdown=e=>{e.preventDefault();if(!ready||frozen||away112)return;audioStart().catch(()=>{});capturePad109(b,e);touch.set(e.pointerId,b.dataset.key);b.classList.add('down')};
@@ -3728,8 +3729,8 @@ for(let b of pads){
 }
 addEventListener('pointerup',releasePad109,true);addEventListener('pointercancel',releasePad109,true);
 window.onkeydown=e=>{if(!ready)return;if(e.code==='KeyV'&&!e.repeat){switchView();return}if(!e.repeat&&['KeyM','Escape'].includes(e.code)){toggleMap(!frozen);return}
- if(frozen||!actions[e.code])return;e.preventDefault();audioStart().catch(()=>{});if(!e.repeat&&actions[e.code]==='lift'&&!drive.mono&&!club.walking)window.tcFMX.press(0);keys.add(actions[e.code])};
-window.onkeyup=e=>keys.delete(actions[e.code]);window.onblur=holdRide112;
+ if(frozen||!actions[e.code])return;e.preventDefault();audioStart().catch(()=>{});if(!e.repeat&&actions[e.code]==='lift'&&!drive.mono&&!club.walking)window.tcFMX.press(0);keys.set(e.code,actions[e.code])};
+window.onkeyup=e=>keys.delete(e.code);window.onblur=holdRide112;
 function holdRide112(){
  clearPads();prevTime=0;
  if(!ready||frozen||club.inBay||club.still)return;
@@ -4579,7 +4580,7 @@ const crossing=group();
    if(i===3){
      if(z>974&&p.grounded){p.z=3;p.y=land(p.x,p.z);chase.reset=true;film=[];flash('Новый круг  ·  '+m.points+' очк.',1.2)}
      if(!p.grounded){m.air+=dt;if(abs(p.bank)>.24)m.trick=(m.trick||0)+dt*90;m.high=max(m.high,p.y-land(p.x,p.z))}
-     else if(m.air){if(m.air>.24){const add=Math.round(m.air*85+m.high*30+(m.trick||0));m.trick=0;m.points+=add;flash('Прыжок  +'+add,1.2)}m.air=m.high=0}
+     else if(m.air){if(m.air>.24){const add=Math.round(m.air*85+m.high*30+(m.trick||0));m.points+=add;flash('Прыжок  +'+add,1.2)}m.trick=m.air=m.high=0}
      if(t>=120){result(true,'Парк');return}
    }else if(z>=m.limit){result(true,i===4?'Ушёл от погони':m.vs?'Победа':'Финиш');return}
    else if(t>240){result(false,'Время вышло');return}
@@ -5115,21 +5116,22 @@ const crossing=group();
      a.done=true;p.v=0;save('duel110:'+a.site.id,max(a.score,mem('duel110:'+a.site.id,0)));request110=true
    }
  }
- function yardUI110(riding){
-   const a=yard110,site=gymActive110?riot110:fmxSite(p.x,p.z);
+ function hudText121(el,value){if(el.textContent!==value)el.textContent=value}
+ function hudHide121(el,value){if(el.hidden!==!!value)el.hidden=!!value}
+ function yardUI110(riding,site=gymActive110?riot110:fmxSite(p.x,p.z)){
+   const a=yard110;
    if(marks110)marks110.mesh.visible=site===riot110;
    const stunt=site?.stunt&&wheelOK&&riding&&!mode;
    if(request110){request110=false;if(a){open110(a.site,a);return}}
    const btn=$('yardOpen');
-   btn.hidden=!(riding&&wheelOK&&site&&!mode&&(a?abs(p.v)<.65:abs(p.v)<2.5||-p.z<68));
-   if(!btn.hidden)btn.textContent=a?'Сменить заезд':site.stunt?'Стант · Вызов':'FMX · Дуэль';
+   hudHide121(btn,!(riding&&wheelOK&&site&&!mode&&(a?abs(p.v)<.65:abs(p.v)<2.5||-p.z<68)));
+   if(!btn.hidden)hudText121(btn,a?'Сменить заезд':site.stunt?'Стант · Вызов':'FMX · Дуэль');
    const list=stunt&&(!a||a.show)?streetOptions110():[];
-   $('streetPad').hidden=!list.length;
+   hudHide121($('streetPad'),!list.length);
    if(list.length)streetButtons110.forEach((b,i)=>{if(b){b.hidden=!list.includes(i);b.classList.toggle('hot',i===streetPose110)}});
-   $('lift').hidden=drive.mono||!riding||!!site&&!stunt;
-   if(site&&drive.four&&riding)$('lift').hidden=false;
-   $('burst').hidden=!!stunt||!turboOK||!!walk;
-   board110.hidden=!a&&!stunt&&!(site&&window.tcFMX.caption);
+   hudHide121($('lift'),!riding||(drive.mono||site&&!stunt)&&!(site&&drive.four));
+   hudHide121($('burst'),!!stunt||!turboOK||!!walk);
+   hudHide121(board110,!a&&!stunt&&!(site&&window.tcFMX.caption));
    if(!board110.hidden){
      let status='';
      if(a){
@@ -5776,7 +5778,7 @@ const crossing=group();
    if(i===0)fuel=boost=1;
    if(i===1)tea=125;
    if(i===2){wear=lastWear=heat=0;save('wear:'+garage.id,0)}
-   if(i===3){openPanel(0);return}
+   if(i===3){openPanel(5);return}
    flash(['Полный бак и запас турбо','Кофе  ·  Бодрость на 2 минуты','Техника восстановлена'][i])
  }
  function travel(i){
@@ -5858,28 +5860,28 @@ const crossing=group();
      if(film.length>320)film.shift()
    }
    if(notice>0)notice-=dt;
-   $('flash').hidden=notice<=0;
+   hudHide121($('flash'),notice<=0);
    scenery(dt,r);street(sim,p,r);cascade();riders(dt,r);event(dt);
    const invite=$('challenge');
-   invite.hidden=!!mode||!(offer||near);
+   hudHide121(invite,!!mode||!(offer||near));
    if(near&&closestService(near))offer=null;
-   invite.textContent=offer?'Вызвать · '+offer.name:near?['Заправить','Выпить кофе','Починить','Редкая серия'][near.i]:'';
+   hudText121(invite,offer?'Вызвать · '+offer.name:near?['Заправить','Выпить кофе','Починить','Редкая серия'][near.i]:'');
    const riding=!walk&&!mount&&(!mode||mode.timer>=0);
-   window.tcFMX.show(riding&&!fmxSite(p.x,p.z)?.stunt,garage.id,true);
+   const site=fmxSite(p.x,p.z);
+   window.tcFMX.show(riding&&!site?.stunt,garage.id,true);
    const airKeys=riding&&!drive.four&&!drive.mono&&!p.grounded;
    if(p.airKeys!==airKeys){
      p.airKeys=airKeys;const names=$('left').querySelectorAll('small');
      if(names.length===2){names[0].textContent=airKeys?'НАЗАД':'ВЛЕВО';names[1].textContent=airKeys?'ВПЕРЁД':'ВПРАВО'}
    }
-   $('burst').hidden=!turboOK||!!walk;$('lift').hidden=drive.mono||!riding;
    $('lift').style.background=p.lift>.04?'#d74616':'';
-   $('burst').textContent='Турбо '+Math.round(boost*100)+'%';
-   $('engine').textContent=walk?'Пешком':(mode?types[mode.i]:escort?'Вместе':'Клуб')+'  ·  '+(walk?'':Math.round((1-wear)*100)+'%')+(window.tcFMX.score?' · '+window.tcFMX.score+' очк.':'');
-   $('view').hidden=!!walk||!!fmxSite(p.x,p.z);
-   yardUI110(riding);
+   hudText121($('burst'),'Турбо '+Math.round(boost*100)+'%');
+   hudText121($('engine'),walk?'Пешком':(mode?types[mode.i]:escort?'Вместе':'Клуб')+'  ·  '+(walk?'':Math.round((1-wear)*100)+'%')+(window.tcFMX.score?' · '+window.tcFMX.score+' очк.':''));
+   hudHide121($('view'),walk||site);
+   yardUI110(riding,site);
    $('race').classList.toggle?.('pursuit',mode?.i===4);
    if(mode||p.x< -232&&p.z<1600){
-     $('subtitle').textContent=mode?types[mode.i]:neonRoad(p.x,p.z)?'Неоновый мост':'Полигон'
+     hudText121($('subtitle'),mode?types[mode.i]:neonRoad(p.x,p.z)?'Неоновый мост':'Полигон')
    }
  }
  function closestService(o){return hypot(p.x-o.x,p.z-o.z)<10}
@@ -6373,9 +6375,10 @@ const crossing=group();
     if(move&&!s.lastView&&mixView>.67)cockpit({renderer,camera:cam,touchDeck:true,spin:p.front105??p.spin,diff105:p.diff105||0,sag:.021/drive.spring,showTouch:true,enter:soft((mixView-.67)/.31)},0,p.pitch*.58);
     soundUpdate();
     if(move&&travel>(drive.four?15.1:13.7)){
-      const down=s.push,physical=held('gas');
+      const down=s.push,throttleKeys=[...keys].filter(([,action])=>action==='gas');
       finishBay();chase.reset=false;
-      if(down)touch.set('bay','gas');else if(physical)keys.add('gas')
+      if(down)touch.set('bay','gas');
+      for(const [code,action] of throttleKeys)keys.set(code,action)
     }
  }
  let bayPointer109=null,stepPointer109=null;
@@ -6517,19 +6520,19 @@ const crossing=group();
    renderCount=renderAvg=0
  }
 
- const panel=$('panel'),actions=$('options'),nav=$('groups'),descr=$('hint');
+ const panel=$('panel'),optionsPanel=$('options'),nav=$('groups'),descr=$('hint');
  let section=0;
  function closePanel(){
    panel.hidden=true;frozen=false;H.hidden=false;prevTime=0;clearPads();soundUpdate()
  }
- function openPanel(i=section){
+ function openPanel(i=section, returnTo=0){
    if(!ready||photo||review)return;
    clearPads();frozen=true;H.hidden=true;panel.hidden=false;section=i;soundUpdate();
-   nav.replaceChildren();actions.replaceChildren();
+   nav.replaceChildren();optionsPanel.replaceChildren();
    function button(dst,label,cb,active=false){
      const b=document.createElement('button');b.textContent=label;b.onclick=cb;if(active)b.className='active';dst.append(b);return b
    }
-   const option=(label,cb,on)=>button(actions,label,cb,on);
+   const option=(label,cb,on)=>button(optionsPanel,label,cb,on);
    ['Мир','Заезды','Техника','Гонщица','Камера'].forEach((title,k)=>button(nav,title,()=>openPanel(k),i===k));
    const toggle=(label,f,on)=>option(label,()=>{f();openPanel(i)},on);
    const pct=v=>Math.round(100*v)+'%';
@@ -6552,7 +6555,7 @@ const crossing=group();
    }else if(i===2){
      option('В мастерскую',()=>travel(2));
      option('К заправке',()=>travel(0));
-     option('Редкая серия',()=>openPanel(5));
+     option('Редкая серия',()=>openPanel(5,2));
      option('В главное меню',()=>location.assign('../'));
      descr.textContent='Износ '+pct(wear)+'   /   Нагрев дисков '+pct(heat)+'   /   Запас хода '+pct(fuel)+(turboOK?'   /   Турбо '+pct(boost):'')+(wheelOK?'  ·  Удерживай «Свеча» вместе с газом.':'')
    }else if(i===3){
@@ -6571,15 +6574,15 @@ const crossing=group();
      option('Вернуть камеру',()=>{orbit=0;tilt=.31;reach=5;focus=0;drone=false;closePanel()});
      descr.textContent='Веди пальцем по свободной части экрана. В повторах прыжки замедляются автоматически.'
    }else{
-     garage.titles.forEach((name,j)=>{
-       const ok=mem('found'+j,false);option(ok?name:'Сезон '+(j+1)+' · тайник',()=>{
+     let foundCount=0; garage.titles.forEach((name,j)=>{
+       const ok=mem('found'+j,false);if(ok)foundCount++;option(ok?name:'Сезон '+(j+1)+' · тайник',()=>{
          if(!ok){descr.textContent='Трасса '+(j+1)+'.4 · ищи гараж справа за 130 м до финиша. Съезжай с дороги.';return}
          save('edition',j);location.reload()
        },garage.edition===j)
      });
      option('Мой транспорт',()=>{save('edition',-1);location.reload()},garage.edition<0);
-     option('Назад',()=>openPanel(0));
-     descr.textContent='Особые версии четырёх байков с отдельной окраской и форсированным мотором. Выбор действует в открытом мире.'
+     option('Назад',()=>openPanel(returnTo));
+     descr.textContent='Редкая серия · Найдено '+foundCount+' из '+garage.titles.length+'. '+(foundCount<garage.titles.length?'Нажми на тайник, чтобы узнать, где искать. ':'')+'Выбор действует в открытом мире.'
    }
  }
  $('club').onclick=()=>gymActive110?exitGym110():openPanel(0);$('resume').onclick=closePanel;
@@ -6609,7 +6612,14 @@ if(walk)dock(true);end();reset();place(m,d);
    if(away112){if(!e.repeat&&(e.code==='Enter'||e.code==='Space')){e.preventDefault();resumeRide112()}return}
    if(!dialog110.hidden){if(e.code==='Escape')$('yardBack').onclick();return}
    if(gymActive110&&['KeyM','KeyV','KeyC','Escape'].includes(e.code)){if(e.code==='Escape')exitGym110();return}
-   if(station){if(e.code==='Escape')finishBay();else if(e.code==='Enter'||e.code==='KeyW'||e.code==='ArrowUp'){ignition();keys.add('gas')}else if(actions[e.code])keys.add(actions[e.code]);return}
+   if(station){
+     if(e.code==='Escape')finishBay();
+     const control=e.code==='Enter'?'gas':actions[e.code];
+     if(['gas','brake','left','right'].includes(control)){
+       e.preventDefault();if(control==='gas')ignition();keys.set(e.code,control)
+     }
+     return
+   }
    if(!panel.hidden||photo||review){if(e.code==='Escape')panel.hidden?leaveCinema():closePanel();return}
    if(!ready||frozen)return keydown(e);
    if(e.code==='KeyC'){openPanel(0);return}
@@ -6639,8 +6649,8 @@ const pending=[loadBike(),...Object.keys(modelNames).map(district)];
  let num=0;
  const results=await Promise.allSettled(pending.map(task=>task.finally(()=>{$('bar').firstElementChild.style.width=100*++num/pending.length+'%';$('status').textContent=garage.label+'  ·  '+num+' / '+pending.length})));
  const failed=results.filter(v=>v.status==='rejected');for(let f of failed)console.error(f.reason);
- if(!chase.rig){$('menu').hidden=false;$('status').textContent='Не загрузилась модель '+garage.label+'. Обнови страницу.';return}
+ if(!chase.rig){window.worldLoadError121('Не загрузилась модель '+garage.label+'.');return}
  stream(p.x,p.z,true);updateModels(p.x,p.z);ready=true;if(near==='start'||!near)club.park();tick(performance.now());$('wait').hidden=true;
- if(failed.length){$('status').textContent='Часть моделей недоступна';$('title').title=$('status').textContent;const badge=document.createElement('div');badge.style.cssText='position:fixed;left:3%;top:31%;color:white;background:#432b20;padding:.4em';badge.textContent='Загружено '+(pending.length-failed.length)+' из '+pending.length+' моделей';H.append(badge)}
+ if(failed.length){$('status').textContent='Часть моделей недоступна';$('title').title=$('status').textContent;const badge=document.createElement('div');badge.style.cssText='position:fixed;left:3%;top:31%;color:white;background:#432b20;padding:.4em';badge.textContent='Загружено '+(pending.length-failed.length)+' из '+pending.length+' моделей';badge.style.pointerEvents='none';H.append(badge);setTimeout(()=>badge.remove(),6000)}
 }
-run().catch(e=>{console.error(e);$('menu').hidden=false;$('status').textContent='Не удалось запустить мир. Обнови страницу.'});
+run().catch(e=>{console.error(e);window.worldLoadError121('Не удалось запустить мир. Повтори попытку.')});
