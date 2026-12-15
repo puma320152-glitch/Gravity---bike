@@ -4,7 +4,7 @@ const VERSION = 'v9_5_5-endless-20261213';
 const CACHE = 'gravity-bike-3d7-' + VERSION;
 // v7_6: models-core.bin (≈2 МБ) — в предзагрузке; полный models.bin (11 МБ) докачивается позже и кэшируется при первом запросе. v7_5: гараж с прокачкой. v7_3: игра разбита на game.js и models.bin — все файлы в списке, чтобы работали без сети.
 // Все пути относительные — работает и в подпапке GitHub Pages
-const SHELL = 'tilt-crest-shell-1103visor';
+const SHELL = 'tilt-crest-shell-1104visor';
 const core = ['./','./index.html','./game.js','./campaign-roads-v1.js','./atv.dat','./buggy.dat'];
 const ASSETS = [
   './',
@@ -40,10 +40,10 @@ self.addEventListener('install', e=>{
    return r;
   };
   const moduleName='./campaign-roads-v1.js';
-  const [page,module,game,quad,buggy]=await Promise.all([get('./index.html?v=1103visor'),get(moduleName+'?v=1103visor'),get('./game.js?v=1103visor'),get('./atv.dat'),get('./buggy.dat')]);
+  const [page,module,game,quad,buggy]=await Promise.all([get('./index.html?v=1104visor'),get(moduleName+'?v=1104visor'),get('./game.js?v=1104visor'),get('./atv.dat'),get('./buggy.dat')]);
   const html=await page.clone().text();
   const helmetSrc=await module.clone().text();
-  if(!html.includes('src="game.js?v=1103visor"')||!html.includes('src="campaign-roads-v1.js?v=1103visor"')||!(await game.clone().text()).includes("generated!==custom")||!["function lightDeck103(","function housing103(","function visorStreet103(","function wildMesh103(","function skylineHelmet103("].every(marker=>helmetSrc.includes(marker)))throw Error('Waiting for seasonal scenery');
+  if(!html.includes('src="game.js?v=1104visor"')||!html.includes('src="campaign-roads-v1.js?v=1104visor"')||!(await game.clone().text()).includes("generated!==custom")||!["float grainPatch103=","function lightDeck103(","function housing103(","function visorStreet103(","function wildMesh103(","function skylineHelmet103("].every(marker=>helmetSrc.includes(marker)))throw Error('Waiting for seasonal scenery');
   await Promise.all([cache.put('./game.js',game),cache.put('./atv.dat',quad),cache.put('./buggy.dat',buggy)]);
   if(!/javascript/i.test(module.headers.get('Content-Type')||''))throw Error('Incomplete rollout');
   await cache.put(moduleName,module);

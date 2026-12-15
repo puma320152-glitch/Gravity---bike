@@ -5937,8 +5937,8 @@ function buildStreet103(){
      c*=mix(.89,rib,near103);
      c*=1.-.24*smoothstep(.96,.99,fract(q.y*.36))*near103;
     }else if(k>3.5&&k<6.5){
-     float patch=salt103(floor(q*vec2(.47,.92)));
-     c*=.88+.19*patch+.054*sin(q.y*8.63+q.x*.31);
+     float grainPatch103=salt103(floor(q*vec2(.47,.92)));
+     c*=.88+.19*grainPatch103+.054*sin(q.y*8.63+q.x*.31);
      c+=near103*(salt103(floor(q*20.))-.5)*.096;
      if(k<4.5)c*=.83+.21*smoothstep(.13,.21,fract(q.y*.52+sin(q.x*.81)*.12));
      if(k>4.5&&k<5.5)c=mix(c,vec3(.83,.885,.91),cold*.62*smoothstep(.53,.83,d));
@@ -6049,6 +6049,7 @@ function buildStreet103(){
  }
  return {root,show,dispose(){mat.uniforms.sheet103.value.dispose();mat.dispose()}}
 }
+
 
 function xlSurface(){
  const mat=new T.ShaderMaterial({extensions:{derivatives:true},side:T.DoubleSide,uniforms:{...xlU,aggregate:{value:xlGrain()},lens103,span103:{value:N},route103:{value:index+10*season}},
