@@ -2005,7 +2005,7 @@ if (typeof module !== 'undefined') module.exports = gdDMath;
           let mt = 0, vcm = 0;
           for (let k = 0; k < N; k++) { const mk = 1 / (invM[k] * P.massK); mt += mk; vcm += mk * ((a.vx[k] - ux) * nx + (a.vy[k] - uy) * ny); }
           vcm /= mt;
-          if (vcm < -0.3) { const dv = -(1 + sh.bounce) * vcm + sh.boost * world.speedUnit; for (let k = 0; k < N; k++) { a.vx[k] += dv * nx; a.vy[k] += dv * ny; } }
+          if (vcm < -0.3 && sh.obj.launch127()) { const dv = -(1 + sh.bounce) * vcm + sh.boost * world.speedUnit; for (let k = 0; k < N; k++) { a.vx[k] += dv * nx; a.vy[k] += dv * ny; } }
         }
       }
     }
@@ -2351,16 +2351,18 @@ if (typeof module !== 'undefined') module.exports = gdDMath;
 
   KINDS.trampoline = function (d, world) {
     const w = d.w || 12, ang = d.angle || 0, e = d.restitution != null ? d.restitution : 1.0, boost = d.boost != null ? d.boost : 6;
-    const o = { squash: 0 };
+    const o = { squash: 0, lock127:0 };
+    // A rebound belongs to the pad, not to either wheel or the whole track.
+    o.launch127=()=>{if(o.lock127>0)return false;o.lock127=.065;return true};
     const c = Math.cos(ang), s = Math.sin(ang);
     const seg = mkSeg(o, d.x - c * w / 2, d.y - s * w / 2, d.x + c * w / 2, d.y + s * w / 2, { bounce: e, boost: boost, obj: o });
     o.shapes = [seg];
-    o.reset = () => { o.squash = 0; };
-    o.touch = (sh, vn) => { if (vn > 0) o.squash = Math.max(o.squash, Math.min(1, vn / 20)); };
-    o.step = (dt) => { o.squash = Math.max(0, o.squash - dt * 4); };
+    o.reset = () => { o.squash = 0; o.lock127=0; };
+    o.touch = (sh, vn) => { if(o.lock127>0)o.lock127=.065; if (vn > 0) o.squash = Math.max(o.squash, Math.min(1, vn / 20)); };
+    o.step = (dt,real) => { o.lock127=Math.max(0,o.lock127-real); o.squash = Math.max(0, o.squash - dt * 4); };
     o.parts = () => [{ x: d.x, y: d.y, a: ang, w, squash: o.squash }];
-    o.snap = () => ({ squash: o.squash });
-    o.restore = s => { o.squash = s.squash; };
+    o.snap = () => ({ squash: o.squash,lock127:o.lock127 });
+    o.restore = s => { o.squash = s.squash;o.lock127=s.lock127||0; };
     o.impulse = () => {}; o.surfaceVel = (sh, px, py, out) => { out.x = 0; out.y = 0; };
     return o;
   };
@@ -2440,7 +2442,7 @@ if (typeof module !== 'undefined') module.exports = gdDMath;
         }
       }
     };
-    o.impulse = () => {}; o.surfaceVel = (sh, px, py, out) => { out.x = -(d.belt124||0)*50*world.speedUnit; out.y = 0; };
+    o.impulse = () => {}; o.surfaceVel = (sh, px, py, out) => { const beltExit127=d.belt124?Math.max(0,Math.min(1,(d.x+w-px)*(64/7)/125)):0; out.x = -(d.belt124||0)*50*world.speedUnit*beltExit127; out.y = 0; };
     o.parts = () => o.planks.map(p => p.broken && p.fall
       ? { x: p.fall.x, y: p.fall.y, a: p.fall.a, w: pw, broken: true, load: 1 }
       : { x: (p.ax + p.bx) / 2, y: (p.ay + p.by) / 2, a: Math.atan2(p.by - p.ay, p.bx - p.ax), w: pw, broken: false, load: Math.min(1, p.load / breakAfter) });
@@ -2452,12 +2454,12 @@ if (typeof module !== 'undefined') module.exports = gdDMath;
   KINDS.seesaw = function (d, world) {
     const L = d.w || 14, m = d.mass != null ? d.mass : 0.6, maxA = d.maxAngle != null ? d.maxAngle : 0.42, damp = d.damping != null ? d.damping : 0.6, k = d.spring || 0;
     const I = m * L * L / 12;
-    const o = { a: d.angle || 0, w: 0 };
+    const limit127=a=>Math.max(-maxA,Math.min(maxA,a));const o = { a: limit127(d.angle||0), w: 0 };
     const seg = mkSeg(o, 0, 0, 1, 0, { obj: o });
     o.shapes = [seg];
     const upd = () => { const c = Math.cos(o.a), s = Math.sin(o.a); setSeg(seg, d.x - c * L / 2, d.y - s * L / 2, d.x + c * L / 2, d.y + s * L / 2); };
     upd();
-    o.reset = () => { o.a = d.angle || 0; o.w = 0; upd(); };
+    o.reset = () => { o.a = limit127(d.angle||0); o.w = 0; upd(); };
     o.impulse = (sh, px, py, jx, jy) => { o.w += ((px - d.x) * jy - (py - d.y) * jx) / I; if (Math.abs(o.w) > 8) o.w = Math.sign(o.w) * 8; };
     o.surfaceVel = (sh, px, py, out) => { out.x = -o.w * (py - d.y); out.y = o.w * (px - d.x); };
     o.touch = () => {};
@@ -2468,7 +2470,7 @@ if (typeof module !== 'undefined') module.exports = gdDMath;
     };
     o.parts = () => [{ x: d.x, y: d.y, a: o.a, w: L }];
     o.snap = () => ({ a: o.a, w: o.w });
-    o.restore = s => { o.a = s.a; o.w = s.w; upd(); };
+    o.restore = s => { o.a = limit127(s.a); o.w = s.w; upd(); };
     return o;
   };
 
@@ -5568,7 +5570,7 @@ let gdWorld = GDObjects.createWorld(), gdLevelKey = null, gdLevelCbs = [], gdLea
     }
     function place(x, groundY, angle) {
       angle = angle || 0;
-      st.x = x; st.a = angle; st.vx = st.vy = st.w = 0; st.load=0;st.prevV=0;st.touchUntil=-1;st.cause=null;st.crashed = false; st.motor = 0; st.t = 0;st.jumpReady=0; st.box=P.electric ? {electric:true,road:0,torque:0,load:0,reverse:false} : P.automatic ? resetBox() : null;
+      st.x = x; st.a = angle; st.vx = st.vy = st.w = 0; st.load=0;st.prevV=0;st.touchUntil=-1;st.cause=null;st.crashed = false; st.motor = 0; st.t = 0; st.box=P.electric ? {electric:true,road:0,torque:0,load:0,reverse:false} : P.automatic ? resetBox() : null;
       const c = Math.cos(angle), s = Math.sin(angle);
   st.dust=0;st.damage=0;st.lastHit=-2;for(const w of st.tyres)Object.assign(w,{flat:0,nx:0,ny:1,air:0});
       for (let i = 0; i < 2; i++) {
@@ -6081,13 +6083,13 @@ BIKE.tireK=(BIKE.tireK||TCPhysics.DEFAULTS.tireK)*(1+.14*setup.pressure);
       world.touch(sh,Math.max(0,-vn/scale));
       const impulse=dt/(scale*(bike.P.bodyMass+2*bike.P.wheelMass));
       world.impulse(sh,c.px,c.py,-fx*impulse,-fy*impulse);
-      if(sh.bounce!=null&&st.t>=(st.jumpReady||0)){
+      if(sh.bounce!=null){
         const speed=st.vx*nx+st.vy*ny;
-        if(speed<-.07){
+        if(speed<-.07&&sh.obj.launch127()){
           const dv=-(1+sh.bounce)*speed+sh.boost*world.speedUnit*scale;
           st.vx+=dv*nx;st.vy+=dv*ny;
           for(let j=0;j<2;j++){st.wvx[j]+=dv*nx;st.wvy[j]+=dv*ny}
-          st.jumpReady=st.t+.16;
+
         }
       }
     }
@@ -6655,7 +6657,7 @@ function getPose() {                                  // per-frame pose for the 
     masses: P.map((p, i) => ({ name: names[i], x: p.x, y: p.y, r: R[i] * GD_S })),
     wheels: [{ name: 'rear', x: rear.x, y: rear.y, r: R[2] * GD_S, angle: -s.ang[2], ground: wheelGround[0] }, { name: 'front', x: front.x, y: front.y, r: R[1] * GD_S, angle: -s.ang[1], ground: wheelGround[1] }],
   };
-  if (gdVeh && gdVCur) Object.assign(out, gdV7Conv(gdV7Lerp(gdVPrev || gdVCur, gdVCur, gdAlpha)));
+  if (gdVeh && gdVCur) Object.assign(out, gdV7Conv(vehicleSample127()));
   if (out.runner) out.runner.phase = ((out.runner.phaseRaw % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
   return out;
 }
@@ -8188,14 +8190,22 @@ const pose123={points:Array.from({length:6},()=>({x:0,y:0})),valid:false};
 let frameSeconds123=0;
 function capture123(){
   const p=pose123;
-  p.valid=mode==='play'&&started&&!gdVeh&&!!gdPose&&!!SETS[setIdx]?.season;
+  p.valid=mode==='play'&&started&&!!gdPose&&!!(SETS[setIdx]?.season||LEVELS[lvl]?.daily125);
   if(!p.valid)return;
   p.serial=window.tcRaceSerial;p.x=bike.x;p.y=bike.y;p.a=bike.a;
-  p.frame=tcFrame;p.nodes=gdPose;
+  p.frame=tcFrame;p.nodes=gdPose;p.vehicle=gdVeh;p.prev=gdVPrev;p.cur=gdVCur;p.alpha=gdAlpha;
+}
+let renderVehicle127=null;
+function vehicleSample127(){
+  const q=renderVehicle127;
+  if(!q)return gdV7Lerp(gdVPrev||gdVCur,gdVCur,gdAlpha);
+  const p=pose123;
+  if(p.cur===gdVCur&&p.prev===gdVPrev)return gdV7Lerp(gdVPrev||gdVCur,gdVCur,p.alpha+(gdAlpha-p.alpha)*q.u);
+  return gdV7Lerp(gdV7Lerp(p.prev||p.cur,p.cur,p.alpha),gdV7Lerp(gdVPrev||gdVCur,gdVCur,gdAlpha),q.u)
 }
 function drawBike123(){
   const p=pose123;
-  if(!p.valid||mode!=='play'||paused||!started||gdVeh||!gdPose||window.tcReel?.active||
+  if(!p.valid||mode!=='play'||paused||!started||p.vehicle!==gdVeh||!gdPose||window.tcReel?.active||
      p.serial!==window.tcRaceSerial||Math.abs(bike.x-p.x)+Math.abs(bike.y-p.y)>PX_PER_M*.75)return R3.render();
   const x=bike.x,y=bike.y,a=bike.a,frame=tcFrame,nodes=gdPose;
   const u=Math.max(0,Math.min(1,.5+acc/DT));
@@ -8205,12 +8215,12 @@ function drawBike123(){
       const old=p.nodes[j],next=nodes[j],v=p.points[j];
       v.x=old.x+(next.x-old.x)*u;v.y=old.y+(next.y-old.y)*u
     }
-    gdPose=p.points;
+    gdPose=p.points;if(gdVeh&&p.cur&&gdVCur)renderVehicle127={u};
     if(frame&&p.frame)tcFrame={...frame,...rollPose105(p.frame,frame,u),
       angle:p.frame.angle+wrapAngle(frame.angle-p.frame.angle)*u,
       compression:frame.compression.map((v,i)=>p.frame.compression[i]+(v-p.frame.compression[i])*u)};
     R3.render()
-  }finally{bike.x=x;bike.y=y;bike.a=a;gdPose=nodes;tcFrame=frame}
+  }finally{renderVehicle127=null;bike.x=x;bike.y=y;bike.a=a;gdPose=nodes;tcFrame=frame}
 }
 function trickView123(dt){
   const target=mode==='play'&&(SETS[setIdx]?.season||LEVELS[lvl]?.daily125)?(window.tcLens||0):0;
@@ -20339,4 +20349,4 @@ body #atFree:not([hidden]){border-left:4px solid #ff4e30!important}
 `;document.head.append(steelStyle)})();
 
 ;(()=>{const style=document.createElement('style');style.textContent="#gdf-modes .gdf-card .gdf-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:1.4vh}#gdf-modes .gdf-card button.gdf-mode{padding:1vh 5px;gap:1vh;align-items:center;min-height:25vh;font-size:clamp(11px,1.85vw,18px)}#gdf-modes .gdf-card button .mic{width:7vh;height:7vh;font-size:5vh}#gdf-modes .gdf-card button .mt{line-height:1.1;text-align:center}\n#tcWorks{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;background:#101016;color:white;touch-action:none;user-select:none;font:700 clamp(11px,1.8vw,20px) Arial;padding:0 4vw;pointer-events:auto}\n#tcWorks header,#tcWorks footer{position:relative;display:flex;align-items:center;justify-content:space-between;height:16vh;gap:1vw;z-index:1}\n#tcWorks b{font-size:1.2em;text-transform:uppercase;font-style:italic;border-left:.45em solid #ff4c1b;padding-left:.5em}\n#tcWorks span{color:#ffcf7e}#tcWorks canvas{position:relative;inset:auto;display:block;width:100%;flex:1;min-height:0;height:0;touch-action:none}\n#tcWorks button{border:none;background:linear-gradient(115deg,#393c45,#242630);border-bottom:2px solid #585c67;min-width:11vh;height:11vh;flex:1;color:white;font:inherit;touch-action:none;cursor:pointer;border-radius:5px;padding:0 .5em}\n#tcWorks button:disabled{opacity:.5}#tcWorks header button{flex:0;font-size:1.5em}#tcWorks #labRun{background:linear-gradient(115deg,#fb7514,#d62912);border-color:#ff9c33}#tcWorks button:active{filter:brightness(1.7)}\n#v7gar .tc-pit.paint .tcParts{grid-template-columns:repeat(4,1fr)}#v7gar .tc-pit.paint .tcParts button{font-size:clamp(9px,1.25vw,14px)}\n#v7gar .tc-pit.paint .touchTip{position:absolute;bottom:4%;right:4%;width:49%;font:700 clamp(10px,1.6vw,16px) Arial;pointer-events:none;text-align:center;background:#14141be6;padding:7px 0;border-left:4px solid #ff6320;color:white}\n\n#gdf-modes .gdf-card .gdf-grid{grid-template-columns:repeat(12,minmax(0,1fr))}\n#gdf-modes .gdf-card button.gdf-mode{grid-column:span 3;min-height:30vh}\n#gdf-modes .gdf-card button.gdf-mode:nth-child(n+5){grid-column:span 4}\n@media(max-height:345px){#gdf-modes .gdf-card button.gdf-mode{min-height:26vh}}\n";document.head.append(style)})();
-/* tc-release-1126safe */
+/* tc-release-1127flow */
