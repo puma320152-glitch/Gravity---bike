@@ -111,7 +111,7 @@ window.tcHelmet=(()=>{
       const part=new T.Mesh(geo,o.material);(k===2?rim:stem).add(part);
     }
   });
-  if(ev&&rim.children.length){
+  if(ev&&!n.evFront.geometry.userData.section114&&rim.children.length){
     // Thin staggered tread pads follow the actual rubber profile of each EV.
     let max=0,width=0;
     for(const o of rim.children){

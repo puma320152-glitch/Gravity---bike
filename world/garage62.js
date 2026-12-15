@@ -522,15 +522,208 @@ async function makeFour(model){
  }
  return {scene:root,animations:[]}
 }
+  // Yellow Lightning. Closed tyre and split-spoke wheel in local axle coordinates.
+  function lightningRear113(T,front){
+    const xyz=[],rgb=[],idx=[],tau=Math.PI*2;
+    function point(a,r,z,c){
+      xyz.push(Math.cos(a)*r,Math.sin(a)*r,z);
+      const red=c>>16,green=c>>8&255,blue=c&255;
+      rgb.push((red/255)**2.2,(green/255)**2.2,(blue/255)**2.2);
+      return xyz.length/3-1
+    }
+    function face(a,b,c,d){idx.push(a,b,c,a,c,d)}
+    function lathe(profile,n=48){
+      const first=xyz.length/3,h=profile.length;
+      for(let i=0;i<n;i++)for(let j=0;j<h;j++){
+        const [r,z,c]=profile[j];point(tau*i/n,r,z,c);
+        const a=first+h*i,b=first+h*((i+1)%n),k=(j+1)%h;
+        face(a+j,b+j,b+k,a+k)
+      }
+    }
+    // A crowned 194 mm rear tyre. The seam shares indices even at the shoulder.
+    const half=[[.289,0,0x33343a],[.287,.028,0x303136],[.281,.055,0x2a2b32],
+      [.271,.075,0x252630],[.257,.09,0x202128],[.243,.097,0x1c1e24],
+      [.224,.096,0x17181e],[.211,.087,0x202126],[.198,.077,0x111218]];
+    lathe([...half.slice(1).reverse().map(([r,z,c])=>[r,-z,c]),...half],64);
+    lathe([[.18,-.066,0x16191c],[.204,-.066,0x4f5158],[.204,.066,0x494b54],[.18,.066,0x171922]],48);
+    lathe([[.018,-.089,0x252730],[.045,-.067,0x70737c],[.045,.067,0x797c83],[.018,.089,0x292b35]],24);
+    for(const s of [-1,1]){
+      lathe([[.179,s*.062,0x272832],[.185,s*.073,0x83858b],[.192,s*.073,0xb4b3b2],[.196,s*.073,0x17181e],[.199,s*.079,0xffbd1c],[.203,s*.079,0xe6950a],[.206,s*.073,0x282a31]],48);
+      // Offset rotor and cap. Keep the sprocket and swingarm clear.
+      lathe([[.088,.047*s,0x353942],[.091,.051*s,0x93969a],[.114,.051*s,0x787a80],[.116,.047*s,0x31323d]],32);
+      lathe([[.001,.085*s,0xa6a9a9],[.017,.092*s,0x7b7d83],[.022,.086*s,0x18191d],[.026,.074*s,0x848795]],16);
+      for(let i=0;i<18;i++){
+        const t=i*tau/18,c=0x13141a;
+        face(point(t-.043,.098,.052*s,c),point(t+.038,.098,.052*s,c),point(t+.071,.109,.052*s,c),point(t-.01,.109,.052*s,c))
+      }
+      // Staggered tread sipes, baked into the same draw call.
+      for(let i=0;i<24;i++)for(let k=0;k<4;k++){
+        const t=(i+(s>0?.44:0))*tau/24;
+        function mark(j,d){const [r,z]=half[j];return point(t+.039*j+d,r+.00052,z*s,0x14151b)}
+        face(mark(k,0),mark(k,.016),mark(k+1,.016),mark(k+1,0))
+      }
+    }
+    function spoke(a,r,w,z,b,R,W,Z){
+      const h=xyz.length/3;
+      for(const s of [-1,1]){
+        point(a-w,r,s*z,0x333741);point(b-W,R,s*Z,0x292c36);
+        point(b+W,R,s*Z,0x787c84);point(a+w,r,s*z,0x575a63)
+      }
+      face(h,h+1,h+2,h+3);face(h+4,h+7,h+6,h+5);
+      for(let j=0;j<4;j++){const k=(j+1)%4;face(h+j,h+k,h+4+k,h+4+j)}
+    }
+    for(let i=0;i<5;i++){
+      const a=i*tau/5;
+      spoke(a,.031,.43,.034,a+.12,.108,.14,.028);
+      for(const q of [-1,1])spoke(a+.106+.05*q,.093,.083,.028,a+.23*q+.2,.19,.038,.044)
+    }
+    const geo=new T.BufferGeometry();
+    geo.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
+    geo.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
+    if(front)geo.scale(1,1,.695);geo.userData.section114=half.map(([r,z])=>[r,z*(front?.695:1)]);geo.setIndex(idx);geo.computeVertexNormals();geo.computeBoundingSphere();
+    return geo
+  }
+  // Section dimensions in metres. Each tyre has its own width, bead and crown.
+  function casing114(T,id,front){
+    const [radius,bead,width,blocks,paint]=({
+      moto140:front?[.286,.229,.040,30,0xa6b6bf]:[.286,.207,.051,28,0xa6b6bf],
+      moto175:front?[.275,.211,.040,34,0xd99c32]:[.275,.181,.055,32,0xd99c32],
+      moto220:front?[.275,.199,.040,28,0xe05137]:[.264,.170,.058,26,0xe05137],
+      evTrail:[.289,.213,.041,38,0x3fa7ef],
+      evNaked:front?[.289,.204,.073,0,0xa2cc30]:[.289,.204,.100,0,0xa2cc30],
+      evConcept:[.289,.250,.113,0,0xff512a]
+    })[id];
+    const pos=[],colors=[],index=[],tau=Math.PI*2;
+    function point(t,r,z,c){
+      pos.push(Math.cos(t)*r,Math.sin(t)*r,z);
+      colors.push(((c>>16)/255)**2.2,((c>>8&255)/255)**2.2,((c&255)/255)**2.2);
+      return pos.length/3-1
+    }
+    function quad(a,b,c,d){index.push(a,b,c,a,c,d)}
+    const R=radius,W=width,depth=R-bead,edge=blocks?.0055:.0004;
+    const half=[[R-edge,0,0x303139],[R-edge-.001,W*.38,0x2b2e34],[R-edge-depth*.09,W*.69,0x282a31],
+      [R-depth*.27,W*.91,0x22242a],[R-depth*.46,W,0x1a1c22],
+      [bead+depth*.175,W*.957,0x15171b],[bead+depth*.113,W*.94,0x282a2f],
+      [bead+depth*.073,W*.94,paint],[bead+depth*.053,W*.94,paint],[bead,W*.9,0x131418]];
+    const rings=[...half.slice(1).reverse().map(([r,z,c])=>[r,-z,c]),...half],N=blocks?blocks*2:64,h=rings.length;
+    for(let i=0;i<N;i++)for(let j=0;j<h;j++){
+      const a=i*h,b=((i+1)%N)*h,k=(j+1)%h;
+      point(i*tau/N,...rings[j]);quad(a+j,b+j,b+k,a+k)
+    }
+    if(blocks){
+      // Interleave centre blocks with independent shoulder lugs.
+      for(let i=0;i<blocks;i++)for(let q of [-1,0,1]){
+        const t=(i+(q?.46:0))*tau/blocks,arc=(q?.235:.31)*tau/blocks;
+        const mid=q*.648*W,reach=(q?.278:.355)*W;
+        const start=pos.length/3;
+        for(let high=0;high<2;high++)for(const [u,v] of [[-1,-1],[1,-1],[1,1],[-1,1]]){
+          const lean=q||((i%2)*2-1);
+          const a=t+arc*(u*(high?.86:1)+v*lean*(id==='moto220'?.46:.23));
+          const z=mid+v*reach*(high?.9:1);
+          const r=R-(q?depth*(.122+.084*v*q):0)-(high?0:.012);
+          point(a,r,z,high?(q?0x313339:0x393b42):0x17191f)
+        }
+        for(let j=0;j<4;j++){let k=(j+1)%4;quad(start+j,start+k,start+k+4,start+j+4)}
+        quad(start+4,start+5,start+6,start+7)
+      }
+    }else{
+      const count=id==='evNaked'?22:30;
+      for(let i=0;i<count;i++)for(const side of [-1,1])for(let j=0;j<4;j++){
+        const t=(i+(side<0?.46:0))*tau/count;
+        const line=(k,d)=>point(t+d+(id==='evNaked'?.038*k:.013*k*k),half[k][0]+.00038,side*half[k][1],0x111217);
+        quad(line(j,0),line(j,.018),line(j+1,.018),line(j+1,0))
+      }
+    }
+    return {pos,colors,index,half,blocks,bead,radius,width}
+  }
+  function electricRim114(T,name,front,g){
+    const q=casing114(T,name,front),p=g.attributes.position,c=g.attributes.color,ii=g.index.array;
+    const ids=new Map(),limit=name==='evTrail'?.232:name==='evConcept'?.273:.219;
+    const keep=i=>Math.hypot(p.getX(i),p.getY(i))<=limit;
+    function copy(i){
+      if(ids.has(i))return ids.get(i);
+      const id=q.pos.length/3;ids.set(i,id);
+      q.pos.push(p.getX(i),p.getY(i),p.getZ(i));q.colors.push(c.getX(i),c.getY(i),c.getZ(i));return id
+    }
+    for(let j=0;j<ii.length;j+=3){
+      const a=ii[j],b=ii[j+1],d=ii[j+2];
+      if(keep(a)&&keep(b)&&keep(d))q.index.push(copy(a),copy(b),copy(d))
+    }
+    if(name!=='evConcept'){
+      const dirt=name==='evTrail',inner=dirt?.203:.184,outer=q.bead+.002,w=dirt?.018:front?.053:.075;
+      const point=(a,r,z,c)=>{q.pos.push(r*Math.cos(a),r*Math.sin(a),z);q.colors.push(...c);return q.pos.length/3-1};
+      function face(a,b,c,d){q.index.push(a,b,c,a,c,d)}
+      const rim=q.pos.length/3,mid=[.078,.092,.12],bright=[.32,.35,.38],dark=[.023,.026,.035];
+      for(let j=0;j<48;j++){
+        const a=j*Math.PI/24,b=rim+j*6,c=rim+((j+1)%48)*6;
+        for(const [r,z,col] of [[inner,-w,mid],[outer-.005,-w,bright],[outer,-w,dark],[outer,w,dark],[outer-.005,w,bright],[inner,w,mid]])point(a,r,z,col);
+        for(let i=0;i<6;i++){let k=(i+1)%6;face(b+i,c+i,c+k,b+k)}
+      }
+      const N=dirt?(front?32:0):7;
+      for(let j=0;j<N;j++){
+        const a=j*Math.PI*2/N,b=a+(dirt?j%2?.56:-.56:.24),z0=dirt?(j%2?.019:-.019):0;
+        const base=q.pos.length/3;
+        for(let z of [-1,1]){
+          const y=z0+z*(dirt?.0018:.019),t=z*(dirt?.0018:.031);
+          point(b-(dirt?.049:.26),.031,y,mid);point(a-(dirt?.008:.089),inner+.003,t,dark);
+          point(a+(dirt?.008:.033),inner+.003,t,bright);point(b+(dirt?.049:.24),.031,y,bright)
+        }
+        face(base,base+1,base+2,base+3);face(base+4,base+7,base+6,base+5);
+        for(let j=0;j<4;j++){const k=(j+1)%4;face(base+j,base+k,base+k+4,base+j+4)}
+      }
+    }
+    const geo=new T.BufferGeometry();
+    geo.setAttribute('position',new T.Float32BufferAttribute(q.pos,3));
+    geo.setAttribute('color',new T.Float32BufferAttribute(q.colors,3));geo.setIndex(q.index);geo.computeVertexNormals();
+    geo.userData.section114=q.half.map(r=>r.slice(0,2));
+    if(q.blocks)geo.userData.section114.push([q.radius,.32*q.width],[q.radius-(q.radius-q.bead)*.038,q.width*.397],[q.radius-(q.radius-q.bead)*.206,q.width*.899]);
+    return geo
+  }
+  function motocross114(T,root,n,id){
+    if(!n.wheel_R||!n.wheel_F||!/^moto(140|175|220)$/.test(id))return;
+    const mesh=n['bike'+id.slice(4)+'_body_1'];
+    if(!mesh?.isSkinnedMesh||mesh.material.name!=='M_Rubber')return;
+    const g=mesh.geometry,at=g.attributes,ii=g.index.array,bi=at.skinIndex;
+    const bones=[n.wheel_R,n.wheel_F].map(b=>mesh.skeleton.bones.indexOf(b));
+    if(bones.some(k=>k<0))return;
+    const keep=[],pos=[],col=[],ix=[],joints=[],weights=[],sections=[];
+    for(let i=0;i<ii.length;i+=3){
+      const k=bi.getX(ii[i]);
+      if(!bones.includes(k)||bi.getX(ii[i+1])!==k||bi.getX(ii[i+2])!==k)keep.push(ii[i],ii[i+1],ii[i+2])
+    }
+    if(keep.length===ii.length)return;
+    for(let f=0;f<2;f++){
+      const tyre=casing114(T,id,f),origin=pos.length/3;
+      const section=tyre.half.map(v=>v.slice(0,2));section.push([tyre.radius,tyre.width*.32],[tyre.radius-(tyre.radius-tyre.bead)*.038,tyre.width*.397],[tyre.radius-(tyre.radius-tyre.bead)*.206,tyre.width*.899]);sections.push(section);
+      for(let i=0;i<tyre.pos.length;i+=3){
+        pos.push(tyre.pos[i]+(f?.64:-.64),tyre.pos[i+1],tyre.pos[i+2]);
+        joints.push(bones[f],0,0,0);weights.push(1,0,0,0)
+      }
+      for(const c of tyre.colors)col.push(c);
+      for(const i of tyre.index)ix.push(i+origin)
+    }
+    const geo=new T.BufferGeometry();
+    geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+    geo.setAttribute('color',new T.Float32BufferAttribute(col,3));
+    geo.setAttribute('skinIndex',new T.Uint16BufferAttribute(joints,4));
+    geo.setAttribute('skinWeight',new T.Float32BufferAttribute(weights,4));
+    geo.setIndex(ix);geo.computeVertexNormals();
+    const skin=mesh.clone(false);skin.name='MX_Tread114';skin.geometry=geo;skin.frustumCulled=false;
+    skin.material=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,toneMapped:false});
+    skin.userData.sections114=sections;
+    g.setIndex(keep);mesh.parent.add(skin);n[skin.name]=skin
+  }
   async function buildElectric(name){
     const gold=name==='yellowSport',trail=name==='evTrail',naked=name==='evNaked';let electricParts=partsByModel[name];
     const T=THREE,scene=new T.Group();
     if(!electricParts){
       const data=new DataView(await bytes(name+'34.dat'));
       let cursor=0;
+      const trailRotor114={xyz:[],rgb:[],idx:[]};
       electricParts=partsByModel[name]=[];
       for(let i=0;i<5;i++){
         const n=data.getUint32(cursor,true),count=data.getUint32(cursor+4,true);cursor+=8;
+        if(gold&&(i===1||i===2)){cursor+=9*n+2*count;electricParts.push(lightningRear113(T,i===1));continue}
         const pos=new Float32Array(3*n),col=new Float32Array(3*n),idx=new Uint16Array(count);
         for(let j=0;j<n;j++){
           for(let k=0;k<3;k++){
@@ -551,6 +744,7 @@ async function makeFour(model){
           }
           cursor+=9;
         }
+        const vertexStart114=cursor-n*9;
         for(let j=0;j<count;j++,cursor+=2)idx[j]=data.getUint16(cursor,true);
         const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pos,3));g.setAttribute('color',new T.BufferAttribute(col,3));g.setIndex(new T.BufferAttribute(idx,1));
         if(i===1||i===2)g.translate(i===1?-.64:.64,0,0);
@@ -560,7 +754,38 @@ async function makeFour(model){
           const light=.5+.36*Math.max(0,norm.getY(j))+.23*Math.abs(norm.getZ(j));
           for(let k=0;k<3;k++)col[j*3+k]=.004+col[j*3+k]*light;
         }
-        electricParts.push(g);
+        if(trail&&i===0){
+          // evTrail34 stores the front wires and rear brake disc in evBody.
+          // Recover original colours before the vertex-baked lighting pass.
+          const body={xyz:[],rgb:[],idx:[]},remap=new Map();
+          for(let j=0;j<count;j+=3){
+            const k=idx[j],off=vertexStart114+k*9,c=data.getUint32(off+5,false)&0xffffff;
+            const x=pos[k*3],y=pos[k*3+1],z=pos[k*3+2];
+            if(c===0x202336&&Math.hypot(x-.64,y)<.30&&Math.abs(z)<.02)continue;
+            const rotor=c===0xbacadf&&Math.hypot(x+.64,y)<.12&&z<-.03;
+            const dst=rotor?trailRotor114:body;
+            for(let t=j;t<j+3;t++){
+              const a=idx[t],v=3*a;
+              if(!remap.has(a)){
+                remap.set(a,dst.xyz.length/3);
+                dst.xyz.push(pos[v]+(rotor?.64:0),pos[v+1],pos[v+2]);
+                dst.rgb.push(col[v],col[v+1],col[v+2])
+              }
+              dst.idx.push(remap.get(a))
+            }
+          }
+          g.setAttribute('position',new T.Float32BufferAttribute(body.xyz,3));
+          g.setAttribute('color',new T.Float32BufferAttribute(body.rgb,3));
+          g.deleteAttribute('normal');g.setIndex(body.idx);g.computeVertexNormals()
+        }
+        electricParts.push(i===1||i===2?electricRim114(T,name,i===1,g):g);
+        if(trail&&i===2&&trailRotor114.idx.length){
+          const wheel=electricParts[2],a=wheel.attributes,n=a.position.count;
+          wheel.setAttribute('position',new T.Float32BufferAttribute([...a.position.array,...trailRotor114.xyz],3));
+          wheel.setAttribute('color',new T.Float32BufferAttribute([...a.color.array,...trailRotor114.rgb],3));
+          wheel.setIndex([...wheel.index.array,...trailRotor114.idx.map(k=>k+n)]);
+          wheel.deleteAttribute('normal');wheel.computeVertexNormals();wheel.computeBoundingSphere()
+        }
       }
     }
     const mat=new T.MeshBasicMaterial({vertexColors:true,fog:false,toneMapped:false,side:T.DoubleSide});
@@ -577,7 +802,7 @@ async function makeFour(model){
   }
   function prep(g,name) {
     const root = g.scene, nodes = {}; root.traverse(o => { if (o.name) nodes[o.name] = o; if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
-    if(name){const id=CAT.find(v=>v.model===name)?.id||curId();window.tcClub?.coat(root,id);tcKit.mount(root,id)}
+    if(name){const id=CAT.find(v=>v.model===name)?.id||curId();motocross114(THREE,root,nodes,id);window.tcClub?.coat(root,id);tcKit.mount(root,id)}
     const mixer = new THREE.AnimationMixer(root), acts = {};
     for (const clip of g.animations) { const a = mixer.clipAction(clip); a.play(); a.paused = true; acts[clip.name] = { a, d: clip.duration }; }
     root.visible = false; return { root, nodes, mixer, acts, added: false };

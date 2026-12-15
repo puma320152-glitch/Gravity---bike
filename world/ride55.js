@@ -2433,7 +2433,7 @@ const cockpit=(()=>{
       const part=new T.Mesh(geo,o.material);(k===2?rim:stem).add(part);
     }
   });
-  if(ev&&rim.children.length){
+  if(ev&&!n.evFront.geometry.userData.section114&&rim.children.length){
     // Thin staggered tread pads follow the actual rubber profile of each EV.
     let max=0,width=0;
     for(const o of rim.children){
@@ -2970,10 +2970,28 @@ viewButton.onclick=switchView;
 function attachRider(unit,drive=garage.drive,guest=false){
  const armature=new T.Group(),yaw=new T.Group(),chassis=unit.frame;
  armature.add(yaw);yaw.add(chassis);
+ const nodes114=unit.model.nodes,axles114=nodes114.evRear?[nodes114.evRear,nodes114.evFront]:[nodes114.wheel_R,nodes114.wheel_F];
+ const sections114=nodes114.MX_Tread114?.userData.sections114||axles114.map(o=>o?.geometry?.userData.section114);
+ const contact114=sections114.every(Boolean),axis114=nodes114.evRear?8:4;
+ function clearance114(i,a,bank,y){
+   const e=axles114[i].matrixWorld.elements,c=cos(a),s=sin(a),cb=cos(bank),sb=sin(bank);
+   const normal=abs(e[axis114]*s+(e[axis114+1]*cb-e[axis114+2]*sb)*c);
+   const radial=sqrt(max(0,1-normal*normal)),rows=sections114[i];
+   let support=0;
+   for(let j=0;j<rows.length;j++)support=max(support,rows[j][0]*radial+rows[j][1]*normal);
+   return support-(e[12]*s+(y+e[13]*cb-e[14]*sb)*c)
+ }
  const shadow=new T.Mesh(new T.PlaneGeometry(drive.four?drive.base+2:2.65,drive.four?3.1:1.25),new T.ShaderMaterial({
-  transparent:true,depthWrite:false,uniforms:{strength:{value:1}},
+  transparent:true,depthWrite:false,uniforms:{strength:{value:1},pitch113:{value:0}},
   vertexShader:'varying vec2 st;void main(){st=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-  fragmentShader:'varying vec2 st;uniform float strength;void main(){vec2 v=vec2((abs(st.x)-.48)*2.8,st.y*1.9);float a=.43*(1.-smoothstep(.0,1.,dot(st,st)))+.55*(1.-smoothstep(.01,1.,dot(v,v)));gl_FragColor=vec4(.014,.011,.02,strength*a);}'
+  fragmentShader:`varying vec2 st;uniform float strength,pitch113;void main(){
+    float h=abs(pitch113);
+    vec2 v=vec2((abs(st.x)-.48)*2.8,st.y*1.9);
+    vec2 b=vec2((st.x+.24*pitch113)/(1.-.27*h),st.y);
+    float contact=1.-smoothstep(.02,.29,max(0.,sign(st.x)*pitch113));
+    float a=(.43-.19*h)*(1.-smoothstep(.0,1.,dot(b,b)))+.55*contact*(1.-smoothstep(.01,1.,dot(v,v)));
+    gl_FragColor=vec4(.014,.011,.02,strength*a);
+  }`
  }));
  const floorRig=new T.Group();floorRig.add(shadow);shadow.rotation.x=-PI/2;
  S.add(floorRig,armature);armature.visible=floorRig.visible=false;
@@ -2985,10 +3003,29 @@ function attachRider(unit,drive=garage.drive,guest=false){
   if(drive.mono)sag=0;
   if(solve)unit.animate(p,sag);if(!guest)club.metal(p,sag);
   armature.position.set(p.x,p.y+.008,p.z);
-  armature.position.y+=drive.base*.5*abs(sin(p.lift||0));const rot=p.grounded?0:(p.flipAngle||0),pivot=drive.radius+.28;
+  // Work in the road plane. Rotate around the axle supporting the bike.
+  let lift113=p.lift||0;
+  const y114=(drive.radius-sag)*cos(p.bank)+.054*abs(sin(p.bank)),half113=drive.base*.5;
+  if(contact114&&p.grounded){
+    const rest=(clearance114(1,0,p.bank,y114)-clearance114(0,0,p.bank,y114))/drive.base;
+    const residual=clearance114(1,rest,p.bank,y114)-clearance114(0,rest,p.bank,y114);lift113+=clamp(rest+residual/drive.base,-.09,.09)
+  }
+  const st113=sin(lift113),ct113=cos(lift113);
+  const radius113=drive.radius*cos(p.bank)+.054*abs(sin(p.bank));
+  const along113=radius113*st113-Math.sign(st113)*half113*(1-ct113);
+  let rise113=half113*abs(st113)+radius113*(1-ct113);
+  if(contact114&&p.grounded){
+    armature.position.y=p.y;
+    rise113=max(clearance114(0,lift113,p.bank,y114),clearance114(1,lift113,p.bank,y114))+.0007
+  }
+  const horizontal113=along113*cos(grade)-rise113*sin(grade);
+  armature.position.x+=horizontal113*sin(p.a);armature.position.z+=horizontal113*cos(p.a);
+  armature.position.y+=rise113*cos(grade)+along113*sin(grade);
+  shadow.material.uniforms.pitch113.value=st113;
+  const rot=p.grounded?0:(p.flipAngle||0),pivot=drive.radius+.28;
   armature.position.y+=pivot*(1-cos(rot));
   armature.position.x+=pivot*sin(rot)*sin(p.a);armature.position.z+=pivot*sin(rot)*cos(p.a);
-  armature.rotation.set(-grade-(p.lift||0)-rot,p.a,0,'YXZ');yaw.rotation.y=-PI/2;
+  armature.rotation.set(-grade-lift113-rot,p.a,0,'YXZ');yaw.rotation.y=-PI/2;
   const style=window.tcFMX.style110(p.fmx);
   chassis.rotation.set(p.bank+(style?.roll||0),style?.yaw||0,style?.pitch||0,'ZYX');chassis.position.y=(drive.radius-sag)*cos(p.bank)+.054*abs(sin(p.bank));
   floorRig.position.set(p.x,road+.025,p.z);floorRig.rotation.set(-grade,p.a,0,'YXZ');
