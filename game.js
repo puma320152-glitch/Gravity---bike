@@ -931,7 +931,14 @@ function resize() {
   layoutControls();
 }
 window.addEventListener('resize', resize);
-window.addEventListener('orientationchange', resize);
+function turnControls126(){
+  releaseDrive109();uiBtns.length=0;resize();
+  requestAnimationFrame(resize);
+}
+window.addEventListener('orientationchange',turnControls126);
+window.screen?.orientation?.addEventListener?.('change',turnControls126);
+window.visualViewport?.addEventListener?.('resize',resize);
+document.addEventListener('touchcancel',e=>{if(!e.touches.length)releaseDrive109()},{capture:true,passive:true});
 
 // ===================== Константы физики =====================
 const G = 1500;            // гравитация, ед./с² (ось Y вниз)
@@ -1121,10 +1128,34 @@ function headPos() {                                    // физическая 
 }
 
 // ===================== Сохранения =====================
+// Recover interrupted purchases before garage migration or rendering.
+function recoverPurchase126(){
+ const key='tc:purchase:126',raw=localStorage.getItem(key);
+ if(!raw)return;
+ const [item,prior,next,before,after]=JSON.parse(raw);
+ if(!['gdv6:bikes','gdv7:vehicles','gdv8:upg'].includes(item))throw Error('purchase');
+ const money=localStorage.getItem('gdq:coins'),now=localStorage.getItem(item);
+ if(money===before&&now===next){
+   if(prior===null)localStorage.removeItem(item);else localStorage.setItem(item,prior);
+   if(localStorage.getItem(item)!==prior)throw Error('rollback')
+ }else if(!(money===after&&now===next)&&now!==prior)throw Error('unresolved purchase');
+ if(localStorage.getItem(key)===raw)localStorage.removeItem(key);
+ if(localStorage.getItem(key)!==null)throw Error('purchase pending')
+}
+try{recoverPurchase126()}catch{}
+function shop126(callback){
+ const locks=window.navigator?.locks;
+ if(!locks?.request)return callback();
+ return locks.request('tilt-crest-purchase',{ifAvailable:true},lock=>{
+   if(lock)return callback();
+   window.gdFeatures?.popup('Покупка уже идёт. Проверь баланс и повтори.','#ff856b')
+ }).catch(()=>window.gdFeatures?.popup('Покупка не завершена. Проверь гараж.','#ff856b'))
+}
 function tcLedger112(delta,records){
-    const done=[],wallet='gdq:coins';
+    const done=[],wallet='gdq:coins',journal='tc:purchase:126';let pending=null;
     let restored=true;
     try{
+      if(localStorage.getItem(journal)!==null)throw Error('busy');
       const raw=localStorage.getItem(wallet),cash=raw===null?0:Number(JSON.parse(raw));
       if(!Number.isSafeInteger(cash)||cash<0||!Number.isSafeInteger(delta)||!delta||cash+delta<0||!Number.isSafeInteger(cash+delta))throw Error('wallet');
       const plan=records.map(([k,v])=>{
@@ -1135,14 +1166,21 @@ function tcLedger112(delta,records){
         }
         return [k,prev,JSON.stringify(v)]
       });
+      if(delta<0){
+        if(plan.length!==1||plan[0][1]===plan[0][2])throw Error('stale order');
+        pending=JSON.stringify([...plan[0],raw,String(cash+delta)]);
+        localStorage.setItem(journal,pending);
+        if(localStorage.getItem(journal)!==pending)throw Error('busy')
+      }
       plan.push([wallet,raw,String(cash+delta)]);
       for(const [k,prev,next] of plan){
-        if(localStorage.getItem(k)!==prev)throw Error('changed');
+        if((pending&&localStorage.getItem(journal)!==pending)||localStorage.getItem(k)!==prev)throw Error('changed');
         if(prev===next)continue;
         localStorage.setItem(k,next);
         done.push([k,prev,next]);
         if(localStorage.getItem(k)!==next)throw Error('not saved')
       }
+      if(pending&&localStorage.getItem(journal)===pending)localStorage.removeItem(journal);
       return true
     }catch{
       for(const [k,prev,next] of done.reverse())try{
@@ -1152,6 +1190,7 @@ function tcLedger112(delta,records){
         if(prev===null)localStorage.removeItem(k);else localStorage.setItem(k,prev);
         if(localStorage.getItem(k)!==prev)restored=false
       }catch{restored=false}
+      if(pending&&restored)try{if(localStorage.getItem(journal)===pending)localStorage.removeItem(journal)}catch{}
       try{window.gdFeatures?.popup(restored?'Не удалось сохранить. Проверь место и доступ к хранилищу.':'Ошибка сохранения. Проверь баланс и гараж.','#ff856b')}catch{}
       return false
     }
@@ -1163,7 +1202,7 @@ const store = {
 store.getS = (k, def) => { try { const v = localStorage.getItem(k); return v === null ? def : v; } catch (e) { return def; } };
 // Режим управления: «Классика» (без автотяги и автовыравнивания) или «Лёгкий» (с помощниками)
 const DEFAULT_CLASSIC = 1;
-let CLASSIC = store.get('gravity-ctrl', DEFAULT_CLASSIC) === 1;
+let CLASSIC = store.getS('gravity-ctrl', String(DEFAULT_CLASSIC)) !== '0';
 setIdx = Math.max(0,Math.min(SETS.length - 1,Math.trunc(store.get('gravity-set', 0)))); LEVELS = SETS[setIdx].levels;
 const recKey = (kind, i) => SETS[setIdx]?.gdfHidden==='daily' ? 'tc-day125-'+SETS[setIdx].dayStamp+'-'+kind+'-'+Number(CLASSIC) : SETS[setIdx]?.gdfHidden==='endless' ? 'tc-infinite-'+kind+'-'+Number(CLASSIC) : LEVELS[i]?.passes&&['top','dist','time','best'].includes(kind)?(kind==='dist'?'tc-tour3-':'tc-tour5-')+setIdx+'-'+i+'-'+kind+'-'+Number(CLASSIC):LEVELS[i]?.loops?(LEVELS[i]?.highway?.season===5?'tc-roofdeck-':'tc-loop1-')+i+'-'+kind+'-'+Number(CLASSIC):LEVELS[i]?.tcExtra?'tc-extra-'+LEVELS[i].tcExtra+'-'+kind+'-'+Number(CLASSIC):`gravity-${kind}-${setIdx}-${CLASSIC ? 'c' : 'e'}-${i}` + (kind==='top' && SETS[setIdx]?.season===4?'-long1':'');   // рекорды отдельно для набора и режима
 const topTimes = i => String(store.getS(recKey('top', i), '')).split(',').map(Number).filter(t=>Number.isSafeInteger(t)&&t>0).sort((a,b)=>a-b).slice(0,5);   // топ-5, мс
@@ -1299,7 +1338,8 @@ function tcChooseLevel120(i){
 }
 function togglePause() { if(mode==='play'){paused=!paused;if(paused)releaseDrive109();else last=performance.now()} }
 window.addEventListener('keydown', e => {
-  keys[e.code] = true;
+  if(window.tcContextLost126||document.hidden||e.repeat&&!keys[e.code])return;
+  if(!paused)keys[e.code] = true;
   Sound.init();
   if (e.code === 'KeyM') { toggleMute(); }
   else if (e.code === 'KeyT') { toggleMusic(); }
@@ -6670,7 +6710,7 @@ const gdV7Chargers = [];
 gdObjects.onLevel(() => { gdV7Chargers.length = 0; }, false);
 try {
   // V7-9: a keydown also buffers a tap, so a press shorter than one frame (keydown+keyup before the next physicsStep) is not lost
-  const kh = (e, down) => { const d = gdVehDef(); if (!d || !d.keys) return; const f = d.keys[e.code]; if (!f) return; if (e.repeat) return; gdV7In[f] = down; if (down) gdV7Taps[f] = true; if (mode === 'play' && e.preventDefault) e.preventDefault(); };
+  const kh = (e, down) => { if(down&&(paused||document.hidden||window.tcContextLost126))return; const d = gdVehDef(); if (!d || !d.keys) return; const f = d.keys[e.code]; if (!f) return; if (e.repeat) return; gdV7In[f] = down; if (down) gdV7Taps[f] = true; if (mode === 'play' && e.preventDefault) e.preventDefault(); };
   addEventListener('keydown', e => kh(e, true)); addEventListener('keyup', e => kh(e, false));
   // V7-8: losing focus (alt-tab, tab switch) releases every held v7 field (brake, jump, lean, gas); no stuck keys on return
   const gdV7ReleaseAll = () => { for (const k of GD_V7_FIELDS) gdV7In[k] = false; gdV7ClearEdges(); };
@@ -7067,6 +7107,27 @@ const R3 = (function () {
   try {
     renderer = new THREE.WebGLRenderer({ canvas: glCanvas, antialias: true, alpha: true, powerPreference: 'high-performance' });   // v9.1: сглаживание и на телефонах (на GPU iPhone MSAA почти бесплатен)
   } catch (e) { console.warn('WebGL недоступен', e); return { render() {}, ok: false }; }
+
+ // tcContextLost126 — let Three restore the existing race without restarting it.
+ {
+  let notice126;
+  glCanvas.addEventListener('webglcontextlost',event=>{
+    event.preventDefault();
+    if(window.tcContextLost126)return;
+    window.tcContextLost126=true;
+    pauseDrive109();
+    notice126=document.createElement('dialog');
+    notice126.style.cssText='background:#131a25;color:white;border:1px solid #667080;border-radius:16px;padding:24px;max-width:78vw;text-align:center;font:600 17px/1.5 system-ui;position:fixed;inset:0;margin:auto;z-index:2147483647';
+    notice126.innerHTML='<strong>Восстанавливаем изображение…</strong><br><a style="display:inline-block;color:#ffb784;padding:14px" href="./">Выйти в главное меню</a>';
+    notice126.oncancel=e=>e.preventDefault();
+    document.body.appendChild(notice126);
+    if(notice126.showModal)notice126.showModal();else notice126.setAttribute('open','');
+  });
+  glCanvas.addEventListener('webglcontextrestored',()=>{
+    window.tcContextLost126=false;
+    notice126?.remove();notice126=null;
+  });
+ }
   if (THREE.ColorManagement) THREE.ColorManagement.legacyMode = false;
   renderer.outputEncoding = THREE.sRGBEncoding;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -8161,7 +8222,7 @@ function trickView123(dt){
 function loop(now) {
   let dt = (now - last) / 1000; last = now;
   if (dt > 0.1) dt = 0.1;                                 // защита от скачков после сворачивания вкладки
-  if(document.hidden){requestAnimationFrame(loop);return}
+  if(document.hidden||window.tcContextLost126){requestAnimationFrame(loop);return}
   window.tcMix.interrupt(mode==='play'&&paused);
   if(window.tcReel.active){
     window.tcFMX.show(false,window.gdRC?.current());
@@ -8451,7 +8512,10 @@ window.__game = {
       const bt = bestTime(lvl), fin = lastFin() || {}, t0 = finishTimer - 0.7, nStars = fin.stars || 0, tops = topTimes(lvl);
       const btns = []; if (lvl + 1 < LEVELS.length && !safe(() => window.gdV6.isLocked(setIdx, lvl + 1), false)) btns.push({ id: 'm-next', label: 'Следующий', icon: 'skip-forward', fn: () => startLevel(lvl + 1), kind: 'primary' });
       btns.push({ id: 'm-restart', label: 'Заново', icon: 'rotate-ccw', fn: restart }, { id: 'm-menu', label: 'В меню', icon: 'house', fn: toMenu });
-      if (btns.length === 3 && btns[0].id !== 'm-next') btns.length = 2;
+      if(fin.unsaved&&fin.retry126){
+        if(btns[0].id==='m-next')btns.shift();
+        btns.unshift({id:'m-save126',label:'Сохранить ещё раз',icon:'rotate-ccw',fn:fin.retry126,kind:'primary'});
+      }
       const cp = H < 460, hasTricks = fin.score > 0;
       // v6.1 (V6-4): топ-5 с местом игрока — чипы переносятся на 2-ю строку, ничего не отбрасывается; своё место подсвечено
       const chipItems = tops.slice(0, 5).map((t, i) => ({ s: (i + 1) + '. ' + formatTime(t / 1000), ic: 'medal', col: ['#ffd23a', '#d4dcef', '#e0975a', '#9fb4e8', '#9fb4e8'][i], mine: newRank === i + 1 }));
@@ -8468,9 +8532,9 @@ const trafficStats=fin.training?null:window.tcRoads?.stats;const results=fin.tra
           ctx.save(); ctx.translate(sx, sy); ctx.scale(Math.max(0.001, sc), Math.max(0.001, sc)); star(0, 0, R * (i === 1 ? 1.2 : 1), i < nStars); ctx.restore(); }
         const tsz = cp ? 30 : 34, ts = formatTime(raceTime), ty = y + (cp ? 70 : 88) * U, tww = tw(ts, tsz, true);
         icon('timer', cx - tww / 2 - 20 * U, ty, 24 * U, { color: C.or2, lw: 2.6 }); txt(ts, cx + 8 * U, ty + 1, { d: 1, size: tsz, align: 'center', color: '#fff', shadow: 2.5 });
-        const rk = trafficStats?((results?('Победа — '+results[0].name+' · '):'')+trafficStats.score+' очк. за трафик'):results?(window.tcArcade.rank===1?'ПОБЕДА!':'Победа — '+results[0].name):newRank===null?'Время не сохранено':fin.unsaved?'Сохранено частично':newRank === 1 ? 'НОВЫЙ РЕКОРД!' : newRank ? `${newRank} место в топ-5` : `рекорд уровня ${formatTime(bt / 1000)}`;
-        const rw = tw(rk, 13, true) + 40 * U, ry = y + (cp ? 92 : 112) * U; ctx.fillStyle = newRank === 1 ? 'rgba(255,170,30,.95)' : 'rgba(255,255,255,.12)'; rr(cx - rw / 2, ry, rw, 26 * U, 13 * U); ctx.fill();
-        icon(newRank === 1 ? 'trophy' : 'medal', cx - rw / 2 + 16 * U, ry + 13 * U, 15 * U, { color: newRank === 1 ? '#fff' : C.yel, fill: newRank === 1, lw: 2.4 }); txt(rk, cx + 10 * U, ry + 14 * U, { d: 1, size: 13, align: 'center', color: newRank === 1 ? '#fff' : '#dbe6ff', shadow: newRank === 1 ? 1.2 : 0 });
+        const rk = fin.unsaved&&fin.missing?'Не сохранено · '+fin.missing:trafficStats?((results?('Победа — '+results[0].name+' · '):'')+trafficStats.score+' очк. за трафик'):results?(window.tcArcade.rank===1?'ПОБЕДА!':'Победа — '+results[0].name):newRank===null?'Время не сохранено':fin.unsaved?'Сохранено частично':newRank === 1 ? 'НОВЫЙ РЕКОРД!' : newRank ? `${newRank} место в топ-5` : `рекорд уровня ${formatTime(bt / 1000)}`;
+        const size126=fin.unsaved?fitSize(rk,pw-52*U,13,true):13,rw = tw(rk, size126, true) + 40 * U, ry = y + (cp ? 92 : 112) * U; ctx.fillStyle = newRank === 1 ? 'rgba(255,170,30,.95)' : 'rgba(255,255,255,.12)'; rr(cx - rw / 2, ry, rw, 26 * U, 13 * U); ctx.fill();
+        icon(newRank === 1 ? 'trophy' : 'medal', cx - rw / 2 + 16 * U, ry + 13 * U, 15 * U, { color: newRank === 1 ? '#fff' : C.yel, fill: newRank === 1, lw: 2.4 }); txt(rk, cx + 10 * U, ry + 14 * U, { d: 1, size: size126, align: 'center', color: newRank === 1 ? '#fff' : '#dbe6ff', shadow: newRank === 1 ? 1.2 : 0 });
         chipRows.forEach((row, ri) => { const tot = row.reduce((a, i) => a + chipW[i] + 6 * U, -6 * U), py = y + (cp ? 124 : 150) * U + ri * 32 * U; let px = cx - tot / 2;
           row.forEach(i => { const it = chipItems[i], w = chipW[i]; glass(px, py, w, 26 * U, 13 * U, it.mine ? { a: 0.55, border: '#ffb01e', bw: 2.4 } : { a: 0.55 }); icon(it.ic, px + 15 * U, py + 13 * U, 15 * U, { color: it.col, fill: it.fill, lw: 2.4 }); txt(it.s, px + 27 * U, py + 14 * U, { size: 12, color: it.mine ? '#ffd23a' : undefined }); px += w + 6 * U; }); });
         { const sb = Math.max(46, 44 * U), sx = cx + pw / 2 - sb - 12 * U, sy = y - 26 * U; button('m-share', sx, sy, sb, sb, () => safe(() => gdV6.share()), { kind: 'glass', r: sb * 0.34, content: (bx, by) => icon('share-2', bx, by, sb * 0.5, { lw: 2.6 }) }); }   // v6.1 (V6-5): ≥46 px
@@ -8644,7 +8708,7 @@ const trafficStats=fin.training?null:window.tcRoads?.stats;const results=fin.tra
     kind: new URLSearchParams(location.search).get('mode')==='arcade'?'arcade':'authored',          // 'authored' | 'timeattack' | 'daily' | 'endless'
     prevSet: null,             // набор, к которому вернуться из «дня»/«бесконечной»
     dailyGen: null, endlessGen: null, dailySeed: 0, endlessSeed: 0,
-    ghostOn: LS.get('ghost', true),
+    ghostOn: LS.get('ghost', true)!==false,
     run: null,                 // данные текущего заезда
     listeners: {}
   };
@@ -9014,10 +9078,10 @@ html.gd-pt .gdf-crashbar{top:calc(112px + var(--sat,0px))}
       return;
     }
     const savedStars=s<=prev||(LS.set('stars:'+key,s)&&getStars(key)===s);
-    const bestTricks=LS.get('tricks:'+key,0);
+    const rawTricks126=LS.get('tricks:'+key,0),bestTricks=Number.isFinite(rawTricks126)&&rawTricks126>0?rawTricks126:0;
     const savedTricks=r.score<=bestTricks||(LS.set('tricks:'+key,r.score)&&LS.get('tricks:'+key,0)===r.score);
     const unsaved=!savedStars||!savedTricks||newRank===null;
-    if(unsaved)popup('Не сохранено · '+[!savedStars&&'звёзды',!savedTricks&&'трюки',newRank===null&&'время'].filter(Boolean).join(', '),'#ff856b','finish-save');
+
     // призрак: сохраняем, если время лучше сохранённого
     pushSample(true);
     const gh = r.rec.length>1 ? LS.get('ghost:' + key, null) : null;
@@ -9031,6 +9095,33 @@ html.gd-pt .gdf-crashbar{top:calc(112px + var(--sat,0px))}
     if (r.respawns) lines.push(`Возвратов на чекпоинт: ${r.respawns}`);
     finCard.innerHTML = `<div class="gdf-stars">${starsHTML(s)}</div>` + lines.map(l => `<div class="l">${l}</div>`).join('');
     F.lastFinish = { t, stars: s, unsaved, prev, key, score: r.score, ghostSaved, gold: st ? st.gold : 0, silver: st ? st.silver : 0, est: st ? !!st.est : false, bestTricks, respawns: r.respawns, kind: F.kind };
+    // Retry individual writes without replaying the finish event or its rewards.
+    const fin126=F.lastFinish,pending=new Map(),idx126=lvl,dist126=LEVELS[lvl].len;
+    function queue126(label,attempt){
+      pending.set(label,attempt);fin126.unsaved=true;fin126.missing=[...pending.keys()].join(', ');
+    }
+    Object.defineProperties(fin126,{
+      queue126:{value:queue126},
+      retry126:{value:()=>{
+        if(F.run!==r||mode!=='finish'||lvl!==idx126||levelKey()!==key||!pending.size)return;
+        for(const [label,attempt] of pending)try{if(attempt())pending.delete(label)}catch{}
+        fin126.unsaved=!!pending.size;fin126.missing=[...pending.keys()].join(', ');
+        popup(pending.size?'Не сохранено · '+fin126.missing:'Результат сохранён',pending.size?'#ff856b':'#7dff7d','finish-save');
+      }}
+    });
+    if(newRank===null)queue126('время',()=>{
+      newRank=addTime(idx126,Math.round(t*1000));newBest=newRank===1;return newRank!==null
+    });
+    if(!savedStars)queue126('звёзды',()=>getStars(key)>=s||(LS.set('stars:'+key,s)&&getStars(key)===s));
+    if(!savedTricks)queue126('трюки',()=>{
+      const old=LS.get('tricks:'+key,0);
+      return (Number.isFinite(old)&&old>=r.score)||(LS.set('tricks:'+key,r.score)&&LS.get('tricks:'+key,0)===r.score)
+    });
+    if(bestDist(idx126)<dist126)queue126('метры',()=>{
+      if(bestDist(idx126)<dist126)store.set(recKey('dist',idx126),dist126);
+      return bestDist(idx126)>=dist126
+    });
+    if(fin126.unsaved)popup('Не сохранено · '+fin126.missing,'#ff856b','finish-save');
     emit('finish', F.lastFinish);
   }
 
@@ -9078,7 +9169,7 @@ html.gd-pt .gdf-crashbar{top:calc(112px + var(--sat,0px))}
   }
   function validGhost121(p) {
     if(p?.v!==1||!Number.isSafeInteger(p.n)||p.n<2||!Number.isFinite(p.hz)||p.hz<=0||
-       !Array.isArray(p.base)||p.base.length!==4||!p.base.every(Number.isFinite)||
+       !Array.isArray(p.base)||p.base.length!==4||!p.base.every(Number.isSafeInteger)||
        typeof p.d!=='string'||p.d.length!==4*Math.ceil(p.n*8/3))return false;
     try{const bin=atob(p.d);return bin.length===p.n*8&&bin}catch{return false}
   }
@@ -10645,7 +10736,7 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
     if (saved === 220) grantBike(175, 'legacy');
     if (saved == null && progress) grantBike(175, 'legacy');   // раньше по умолчанию был 175cc
     const want = saved != null ? (+saved === 100 ? 140 : +saved) : (progress ? 175 : 140);
-    LSs('gdv6:bikesInit', 1);
+    if((saved!==220||bikeSaved()[220])&&(!(saved===175||saved===220||saved==null&&progress)||bikeSaved()[175]))LSs('gdv6:bikesInit', 1);
     const q = /[?&](?:bike|gdleague)=([^&]+)/.exec(location.search);
     if (q) { /* ?bike= — только на эту сессию, в сохранение не пишем */ }
     else if (want !== curCC() && bikeUnlocked(want)) setCC(want);
@@ -10673,7 +10764,7 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
       const box = document.createElement('span'); box.className = 'v6-lockbox'; box.append(h, buy); b.append(box);
       const stop = e => { e.preventDefault(); e.stopPropagation(); };
       buy.addEventListener('pointerdown', stop);
-      buy.addEventListener('click', e => { stop(e); safe(() => Sound.click()); if (buyBike(cc)) { decorateGarage(); } });
+      buy.addEventListener('click', e => { stop(e); safe(() => Sound.click()); shop126(()=>{if(buyBike(cc))decorateGarage()}); });
     });
     safe(() => renderUpgrades(m));   // v8: блок «Улучшения»
   }
@@ -10697,8 +10788,9 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
     return o;
   }
   function upgReset() { safe(() => { gdSim = null; gdCur = null; if (mode === 'menu') loadLevel(lvl); }); }   // как при смене класса: физика пересоздаётся с новыми параметрами
-  function buyUpg(k) {
+  function buyUpg(k,expected) {
     const d = UPG_DEF[k], L = upgLv(); if (!d || L[k] >= UPG_MAX) return false;
+    if(expected!==undefined&&L[k]!==expected){pop('Уровень изменился. Проверь новую цену.','#ff856b');return false}
     const price = UPG_PRICES[L[k]];
     if (coins() < price) { pop(`Не хватает монет: нужно ${price}, есть ${coins()}`, '#ff6b6b'); return false; }
     L[k]++; if(!tcLedger112(-price,[[UPG_KEY,L]]))return false; upgReset();
@@ -10737,7 +10829,7 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
       if (lv >= UPG_MAX) { const mx = document.createElement('span'); mx.className = 'v8-max'; mx.innerHTML = `${svg('check')}МАКС`; card.append(mx); }
       else { const price = UPG_PRICES[lv], b = document.createElement('span'); b.setAttribute('role', 'button'); b.className = 'v6-buy v8-buy' + (coins() < price ? ' no' : ''); b.innerHTML = `${svg('coins')}<span>${price}</span>`;
         b.addEventListener('pointerdown', stop);
-        b.addEventListener('click', e => { stop(e); safe(() => Sound.click()); if (buyUpg(k)) renderUpgrades(document.getElementById('gdf-garage')); });
+        b.addEventListener('click', e => { stop(e); safe(() => Sound.click()); shop126(()=>{buyUpg(k,lv);renderUpgrades(document.getElementById('gdf-garage'))}); });
         card.append(b); }
       box.append(card);
     });
@@ -16026,7 +16118,7 @@ if(store.get('gravity-set',0)===rooftopSet&&mode==='menu')setSet(rooftopSet);
     const d = LSg(DONE, {}); const k = S.season + '-' + lvl; if (!d[k]) { d[k] = getBikeClass().cc; LSs(DONE, d); }
   }
   // миграция один раз: до v7 вся техника была мотоциклами — уже пройденные трассы (есть звёзды) засчитываются
-  if (!LSg('gdv7:migrated', 0)) { const d = LSg(DONE, {}); for (const s of [1, 2, 3]) for (let i = 0; i < 10; i++) if (starsOf(s, i) > 0 && !d[s + '-' + i]) d[s + '-' + i] = 'v6'; LSs(DONE, d); LSs('gdv7:migrated', 1); }
+  if (!LSg('gdv7:migrated', 0)) { const d = LSg(DONE, {}); for (const s of [1, 2, 3]) for (let i = 0; i < 10; i++) if (starsOf(s, i) > 0 && !d[s + '-' + i]) d[s + '-' + i] = 'v6'; LSs(DONE, d); if(JSON.stringify(LSg(DONE,null))===JSON.stringify(d))LSs('gdv7:migrated', 1); }
   const seasonLen = s => { const S = SETS.find(x => x.season === s); return S ? S.levels.length : 0; };
   function progressAll(r) {                               // {done, total}
     const d = LSg(DONE, {}); let done = 0, total = 0; for (const s of r.seasons) { const n = seasonLen(s); total += n; for (let i = 0; i < n; i++) if (d[s + '-' + i]) done++; } return { done, total };
@@ -16036,7 +16128,7 @@ if(store.get('gravity-set',0)===rooftopSet&&mode==='menu')setSet(rooftopSet);
   const coins = () => +LSg('gdq:coins', 0) || 0;
   // Keep ownership and the selected garage slot after retiring the cart.
   for(const key of ['gdv7:vehicles','gdv7:seen']){
-    const old=LSg(key,{});if(old && (old.escooter || old.cart || old.segway || old.bmx)){const copy={...old};if(old.escooter&&!copy.buggy)copy.buggy=old.escooter;if(old.cart&&!copy.electric)copy.electric=old.cart;if(old.segway&&!copy.naked)copy.naked=old.segway;if(old.bmx&&!copy.yellow)copy.yellow=old.bmx;LSs(key,copy)}
+    const old=LSg(key,{});if(old && (old.escooter || old.cart || old.segway || old.bmx || old.bicycle)){const copy={...old};if(old.bicycle&&!copy.trail)copy.trail=old.bicycle;if(old.escooter&&!copy.buggy)copy.buggy=old.escooter;if(old.cart&&!copy.electric)copy.electric=old.cart;if(old.segway&&!copy.naked)copy.naked=old.segway;if(old.bmx&&!copy.yellow)copy.yellow=old.bmx;LSs(key,copy)}
   }
   if(LSg('gdv7:vehicle',null)==='escooter')LSs('gdv7:vehicle','buggy');
   if(LSg('gdv7:vehicle',null)==='cart')LSs('gdv7:vehicle','electric');
@@ -16125,7 +16217,7 @@ if(store.get('gravity-set',0)===rooftopSet&&mode==='menu')setSet(rooftopSet);
       b.addEventListener('pointerdown', e => e.stopPropagation());
       b.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); safe(() => Sound.click());
         const t = e.target.closest('.rc-a');
-        if (t && t.classList.contains('rc-buy')) { if (buy(v.id)) select(v.id); reopen(); return; }
+        if (t && t.classList.contains('rc-buy')) { shop126(()=>{if(buy(v.id))select(v.id);reopen()}); return; }
         if (t && t.classList.contains('rc-try')) { if (select(v.id)) { const i = CH.findIndex(c => CHV[c.v7vehicle] === v.id); safe(() => gdFeatures.closeAll()); setSet(CH_SET); startLevel(i); } return; }
         if (select(v.id)) reopen(); });
       g.append(b); }
@@ -17659,7 +17751,7 @@ function pitPanel(id,page='setup'){
      const l=levels[k],max=l>=u.max,price=u.prices[l],low=price>money;
      return '<article><strong>'+title+'　'+l+' / '+u.max+'</strong><small>'+desc+'　+'+step*l+'%'+(max?'':' → +'+step*(l+1)+'%')+'</small><div class="pips">'+Array.from({length:u.max},(_,i)=>'<i class="'+(i<l?'lit':'')+'"></i>').join('')+'</div><button data-buy="'+k+'" '+(max||low?'disabled':'class="hot"')+'>'+(max?'Максимум':low?'Не хватает '+(price-money)+' из '+price:confirm===k?'Купить за '+price+'?':'Улучшить · '+price)+'</button></article>'
    }).join(''),'<footer>'+(msg||'Общие улучшения для байков, квадроцикла и багги. Действуют постоянно.')+'</footer>');
-   p.querySelectorAll('[data-buy]').forEach(b=>b.onclick=()=>{const k=b.dataset.buy;if(confirm===k){msg=u.buy(k)?'Установлено · '+specs.find(s=>s[0]===k)[1]:'Покупка не прошла';confirm=''}else{confirm=k;msg='Подтверди покупку повторным нажатием'}tune()})
+   p.querySelectorAll('[data-buy]').forEach(b=>b.onclick=()=>shop126(()=>{const k=b.dataset.buy;if(confirm===k){msg=u.buy(k,levels[k])?'Установлено · '+specs.find(s=>s[0]===k)[1]:'Покупка не прошла';confirm=''}else{confirm=k;msg='Подтверди покупку повторным нажатием'}tune()}))
  }
  let part='all',layer=1;const original={...window.tcClub.job(id).spec};
  function paint(){
@@ -19974,12 +20066,21 @@ window.tcClub=(()=>{
        if(order[0]===pilot())q.wins++;
        if(s>=1&&s<=5&&lvl<10){
         const k=s+'-'+window.arcadeSkill;
-        const stages=data.results[k]??={};
+        if(!data.results[k]||typeof data.results[k]!=='object')data.results[k]={};
+        const stages=data.results[k];
         stages[lvl]=order
        }
      }
    }
-   if(!save())window.gdFeatures?.popup('Не удалось сохранить результат карьеры. Проверь свободное место.','#ff856b')
+   if(!save()||careerRaw121()!==JSON.stringify(data)){
+     const expected=careerRaw121(),value=JSON.stringify(data);
+     window.gdFeatures?.state.lastFinish?.queue126?.('карьера',()=>{
+       if(careerRaw121()===value)return true;
+       if(careerRaw121()!==expected||JSON.stringify(data)!==value)return false;
+       return save()&&careerRaw121()===JSON.stringify(data)
+     });
+     window.gdFeatures?.popup('Не удалось сохранить результат карьеры. Проверь свободное место.','#ff856b')
+   }
  }
  function hook(){
    const gf=window.gdFeatures;if(!gf)return setTimeout(hook,300);
@@ -20238,3 +20339,4 @@ body #atFree:not([hidden]){border-left:4px solid #ff4e30!important}
 `;document.head.append(steelStyle)})();
 
 ;(()=>{const style=document.createElement('style');style.textContent="#gdf-modes .gdf-card .gdf-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:1.4vh}#gdf-modes .gdf-card button.gdf-mode{padding:1vh 5px;gap:1vh;align-items:center;min-height:25vh;font-size:clamp(11px,1.85vw,18px)}#gdf-modes .gdf-card button .mic{width:7vh;height:7vh;font-size:5vh}#gdf-modes .gdf-card button .mt{line-height:1.1;text-align:center}\n#tcWorks{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;background:#101016;color:white;touch-action:none;user-select:none;font:700 clamp(11px,1.8vw,20px) Arial;padding:0 4vw;pointer-events:auto}\n#tcWorks header,#tcWorks footer{position:relative;display:flex;align-items:center;justify-content:space-between;height:16vh;gap:1vw;z-index:1}\n#tcWorks b{font-size:1.2em;text-transform:uppercase;font-style:italic;border-left:.45em solid #ff4c1b;padding-left:.5em}\n#tcWorks span{color:#ffcf7e}#tcWorks canvas{position:relative;inset:auto;display:block;width:100%;flex:1;min-height:0;height:0;touch-action:none}\n#tcWorks button{border:none;background:linear-gradient(115deg,#393c45,#242630);border-bottom:2px solid #585c67;min-width:11vh;height:11vh;flex:1;color:white;font:inherit;touch-action:none;cursor:pointer;border-radius:5px;padding:0 .5em}\n#tcWorks button:disabled{opacity:.5}#tcWorks header button{flex:0;font-size:1.5em}#tcWorks #labRun{background:linear-gradient(115deg,#fb7514,#d62912);border-color:#ff9c33}#tcWorks button:active{filter:brightness(1.7)}\n#v7gar .tc-pit.paint .tcParts{grid-template-columns:repeat(4,1fr)}#v7gar .tc-pit.paint .tcParts button{font-size:clamp(9px,1.25vw,14px)}\n#v7gar .tc-pit.paint .touchTip{position:absolute;bottom:4%;right:4%;width:49%;font:700 clamp(10px,1.6vw,16px) Arial;pointer-events:none;text-align:center;background:#14141be6;padding:7px 0;border-left:4px solid #ff6320;color:white}\n\n#gdf-modes .gdf-card .gdf-grid{grid-template-columns:repeat(12,minmax(0,1fr))}\n#gdf-modes .gdf-card button.gdf-mode{grid-column:span 3;min-height:30vh}\n#gdf-modes .gdf-card button.gdf-mode:nth-child(n+5){grid-column:span 4}\n@media(max-height:345px){#gdf-modes .gdf-card button.gdf-mode{min-height:26vh}}\n";document.head.append(style)})();
+/* tc-release-1126safe */

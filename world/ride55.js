@@ -3778,12 +3778,33 @@ function holdRide112(){
  for(const {g} of loops){const t=ac.currentTime;g.gain.cancelScheduledValues(t);g.gain.setValueAtTime(0,t)}
 }
 function resumeRide112(){
- if(!away112||document.hidden)return;
+ if(!away112||document.hidden||window.tcContextLost126)return;
  clearPads();prevTime=0;away112=false;$('back112').hidden=true;
  if(sound)audioStart().catch(()=>{});soundUpdate()
 }
 $('carry112').onclick=resumeRide112;
 addEventListener('pagehide',holdRide112);
+ // tcContextLost126 — let Three restore the existing race without restarting it.
+ {
+  let notice126;
+  $('gl').addEventListener('webglcontextlost',event=>{
+    event.preventDefault();
+    if(window.tcContextLost126)return;
+    window.tcContextLost126=true;
+    holdRide112();
+    notice126=document.createElement('dialog');
+    notice126.style.cssText='background:#131a25;color:white;border:1px solid #667080;border-radius:16px;padding:24px;max-width:78vw;text-align:center;font:600 17px/1.5 system-ui;position:fixed;inset:0;margin:auto;z-index:2147483647';
+    notice126.innerHTML='<strong>Восстанавливаем изображение…</strong><br><a style="display:inline-block;color:#ffb784;padding:14px" href="../">Выйти в главное меню</a>';
+    notice126.oncancel=e=>e.preventDefault();
+    document.body.appendChild(notice126);
+    if(notice126.showModal)notice126.showModal();else notice126.setAttribute('open','');
+  });
+  $('gl').addEventListener('webglcontextrestored',()=>{
+    window.tcContextLost126=false;
+    notice126?.remove();notice126=null;
+  });
+ }
+
 document.onvisibilitychange=()=>{if(document.hidden)holdRide112();else{clearPads();prevTime=0;soundUpdate()}};
 $('audio').onclick=()=>{sound=!sound;$('audio').textContent=sound?'Мотор':'Мотор ×';if(sound)audioStart().catch(()=>{});soundUpdate()};
 $('recover').onclick=()=>{clearPads();place(MAPS[lastSafe[0]],lastSafe[1],lastSafe[2])};
@@ -3906,7 +3927,7 @@ function atmosphereStep(dt){
 let previousView110=null,gymActive110=false;
 function tick(ms){
  const t=ms*.001;let dt=prevTime?min(.09,t-prevTime):.016;prevTime=t;
- if(frozen||away112||document.hidden){requestAnimationFrame(tick);return}
+ if(frozen||away112||document.hidden||window.tcContextLost126){requestAnimationFrame(tick);return}
  club.adapt(dt);if(club.inBay){club.stage(dt);requestAnimationFrame(tick);return}
  const arena=!!fmxSite(p.x,p.z)||gymActive110;
  if(arena&&previousView110===null){previousView110=chase.on;chase.on=true;chase.reset=true}
@@ -6684,12 +6705,15 @@ const crossing=group();
    if(station.phase==='idle'){ignition();return}
    capturePad109($('ignite'),e);bayPointer109=e.pointerId;station.push=true;audioStart().catch(()=>{})
  };
- $('ignite').onpointerup=$('ignite').onpointercancel=releaseBay;
+ $('ignite').onpointerup=$('ignite').onpointercancel=$('ignite').onlostpointercapture=releaseBay;
  $('team').onclick=()=>{escort=!escort;$('team').textContent=escort?'Группа  ✓':'Позвать всех'};
  $('quickExit').onclick=()=>{finishBay();clearPads()};
  $('baySettings').onclick=()=>{finishBay();openPanel(0)};
  addEventListener('pointerup',releaseBay,true);addEventListener('pointercancel',releaseBay,true);
  const releaseBayControls109=()=>{releaseBay();clearPads()};
+ addEventListener('orientationchange',releaseBayControls109);
+ window.screen?.orientation?.addEventListener?.('change',releaseBayControls109);
+ document.addEventListener('touchcancel',e=>{if(!e.touches.length)releaseBayControls109()},{capture:true,passive:true});
  addEventListener('blur',releaseBayControls109);addEventListener('pagehide',releaseBayControls109);
  document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseBayControls109()});
  
@@ -6896,7 +6920,7 @@ if(walk)dock(true);end();reset();place(m,d);
    if(precincts.some(q=>q.id===m.a)&&d===110)p.a+=PI;
    hud();toggleMap(false);flash('Перемещение  ·  '+m.name+'  ·  '+Math.round(d)+' м',2.1)
  };
- const keydown=window.onkeydown;window.onkeydown=e=>{
+ const keydown=window.onkeydown;window.onkeydown=e=>{if(document.hidden||window.tcContextLost126||e.repeat&&!keys.has(e.code))return;
    if(away112){if(!e.repeat&&(e.code==='Enter'||e.code==='Space')){e.preventDefault();resumeRide112()}return}
    if(!dialog110.hidden){if(e.code==='Escape')$('yardBack').onclick();return}
    if(gymActive110&&['KeyM','KeyV','KeyC','Escape'].includes(e.code)){if(e.code==='Escape')exitGym110();return}
@@ -6942,3 +6966,4 @@ const pending=[loadBike(),...Object.keys(modelNames).map(district)];
  if(failed.length){$('status').textContent='Часть моделей недоступна';$('title').title=$('status').textContent;const badge=document.createElement('div');badge.style.cssText='position:fixed;left:3%;top:31%;color:white;background:#432b20;padding:.4em';badge.textContent='Загружено '+(pending.length-failed.length)+' из '+pending.length+' моделей';badge.style.pointerEvents='none';H.append(badge);setTimeout(()=>badge.remove(),6000)}
 }
 run().catch(e=>{console.error(e);window.worldLoadError121('Не удалось запустить мир. Повтори попытку.')});
+/* tc-release-1126safe */

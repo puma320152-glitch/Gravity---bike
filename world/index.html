@@ -211,7 +211,7 @@ em{color:#ff773a}#controls p{margin:0;color:#b6cfdb;font-weight:500;font-size:.9
 <div><a href="map.png" target="_blank">Обзор</a>　<a href="models.html" target="_blank">3D-макеты</a>　<a href="districts.html" target="_blank">Авторы</a>　<a href="../">Главное меню</a></div>
 </div></div>
 <section id="back112" hidden role="dialog" aria-modal="true" aria-labelledby="leave112"><strong id="leave112">Пауза</strong><button id="carry112">Продолжить ›</button><a href="../">В главное меню</a></section>
-<div id="wait" class="full"><h1>TILT <em>CREST</em></h1><b>ОТКРЫТЫЙ МИР</b><div id="bar"><i></i></div><div id="loadingActions121"><button id="retry121" hidden>Повторить</button><a hidden id="menu" href="../">В главное меню</a></div><div id="status" role="status">Проверяем кубки…</div></div><div id="portrait">Поверни телефон горизонтально</div>
+<div id="wait" class="full"><h1>TILT <em>CREST</em></h1><b>ОТКРЫТЫЙ МИР</b><div id="bar"><i></i></div><div id="loadingActions121"><button id="retry121" hidden>Повторить</button><a id="menu" href="../">В главное меню</a></div><div id="status" role="status">Проверяем кубки…</div></div><div id="portrait">Поверни телефон горизонтально</div>
 <script>
 function tcWorldPass(){
  // The campaign's persistence keys are set IDs. Set 0 is generated, set 4 is challenges.
@@ -246,7 +246,7 @@ function tcWorldPass(){
  const retry=document.getElementById('retry121');
  retry.onclick=()=>location.reload();
  setTimeout(()=>{
-   if(!document.getElementById('wait').hidden&&back.hidden){
+   if(!document.getElementById('wait').hidden&&retry.hidden){
      window.worldLoadError121('Загрузка затянулась. Можно подождать или повторить попытку.')
    }
  },18000);
@@ -256,7 +256,7 @@ function tcWorldPass(){
  };
  function fail(){window.worldLoadError121('Не удалось загрузить мир. Проверь соединение и повтори попытку.')}
  window.addEventListener('error',fail,{once:true});
- for(const url of ['three149.js','profiles.js','motor.js','../pit-crew107.js?v=1125day','../air110.js?v=1112resume','garage62.js?v=1125day','ride55.js?v=1125day']){
+ for(const url of ['three149.js','profiles.js','motor.js','../pit-crew107.js?v=1126safe','../air110.js?v=1112resume','garage62.js?v=1126safe','ride55.js?v=1126safe']){
    const file=document.createElement('script');file.async=false;file.src=url;file.onerror=fail;document.body.append(file)
  }
 })();</script></body></html>
