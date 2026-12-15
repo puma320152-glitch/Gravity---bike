@@ -17651,17 +17651,10 @@ function pitPanel(id,page='setup'){
       raf = requestAnimationFrame(loop); if (!st || !window.__garReady) return; const { r, scene, camera, ring, orbit, target, goal } = st;
       target.lerp(goal, 0.08); let dr = st.ringGoal - ring.rotation.y; dr = Math.atan2(Math.sin(dr), Math.cos(dr)); ring.rotation.y += dr * 0.08;
       orbit.phi=Math.max(1.04,Math.min(1.51,orbit.phi));
-      const staffed=!!window.tcPitCrew107&&!reduced?.matches&&!!st.veh[sel]?.children.length;
-      camera.fov=staffed?39.4:31;
-      goal.y=staffed ? .803 : .54;
-      orbit.dist=Math.max(staffed?4.02+2.1*Math.max(0,1.38-orbit.phi):3.91+2.6*(1.38-orbit.phi),5.2/camera.aspect);
+      camera.fov=32.5;
+      orbit.dist=Math.max(3.91+2.6*(1.38-orbit.phi),5.2/camera.aspect);
       const sp = Math.sin(orbit.phi), cp = Math.cos(orbit.phi); camera.position.set(target.x + orbit.dist * sp * Math.sin(orbit.theta), target.y + orbit.dist * cp, target.z + orbit.dist * sp * Math.cos(orbit.theta)); camera.position.y=Math.max(.46,camera.position.y);camera.lookAt(target);
       camera.near=Math.max(.08,orbit.dist-3.18);camera.updateProjectionMatrix();
-      const now=performance.now();
-      if(!reduced?.matches&&now-lastStudio>=14){
-        studioTime+=Math.max(0,Math.min(.075,(now-lastStudio)*.001));lastStudio=now;
-        showPeople(studioTime,staffed,true)
-      }
       r.render(scene, camera); window.__garFrames = (window.__garFrames || 0) + 1;
     }
     function bind() {
@@ -17753,12 +17746,17 @@ $('v7gg').onclick = () => { const f = GAR_FLEET[sel]; if (!unlocked(f.gid)) { if
       else{restDriver(D);poseDriver(D,hip,face,hands,feet,null,1.14)}
       bendWorldZ(D,'head',pitch)
     }
-    function showPeople(t,live,inspection=false){
+    // The home screen shares this scene with the vehicle picker.
+    // Hide entire groups, including props and contact shadows, before its first frame.
+    function clearShowroom115(){
+      for(const {group} of visitors.values())group.visible=false;
+    }
+    function showPeople(t,live){
       const order=[DRV_ID,...[...'ABCD'].filter(v=>v!==DRV_ID)];
-      const work=window.tcPitCrew107,primary=inspection?GAR_FLEET[sel].gid:curId();
+      const work=window.tcPitCrew107,primary=curId();
       for(const [id,a] of visitors){
         const {group,D,sm}=a,slot=order.indexOf(id),n='ABCD'.indexOf(id);
-        group.visible=!!(live&&work&&(!inspection||slot===0));
+        group.visible=!!(live&&work&&!opened);
         if(!group.visible)continue;
         const second=slot===2&&st.sideStand?.visible;
         const vid=second?GAR_FLEET[st.pair.j].gid:primary;
@@ -17774,7 +17772,6 @@ $('v7gg').onclick = () => { const f = GAR_FLEET[sel]; if (!unlocked(f.gid)) { if
           x=(second?st.sideStand.position.x:0)+cs*dist-sn*inset;
           z=(second?st.sideStand.position.z:0)-sn*dist-cs*inset;
           orient=angle-Math.PI/2+p.yaw*(second?-1:1);
-          if(inspection&&x*st.camera.position.x+z*st.camera.position.z>.72)group.visible=false
         }else{
           x=(slot===1?-1.94:slot===2?2.25:-2.71)+.57*p.x;
           z=(slot===1?-.41:slot===2?-2.34:-2.12)-p.z;
@@ -17961,15 +17958,16 @@ $('v7gg').onclick = () => { const f = GAR_FLEET[sel]; if (!unlocked(f.gid)) { if
         const cur=GAR_FLEET.findIndex(f=>f.gid===curId());
         sel=cur<0?5:cur;label();
         el.style.display='block';opened=true;stillKey='';
-        if(st){releaseStand();st.camera.clearViewOffset();st.r.shadowMap.autoUpdate=true;for(const a of visitors.values())a.group.visible=false}
         const loading=document.getElementById('v7gl'),canvas=el.querySelector('canvas');
         loading.textContent='Загрузка…';loading.style.display='block';canvas.style.opacity='0';
         try{await initStudio()}catch(e){loading.style.display='block';loading.textContent='Не удалось открыть гараж. Закрой и открой его ещё раз';return}
         if(!st||!opened)return;
         if (window.__garDrv !== DRV_ID) await seatDrivers();
-        st.goal.set(0,reduced?.matches ? .54 : .803,0);st.target.copy(st.goal);fit();pick(sel,true);
+        if(!opened)return;
+        releaseStand();clearShowroom115();st.camera.clearViewOffset();st.r.shadowMap.autoUpdate=true;
+        st.goal.set(0,.61,0);st.target.copy(st.goal);fit();pick(sel,true);
         canvas.style.opacity='';
-        inviteCrew();if (!raf) loop();
+        if (!raf) loop();
       },
       close() { opened=false;pickSerial109++;if(el)el.querySelector('canvas').style.opacity='';stillKey='';window.tcHome?.updateLineup?.();st?.camera.clearViewOffset();el?.querySelector('.tc-pit')?.remove();document.getElementById('crewClose').hidden=true; if (el) el.style.display = 'none'; cancelAnimationFrame(raf); raf = 0; },
       get skipOld() { return skipOld; }, isOpen: () => opened, pick: i => pick(i, true), state: () => st,
