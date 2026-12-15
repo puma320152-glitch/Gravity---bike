@@ -17215,6 +17215,15 @@ function pitPanel(id,page='setup'){
         const size=box.getSize(new T.Vector3()),center=box.getCenter(new T.Vector3());
         root.scale.setScalar(1.98/Math.max(size.x,size.z,size.y*1.62,.1));
         root.position.set(-center.x,-box.min.y,-center.z).multiplyScalar(root.scale.x);
+        // Locate actual axle centres after normalising each model to its showroom stand.
+        const nd=root.userData.nodes;
+        root.updateMatrixWorld(true);
+        root.userData.serviceAxles=[nd.wheel_R||nd.evRear||nd.fourRear,nd.wheel_F||nd.evFront||nd.fourFront].map(o=>{
+          if(!o)return null;
+          const p=o.getWorldPosition(new T.Vector3());
+          return Math.abs(p.x)<1.05&&p.y>.1&&p.y<.6?p:null
+        });
+        root.userData.span108=size.z*root.scale.x*.5;
         const footprint=new T.Group();root.add(footprint);footprint.position.copy(root.position).multiplyScalar(-1/root.scale.x);
         const wide=f.gid==='quad'||f.gid==='buggy';
         for(const x of f.gid==='unicycle'?[0]:[-1,1])for(const z of wide?[-.81,.81]:[0])shadowPad(footprint,x*(wide?(f.gid==='quad'?.74:1.18):.64),z,.82,wide?.62:.32);
@@ -17258,7 +17267,10 @@ function pitPanel(id,page='setup'){
       raf = requestAnimationFrame(loop); if (!st || !window.__garReady) return; const { r, scene, camera, ring, orbit, target, goal } = st;
       target.lerp(goal, 0.08); let dr = st.ringGoal - ring.rotation.y; dr = Math.atan2(Math.sin(dr), Math.cos(dr)); ring.rotation.y += dr * 0.08;
       orbit.phi=Math.max(1.04,Math.min(1.51,orbit.phi));
-      orbit.dist=Math.max(3.91+2.6*(1.38-orbit.phi),5.2/camera.aspect);
+      const staffed=!!window.tcPitCrew107&&!reduced?.matches;
+      camera.fov=staffed?39.4:31;
+      goal.y=staffed ? .803 : .54;
+      orbit.dist=Math.max(staffed?4.02+2.1*Math.max(0,1.38-orbit.phi):3.91+2.6*(1.38-orbit.phi),5.2/camera.aspect);
       const sp = Math.sin(orbit.phi), cp = Math.cos(orbit.phi); camera.position.set(target.x + orbit.dist * sp * Math.sin(orbit.theta), target.y + orbit.dist * cp, target.z + orbit.dist * sp * Math.cos(orbit.theta)); camera.position.y=Math.max(.46,camera.position.y);camera.lookAt(target);
       camera.near=Math.max(.08,orbit.dist-3.18);camera.updateProjectionMatrix();
       const now=performance.now();
@@ -17367,12 +17379,13 @@ $('v7gg').onclick = () => { const f = GAR_FLEET[sel]; if (!unlocked(f.gid)) { if
         const second=slot===2&&st.sideStand?.visible;
         const vid=second?GAR_FLEET[st.pair.j].gid:primary;
         const role=slot===2&&!second?1:slot;
-        const p=work.animate(a,THREE,D,group,t,n,role,role%2?role:vid,vid==='unicycle',crewPose107);
+        const vehicle=st.veh[GAR_FLEET.findIndex(f=>f.gid===vid)]?.userData;
+        const p=work.animate(a,THREE,D,group,t,n,role,role%2?role:vid,vid==='unicycle',crewPose107,vehicle?.serviceAxles,second?-1:1);
         let x,z,orient;
         if(!slot||second){
           const angle=second?st.sideStand.rotation.y+Math.PI:st.ring.rotation.y;
           const wide=vid==='buggy'||vid==='quad';
-          const inset=(wide?1.05:vid==='unicycle'?.59:.71)+p.z;
+          const inset=(wide?.52+Math.max(.41,Math.min(.92,vehicle?.span108||.55)):vid==='unicycle'?.59:.657)+p.z;
           const dist=p.x*(second?-1:1),sn=Math.sin(angle),cs=Math.cos(angle);
           x=(second?st.sideStand.position.x:0)+cs*dist-sn*inset;
           z=(second?st.sideStand.position.z:0)-sn*dist-cs*inset;
@@ -17560,13 +17573,20 @@ $('v7gg').onclick = () => { const f = GAR_FLEET[sel]; if (!unlocked(f.gid)) { if
 
     const api = {poster,
       async open() {
-        if (!el) { dom(); bind(); } el.style.display = 'block'; opened = true; stillKey='';if(st){releaseStand();st.camera.clearViewOffset();st.camera.fov=31;st.r.shadowMap.autoUpdate=true;for(const a of visitors.values())a.group.visible=false}
+        if(!el){dom();bind()}
+        const cur=GAR_FLEET.findIndex(f=>f.gid===curId());
+        sel=cur<0?5:cur;label();
+        el.style.display='block';opened=true;stillKey='';
+        if(st){releaseStand();st.camera.clearViewOffset();st.r.shadowMap.autoUpdate=true;for(const a of visitors.values())a.group.visible=false}
+        const loading=document.getElementById('v7gl'),canvas=el.querySelector('canvas');
+        loading.textContent='Загрузка…';loading.style.display='block';canvas.style.opacity='0';
         try{await initStudio();if(!st.full)st.full=Promise.all(GAR_FLEET.map(st.ensure));await st.full}catch(e){if(st)st.full=null;const el=document.getElementById('v7gl');el.style.display='block';el.textContent='Не всё загрузилось. Закрой и открой гараж ещё раз';return}if(!st||!opened)return;document.getElementById('v7gl').style.display='none';
         if (window.__garDrv !== DRV_ID) await seatDrivers();
-        const cur = GAR_FLEET.findIndex(f => f.gid === curId()); st.goal.set(0,.54,0); st.target.copy(st.goal); fit(); pick(cur < 0 ? 5 : cur, true);
+        st.goal.set(0,reduced?.matches ? .54 : .803,0);st.target.copy(st.goal);fit();pick(sel,true);
+        canvas.style.opacity='';
         inviteCrew();if (!raf) loop();
       },
-      close() { opened=false;stillKey='';window.tcHome?.updateLineup?.();st?.camera.clearViewOffset();el?.querySelector('.tc-pit')?.remove();document.getElementById('crewClose').hidden=true; if (el) el.style.display = 'none'; cancelAnimationFrame(raf); raf = 0; },
+      close() { opened=false;if(el)el.querySelector('canvas').style.opacity='';stillKey='';window.tcHome?.updateLineup?.();st?.camera.clearViewOffset();el?.querySelector('.tc-pit')?.remove();document.getElementById('crewClose').hidden=true; if (el) el.style.display = 'none'; cancelAnimationFrame(raf); raf = 0; },
       get skipOld() { return skipOld; }, isOpen: () => opened, pick: i => pick(i, true), state: () => st,
     };
     return api;

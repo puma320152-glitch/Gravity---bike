@@ -25,13 +25,14 @@ window.tcPitCrew107=(()=>{
    if(initial)k=a.bag.indexOf(choices[k]);
    if(!initial&&a.bag[k]===a.job&&a.bag.length>1)k++;
    const job=a.bag.splice(k,1)[0],cfg=tasks[job],tool=cfg[3],work=tool==='key'||tool==='cloth'||tool==='torch';
-   const along=(a.mono&&work?0:cfg[0])*(work?1:1.38);
+   const hub=tool==='key'?a.hubs?.[job==='brake'?1:0]:null;
+   const along=a.mono&&work?0:hub?hub.x+.20*a.side:cfg[0]*(work?1:1.38);
    const target=[along,work?0:.21+Math.random()*.26];
    a.start=a.end||target;a.end=target;
    const dist=Math.hypot(a.start[0]-target[0],a.start[1]-target[1]);
    a.travel=initial?0:.41+dist/(.88+.21*Math.random());
    a.span=cfg[2]*(.87+.35*Math.random());a.begin=t-(initial?.96+Math.random()*1.25:0);
-   a.busy=work;a.job=job;a.tool=tool;a.h=cfg[1]*(a.mono&&work?.74:1);
+   a.busy=work;a.job=job;a.tool=tool;a.h=hub?hub.y+.065:cfg[1]*(a.mono&&work?.74:1);
    a.phase=Math.random()*6.283;a.beat=(.88+.28*Math.random())*(1+.03*n)
  }
  function props(a,type,group,T){
@@ -64,11 +65,11 @@ window.tcPitCrew107=(()=>{
    }
    return obj
  }
- function animate(owner,T,D,g,t,n,role,key,mono,ik){
+ function animate(owner,T,D,g,t,n,role,key,mono,ik,hubs=null,side=1){
    let a=owner.shift107;
-   if(!a||a.key!==key||a.role!==role||t<a.last){
+   if(!a||a.key!==key||a.hubs!==hubs||a.role!==role||t<a.last){
      if(a?.active)a.active.visible=false;
-     owner.shift107=a={n,key,role,mono,tools:a?.tools||{},bag:[]};next(a,t,true)
+     owner.shift107=a={n,key,role,mono,hubs,side,tools:a?.tools||{},bag:[]};next(a,t,true)
    }
    a.last=t;
    if(t>=a.begin+a.span+a.travel)next(a,a.begin+a.span+a.travel,false);
@@ -93,8 +94,8 @@ window.tcPitCrew107=(()=>{
      face.lerp(vec(.386+.028*loop,low?.93:1.078,.055),w);
      feet[0].x+=.225*w;feet[1].x-=.223*w;
      L.lerp(vec(.39,a.h+.125,-.132),w);
-     angle=low?-.59+.56*beat:-.2+.41*Math.sin(u*2.8);
-     R.lerp(vec(reach+(low?.145*Math.sin(angle):.02*loop),a.h+(low?.155*(1-Math.cos(angle)):.052*beat),.087+.043*loop),w);
+     angle=low?2.0+.48*beat:-.2+.41*Math.sin(u*2.8);
+     R.lerp(vec(reach+(low?.045:.02*loop),a.h+(low?-.065-.156*Math.cos(angle):.052*beat),low?.20-.156*Math.sin(angle):.087+.043*loop),w);
      pitch=-.28*w
    }else if(tool==='cloth'){
      hip.lerp(vec(-.06,.834+.022*loop,.04*beat),w);
@@ -125,7 +126,7 @@ window.tcPitCrew107=(()=>{
      const obj=props(a,tool,g,T);a.active=obj;obj.visible=true;obj.scale.setScalar(ease(w*2.9));
      D.b[tool==='pad'?'hand_L':'hand_R'].getWorldPosition(obj.position);
      obj.position.x+=.051;if(tool==='pad')obj.position.z+=.139;
-     obj.rotation.set(0,0,angle)
+     obj.rotation.set(tool==='key'?angle:0,0,tool==='key'?0:angle)
    }
    return {x,z,yaw:dir*.79*move+(a.busy?.038:.23)*Math.sin(t*.83+n),job:a.job}
  }
