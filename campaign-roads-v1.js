@@ -1404,11 +1404,11 @@ window.tcHelmet=(()=>{
   const gd=window.gdV6,source=gd?._live,items=gd?._levelObjs?.();
   let rigs=s.userData.objects124;
   if(rigs)for(const item of rigs.values())item.root.visible=false;
-  if(!a.plan?.season||a.plan.season>4||!items?.length||!source?.size||!window.gdObjects)return;
+  if((!a.plan?.season&&!LEVELS[lvl]?.daily125)||a.plan?.season>4||!items?.length||!source?.size||!window.gdObjects)return;
   let current=null;
   for(const {def:d,id} of items){
    const bridge=d.type==='bridge',log=d.type==='log',trampoline=d.type==='trampoline';
-   if(!bridge&&!log&&!trampoline&&d.type!=='seesaw')continue;
+   if(!bridge&&!log&&!trampoline&&d.type!=='seesaw'&&d.type!=='piston')continue;
    const live=source.get(id);if(!live?.g)continue;
    // The side-view scene is synchronised before this render. A log can roll far past its spawn.
    const width=log?2*(d.r||.27):d.w;
@@ -1430,6 +1430,7 @@ window.tcHelmet=(()=>{
     root.traverse(o=>{if(o.isMesh){o.userData.shared=true;o.userData.own=false;o.castShadow=false}});
     s.add(root);
     rig={root,frame,boards,plank:d.type==='seesaw'?frame.getObjectByName('plank'):null,pad:trampoline?frame.getObjectByName('pad'):null,src:live.g};
+    if(d.type==='piston'){rig.rams=frame.getObjectByName('Rams125');rig.sleeves=frame.getObjectByName('Sleeves125')}
     rigs.set(id,rig)
    }
    rig.root.visible=true;
@@ -1448,6 +1449,11 @@ window.tcHelmet=(()=>{
      rig.root.position.z=x+sample(a,x).z;
      rig.frame.scale.set(radius,radius,1);
      rig.frame.rotation.z=-(pose.angle||0)
+    }else if(d.type==='piston'){
+     const stroke=Math.min(1.2,Math.max(0,-pose.y/50-d.y));
+     rig.frame.scale.x=pose.w/300;
+     if(rig.rams)rig.rams.scale.y=stroke+.052;
+     if(rig.sleeves)rig.sleeves.position.y=-stroke
     }else if(trampoline){
      rig.frame.scale.x=pose.w/150;
      rig.frame.rotation.z=-(pose.angle||0);
@@ -1534,6 +1540,16 @@ window.tcHelmet=(()=>{
   if(sky){sky.visible=!a.vista&&!link;sky.position.copy(view.position);sky.position.y-=29;sky.rotation.y=0}
   const lamp=terrain.userData.lamp;lamp.position.copy(view.position);lamp.target.position.set(0,base-.14,p.z-8);
   terrain.userData.life?.(x,view);
+  const daily125=LEVELS[lvl];
+  if(daily125?.daily125&&window.tcDailyGate125){
+    const fx=daily125.finish,near=fx-x<130&&fx-x>-10;
+    let gate=terrain.userData.gate125;
+    if(near&&!gate){
+      gate=terrain.userData.gate125=window.tcDailyGate125(T,true);
+      const q=sample(a,fx);gate.position.set(0,q.y,q.z);terrain.add(gate)
+    }
+    if(gate)gate.visible=near
+  }
   terrain.userData.marks98?.userData.animate98(x,raceTime);
   visorObjects124(a,x,terrain);
   const draw=()=>a.renderer.render(terrain,view),bg=terrain.background,auto=a.renderer.autoClear;
@@ -4666,7 +4682,20 @@ function ridgeLandmarks(T,p,ground,helmet=false,sampleZ=null,from=-Infinity,to=I
      rig.instanceMatrix.needsUpdate=true
    }
  }
- mesh.dispose=()=>{for(const o of rigs.values()){o.dispose?.();o.geometry.dispose()}rigs.clear()};
+ let pending125=null,disposed125=false;
+ function warm125(i,at){
+   if(helmet||pending125||disposed125||typeof window.requestIdleCallback!=='function')return;
+   while(i<nearby.length&&cache.has(nearby[i]))i++;
+   const next=nearby[i];if(!next||next.a-at>180||next.a-at<46)return;
+   pending125=window.requestIdleCallback(deadline=>{
+     pending125=null;
+     if(disposed125||cache.has(next)||deadline.timeRemaining()<5||ridgeLandmarks.route124!==gaps)return;
+     const data=build(next);
+     if(cache.size>=8)cache.delete(cache.keys().next().value);
+     cache.set(next,data)
+   })
+ }
+ mesh.dispose=()=>{disposed125=true;if(pending125!=null)window.cancelIdleCallback?.(pending125);for(const o of rigs.values()){o.dispose?.();o.geometry.dispose()}rigs.clear()};
 
  mesh.userData.animate98=(at,time=0)=>{
   spanMotion(at,time);
@@ -4674,7 +4703,7 @@ function ridgeLandmarks(T,p,ground,helmet=false,sampleZ=null,from=-Infinity,to=I
   while(i<nearby.length&&nearby[i].b+nearby[i].landing<at-(helmet?8:27))i++;
   j=i;
   while(j<nearby.length&&nearby[j].a-nearby[j].run-11<at+(helmet?124:36))j++;
-  if(i===lo&&j===hi)return;
+  warm125(j,at);if(i===lo&&j===hi)return;
   lo=i;hi=j;mesh.visible=j>i;
   if(!mesh.visible)return;
   let size=0,count=0;const list=[];
@@ -4705,7 +4734,7 @@ function ridgeLandmarks(T,p,ground,helmet=false,sampleZ=null,from=-Infinity,to=I
 // Each signature section owns its objective. Crossing is always enough to continue the race.
 const goals124=[
  [
- ['Сдвинь бревно на 2 м',t=>t.log],
+ ['Вылети из чаши с пружины',t=>t.spring&&t.flight>1],
  ['Выйди из чаши без газа на спуске',t=>t.roll>5],
  ['Взлети с верхней ступени',t=>t.flight>3],
  ['Наклони обе доски',t=>t.tipped.size===2],
@@ -4780,7 +4809,7 @@ function mission124(z,b,x,gr,dt,input){
    for(const o of window.gdObjects.list()){
      if(o.x/50<z.start||o.x/50>=z.stop)continue;
      if(o.type==='seesaw'&&o.angle>.008)t.tipped.add(o.id);
-     if(o.type==='log'&&o.x/50>z.mark+2)t.log=true;
+     if(o.type==='trampoline'&&o.squash>0)t.spring=true;
      if(o.broken)t.broken=true;
    }
  }
@@ -4823,7 +4852,7 @@ function runLeg(x,gr,dt,input){
  run.score=(run.score||0)+bonus;
  if(z.label||exact||trick||b.chain%3===0)gdFeatures.popup((z.label?'Задание выполнено':exact?'Точно в цель':trick?'Трюк с посадкой':'Серия ×'+b.chain)+'  +'+bonus,'#ffcf50','pass124')
 }
-const cue124={H:'Затяжной подъём',W:'Гребни',T:'Ступени',B:'Хрупкий мост',S:'Качели',D:'Обрыв',P:'Попади на золото',F:'Разгон',X:'Трюк в воздухе',J:'Разрыв',V:'Ущелье'};
+const cue124={L:'Мёртвая петля',H:'Затяжной подъём',W:'Гребни',T:'Ступени',B:'Хрупкий мост',S:'Качели',D:'Обрыв',P:'Попади на золото',F:'Разгон',X:'Трюк в воздухе',J:'Разрыв',V:'Ущелье'};
 function ridgeBadge(){
  const b=beaconRun,z=b?.active;
  if(!z||mode!=='play'||paused||window.tcReel?.shot||b.p!==active?.plan||b.run!==gdFeatures._internal.F.run)return;
@@ -4838,17 +4867,106 @@ function ridgeBadge(){
  ctx.restore()
 }
 
+// Build linked challenges on the long approaches and runouts, keeping the takeoff and target clear.
+function links125(p,pts,objects,flags){
+ const zones=p.ridges.flatMap(l=>l.zones),used=new Set();
+ function ix(x){let l=0,r=pts.length-1;while(l<r){const m=(l+r)>>1;if(pts[m][0]<x)l=m+1;else r=m}return l}
+ function pad(x,kind,n){
+   const j=ix(Math.round(x)),a=pts[j-5],b=pts[j+5];
+   if(!a||!b||b[0]-a[0]!==10||Math.abs(a[1]-b[1])>1.35)return;
+   const mid=pts[j][0],y=(a[1]+b[1])/2;
+   if(flags.some(q=>Math.abs(q-mid)<8)||objects.some(o=>Math.abs((o.x??(o.x1+o.x2)/2)-mid)<14))return;
+   for(let i=-4;i<5;i++){
+     const t=Math.max(0,(Math.abs(i)-3)/2);
+     pts[j+i][1]=y+((i>0?b:a)[1]-y)*t
+   }
+   if(kind===0)objects.push({type:'piston',x:mid,width:5.6,deckY:y+.04,travel:.64+.1*n,wait:.045,stroke:.39});
+   if(kind===1)objects.push({type:'trampoline',x:mid,width:4.6,lift:.06,restitution:.78,boost:54+7*n});
+   if(kind===2)objects.push({type:'seesaw',x:mid,length:5,angle:7+n,maxAngle:7+n,pivotHeight:2.5*Math.sin((7+n)*Math.PI/180),mass:.82,damping:1.35});
+   return true
+ }
+ for(const [i,z] of zones.entries()){
+   const w=z.stop-z.start,n=(i+2*p.index+p.season)%3;
+   if(z.label||z.span124||z.code==='L')continue;
+   const first=p.season===1&&p.index===0;
+   if(z.a){
+     // A clear, flat recovery area separates a moving pad from the lip.
+     if(z.a-z.start-z.run>=38&&!z.boost&&i!==0)pad(z.start+15,n===2?1:0,n);
+     if(z.stop-z.b>(p.season===4?65:43))pad(z.stop-15,(n+1)%3,n);
+   }else if(z.code==='S'||z.code==='B'){
+     if(z.mark-z.start>=35)pad(z.start+16,first?0:(n===2?1:0),n);
+     if(z.stop-z.mark>46)pad(z.stop-13,n===0?0:1,n)
+   }else{
+     const kind=first&&z.code==='H'?0:(n+p.season)%3;
+     for(const u of (n===1?[.69,.38,.55,.17,.86]:[.35,.62,.48,.82,.22])){
+       if(pad(z.start+w*u,kind,n))break
+     }
+     if(w>135)pad(z.stop-18,(kind+1)%3,n)
+   }
+ }
+ // Fill only long coasting intervals. Never edit an approach hidden by the city renderer.
+ for(const [start,finish] of [[p.A+p.N,p.ridges[0].b],[p.ridges[1].a,p.ridges[1].b]]){
+   const ranges=[[start,start],[finish,finish]];
+   for(const o of objects)ranges.push([o.x1??o.x,o.x2??o.x]);
+   for(const g of p.ridgeGaps124)ranges.push([g.a,g.b]);
+   for(const l of p.loops||[])ranges.push([l.a,l.b]);
+   for(const k of p.kickers||[])ranges.push([k.a,k.a+k.w]);
+   ranges.sort((a,b)=>a[0]-b[0]);
+   for(let j=1;j<ranges.length;j++){
+     const lo=ranges[j-1][1],hi=ranges[j][0],dist=hi-lo;
+     if(lo<start||hi>finish||dist<138)continue;
+     const count=Math.floor(dist/113);
+     for(let k=1;k<=count;k++){
+       const mid=lo+dist*k/(count+1);
+       for(const offset of [0,6,-6,11,-11,16,-16,21,-21,26,-26]){
+         const x=Math.round(mid+offset);
+         if(x<start+45||x>finish-23||x<lo+32||x>hi-31)continue;
+         if(p.ridgeGaps124.some(g=>x>g.a-g.run-23&&x<g.b+(p.season===4?45:25)))continue;
+         if((p.kickers||[]).some(t=>x>t.a-20&&x<t.a+t.w+78))continue;
+         if(zones.some(z=>z.label&&x>=z.start&&x<=z.stop))continue;
+         if(pad(x,(p.index+k+j)%3,(j+p.season)%3))break
+       }
+     }
+   }
+ }
+ // Preserve speed through the buggy's landing and allow its rear axle to settle.
+ const trim={'3-4':[1903,2307],'4-2':[4485],'4-5':[5075],'4-8':[6161,12264]}[p.season+'-'+p.index];
+ if(trim)for(const z of zones){
+   if(!trim.includes(z.start))continue;
+   const lo=ix(z.start),hi=ix(z.stop),a=pts[lo][1],b=pts[hi][1];
+   const scale=(x,y)=>.86*y+.14*(a+(b-a)*(x-z.start)/(z.stop-z.start));
+   for(let i=lo+1;i<hi;i++)pts[i][1]=scale(pts[i][0],pts[i][1]);
+   for(const o of objects)if(o.x>z.start&&o.x<z.stop&&o.type==='piston')o.deckY=scale(o.x,o.deckY-.04)+.04
+ }
+ if(p.season===4&&p.index===8){
+   for(const o of objects){
+     if(o.x===6037||o.x===12324){o.travel=.29;o.stroke=.55}
+     if(o.x===6004)o.boost=30
+   }
+ }
+
+
+}
 function mountainLeg(def,p){
  const original=def.finish,long=p.season===4,idx=p.index;
- const old=long?original:Math.ceil(p.A+p.N+39),base=def.pts,cut=base.findIndex(v=>v[0]>=old);
- const before=base[cut-1],after=base[cut],level=after?before[1]+(after[1]-before[1])*(old-before[0])/(after[0]-before[0]):base.at(-1)[1];
- const pts=base.filter(v=>v[0]<old);
+ const opener=p.season===1&&idx===0,exit=p.A+p.N;
+ const old=opener?exit+64:long?original:Math.ceil(p.A+p.N+39),base=def.pts,cut=base.findIndex(v=>v[0]>=old);
+ const before=base[cut-1],after=base[cut],level=opener?0:after?before[1]+(after[1]-before[1])*(old-before[0])/(after[0]-before[0]):base.at(-1)[1];
+ const pts=base.filter(v=>v[0]<(opener?exit:old));
+ if(opener){
+   const a=exit+19,b=exit+55;
+   p.loops=[{a,b,r:(b-a)/(Math.PI*2)}];
+   for(let x=exit;x<old;x++){
+     const u=Math.min(1,(x-exit)/13);
+     pts.push([x,p.Y*(1-u*u*(3-2*u))])
+   }
+ }
  if(p.season===3&&[3,7].includes(idx))for(const q of pts)if(q[0]>p.A+p.N){const u=(q[0]-p.A-p.N)/(old-p.A-p.N);q[1]=p.Y+(level-p.Y)*u*u*(3-2*u)}
  const L=long?1320+idx*68:690+idx*31+p.season*55;
  const final=long?750+idx*42:420+idx*27+p.season*47;
  const B=Math.ceil(original+L),end=B+p.N,finish=end+final;
  const [first,last]=RIDGES[p.season-1][idx].split('|');
- const gaps=p.ridgeGaps124=[],flags=def.checkpoints.filter(x=>x<old-12);
+ const gaps=p.ridgeGaps124=[],flags=def.checkpoints.filter(x=>x<(opener?exit-12:old-12));
  if(!long&&def.objects)def.objects=def.objects.filter(o=>Math.max(o.x||0,o.x1||0,o.x2||0)<old-5);
  // Each route has a distinct line. H climb, T rock steps, W rollers, V ravine,
  // B collapsing span, S pivot, J launch, F boost, P target, D drop, X trick.
@@ -4888,21 +5006,37 @@ function mountainLeg(def,p){
      if('HTWVBS'.includes(code)){
        join(left+8,base);
        let mark=left+Math.round(w*.5);
-       if(code==='H'){
-         // Two climbing pitches separated by a shelf and a longer ride down.
-         const top=w*(long?.077:.092)+variant*.43;
-         point(.14,-.8);point(.32,top*.37);point(.39,top*.37);
-         point(.58,top);
-         if(variant%2){
-           point(.61,top);point(.76,top*.41);point(.81,top*.41);point(.96,0)
-         }else{point(.65,top-.4);point(.91,.35)}
-       }else if(code==='T'){
-         const count=3+variant%2;
-         for(let j=0;j<count;j++){
-           const u=.13+.51*j/count,step=w*.066/count;
-           point(u,step*j);point(u+.34/count,step*(j+1))
+       // Profiles use the usable span after the checkpoint apron. Limit the
+       // actual rounded chords, since join's smoothstep peaks at 1.5x.
+       const line125=(idx*3+p.season+i*5+(start===end?2:0))%4;
+       function profile125(knots){
+         const span=w-8,amp=Math.min(1.55,span/100)*(.91+.03*(p.season-1));
+         for(let k=0;k<knots.length;k+=2){
+           const x=left+8+Math.round(knots[k]*span/100);
+           if(x<=cursor||x>=right)continue;
+           const target=base+(dest-base)*(x-left-8)/span+knots[k+1]*amp;
+           const step=(x-cursor)*.305,tail=(right-x)*.305;
+           join(x,Math.max(dest-tail,floor-step,Math.min(target,dest+tail,floor+step)))
          }
-         point(.66,w*.066);point(.91,.45)
+       }
+       if(code==='H'){
+         // Alternate a false summit, a stepped descent, a split climb
+         // with a compression and a late ridge with a short kicker.
+         profile125([
+           [6,-.85,18,2.4,23,2.45,30,1.4,50,7.3,55,7.3,67,3.9,72,4.8,86,.85,92,.85],
+           [12,3.35,17,3,34,7.8,41,7.8,52,4.55,58,4.55,65,2.55,72,3.8,85,.25,91,-.55],
+           [5,.85,12,-.45,30,4.55,35,4.7,43,2.55,59,7.1,63,7.1,79,2.35,85,2.35,94,-.3],
+           [8,-1.1,15,.8,21,.45,33,3.85,40,3.85,53,7.35,59,6.45,64,7.6,82,2.3,88,2.2]
+         ][line125])
+       }else if(code==='T'){
+         // Uneven rock ledges. Some drop first, others switch back
+         // mid-flight or finish with a short rebound on the runout.
+         profile125([
+           [8,2.3,16,2.3,22,3.95,26,3.95,37,6.6,44,6.6,55,3.4,61,4.55,78,-.4,86,.95],
+           [8,-2,14,-2,20,-3.6,28,-3.6,39,-.45,43,-.45,51,1.85,59,1.85,67,4.15,73,4.15,88,-.2],
+           [6,1.65,11,1.65,23,4.85,32,4.85,40,2.55,46,2.55,55,4.9,60,4.9,71,1.8,79,1.8,88,-.7],
+           [8,-.85,16,1.35,20,1.35,31,4.45,37,4.45,44,6.35,49,6.35,63,2.3,69,2.3,79,-.55,85,.95]
+         ][line125])
        }else if(code==='W'){
          // Staggered doubles. The second crest sits below the line of a fast launch.
          if(variant%2){
@@ -4921,14 +5055,13 @@ function mountainLeg(def,p){
          }
          point(.89,0)
        }else if(code==='V'){
-         if(variant<2){
-           // Dive under the crest, skip off the low shelf and climb out in two stages.
-           point(.18,0);point(.4,-.083*w);point(.48,-.067*w);point(.59,-.072*w);
-           point(.74,-.028*w);point(.79,-.028*w);point(.93,0)
-         }else{
-         point(.24,-w*(long&&!i?.009:.025));point(.43,-w*.091);point(.5,-w*.092);
-         point(.73,-w*.019);point(.81,-w*.013)
-         }
+         // Two basins, a broken wall, a low island or a hanging exit.
+         profile125([
+           [6,.9,31,-6.45,37,-6.45,47,-3.7,60,-7.35,66,-7.35,80,-3.25,86,-3.25],
+           [11,-2.9,17,-2.9,23,-1.85,43,-7.7,50,-7.7,59,-5.15,66,-5.85,85,-.45,91,.75],
+           [5,0,27,-6.35,35,-6.35,43,-4.2,49,-4.2,59,-6.95,65,-6.95,85,-1.15,91,-1.15],
+           [7,-1.3,13,-.35,32,-5.85,40,-5.85,48,-8,55,-8,73,-2.95,80,-2.95,86,-4]
+         ][line125])
        }else{
          const y=(base+dest)/2;
                   let feature='',label='';
@@ -4944,10 +5077,9 @@ function mountainLeg(def,p){
            const pivot=(x,length,angle)=>objects.push({type:'seesaw',x,length,angle,maxAngle:angle,pivotHeight:length*.5*Math.sin(angle*Math.PI/180),mass:1.1,damping:1.4});
            if(p.season===1){
              if(idx===0){
- label='Лесной завал';mark=left+Math.round(w*.45);objects.push({type:'log',x:mark,radius:.19,mass:.18,friction:.73,restitution:.08});
- // A long downhill start carries the rider over a low double. The exit is level.
- point(.16,0);point(.41,-5.5);point(.49,-5.5);
- point(.59,-3.55);point(.67,-4.95);point(.74,-4.18);point(.94,0);
+ label='Пружинная чаша';
+ point(.29,-4);point(.58,-4);point(.74,-1.2);point(.85,1.2);
+ objects.push({type:'trampoline',x:mark-7,width:5,lift:.05,restitution:.75,boost:62,angle:0});
 }else if(idx===1){
  label='Четверть трубы · вылет из чаши';
  point(.16,0);point(.37,-5.25);point(.46,-5.35);
@@ -5115,7 +5247,7 @@ function mountainLeg(def,p){
        const rise=fast?1.12:[1.9,1.48,1.65,2.18,1.28][style];
        const drop=fast?1.85:[1.5,1.78,1.62,1.55,3.25][style];
        const a=left+Math.max(34+run,Math.round(w*.45));
-       const b=a+(long?6:boost?4:3),landing=precise?(long?12:6):boost?24:18;
+       const b=a+(long?(idx===8&&a===6085?4:6):boost?4:3),landing=precise?(long?12:6):boost?24:18;
        const low=base+(dest-base)*.45;
        join(left+5,base);join(a-run-12,low);join(a-run,low);
        for(let j=0;j<=run;j++)pts.push([a-run+j,low+rise*(j/run)**2]);
@@ -5130,9 +5262,15 @@ function mountainLeg(def,p){
    return {a:start,b:stop,title,zones}
  }
  const firstLeg=leg(old,B,level,first,route);
+ if(opener){
+   const cp=exit+2;
+   firstLeg.a=exit;
+   firstLeg.zones.unshift({code:'L',start:exit,stop:old,mark:p.loops[0].a,checkpoint:cp});flags.push(cp)
+ }
  for(let x=B;x<end;x+=8)pts.push([x,0]);
  p.ridges=[firstLeg,leg(end,finish,0,last,home)];
  for(let x=finish;x<=finish+48;x++)pts.push([x,0]);
+ links125(p,pts,objects,flags);
  const checkpoints=[...flags,B-8,B+Math.round(p.N*.5),end+4].sort((a,b)=>a-b).filter((x,i,arr)=>x<finish&&(!i||x-arr[i-1]>7));
 
 
@@ -5141,7 +5279,7 @@ function mountainLeg(def,p){
    if(Number.isFinite(def[key][tier]))def[key][tier]+=Math.ceil((p.N/22+(L+final)/(long?16:9.8))*(tier==='gold'?1:1.31))
  }
  p.loops??=[];p.kickers??=[];p.B=B;p.turnAt=(B+p.A+p.N)/2;p.action=true;
- Object.assign(def,{pts,finish,checkpoints,len:Math.round(finish-def.start),tourStart:old,passes:p})
+ Object.assign(def,{pts,finish,checkpoints,len:Math.round(finish-def.start),tourStart:opener?exit:old,passes:p})
 }
 for(const [def,p] of byLevel)if(p.season!==5)mountainLeg(def,p);
 
@@ -5161,12 +5299,12 @@ window.addTime=function(i,ms){
 };
 const ls=window.gdFeatures?._internal?.LS;
 if(ls){
- const key=k=>/^ghost:[1235]-[0-9]$/.test(k)?'pass6:'+k:/^ghost:4-[0-9]$/.test(k)?'pass4:'+k:k;
+ const key=k=>/^ghost:d[0-9]{8}$/.test(k)||/^ghost:[1235]-[0-9]$/.test(k)?'day125:'+k:/^ghost:4-[0-9]$/.test(k)?'pass4:'+k:k;
  for(const method of ['get','set','del']){
   const f=ls[method];ls[method]=(k,...args)=>f(key(k),...args)
  }
  const keys=ls.keys;
- ls.keys=prefix=>prefix==='ghost:'&&currentPlan()?.ridges?keys('pass6:ghost:').map(k=>k.slice(6)):keys(prefix);
+ ls.keys=prefix=>prefix==='ghost:'&&currentPlan()?.ridges?keys('day125:ghost:').map(k=>k.slice(7)):keys(prefix);
 }
 const flare=document.createElement('div');flare.id='flare95';
 flare.style.cssText='position:fixed;inset:0;pointer-events:none;background:#fff1c0;z-index:3;opacity:0';document.body.appendChild(flare);
@@ -5279,7 +5417,8 @@ TCPhysics.createBike=function(track,config){
     }
   }
   if(plan?.roofOnly)return stepDeck(step,track,s,p,plan,input);
-  if(!plan||(!plan.mixed&&(d<0||d>plan.N)&&!(boosted&&d>plan.N&&s.vx>8))){
+  const entry=plan?.season===1&&plan.index===0&&d>=plan.N&&x<plan.loops[0].b;
+  if(!plan||(!entry&&!plan.mixed&&(d<0||d>plan.N)&&!(boosted&&d>plan.N&&s.vx>8))){
    if(boosted){if(!p.electric)p.ratios=ratios;p.maxWheelOmega=maxOmega;boosted=false}
    return step(input)
   }
@@ -5294,8 +5433,8 @@ TCPhysics.createBike=function(track,config){
   const out=step(airborne?{...input,brake:false,reverse:false,lean:0}:rail||d>=55&&d<=N-55?{...input,lean:0}:input);
   if((s.onGround[0]||s.onGround[1])&&s.vx>0){
    const limit=8+high*(vmax-8)+boost*6;
-   let force=(onRoad||plan.mixed)&&input.gas&&!input.brake&&!input.reverse?high*(3.9+boost*6)*clamp((limit-s.vx)/3):0;
-   if(rail)force-=p.gravity*Math.sin(angle)*.72;
+   let force=(onRoad||plan.mixed||entry)&&input.gas&&!input.brake&&!input.reverse?high*(3.9+boost*6)*clamp((limit-s.vx)/3):0;
+   if(rail)force-=p.gravity*Math.sin(angle)*(entry?.32:.72);
    if(!rail&&!input.brake&&!input.reverse&&input.gas&&(Math.abs(d)<9||Math.abs(d-N)<10)&&Math.abs(s.a)<.12&&initial>s.vx)force=Math.max(force,(initial-s.vx)/p.dt);
    if((d>=62&&d<=N-86)&&active?.slowed&&s.vx>6)force=-14;   let dv=force*p.dt;
    if(airborne)dv=Math.max(dv,Math.min(28*p.dt,19-s.vx));
@@ -7019,7 +7158,7 @@ function arch(l){
  }
  return root
 }
-if(full){
+if(full||plan.loops.length){
  for(const l of plan.loops)rings.push(arch(l));
  for(const k of plan.kickers){
   const strip=new T.Group();
@@ -7031,7 +7170,7 @@ if(full){
  }
 }
 function railView(x){
- if(!full)return null;
+ if(!full&&!plan.loops.length)return null;
  const aspect=typeof innerWidth==='number'?innerWidth/Math.max(1,innerHeight):2.1;
  let best=null;
  for(let i=0;i<plan.loops.length;i++){
@@ -7156,7 +7295,7 @@ function renderStage(args,scene,view,d,shift){
   if(!onRoad){
    view.position.x=cx;terrain.position.x=shift;
    if(season===5)terrain.visible=false;
-   const undo=plan.full?showRail(scene,terrain,view,d+A,railView(d+A)):null;
+   const undo=plan.full||plan.loops.length?showRail(scene,terrain,view,d+A,railView(d+A)):null;
    const clear=season===5?skyline(scene,view,args.ground,d+A):null;
    const ridge=plan.ridges&&d+A>=def.tourStart;
     if(ridge){passArt??=ridgeLandmarks(T,plan,args.ground);if(passArt){passArt.userData.animate98(d+A,raceTime);scene.add(passArt)}}

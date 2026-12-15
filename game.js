@@ -1165,7 +1165,7 @@ store.getS = (k, def) => { try { const v = localStorage.getItem(k); return v ===
 const DEFAULT_CLASSIC = 1;
 let CLASSIC = store.get('gravity-ctrl', DEFAULT_CLASSIC) === 1;
 setIdx = Math.max(0,Math.min(SETS.length - 1,Math.trunc(store.get('gravity-set', 0)))); LEVELS = SETS[setIdx].levels;
-const recKey = (kind, i) => SETS[setIdx]?.gdfHidden==='daily' ? 'tc-day-'+SETS[setIdx].dayStamp+'-'+kind+'-'+Number(CLASSIC) : SETS[setIdx]?.gdfHidden==='endless' ? 'tc-infinite-'+kind+'-'+Number(CLASSIC) : LEVELS[i]?.passes&&['top','dist','time','best'].includes(kind)?(kind==='dist'?'tc-tour3-':'tc-tour4-')+setIdx+'-'+i+'-'+kind+'-'+Number(CLASSIC):LEVELS[i]?.loops?(LEVELS[i]?.highway?.season===5?'tc-roofdeck-':'tc-loop1-')+i+'-'+kind+'-'+Number(CLASSIC):LEVELS[i]?.tcExtra?'tc-extra-'+LEVELS[i].tcExtra+'-'+kind+'-'+Number(CLASSIC):`gravity-${kind}-${setIdx}-${CLASSIC ? 'c' : 'e'}-${i}` + (kind==='top' && SETS[setIdx]?.season===4?'-long1':'');   // рекорды отдельно для набора и режима
+const recKey = (kind, i) => SETS[setIdx]?.gdfHidden==='daily' ? 'tc-day125-'+SETS[setIdx].dayStamp+'-'+kind+'-'+Number(CLASSIC) : SETS[setIdx]?.gdfHidden==='endless' ? 'tc-infinite-'+kind+'-'+Number(CLASSIC) : LEVELS[i]?.passes&&['top','dist','time','best'].includes(kind)?(kind==='dist'?'tc-tour3-':'tc-tour5-')+setIdx+'-'+i+'-'+kind+'-'+Number(CLASSIC):LEVELS[i]?.loops?(LEVELS[i]?.highway?.season===5?'tc-roofdeck-':'tc-loop1-')+i+'-'+kind+'-'+Number(CLASSIC):LEVELS[i]?.tcExtra?'tc-extra-'+LEVELS[i].tcExtra+'-'+kind+'-'+Number(CLASSIC):`gravity-${kind}-${setIdx}-${CLASSIC ? 'c' : 'e'}-${i}` + (kind==='top' && SETS[setIdx]?.season===4?'-long1':'');   // рекорды отдельно для набора и режима
 const topTimes = i => String(store.getS(recKey('top', i), '')).split(',').map(Number).filter(t=>Number.isSafeInteger(t)&&t>0).sort((a,b)=>a-b).slice(0,5);   // топ-5, мс
 const bestTime = i => topTimes(i)[0] || 0;                  // мс, 0 — нет рекорда
 const bestDist = i => store.get(recKey('dist', i), 0);      // м
@@ -2285,6 +2285,30 @@ if (typeof module !== 'undefined') module.exports = gdDMath;
   // Every kind: {id,type,def, shapes[], reset(), step(dtSim,dtReal,world), parts(), snap(), restore(s), impulse(shape,px,py,jx,jy), surfaceVel(shape,px,py,o), touch(shape)}
   const KINDS = {};
 
+  // Pneumatic deck. Contact arms one stroke, retract after both wheels have left.
+  KINDS.piston=function(d,world){
+    const o={},x=d.x,w=d.w,seg=mkSeg(o,x-w/2,d.y,x+w/2,d.y,{obj:o});
+    let age,off,h,v;
+    function position(){setSeg(seg,x-w/2,d.y+h,x+w/2,d.y+h)}
+    o.shapes=[seg];
+    o.reset=()=>{age=-1;off=h=v=0;position()};
+    o.touch=()=>{if(age<0)age=0;off=0};
+    o.impulse=()=>{};
+    o.surfaceVel=(q,x,y,out)=>{out.x=0;out.y=v};
+    o.step=(dt,real)=>{
+      if(age<0)return;
+      off+=real;age+=real;
+      const before=h,up=Math.min(1,Math.max(0,(age-d.wait)/d.stroke)),down=Math.min(1,Math.max(0,(off-.28)/.7));
+      h=d.sag*up*up*(3-2*up)*(1-down*down*(3-2*down));
+      v=(h-before)/dt;
+      if(down===1){o.reset();return}
+      position()
+    };
+    o.parts=()=>[{x,y:d.y+h,a:0,w}];
+    o.snap=()=>[age,off,h,v];o.restore=s=>{[age,off,h,v]=s;position()};
+    o.reset();return o
+  };
+
   KINDS.trampoline = function (d, world) {
     const w = d.w || 12, ang = d.angle || 0, e = d.restitution != null ? d.restitution : 1.0, boost = d.boost != null ? d.boost : 6;
     const o = { squash: 0 };
@@ -2454,7 +2478,26 @@ if (typeof module !== 'undefined') module.exports = gdDMath;
         }
         return found;
       },
-      step(dtSim, dtReal) { prev = world.parts(); for (const o of objs) o.step(dtSim, dtReal == null ? dtSim : dtReal, world); },
+      step(dtSim, dtReal) { 
+        if(!prev)prev=world.parts();
+        else {
+          let i=0;
+          for(const o of objs){
+            const q=prev[i++];
+            if(o.type==='trampoline')continue;
+            if(o.type==='seesaw'){q.a=o.a;continue}
+            if(o.type==='piston'){q.y=o.shapes[0].ay;continue}
+            if(o.type==='log'){q.x=o.x;q.y=o.y;q.a=o.a;continue}
+            if(o.type==='bridge'){
+              i--;
+              for(const plank of o.planks){
+                const b=prev[i++],f=plank.fall;
+                if(f){b.x=f.x;b.y=f.y;b.a=f.a}
+              }
+            }
+          }
+        }
+        for(const o of objs)o.step(dtSim,dtReal==null?dtSim:dtReal,world); },
       // flat pose list [{id,type,part,x,y,a,...}], optionally interpolated between the previous and current step
       parts(alpha) {
         const out = [];
@@ -7818,7 +7861,7 @@ const R3 = (function () {
     // эффекты
     const gr = wheelGround[0] || wheelGround[1];
     if (mode === 'play' && !paused) {
-      if (!gr) airT3 += dt; else { if (airT3 > 0.35) { const pw = Math.min(1, airT3 / 1.2); sparkBurst(rh.x, rh.y - 0.2, 10 + pw * 18 | 0, 0.6 + pw); if(SETS[setIdx]?.season&&!window.tcHelmet?.on()&&!window.tcReel?.active){dip123=0;shake=.025+.048*pw}
+      if (!gr) airT3 += dt; else { if (airT3 > 0.35) { const pw = Math.min(1, airT3 / 1.2); sparkBurst(rh.x, rh.y - 0.2, 10 + pw * 18 | 0, 0.6 + pw); if((SETS[setIdx]?.season||LEVELS[lvl]?.daily125)&&!window.tcHelmet?.on()&&!window.tcReel?.active){dip123=0;shake=.025+.048*pw}
           else shake = Math.max(shake, 0.06 + pw * 0.14); } airT3 = 0; }
       if (gasVis && wheelGround[0]) { dustAcc += dt * (20 + Math.min(40, Math.abs(bike.vx) * 0.08));
         while (dustAcc > 1) { dustAcc--; dust.emit(rh.x - 0.15, rh.y - 0.18, (Math.random() - 0.5) * 0.4, -1.5 - Math.random() * 2 - Math.max(0, bike.vx * M * 0.15), 0.6 + Math.random() * 1.3, (Math.random() - 0.5) * 1.6, 0.5 + Math.random() * 0.4, DUSTC, 1.2); } }
@@ -7835,7 +7878,7 @@ const R3 = (function () {
     const off = new THREE.Vector3(-0.32, 0.26, 1).normalize().multiplyScalar(dist);
     if (!camInit) { camLook.set(tgtX, tgtY, 0); camInit = true; }
     window.__camDt = (window.__camDt || dt); window.__camDt += (Math.min(dt, 0.05) - window.__camDt) * 0.1; const cdt = window.__camDt;   // v8.3: сглаженное время кадра — камера без дрожи
-    const side123=mode==='play'&&!window.tcReel?.active&&SETS[setIdx]?.season&&!window.tcHelmet?.on();
+    const side123=mode==='play'&&!window.tcReel?.active&&(SETS[setIdx]?.season||LEVELS[lvl]?.daily125)&&!window.tcHelmet?.on();
     if(side123&&!paused&&frameSeconds123>0){
       if(followSerial123!==window.tcRaceSerial||Math.abs(prevX123-tgtX)>10||Math.abs(prevY123-tgtY)>8){
         prevX123=tgtX;prevY123=tgtY;followSerial123=window.tcRaceSerial;shake=0;dip123=1
@@ -8109,7 +8152,7 @@ function drawBike123(){
   }finally{bike.x=x;bike.y=y;bike.a=a;gdPose=nodes;tcFrame=frame}
 }
 function trickView123(dt){
-  const target=mode==='play'&&SETS[setIdx]?.season?(window.tcLens||0):0;
+  const target=mode==='play'&&(SETS[setIdx]?.season||LEVELS[lvl]?.daily125)?(window.tcLens||0):0;
   const old=window.tcSide123||0;
   window.tcSide123=old+(target-old)*(1-Math.exp(-dt*16));
   if(!target&&window.tcSide123<.0001)window.tcSide123=0
@@ -9145,7 +9188,7 @@ html.gd-pt .gdf-crashbar{top:calc(112px + var(--sat,0px))}
       r.cp={x:xs[i],t:g.raceTime(),d:g.distance(),score:r.score,recLen:r.rec.length,tricks:r.tricksSeen,
         grid:F.kind==='arcade'?window.tcArcade?.saveGrid109?.():null,
         road:window.tcRoads?.saveRoad109?.()};
-      if (typeof window.saveCheckpoint === 'function') { try { r.cpSaved=!!window.saveCheckpoint(LEVELS[lvl]?.highway?.roofOnly||LEVELS[lvl]?.passes?.ridgeGaps124?xs[i]:undefined); } catch (e) { r.cpSaved = false; } } else r.cpSaved = false;
+      if (typeof window.saveCheckpoint === 'function') { try { r.cpSaved=!!window.saveCheckpoint(LEVELS[lvl]?.highway?.roofOnly||LEVELS[lvl]?.passes?.ridgeGaps124||LEVELS[lvl]?.daily125?xs[i]:undefined); } catch (e) { r.cpSaved = false; } } else r.cpSaved = false;
       popup(`Чекпоинт ${i + 1}/${xs.length}`, '#7dff7d'); emit('checkpoint', { index: i, x: xs[i] });
     }
   }
@@ -9323,7 +9366,7 @@ html.gd-pt .gdf-crashbar{top:calc(112px + var(--sat,0px))}
   }
 
   // ======================= 6. РЕЖИМЫ =======================
-  function dateSeed(d) { d = d || new Date(); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); }
+  function dateSeed(d) { if(!d&&window.tcDay125)return +window.tcDay125();d = d || new Date(); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); }
   const arcadeOptions=[
  ['Лёгкий','Спокойный темп, больше шансов догнать','#39dbb0','#127988'],
  ['Спортивный','Плотная борьба и обгоны','#ffbc3b','#ed6215'],
@@ -9701,7 +9744,7 @@ function tcWorldPass(){
     if (F.kind !== 'daily' && F.kind !== 'endless' && F.kind !== 'extra') { F.prevSet=g.setIdx(); F.prevLevel120=g.lvl(); }
     let i = sets.findIndex(s => s.gdfHidden === kind);
     if (i < 0) { sets.push({ name: kind==='extra'?'Вне серии':kind === 'daily' ? 'Трасса дня' : 'Бесконечная', levels: [def], gdfHidden: kind }); i = sets.length - 1; } else sets[i].levels = [def];
-    if(kind==='daily')sets[i].dayStamp=F.dailySeed; F.kind = kind; ghostCache.key = null;
+    if(kind==='daily'){sets[i].dayStamp=F.dailySeed;gdLevelKey=null;clearCheckpoint()} F.kind = kind; ghostCache.key = null;
     safe(() => { setIdx = i; LEVELS = sets[i].levels; });   // без store.set: при перезапуске игра вернётся к обычному набору
     safe(() => startLevel(0));
     emit('mode', kind);
@@ -9716,7 +9759,12 @@ function tcWorldPass(){
   function installWraps() {
     wrap('finish', f => function () { const was = g.mode(); const r = f.apply(this, arguments); if (was === 'play' && g.mode() === 'finish') safe(onFinish); return r; });
     wrap('crash', f => function () { const was = g.mode(); const r = f.apply(this, arguments); if (was === 'play' && g.mode() === 'crash') safe(onCrash); return r; });
-    wrap('loadLevel', f => function () { const r = f.apply(this, arguments); newRun(); hideCrashBar(); finCard.style.display = 'none'; return r; });
+    wrap('loadLevel', f => function () {
+      if(F.kind==='daily'&&SETS[setIdx]?.gdfHidden==='daily'&&dateSeed()!==F.dailySeed){
+        const day=dateSeed(),def=F.dailyGen(day);
+        if(def){F.dailySeed=SETS[setIdx].dayStamp=day;LEVELS[0]=def;gdLevelKey=null;ghostCache.key=null;clearCheckpoint()}
+      }
+      const r = f.apply(this, arguments); newRun(); hideCrashBar(); finCard.style.display = 'none'; return r; });
     wrap('restart', f => function () {   // автоперезапуск после аварии и «Заново»: при пройденном чекпоинте — возврат к нему
       if (g.mode() === 'crash' && F.run.cp && F.kind !== 'endless') return respawn();
       return f.apply(this, arguments); });
@@ -9806,7 +9854,7 @@ function tcWorldPass(){
 
 ;
 /* трасса дня */
-/* Трасса дня (браузер): из levels/daily_gen.js бота «Дизайн уровней», без проверки симом */
+/* Calendar courses and the independent endless generator. */
 const gdDaily = (function () {
 // Конструктор трасс: метры, y вверх. Каждый элемент добавляет точки и «зоны» для решателя.
 function Track() {
@@ -9846,97 +9894,65 @@ const BUILD = {
   H: (t, p) => t.seg(p.L, p.a).flat(p.top).seg(p.L * 0.8, -p.d),
 };
 function pickPool(F, k, rng) { const arr = (pool[k][F] && pool[k][F].length) ? pool[k][F] : (pool.g[F] && pool.g[F].length ? pool.g[F] : pool.e[F]); return arr ? arr[Math.floor(rng() * arr.length)] : null; }
-function genGeometry(dateStr, d, attempt) {
-  const rng = mulberry32((fnv1a(dateStr) ^ Math.imul(attempt, 0x9E3779B1)) >>> 0);
-  const R = (a, b) => a + rng() * (b - a);
-  const t = Track(); t.flat(14); const feats = [], flats = [], zx = [0];
-  const N = Math.round(4 + 7 * d);
-  const types = ['A', 'B', 'C', 'D', 'E', 'G', 'H'];
-  let last = '';
-  for (let k = 1; k <= N; k++) {
-    const dk = d * (0.6 + 0.4 * k / N);
-    // связка: долина-чаша / пик / волны + ровная площадка ≥ 4 м
-    const c = rng();
-    if (c < 0.45) { const a = R(14, 24 + 10 * dk), l = R(10, 16); t.arc(l, -a, 0, 4).arc(l, 0, a * 0.8, 4); }
-    else if (c < 0.8) { const a = R(18, 26 + 8 * dk), b = R(28, 36 + 8 * dk); t.arc(R(8, 12), 5, a, 4).seg(R(2, 4), a).seg(R(4, 7), -b).arc(R(6, 9), -b, -4, 4); }
-    else t.arc(R(10, 14), 0, R(8, 14), 3).arc(R(10, 14), 0, -R(8, 14), 3);
-    const f0 = t.x; t.flat(R(4.5, 7)); flats.push([f0, t.x]);
-    let F; do { F = types[Math.floor(rng() * types.length)]; } while (F === last);
-    last = F;
-    const cls = dk < 0.3 ? 'e' : (dk < 0.65 ? 'g' : 'q');
-    let p;
-    if (F === 'H') p = { L: R(6, 10), a: lerp(22, 36, dk) + R(0, 8), top: R(2, 4), d: R(20, 30) };
-    else p = pickPool(F, cls, rng);
-    if (!p) continue;
-    zx.push(+(t.x - 2).toFixed(1)); const x0 = t.x; BUILD[F](t, p); feats.push({ F, p, x0: +x0.toFixed(1), x1: +t.x.toFixed(1) }); zx.push(+t.x.toFixed(1));
-  }
-  const f0 = t.x; t.flat(12); flats.push([f0, t.x]); const finish = +t.x.toFixed(2); t.flat(15);
-  return { level: { name: 'Трасса дня ' + dateStr, start: 3, finish, pts: t.P.map(p => [+p[0].toFixed(3), +p[1].toFixed(3)]) }, feats, flats, zx, rng };
-}
-function geometryOk(lv) {
-  const p = lv.pts;
-  for (let i = 0; i < p.length - 1; i++) {
-    const dx = p[i + 1][0] - p[i][0], dy = p[i + 1][1] - p[i][1];
-    if (dx <= 0) return false;
-    const a = Math.abs(Math.atan2(dy, dx) * 180 / Math.PI);
-    if (a > 80) return false;
-    if (dx < 0.5 && Math.abs(dy) > 1.0) return false;      // ступень выше 1 м
-  }
-  return true;
-}
-// чекпоинты: середины ровных площадок (длина ≥ 4 м), 2–4 шт., равномерно
-function placeCheckpoints(lv, flats) {
-  const ok = flats.filter(([a, b]) => b - a >= 4.2 && a > lv.start + 8 && b < lv.finish - 8).map(([a, b]) => +((a + b) / 2).toFixed(1));
-  if (ok.length <= 4) return ok;
-  const res = []; const n = 4;
-  for (let k = 1; k <= n; k++) { const target = lv.start + (lv.finish - lv.start) * k / (n + 1); let best = ok[0]; for (const c of ok) if (Math.abs(c - target) < Math.abs(best - target)) best = c; if (!res.includes(best)) res.push(best); }
-  return res.sort((a, b) => a - b);
-}
-function solveSkilled(g, zx, passes = 3) {
-  const SP = [2, 3, 4, 5, 6, 7, 8, 9, 10, 12], BI = [0, 0.25, -0.25, -0.5, 0.5];
-  let tab = [...new Set(zx)].sort((a, b) => a - b).map(x => [x, 6, 0]);
-  const sc = r => r.mode === 'finish' ? 1e6 - r.time : r.x;
-  let best = run(g, 0, C.skilled(tab));
-  for (let pass = 0; pass < passes && best.mode !== 'finish'; pass++) for (let k = 0; k < tab.length; k++) {
-    if (tab[k][0] > best.x + 6) break; const keep = tab[k].slice();
-    for (const v of SP) for (const b of BI) { tab[k][1] = v; tab[k][2] = b; const r = run(g, 0, C.skilled(tab)); if (sc(r) > sc(best) + 1e-9) { best = r; keep[1] = v; keep[2] = b; } }
-    tab[k][1] = keep[1]; tab[k][2] = keep[2];
-  }
-  return { tab, best };
-}
 const THEMES = ['meadow', 'desert', 'snow', 'mud', 'night', 'meadow-mountain'];
 function dayOfYear(s) { const y = +s.slice(0, 4), m = +s.slice(4, 6), d = +s.slice(6, 8); return Math.floor((Date.UTC(y, m - 1, d) - Date.UTC(y, 0, 0)) / 864e5); }
 const r1 = x => Math.round(x * 10) / 10;
-function generate(dateStr, d, opt = {}) {
-  const log = [];
-  for (let attempt = 0; attempt < (opt.maxAttempts || 6); attempt++) {
-    const G = genGeometry(dateStr, d, attempt); const lv = G.level;
-    if (!geometryOk(lv)) { log.push(`attempt ${attempt}: geometry fail`); continue; }
-    if (opt.novalidate) return { level: lv, log, attempt };
-    const res = {};
-    for (const bike of ['175', '220']) {
-      globalThis.__Q = bike === '220' ? '?bike=220' : '';
-      const g = mk([lv]);
-      const go = run(g, 0, C.gasOnly()), qa = run(g, 0, C.qaAuto());
-      const s = solveSkilled(g, G.zx, 3);
-      res[bike] = { gas: go.mode, qa: qa.mode, skill: s.best.mode, time: s.best.time, tab: s.tab };
-    }
-    log.push(`attempt ${attempt}: 175 skill ${res['175'].skill} ${res['175'].time}s, gas ${res['175'].gas}, qa ${res['175'].qa} | 220 skill ${res['220'].skill} ${res['220'].time}s`);
-    if (res['175'].skill !== 'finish') continue;
-    if (d >= 0.2 && res['175'].gas === 'finish') continue;
-    const cps = placeCheckpoints(lv, G.flats);
-    const out = { name: lv.name, start: lv.start, finish: lv.finish, pts: lv.pts, checkpoints: cps,
-      stars: { gold: r1(res['175'].time * 1.10), silver: r1(res['175'].time * 1.35) }, theme: THEMES[(dayOfYear(dateStr) + attempt) % 6] };
-    if (res['220'].skill === 'finish') out.stars220 = { gold: r1(res['220'].time * 1.10), silver: r1(res['220'].time * 1.35) };
-    if (out.theme === 'mud') out.grip = 0.8;
-    return { level: out, log, attempt, res, feats: G.feats };
-  }
-  return { level: null, log };
+// Daily course. All riders see the same obstacles and surface for a given calendar date.
+function daily(seed){
+ const s=String(seed),rng=mulberry32(fnv1a('crest125:'+s));
+ const theme=THEMES[dayOfYear(s)%THEMES.length],start=3,pts=[],objects=[],checkpoints=[];
+ const bag=['steps','rocker','rollers','bridge','drop','spring','bank','shelf','double'];
+ for(let i=bag.length-1;i>0;i--){const j=Math.floor(rng()*(i+1));[bag[i],bag[j]]=[bag[j],bag[i]]}
+ // Keep the bridge and pivot in the draw. Alternate the other challenges.
+ const order=bag.filter(k=>k==='bridge'||k==='rocker'||bag.filter(q=>q!=='bridge'&&q!=='rocker').indexOf(k)<5);
+ let x=0,y=0;
+ function to(nx,ny){
+   const dx=nx-x;
+   for(let i=0;i<dx;i++){
+     const t=i/dx;
+     pts.push([x+i,y+(ny-y)*t*t*(3-2*t)])
+   }
+   x=nx;y=ny
+ }
+ to(12,0);
+ for(const [i,k] of order.entries()){
+   const a=x,h=y,side=rng()<.5?-1:1;
+   const line=(...pairs)=>{for(const [d,z] of pairs)to(a+d,h+z)};
+   if(i)checkpoints.push(a+3);
+   to(a+12,h);
+   switch(k){
+    case 'steps':
+     line([22,2.1],[26,2.1],[36,4.4],[41,4.4],[53,6.9],[60,6.9],[80,2]);break;
+    case 'rocker':
+     line([25,-2.1],[57,-2.1],[73,1]);
+     objects.push({type:'seesaw',x:a+39,length:7,angle:8,maxAngle:8,pivotHeight:3.5*Math.sin(8*Math.PI/180),mass:1.2,damping:1.4});break;
+    case 'rollers':
+     line([20,1.5],[27,0],[32,.55],[38,-.2],[47,1.7],[54,0],[60,.6],[68,-.4],[79,1]);break;
+    case 'bridge':
+     line([27,2],[33,2],[40,-.55],[44,-.55],[51,2],[57,2],[73,0]);
+     objects.push({type:'bridge_collapse',x1:a+33,x2:a+51,deckY:h+2,segments:4,delay:.87,sag:0});break;
+    case 'drop':
+     line([26,3.3],[32,3.3],[49,-2.1],[55,-2.1],[69,.6],[78,-1]);break;
+    case 'spring':
+     line([25,-1.5],[52,-1.5],[67,1.8],[78,0]);
+     objects.push({type:'trampoline',x:a+32,width:4.6,lift:.05,restitution:.83,boost:55,angle:0});break;
+    case 'bank':
+     line([29,-4],[36,-4],[48,-1.7],[54,-1.7],[70,2.4],[78,1]);break;
+    case 'shelf':
+     line([25,2.6],[34,2.6],[44,.15],[49,.15],[60,-2.2],[65,-2.2],[77,0]);break;
+    case 'double':
+     line([23,1.9],[28,1.9],[38,-.5],[45,-.5],[58,2.7],[65,2.7],[81,-1]);break
+   }
+   const end=x,base=y;
+   to(end+10,base+side*(.7+rng()));to(end+21,base+side*.7)
+ }
+ const finish=x+16,len=finish-start;
+ to(finish+28,y);pts.push([x,y]);
+ const gold=Math.ceil(len/7.6),times=t=>({gold:t,silver:Math.ceil(t*1.25)});
+ return {name:'Трасса дня '+s,start,finish,len,pts,checkpoints,theme,objects,daily125:true,
+   stars:times(gold),stars140:times(gold+4),stars220:times(gold-3)}
 }
 
-function weekdayD(s) { const y = +s.slice(0, 4), m = +s.slice(4, 6), d = +s.slice(6, 8); const wd = (new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7; return 0.5; }   // как в проверенных daily_*.json (d = 0.5)
-function daily(seed) { const s = String(seed); const d = weekdayD(s); const r = generate(s, d, { novalidate: true }); if (!r.level) return null;
-  const G = genGeometry(s, d, r.attempt), lv = r.level; lv.checkpoints = placeCheckpoints(lv, G.flats); lv.theme = THEMES[(dayOfYear(s) + r.attempt) % 6]; if (lv.theme === 'mud') lv.grip = 0.8; return lv; }
 function endless(seed, i, lastPt) {           // кусок бесконечной трассы: связка + препятствие, сложность растёт
   const rng = mulberry32((fnv1a('E' + seed) ^ Math.imul(i + 1, 0x9E3779B1)) >>> 0), R = (a, b) => a + rng() * (b - a);
   const dk = Math.min(0.95, 0.12 + i * 0.03), t = Track(); t.flat(R(5, 8));
@@ -10076,6 +10092,7 @@ const QUESTS_CAT = {"types":[{"id":"wheelie_count","title":"Вилли","text":"
   function terrM(pts, x) { for (let i = 0; i + 1 < pts.length; i++) { const a = pts[i], b = pts[i + 1]; if (a[0] <= x && x <= b[0]) return a[1] + (b[1] - a[1]) * (x - a[0]) / ((b[0] - a[0]) || 1); } return pts[pts.length - 1][1]; }
   function toGd(o, pts) {
     const D = Math.PI / 180, nv = (v, d) => (v === undefined || v === null ? d : v);
+    if(o.type==='piston')return {type:'piston',x:o.x,y:o.deckY,w:o.width,sag:o.travel,stroke:o.stroke,wait:o.wait};
     if (o.type === 'trampoline') return { type: 'trampoline', x: o.x, y: o.y != null ? o.y : terrM(pts, o.x) + nv(o.lift, 0.05), w: nv(o.width, 3.0), restitution: nv(o.restitution, 1.0), boost: Math.round(nv(o.boost, 70) * nv(o.power, 1)), angle: nv(o.angle, 0) * D };
     if (o.type === 'log') { const d = { type: 'log', x: o.x, r: nv(o.radius, 0.27), mass: o.rolling === false ? 5 : nv(o.mass, 0.3), friction: nv(o.friction, 0.8), restitution: nv(o.restitution, 0.2) }; if (o.y != null) d.y = o.y; return d; }
     if (o.type === 'bridge_collapse' || o.type === 'bridge') { const y = o.deckY != null ? o.deckY : Math.max(nv(o.lipLeft, terrM(pts, o.x1)), nv(o.lipRight, terrM(pts, o.x2)));
@@ -10122,11 +10139,69 @@ const QUESTS_CAT = {"types":[{"id":"wheelie_count","title":"Вилли","text":"
     else if (type === 'bridge') { for (let i = 0; i < 4; i++) { const p = new T.Group(); p.name = 'plank_0' + (i + 1); p.position.x = 1.25 + 2.5 * i; const pm = new T.Mesh(new T.BoxGeometry(2.4, 0.2, 1.8), mat(0x9a6b3c)); pm.position.y = -0.1; p.add(pm); g.add(p); } }
     g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); return g;
   }
+  // Three rigid batches share a single material, including visor copies.
+  function piston125(){
+    const root=new T.Group(),mat=new T.MeshBasicMaterial({vertexColors:true,toneMapped:false,side:T.DoubleSide});
+    const slate=0x26313d,black=0x101c26,steel=0x657782,silver=0xb5c4ce,amber=0xf1af41,white=0xf5f3d5;
+    const p=[],rgb=[],ids=[],tone=new T.Color();
+    function face(a,b,c,d,col,k=1,e=k){
+      const i=p.length/3;tone.setHex(col);ids.push(i,i+1,i+2,i,i+2,i+3);
+      for(const v of [a,b,c,d]){p.push(...v);const s=v===a||v===b?k:e;rgb.push(tone.r*s,tone.g*s,tone.b*s)}
+    }
+    function batch(name){
+      const geo=new T.BufferGeometry();
+      geo.setAttribute('position',new T.Float32BufferAttribute(p,3));geo.setAttribute('color',new T.Float32BufferAttribute(rgb,3));geo.setIndex(ids.slice());
+      const m=new T.Mesh(geo,mat);m.name=name;root.add(m);p.length=rgb.length=ids.length=0;return m
+    }
+    function deck(x,u,h,z,w,c){face([x,h,z],[u,h,z],[u,h,w],[x,h,w],c,1,.83)}
+    function trim(x,u,y,v,z,c){face([x,y,z],[u,y,z],[u,v,z],[x,v,z],c,.97,.52)}
+    function band(x,h,b,r,col){
+      const pt=(i,y)=>[x+r*Math.cos(i*Math.PI/8),y,r*Math.sin(i*Math.PI/8)];
+      for(let j=0;j<16;j++){
+        const k=.35+.36*Math.max(0,Math.sin((j+.5)*Math.PI/8))+.69*(j===3||j===11);
+        face(pt(j,h),pt(j+1,h),pt(j+1,b),pt(j,b),col,k,k*.78)
+      }
+    }
+    deck(-3,3,-.013,-1.88,1.88,slate);
+    for(let j=-11;j<=11;j++){const x=j*.26;deck(x-.041,x+.041,-.009,-1.47,1.47,steel)}
+    for(const s of [-1,1]){
+      const z=1.88*s;
+      face([3*s,-.013,z],[3*s,-.013,-z],[3*s,-.245,-z],[3*s,-.245,z],steel,1,.42);
+      trim(-3,3,-.012,-.245,z,black);
+      trim(-3,3,0,-.047,z*1.002,silver);
+      trim(-3,3,-.197,-.245,z*1.002,steel);
+      deck(-3,3,0,1.512*s,1.549*s,white);
+      deck(-3,3,0,1.82*s,z,silver);
+      for(let j=0;j<12;j++){
+        const x=-2.985+j*.5;
+        face([x,0,1.59*s],[x+.236,0,1.59*s],[x+.42,0,1.793*s],[x+.184,0,1.793*s],amber);
+        const d=z*1.004;
+        face([x,-.056,d],[x+.246,-.056,d],[x+.369,-.186,d],[x+.123,-.186,d],amber);
+        trim(x+.421,x+.471,-.102,-.151,d,silver)
+      }
+      for(const x of [-1.66,0,1.66]){
+        face([x-.53,-.002,s*1.033],[x-.36,-.002,s*1.127],[x+.53,-.002,0],[x+.274,-.002,0],amber);
+        deck(x-.23,x+.23,0,s*1.609,s*1.778,white)
+      }
+    }
+    batch('Deck125');
+    for(const x of [-1.84,0,1.84])band(x,0,-1,.214,silver);
+    batch('Rams125').position.y=-.235;
+    for(const x of [-1.84,0,1.84]){
+      band(x,-.041,-.085,.268,black);
+      band(x,-.085,-.133,.362,silver);
+      band(x,-.133,-.255,.329,amber);
+      band(x,-.255,-.3,.405,steel)
+    }
+    batch('Sleeves125');
+    return root
+  }
   function proto(type) {
     if (protos[type]) return protos[type];
     let g = null;
     if (custom[type]) g = safe(() => custom[type](), null);
     if (!g && typeof V6_MODELS !== 'undefined' && V6_MODELS[type]) g = safe(() => buildGLB(V6_MODELS[type]), null);
+    if(!g&&type==='piston')g=piston125();
     if (!g) g = procedural(type);
     return (protos[type] = g);
   }
@@ -10137,6 +10212,10 @@ const QUESTS_CAT = {"types":[{"id":"wheelie_count","title":"Вилли","text":"
   function makeLive(o) {
     const scene = R3.scene, g = proto(o.type).clone(true), v = { type: o.type, g, extra: [] };
     if (o.type === 'trampoline') v.pad = nodeByName(g, 'pad');
+    if(o.type==='piston'){
+      v.rams=g.getObjectByName('Rams125');v.sleeves=g.getObjectByName('Sleeves125');
+      v.rest=levelObjs.find(entry=>entry.id===o.id)?.def.y??-o.y*M
+    }
     if (o.type === 'seesaw') v.plank = nodeByName(g, 'plank');
     if (o.type === 'bridge') {   // доски — отдельные объекты сцены (каждая падает сама); рамы/верёвки — растягиваются на ширину
       v.planks = []; const src = []; for (let i = 1; i <= 4; i++) { const p = nodeByName(g, 'plank_0' + i); if (p) src.push(p); }
@@ -10157,8 +10236,14 @@ const QUESTS_CAT = {"types":[{"id":"wheelie_count","title":"Вилли","text":"
     const active = mode === 'play' && !paused;
     for (const o of list) {
       if(o.belt124||o.chain124)continue;
+      // Keep distant props out of the scene until the rider approaches.
+      if((o.type==='piston'||o.type==='seesaw'||o.type==='trampoline')&&typeof bike!=='undefined'&&Number.isFinite(bike.x)&&Math.abs(o.x-bike.x)>6300){
+        const prior=live.get(o.id);
+        if(prior){prior.g.visible=false;seen.add(o.id)}
+        continue
+      }
       seen.add(o.id); let v = live.get(o.id); if (!v) { v = makeLive(o); live.set(o.id, v); }
-      const g = v.g, pv = snd.prev[o.id] || (snd.prev[o.id] = {});
+      const g = v.g;g.visible=true;const pv = snd.prev[o.id] || (snd.prev[o.id] = {});
       if (o.type === 'trampoline') {
         g.position.set(o.x * M, -o.y * M, 0); g.rotation.z = -(o.angle || 0); g.scale.set((o.w * M) / 3.0, 1, 1);
         const sq = o.squash || 0; if (v.pad) { v.pad.position.y = -0.12 * sq; }
@@ -10169,6 +10254,11 @@ const QUESTS_CAT = {"types":[{"id":"wheelie_count","title":"Вилли","text":"
         g.position.set(p.x * M, -p.y * M, 0); g.rotation.z = -(p.angle != null ? p.angle : o.angle || 0); g.scale.set(r, r, 1);
         if (pv.x != null && active) { const sp = Math.abs(p.x - pv.x); if (sp > 0.6 && throttle('log' + o.id, 0.9)) sfx('log_roll', Math.min(0.9, 0.35 + sp * 0.08)); }
         pv.x = p.x;
+      } else if(o.type==='piston'){
+        const top=-o.y*M,stroke=Math.min(1.2,Math.max(0,top-v.rest));
+        g.position.set(o.x*M,top,0);g.scale.x=o.w*M/6;
+        if(v.rams)v.rams.scale.y=stroke+.052;
+        if(v.sleeves)v.sleeves.position.y=-stroke
       } else if (o.type === 'seesaw') {
         g.position.set(o.x * M, -o.y * M, 0); if (v.plank) { v.plank.rotation.z = -o.angle; v.plank.scale.x = (o.w * M) / 2.2; }
         if (pv.a != null && active) { const da = o.angle - pv.a; const maxA = 0.34;
@@ -10355,6 +10445,7 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
   const d2n = s => Date.UTC(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6, 8)) / 86400000;
   const n2d = n => new Date(n * 86400000).toISOString().slice(0, 10).replace(/-/g, '');
   function today() { const d = new Date(), s = '' + d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0'); const last = LSg('gdq:lastSeenDate', ''); if (last && s < last) return last; if (s !== last) LSs('gdq:lastSeenDate', s); return s; }
+  window.tcDay125=today;
   const pick = (rng, a) => a[Math.floor(rng() * a.length)];
   const rint = (rng, a, b) => a + Math.floor(rng() * (b - a + 1));
   const r1 = (rng, a, b) => Math.round((a + rng() * (b - a)) * 10) / 10;
@@ -10415,7 +10506,7 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
     if (!r || !Array.isArray(r.quests) || !r.quests.length) { r = { quests: questsFor(d), all3Claimed: false, streakBonusClaimed: false }; LSs(k, r);
       try { const expired=[];for (let i = 0; i < localStorage.length; i++) { const kk = localStorage.key(i); if (kk && /^gdq:day:\d{8}$/.test(kk) && d2n(kk.slice(8)) < d2n(d) - 7) expired.push(kk); } for(const kk of expired)localStorage.removeItem(kk); } catch (e) {} }
     r.quests.forEach(q => { if (q && q.type === 'finish_bike_class' && q.params && +q.params.cc === 100) q.params.cc = 140; });
-    r.quests.forEach(q => { if (q && q.type === 'time_under' && q.params && q.params.level === 'daily' && !(q.params.t > 0)) { const ty = CAT && CAT.types.find(x => x.id === 'time_under'); const ex = ty && ty.params.t[q.tier] && ty.params.t[q.tier].expr; q.params.t = timeFor('daily', ex || '', d); } });   // v7_rc (V61-1): уже сохранённое «быстрее чем за 0 с»   // v6.1: квест «на байке 100cc» → 140cc
+    r.quests.forEach(q => { if (q && q.type === 'time_under' && q.params && q.params.level === 'daily' && !q.done && (!q.params.daily125||!(q.params.t>0))) { const ty = CAT && CAT.types.find(x => x.id === 'time_under'); const ex = ty && ty.params.t[q.tier] && ty.params.t[q.tier].expr; q.params.t = timeFor('daily', ex || '', d);q.params.daily125=true;LSs(k,r); } });   // v7_rc (V61-1): уже сохранённое «быстрее чем за 0 с»   // v6.1: квест «на байке 100cc» → 140cc
     return r; }
   const saveDay = r => LSs('gdq:day:' + today(), r);
   const coins = () => +LSg('gdq:coins', 0) || 0;
@@ -19193,7 +19284,45 @@ window.tcFlock=function(T,parent,side){
   pos.needsUpdate=true;geo.setDrawRange(0,c/3)
  }
 };
+window.tcDailyGate125=function dailyGate125(T,visor){
+ const boxes=[],ink=0x121b29,ice=0xf4f7e9,orange=0xff642c,steel=0x405261;
+ function box(x,y,z,w,h,d,c){boxes.push([x,y,z,w,h,d,c])}
+ // Keep the gantry behind the bike in profile. The visor looks straight through it.
+ for(const s of [-1,1]){
+  const x=s*2.23;
+  box(x,1.52,0,.154,3.64,.19,steel);
+  box(x,.13,0,.31,.56,.34,ink);
+  box(x,.39,0,.34,.083,.37,orange);
+  box(x,2.55,.035,.195,.69,.17,orange);
+  for(let i=0;i<4;i++)box(x,.69+i*.26,.1,.16,.11,.04,i%2?ice:orange);
+  box(x,3.58,0,.19,.13,.21,0xffce63)
+ }
+ box(0,3.14,0,4.82,.89,.24,ink);
+ box(0,3.604,0,4.83,.075,.25,orange);
+ box(0,2.69,0,4.83,.062,.25,orange);
+ for(const s of [-1,1])for(let i=0;i<4;i++)for(let j=0;j<4;j++){
+  if((i+j)%2===0)box(s*(1.528+i*.218),2.813+j*.218,.137,.218,.218,.03,ice)
+ }
+ const glyphs=[[4,31,21,21,31,4,4],[17,17,19,21,25,17,17],[17,17,17,31,17,17,17],[17,17,19,21,25,17,17],[21,21,21,21,21,21,31]];
+ glyphs.forEach((rows,i)=>rows.forEach((bits,j)=>{
+  for(let k=0;k<5;k++)if(bits&(16>>k))box((6*i+k-14)*.09,3.145+(3-j)*.09,.14,.091,.091,.036,ice)
+ }));
+ if(visor){
+  for(let i=0;i<16;i++)for(let j=0;j<2;j++)box((i-7.5)*.24,.019,(j-.5)*.24,.241,.023,.241,(i+j)%2?ink:ice)
+ }else{
+  box(0,1.31,.036,.098,2.7,.09,orange);
+  for(let j=0;j<10;j++)box(0,.14+j*.26,.094,.116,.13,.04,j%2?ice:ink)
+ }
+ const mesh=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshBasicMaterial({toneMapped:false}),boxes.length);
+ const m=new T.Matrix4(),c=new T.Color();
+ boxes.forEach(([x,y,z,w,h,d,color],i)=>{
+  mesh.setMatrixAt(i,m.makeScale(w,h,d).setPosition(x,y,z));mesh.setColorAt(i,c.setHex(color))
+ });
+ mesh.name='Daily finish';mesh.userData.own=true;mesh.frustumCulled=false;
+ return mesh
+};
 window.firstGasMaster = (() => {
+  let gate125=null;
   const T = window.THREE;
   if (!T) return null;
   const preferHD = new URLSearchParams(location.search).get('detail') !== '36';
@@ -19396,19 +19525,24 @@ window.firstGasMaster = (() => {
     const bg=request(route.infinite?'sky'+biome:valley).mesh,road=request('road'+biome).mesh;
     const trees=request('grove'+biome).mesh;
     if(!bg||!road)return null;
+    if(route.daily125){
+      if(!gate125){gate125=window.tcDailyGate125(T,false);group.add(gate125)}
+      gate125.visible=Math.abs(cx-route.finish)<width+5;
+      if(gate125.visible)gate125.position.set(route.finish,ground(route.finish),-1.34)
+    }
     if(road.userData.path!==xs){
       road.geometry.dispose();road.geometry=ribbon(xs,ys,route?.passes?.ridgeGaps124);road.userData.path=xs;
     }
-    if(extension||route.infinite||route.passes?.ridgeGaps124?.length)windowRoad121(road.geometry,cx,width);
+    if(extension||route.infinite||route.daily125||route.passes?.ridgeGaps124?.length)windowRoad121(road.geometry,cx,width);
     road.visible=bg.visible=true;
     if(trees){
       const w=biome===10?6:biome===4?10:13;
       const start=biome===10?22:biome===4?5.5:0;
       const block=Math.floor(cx/18),memo=trees.userData;
       trees.visible=!(route.loops?.some(l=>cx>l.a-34&&cx<l.b+34));
-      if((extension||route.infinite||route.passes?.ridgeGaps124?.length)&&memo.block121===block&&memo.path121===xs&&memo.land121===biome)return bg;
+      if((extension||route.infinite||route.daily125||route.passes?.ridgeGaps124?.length)&&memo.block121===block&&memo.path121===xs&&memo.land121===biome)return bg;
       if(memo.land121!==biome)paint(trees,start*36/1024,0,w*36/1024,1,false);
-      memo.land121=biome;memo.path121=xs;memo.block121=extension||route.infinite||route.passes?.ridgeGaps124?.length?block:null;
+      memo.land121=biome;memo.path121=xs;memo.block121=extension||route.infinite||route.daily125||route.passes?.ridgeGaps124?.length?block:null;
       for(let j=0;j<4;j++){
         if(!trees.children[j]){
           const p=new T.Mesh(trees.geometry,trees.material);p.renderOrder=-2050;trees.add(p);
@@ -19437,7 +19571,7 @@ window.firstGasMaster = (() => {
       release(); reveal(); unavailable.clear();
       current = courseIndex; generated=custom; route=LEVELS[lvl];
       const kind=SETS[setIdx].gdfHidden;
-      biome=route.loops?({night:20,snow:4,desert:10}[route.theme]||1):kind==='endless'?1:kind==='extra'?route.land:kind==='daily'?({snow:4,night:20,desert:10}[route.theme]||1):[1,10,4,20][lvl%4];
+      biome=route.loops?({night:20,snow:4,desert:10}[route.theme]||1):kind==='endless'?1:kind==='extra'?route.land:kind==='daily'?({snow:4,night:20,desert:10,mud:17}[route.theme]||1):[1,10,4,20][lvl%4];
       if(!custom&&route.tourStart)biome=({night:20,snow:4,desert:10,mud:17}[route.theme]||1);course = courses[custom?biome:current];
       if(custom&&route.theme==="mud")course=courses[17]; failed = false; entering = true;
     }
@@ -19491,6 +19625,7 @@ window.firstGasMaster = (() => {
     m.geometry.dispose();
   }
   function release() {
+    if(gate125){group.remove(gate125);gate125.dispose();gate125.geometry.dispose();gate125.material.dispose();gate125=null}
     for (const key of cache.keys()) drop(key);
   }
   // Release inactive textures outside campaign views.
@@ -19638,7 +19773,7 @@ window.firstGasMaster = (() => {
       const wideWidth = Math.min(26, 15 * a, Math.max(a * 10.8, a < 1 ? 9 : 18)) / zoom;
       const shot=window.tcReel?.shot;
       const trick123=shot?0:window.tcSide123||0;
-      const width = (window.tcZoomRail||1)*2 / (1 / classicWidth + 1 / wideWidth) * (shot?((shot.angle?.87:.67)-shot.push*.115)/(shot.photo?.z||1):1-(window.tcArrival||0)*.53+(SETS[setIdx]?.season?.06*trick123:-.146*(window.tcLens||0)));
+      const width = (window.tcZoomRail||1)*2 / (1 / classicWidth + 1 / wideWidth) * (shot?((shot.angle?.87:.67)-shot.push*.115)/(shot.photo?.z||1):1-(window.tcArrival||0)*.53+((SETS[setIdx]?.season||LEVELS[lvl]?.daily125)?.06*trick123:-.146*(window.tcLens||0)));
       const offsetY = width * (.075 / classicWidth + .39 / wideWidth);
       const height = width / a;
       const cx = Math.min(generated||extension?Infinity:42*course.tiles.length-16-width/2,Math.max(width/2-16,camLook.x-.42*trick123+camera.position.x-camPos.x+(mode==="menu" && a>1 ? width*.105 : 0)));
@@ -19783,7 +19918,7 @@ window.tcClub=(()=>{
    if(prior?.stamp===day()&&(prior.paid||(!data.day?.paid&&prior.n>(data.day?.n||0))))data.day=prior
  }
  const save=()=>{syncDay112();const ok=write(key,data);if(ok)snapshot121=careerRaw121();return ok},pilot=()=>Math.max(0,'ABCD'.indexOf(window.gdRC?.pilot??read('gdv7:driver','A')));
- const day=()=>{const d=new Date();return d.getFullYear()*10000+100*(d.getMonth()+1)+d.getDate()};
+ const day=()=>{if(window.tcDay125)return +window.tcDay125();const d=new Date();return d.getFullYear()*10000+100*(d.getMonth()+1)+d.getDate()};
  const trials=[['Финишируй в аркаде','arcade',1],['Выполни три трюка','trick',3],['Заверши заезд без падений','clean',1],['Доедь до двух чекпоинтов','cp',2],['Заработай 5 очков за заезд','score',5]];
  function daily(){
   const stamp=day();if(data.day?.stamp!==stamp)data.day={stamp,n:0,paid:false};
