@@ -1165,7 +1165,7 @@ store.getS = (k, def) => { try { const v = localStorage.getItem(k); return v ===
 const DEFAULT_CLASSIC = 1;
 let CLASSIC = store.get('gravity-ctrl', DEFAULT_CLASSIC) === 1;
 setIdx = Math.max(0,Math.min(SETS.length - 1,Math.trunc(store.get('gravity-set', 0)))); LEVELS = SETS[setIdx].levels;
-const recKey = (kind, i) => SETS[setIdx]?.gdfHidden==='daily' ? 'tc-day-'+SETS[setIdx].dayStamp+'-'+kind+'-'+Number(CLASSIC) : SETS[setIdx]?.gdfHidden==='endless' ? 'tc-infinite-'+kind+'-'+Number(CLASSIC) : LEVELS[i]?.passes&&['top','dist','time','best'].includes(kind)?'tc-tour3-'+setIdx+'-'+i+'-'+kind+'-'+Number(CLASSIC):LEVELS[i]?.loops?(LEVELS[i]?.highway?.season===5?'tc-roofdeck-':'tc-loop1-')+i+'-'+kind+'-'+Number(CLASSIC):LEVELS[i]?.tcExtra?'tc-extra-'+LEVELS[i].tcExtra+'-'+kind+'-'+Number(CLASSIC):`gravity-${kind}-${setIdx}-${CLASSIC ? 'c' : 'e'}-${i}` + (kind==='top' && SETS[setIdx]?.season===4?'-long1':'');   // рекорды отдельно для набора и режима
+const recKey = (kind, i) => SETS[setIdx]?.gdfHidden==='daily' ? 'tc-day-'+SETS[setIdx].dayStamp+'-'+kind+'-'+Number(CLASSIC) : SETS[setIdx]?.gdfHidden==='endless' ? 'tc-infinite-'+kind+'-'+Number(CLASSIC) : LEVELS[i]?.passes&&['top','dist','time','best'].includes(kind)?(kind==='dist'?'tc-tour3-':'tc-tour4-')+setIdx+'-'+i+'-'+kind+'-'+Number(CLASSIC):LEVELS[i]?.loops?(LEVELS[i]?.highway?.season===5?'tc-roofdeck-':'tc-loop1-')+i+'-'+kind+'-'+Number(CLASSIC):LEVELS[i]?.tcExtra?'tc-extra-'+LEVELS[i].tcExtra+'-'+kind+'-'+Number(CLASSIC):`gravity-${kind}-${setIdx}-${CLASSIC ? 'c' : 'e'}-${i}` + (kind==='top' && SETS[setIdx]?.season===4?'-long1':'');   // рекорды отдельно для набора и режима
 const topTimes = i => String(store.getS(recKey('top', i), '')).split(',').map(Number).filter(t=>Number.isSafeInteger(t)&&t>0).sort((a,b)=>a-b).slice(0,5);   // топ-5, мс
 const bestTime = i => topTimes(i)[0] || 0;                  // мс, 0 — нет рекорда
 const bestDist = i => store.get(recKey('dist', i), 0);      // м
@@ -1223,7 +1223,9 @@ function stepRagdoll() {
       c.a.x += dx * f; c.a.y += dy * f; c.b.x -= dx * f; c.b.y -= dy * f;
     }
     for (const k in rag.pts) {                      // столкновение с землёй: трение и небольшой отскок
-      const p = rag.pts[k], dist = surfaceDist(p.x, p.y);
+      const p = rag.pts[k];
+      if(window.tcGap124?.(p.x/PX_PER_M))continue;
+      const dist = surfaceDist(p.x,p.y);
       if (dist < p.r) {
         const { nx, ny } = normalAt(p.x), push = p.r - dist;
         p.x += nx * push; p.y += ny * push;
@@ -2366,7 +2368,7 @@ if (typeof module !== 'undefined') module.exports = gdDMath;
     o.step = (dt, dtReal) => {
       for (const p of o.planks) {
         if (!p.broken) {
-          if (p.touched) { p.load += dtReal; if (p.load >= breakAfter) { p.broken = true; p.seg.active = false;
+          if (p.touched || d.chain124 && p.load>0) { p.load += dtReal; if (p.load >= breakAfter) { p.broken = true; p.seg.active = false;
             const cx = (p.ax + p.bx) / 2, cy = (p.ay + p.by) / 2; p.fall = { x: cx, y: cy, vy: 0, a: Math.atan2(p.by - p.ay, p.bx - p.ax), w: (p.i % 2 ? 1 : -1) * (0.8 + 0.3 * (p.i % 3)) }; } }
           p.touched = false;
         } else if (p.fall) {
@@ -2374,7 +2376,7 @@ if (typeof module !== 'undefined') module.exports = gdDMath;
         }
       }
     };
-    o.impulse = () => {}; o.surfaceVel = (sh, px, py, out) => { out.x = 0; out.y = 0; };
+    o.impulse = () => {}; o.surfaceVel = (sh, px, py, out) => { out.x = -(d.belt124||0)*50*world.speedUnit; out.y = 0; };
     o.parts = () => o.planks.map(p => p.broken && p.fall
       ? { x: p.fall.x, y: p.fall.y, a: p.fall.a, w: pw, broken: true, load: 1 }
       : { x: (p.ax + p.bx) / 2, y: (p.ay + p.by) / 2, a: Math.atan2(p.by - p.ay, p.bx - p.ax), w: pw, broken: false, load: Math.min(1, p.load / breakAfter) });
@@ -5465,7 +5467,7 @@ let gdWorld = GDObjects.createWorld(), gdLevelKey = null, gdLevelCbs = [], gdLea
 
     // Height of a wheel centre above the solid polyline, including rounded crests.
     function floorAt(x,r) {
-      const a=track.segs;let lo=0,hi=a.length-1,y=track.deckPlan?(track.deckPlan.show===5?-520:-200):-Infinity;
+      const a=track.segs;let lo=0,hi=a.length-1,y=track.deckPlan?(track.deckPlan.show===5?-520:-200):track.ridge124?-220:-Infinity;
       while(lo<hi){const m=(lo+hi)>>1;if(a[m].x1<x-r)lo=m+1;else hi=m}
       for(let i=lo;i<a.length && a[i].x0<=x+r;i++){
         const s=a[i],u=Math.max(s.x0,Math.min(s.x1,x+r*s.dy)),dx=x-u;
@@ -5966,7 +5968,7 @@ BIKE.tireK=(BIKE.tireK||TCPhysics.DEFAULTS.tireK)*(1+.14*setup.pressure);
     const candidates=[],vel={x:0,y:0};
     function attach(w){
       world=w;
-      if(w)w.attachTrack((l,r,out)=>{for(const p of terrain){if(p.ax>r)break;if(p.ax+p.dx>=l)out.push(p)}});
+      if(w)w.attachTrack((l,r,out)=>{let lo=0,hi=terrain.length;while(lo<hi){const m=(lo+hi)>>1,t=terrain[m];if(t.ax+t.dx<l)lo=m+1;else hi=m}for(let i=lo;i<terrain.length&&terrain[i].ax<=r;i++)out.push(terrain[i])});
     }
     // Convert GD positions and simulation-time velocities to TC metres and seconds.
     function obstacle(x,y,r,best){
@@ -6008,7 +6010,7 @@ BIKE.tireK=(BIKE.tireK||TCPhysics.DEFAULTS.tireK)*(1+.14*setup.pressure);
     }
     BIKE.obstacle=obstacle;BIKE.impact=impact;
     function build(tg) {tcSurfaceSetup(BIKE,setup);
-      terrain=tg.slice(1).map(([x,y],i)=>{const [ax,ay]=tg[i],dx=x-ax,dy=y-ay;const len=Math.hypot(dx,dy)||1e-9;return {ax,ay,dx,dy,nx:-dy/len,ny:dx/len,L2:len*len}});
+      terrain=tg.slice(1).map(([x,y],i)=>{const [ax,ay]=tg[i],dx=x-ax,dy=y-ay;const len=Math.hypot(dx,dy)||1e-9;return {ax,ay,dx,dy,nx:-dy/len,ny:dx/len,L2:len*len}}).filter((v,i)=>!window.tcGap124?.((v.ax+v.dx*.5)*GD_S/PX_PER_M));
       startPts = tg.map(p => [p[0] * K, p[1] * K]); track = TCPhysics.makeTrack(startPts); }
     function groundAt(xm) {
       const p = track.points; if (xm <= p[0][0]) return p[0][1]; if (xm >= p[p.length - 1][0]) return p[p.length - 1][1];
@@ -6026,7 +6028,8 @@ BIKE.tireK=(BIKE.tireK||TCPhysics.DEFAULTS.tireK)*(1+.14*setup.pressure);
           const c=Math.abs(l-r)*2+Math.max(0,l+r-2*h)*5+Math.abs(x-t-3)*.135-.055*Math.min(2,h-groundAt(x))+Math.min(3,Math.abs(groundAt(t+1.55)-h)+Math.abs(groundAt(t-1.55)-h));
           if(c<cost){cost=c;best=t}
         }
-const wear=s.damage,dust=s.dust;        bike.place(best,groundAt(best),Math.atan2(groundAt(best+.65)-groundAt(best-.65),1.3));forced=null;s.damage=wear;s.dust=dust;
+const wear=s.damage,dust=s.dust;        best=(window.tcRecovery124?.(best*GD_S/K/PX_PER_M)??best*GD_S/K/PX_PER_M)*K*PX_PER_M/GD_S;
+        bike.place(best,groundAt(best),Math.atan2(groundAt(best+.65)-groundAt(best-.65),1.3));forced=null;s.damage=wear;s.dust=dust;
       },
       trafficImpulse(dv,dx){
         const s=bike.state,r=bike.P.wheelRadius;
@@ -6521,7 +6524,7 @@ const gdObjects = window.gdObjects = {
     }
     for (const info of gdWorld.list()) {
       const o = by[info.id] || { id: info.id, type: info.type, parts: [] }; const p0 = o.parts[0] || {};
-      o.x = p0.x; o.y = p0.y; o.angle = p0.angle; o.w = p0.w; o.r = p0.r; o.squash = p0.squash;
+      o.belt124=info.def.belt124;o.chain124=info.def.chain124;o.x = p0.x; o.y = p0.y; o.angle = p0.angle; o.w = p0.w; o.r = p0.r; o.squash = p0.squash;
       o.broken = o.parts.length > 0 && o.parts.some(q => q.broken); o.brokenCount = o.parts.filter(q => q.broken).length;
       out.push(o);
     }
@@ -6673,7 +6676,7 @@ function physicsStep(inp) {
     if (!started && (inp.gas || bike.x > startX + 6)) started = true;
     if (started && bike.x < startX - 20) { started = false; raceTime = 0; }
     if (started) raceTime += DT;
-    if(started&&!gdSim.crashed())window.tcRoads?.runLeg?.(bike.x/PX_PER_M,gr,DT);
+    if(started&&!gdSim.crashed())window.tcRoads?.runLeg?.(bike.x/PX_PER_M,gr,DT,gi);
     distance = Math.max(distance, (bike.x - startX) / PX_PER_M);
     if(LEVELS[lvl]?.highway?.roofOnly&&-bike.y/PX_PER_M<terrainY(bike.x)/-PX_PER_M-2.95)gdSim.setCrash('missed_roof');
     if (gdSim.crashed()) { GDTricks.detector.reset(); gdHaptics.crash(); crash(); }   // голова коснулась земли или байк «развалился»
@@ -6694,7 +6697,7 @@ function crash() {
   window.tcFMX.reset();
   if (mode !== 'play') return;
   const f=gdSim?.flags?.();
-  tcImpact=({traffic:'Лобовой удар',loop_speed:'Недостаточно скорости для петли',off_ramp:'Промах мимо трамплина',sling:'Промах мимо платформы',split:'Съезд с развилки',train:'Промах мимо поезда',blade:'Удар лопастью',collapse:'Обвал под колёсами',girder:'Съезд с балки',missed_roof:'Недолёт до крыши',back_flip:'Опрокидывание назад',stuck:'Техника застряла',bad_landing:'Неудачное приземление',hard_brake:'Резкое торможение',over_bars:'Перелёт через руль'})[f?.vehCrash]||(f?.headHit?'Удар головой о трассу':f?.broken?'Повреждение техники':'');
+  tcImpact=({missed_deck:'Недолёт до платформы',traffic:'Лобовой удар',loop_speed:'Недостаточно скорости для петли',off_ramp:'Промах мимо трамплина',sling:'Промах мимо платформы',split:'Съезд с развилки',train:'Промах мимо поезда',blade:'Удар лопастью',collapse:'Обвал под колёсами',girder:'Съезд с балки',missed_roof:'Недолёт до крыши',back_flip:'Опрокидывание назад',stuck:'Техника застряла',bad_landing:'Неудачное приземление',hard_brake:'Резкое торможение',over_bars:'Перелёт через руль'})[f?.vehCrash]||(f?.headHit?'Удар головой о трассу':f?.broken?'Повреждение техники':'');
   mode = 'crash'; crashTimer = 0;
   startRagdoll(); Sound.crash();
   const k = recKey('dist', lvl), s = store.get(k, 0);
@@ -7454,7 +7457,11 @@ const R3 = (function () {
   function stripGeo(n, fn) {                              // fn(i) -> столбец вершин [x,y,z,r,g,b,u,v]
     const pos = [], col = [], uv = [], idx = []; let per = 0, hasUV = false;
     for (let i = 0; i < n; i++) { const c = fn(i); per = c.length; for (const v of c) { pos.push(v[0], v[1], v[2]); col.push(v[3] || 0, v[4] || 0, v[5] || 0); if (v.length > 6) { hasUV = true; uv.push(v[6], v[7]); } else uv.push(0, 0); } }
-    for (let i = 0; i < n - 1; i++) for (let j = 0; j < per - 1; j++) { const a = i * per + j, b = a + per; idx.push(a, b, a + 1, a + 1, b, b + 1); }
+    const gaps124=LEVELS[lvl]?.passes?.ridgeGaps124;
+    for(let i=0;i<n-1;i++){
+      if(gaps124?.some(g=>TX[i]>=g.a-1e-6&&TX[i+1]<=g.b+1e-6))continue;
+      for(let j=0;j<per-1;j++){const a=i*per+j,b=a+per;idx.push(a,b,a+1,a+1,b,b+1)}
+    }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); if (hasUV) g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(idx); g.computeVertexNormals(); return g;
   }
@@ -9138,7 +9145,7 @@ html.gd-pt .gdf-crashbar{top:calc(112px + var(--sat,0px))}
       r.cp={x:xs[i],t:g.raceTime(),d:g.distance(),score:r.score,recLen:r.rec.length,tricks:r.tricksSeen,
         grid:F.kind==='arcade'?window.tcArcade?.saveGrid109?.():null,
         road:window.tcRoads?.saveRoad109?.()};
-      if (typeof window.saveCheckpoint === 'function') { try { r.cpSaved=!!window.saveCheckpoint(LEVELS[lvl]?.highway?.roofOnly?xs[i]:undefined); } catch (e) { r.cpSaved = false; } } else r.cpSaved = false;
+      if (typeof window.saveCheckpoint === 'function') { try { r.cpSaved=!!window.saveCheckpoint(LEVELS[lvl]?.highway?.roofOnly||LEVELS[lvl]?.passes?.ridgeGaps124?xs[i]:undefined); } catch (e) { r.cpSaved = false; } } else r.cpSaved = false;
       popup(`Чекпоинт ${i + 1}/${xs.length}`, '#7dff7d'); emit('checkpoint', { index: i, x: xs[i] });
     }
   }
@@ -10072,7 +10079,7 @@ const QUESTS_CAT = {"types":[{"id":"wheelie_count","title":"Вилли","text":"
     if (o.type === 'trampoline') return { type: 'trampoline', x: o.x, y: o.y != null ? o.y : terrM(pts, o.x) + nv(o.lift, 0.05), w: nv(o.width, 3.0), restitution: nv(o.restitution, 1.0), boost: Math.round(nv(o.boost, 70) * nv(o.power, 1)), angle: nv(o.angle, 0) * D };
     if (o.type === 'log') { const d = { type: 'log', x: o.x, r: nv(o.radius, 0.27), mass: o.rolling === false ? 5 : nv(o.mass, 0.3), friction: nv(o.friction, 0.8), restitution: nv(o.restitution, 0.2) }; if (o.y != null) d.y = o.y; return d; }
     if (o.type === 'bridge_collapse' || o.type === 'bridge') { const y = o.deckY != null ? o.deckY : Math.max(nv(o.lipLeft, terrM(pts, o.x1)), nv(o.lipRight, terrM(pts, o.x2)));
-      return { type: 'bridge', x: o.x1, y, w: +(o.x2 - o.x1).toFixed(3), planks: nv(o.segments, 4), breakAfter: Math.max(0.8, nv(o.delay, 0.3)), sag: nv(o.sag, 0) }; }
+      return { type: 'bridge', belt124:o.belt124||0,chain124:o.chain124||false,x: o.x1, y, w: +(o.x2 - o.x1).toFixed(3), planks: nv(o.segments, 4), breakAfter: Math.max(0.8, nv(o.delay, 0.3)), sag: nv(o.sag, 0) }; }
     if (o.type === 'seesaw') { const maxA = nv(o.maxAngle, 19.5); let a = nv(o.angle, maxA); if (o.startSide === 'right') a = -Math.abs(a);
       return { type: 'seesaw', x: o.x, y: terrM(pts, o.x) + nv(o.pivotHeight, 0.37), w: nv(o.length, 2.2), angle: a * D, maxAngle: maxA * D, mass: nv(o.mass, 0.6), damping: nv(o.damping, 0.6), spring: nv(o.spring, 0) }; }
     return null;
@@ -10149,6 +10156,7 @@ const QUESTS_CAT = {"types":[{"id":"wheelie_count","title":"Вилли","text":"
     const list = safe(() => gdObjects.list(), []), seen = new Set();
     const active = mode === 'play' && !paused;
     for (const o of list) {
+      if(o.belt124||o.chain124)continue;
       seen.add(o.id); let v = live.get(o.id); if (!v) { v = makeLive(o); live.set(o.id, v); }
       const g = v.g, pv = snd.prev[o.id] || (snd.prev[o.id] = {});
       if (o.type === 'trampoline') {
@@ -19219,6 +19227,9 @@ window.firstGasMaster = (() => {
   }
   const flock=window.tcFlock(T,group,true),stones=[],alerts=new Map();
   let seenRun=-1;
+  function ramp124(x,margin=0){
+    return route?.passes?.ridgeGaps124?.some(g=>x>=g.a-(g.run||0)-margin&&x<=g.b+(g.landing||0)+margin)
+  }
   function hillside(cx,width,ground,end,seed){
     visitors.visible=false;
     for(const s of stones)s.visible=false;
@@ -19227,7 +19238,7 @@ window.firstGasMaster = (() => {
     if(seenRun!==window.tcRaceSerial){seenRun=window.tcRaceSerial;alerts.clear()}
     const night=LEVELS[lvl].theme==='night',snow=LEVELS[lvl].theme==='snow';
     const plan=window.tcRoads?.arcadePlan;
-    const worldX=bike.x/PX_PER_M,at=plan&&(worldX>plan.turnAt?plan.B:plan.A);const x=worldX-(plan&&!plan.full&&worldX<LEVELS[lvl].tourStart&&worldX>plan.A+plan.N/2?plan.N:0);
+    const worldX=bike.x/PX_PER_M,at=plan&&(worldX>plan.turnAt?plan.B:plan.A);const x=worldX-(plan&&!plan.full&&worldX<plan.A+plan.N-26&&worldX>plan.A+plan.N/2?plan.N:0);
     if(Math.abs(x-cx)>width||plan&&worldX>at&&worldX<at+plan.N)return;
     if(alerts.size>96)alerts.delete(alerts.keys().next().value);
     const b=Math.round((x-14-seed%6)/58)*58+14+seed%6;
@@ -19241,7 +19252,7 @@ window.firstGasMaster = (() => {
     }
     // Trigger scree once per steep bank. Keep all fragments behind the rider.
     let edge=Math.round((x-29-seed%7)/44)*44+29+seed%7;
-    if(edge<6||edge>end-4)return;
+    if(edge<6||edge>end-4||ramp124(edge,6))return;
     const key='r'+edge;
     if(!alerts.has(key)&&x>=edge-12&&x<edge+3){
       let best=.87,at=null;
@@ -19301,7 +19312,7 @@ window.firstGasMaster = (() => {
     for(let i=Math.max(0,Math.floor((cx-width/2-39)/29));i<=(cx+width/2-15)/29;i++){
       const phase=((i*137+seed*53)%101)/101;
       const anchor=24+i*29+phase*6;
-      if(anchor>end-10)continue;
+      if(anchor>end-10||ramp124(anchor,5))continue;
       let id=roles[(i+seed)%roles.length];
       const slope=Math.abs(ground(anchor+1.6)-ground(anchor-1.6));
       if(slope>2.2){if(!night)continue;id=5}
@@ -19334,7 +19345,7 @@ window.firstGasMaster = (() => {
   }
   let generated=false,biome=1,route=null;
   // Wrap the baked shoulder over the exact vertices of today's procedural track.
-  function ribbon(xs,ys){
+  function ribbon(xs,ys,gaps124){
     const pos=[],uv=[],ids=[],period=1920/72;
     function column(x,y,u){
       pos.push(x,y+6/72,-4,x,y-1018/72,-4,x,y-110,-4);
@@ -19342,6 +19353,8 @@ window.firstGasMaster = (() => {
     }
     for(let i=1;i<xs.length;i++){
       const a=xs[i-1],b=xs[i];if(b<=a)continue;
+      // The physics grid contains each lip and may insert extra samples between lips.
+      if(gaps124?.some(g=>a>=g.a-1e-6&&b<=g.b+1e-6))continue;
       for(let x=a;x<b;){
         const tile=Math.floor(x/period+1e-7),stop=Math.min(b,(tile+1)*period);
         const first=pos.length/3;
@@ -19384,18 +19397,18 @@ window.firstGasMaster = (() => {
     const trees=request('grove'+biome).mesh;
     if(!bg||!road)return null;
     if(road.userData.path!==xs){
-      road.geometry.dispose();road.geometry=ribbon(xs,ys);road.userData.path=xs;
+      road.geometry.dispose();road.geometry=ribbon(xs,ys,route?.passes?.ridgeGaps124);road.userData.path=xs;
     }
-    if(extension||route.infinite)windowRoad121(road.geometry,cx,width);
+    if(extension||route.infinite||route.passes?.ridgeGaps124?.length)windowRoad121(road.geometry,cx,width);
     road.visible=bg.visible=true;
     if(trees){
       const w=biome===10?6:biome===4?10:13;
       const start=biome===10?22:biome===4?5.5:0;
       const block=Math.floor(cx/18),memo=trees.userData;
       trees.visible=!(route.loops?.some(l=>cx>l.a-34&&cx<l.b+34));
-      if((extension||route.infinite)&&memo.block121===block&&memo.path121===xs&&memo.land121===biome)return bg;
+      if((extension||route.infinite||route.passes?.ridgeGaps124?.length)&&memo.block121===block&&memo.path121===xs&&memo.land121===biome)return bg;
       if(memo.land121!==biome)paint(trees,start*36/1024,0,w*36/1024,1,false);
-      memo.land121=biome;memo.path121=xs;memo.block121=extension||route.infinite?block:null;
+      memo.land121=biome;memo.path121=xs;memo.block121=extension||route.infinite||route.passes?.ridgeGaps124?.length?block:null;
       for(let j=0;j<4;j++){
         if(!trees.children[j]){
           const p=new T.Mesh(trees.geometry,trees.material);p.renderOrder=-2050;trees.add(p);
@@ -19403,6 +19416,7 @@ window.firstGasMaster = (() => {
         const i=block+j-1;
         const x=i*18+7+3*Math.sin(i*31);
         const p=trees.children[j],s=.8+.19*Math.cos(i*7.2);
+        p.visible=!route.passes?.ridgeGaps124?.some(g=>x+w*s*.5>g.a&&x-w*s*.5<g.b);
         p.position.set(x,Math.min(ground(x),ground(x-w*s*.36),ground(x+w*s*.36))+5.33*s-.38,-6);
         p.scale.set((i%2?-1:1)*w*s,10.66*s,1);
       }
@@ -19678,7 +19692,7 @@ window.firstGasMaster = (() => {
       const delta=Math.abs(gdSim.groundAngle(q))*5+Math.abs(gdSim.groundYAt(q+4)-2*gdSim.groundYAt(q)+gdSim.groundYAt(q-4))+.035*j;
       if(delta<cost){best=x;cost=delta}
      }
-     const q=best/GD_S;
+     const q=(window.tcRecovery124?.(best/PX_PER_M)??best/PX_PER_M)*PX_PER_M/GD_S;
      gdSim.place(q,gdSim.groundYAt(q)+(gdSim.params.radius[1]+.2)/Math.max(.55,Math.cos(gdSim.groundAngle(q))),0);
      gdVeh.reset(gdSim);gdVCur=gdVPrev=gdVeh.pose(gdSim);gdV7ClearEdges();lastBikeX=null
    }else return;gdAcc=gdLeanAcc=0;gdCur=gdSnap();gdPrev=gdCur;gdApply(1);maxX=bike.x;stuckT=0;cam.x=null;GDTricks.detector.reset();

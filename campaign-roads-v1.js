@@ -1034,7 +1034,10 @@ window.tcHelmet=(()=>{
   const lane=2.08;
   function groundOffset(side,d){return (Math.sin(d*.091+side)*1.62+Math.cos(d*.24)*.6+1.55)*(side===1?1.07:.32)}
   const link=Number.isFinite(a.plan?.A)&&a.plan.N>0?a.plan:null,entry=link?.A,exit=entry+link?.N;
-  const freeway=t=>!!link&&t>entry&&t<exit;
+  const gaps124=a.plan?.ridgeGaps124?.filter(g=>g.b>=start-12&&g.a<=end+12);
+  const ramp124=(t,pad=0)=>gaps124?.some(g=>t>=g.a-(g.run||0)-pad&&t<=g.b+(g.landing||0)+pad);
+  // Terrain, shoulders and paint must all omit the same open intervals.
+  const freeway=t=>!!link&&t>entry&&t<exit||!!gaps124?.some(g=>t>g.a&&t<g.b);
   const stations=[];
   for(let d=start;d<=end;d+=low103?1:.5)stations.push(d);
   if(a.xs?.length){
@@ -1043,6 +1046,7 @@ window.tcHelmet=(()=>{
    for(let i=l;i<a.xs.length&&a.xs[i]<end;i++)stations.push(a.xs[i])
   }
   for(const d of [entry,exit])if(d>start&&d<end)stations.push(d);
+  for(const g of gaps124||[])for(const d of [g.a,g.b])if(d>start&&d<end)stations.push(d);
   stations.sort((a,b)=>a-b);
   const rows=stations.filter((d,i)=>!i||d-stations[i-1]>1e-7);
   const lips=[];
@@ -1188,7 +1192,7 @@ window.tcHelmet=(()=>{
     if(!near&&markers.some(d=>Math.abs(k-d)<radius+4.3)&&Math.abs(x)<15)return;
     if(link&&Math.min(Math.abs(k-entry),Math.abs(k-exit))<30+radius)return;
     const p=sample(a,k);
-    if(p.loop||freeway(k))return;
+    if(p.loop||freeway(k)||Math.abs(x)-radius<4&&ramp124(k,radius))return;
     const y=surfaceAt(x,k)+dy;
     const gain=(.83+.39*hash(k*3.22+dist+seed));
     const list=groups[name]||=[];
@@ -1197,7 +1201,7 @@ window.tcHelmet=(()=>{
    for(let k=start;k<end;k++){
     if(freeway(k)||link&&Math.min(Math.abs(k-entry),Math.abs(k-exit))<30)continue;
     const p=sample(a,k);
-    if(k%4===0)for(const side of [-1,1])signs.push([side*2.05,p.y+.39*Math.cos(p.angle),p.z+.39*Math.sin(p.angle),p.angle,k%8===0]);
+    if(k%4===0&&!ramp124(k,1))for(const side of [-1,1])signs.push([side*2.05,p.y+.39*Math.cos(p.angle),p.z+.39*Math.sin(p.angle),p.angle,k%8===0]);
     if(p.loop)continue;
     const grove=.44+.27*Math.sin(k*.092+seed)+.24*Math.sin(k*.043+route)+.14*Math.cos(k*.36+index);
     const cliff=.39+.39*Math.sin(k*.056+seed*2)+.26*Math.cos(k*.12+season);
@@ -1332,7 +1336,7 @@ window.tcHelmet=(()=>{
   const seasonSeed=(a.plan?.index||0)*13+(a.plan?.season||1)*7;
   for(let k=start;k<end;k++){
    const p=sample(a,k),e=slopeEdge(k);
-   if(p.loop||freeway(k))continue;
+   if(p.loop||freeway(k)||ramp124(k,2))continue;
    const z=p.z,y=p.y,m=hash(k+seasonSeed),side=m<.48?-1:1;
    if(e<31&&k%4===0){
     for(const b of [-1,1]){
@@ -1374,7 +1378,7 @@ window.tcHelmet=(()=>{
     if(!map?.image)return;
     for(let i=Math.max(0,Math.floor((x-10)/29));i<=(x+76)/29;i++){
       const k=16+i*29+hash(i+seasonSeed)*4;
-      if(freeway(k)||slopeEdge(k)<16||used>=fauna.length)continue;
+      if(freeway(k)||ramp124(k,2)||slopeEdge(k)<16||used>=fauna.length)continue;
       const id=(night?[5,1,2,5,3,4]:sand?[2,1,3,1,2,4]:[1,2,4,3,1,2])[(i+seasonSeed)%6];
       const gap=k-x,flee=smooth((13-gap)/13),bird=id===5;
       const u=k+1.2*Math.sin(t*1.43+i),p=sample(a,u);
@@ -1395,6 +1399,63 @@ window.tcHelmet=(()=>{
   };
  }
  const eye={x:0,y:0,nose:0,fov:50};
+ // Keep physics in the original course coordinates. Only the visor folds out the loops.
+ function visorObjects124(a,at,s){
+  const gd=window.gdV6,source=gd?._live,items=gd?._levelObjs?.();
+  let rigs=s.userData.objects124;
+  if(rigs)for(const item of rigs.values())item.root.visible=false;
+  if(!a.plan?.season||a.plan.season>4||!items?.length||!source?.size||!window.gdObjects)return;
+  let current=null;
+  for(const {def:d,id} of items){
+   const bridge=d.type==='bridge',log=d.type==='log',trampoline=d.type==='trampoline';
+   if(!bridge&&!log&&!trampoline&&d.type!=='seesaw')continue;
+   const live=source.get(id);if(!live?.g)continue;
+   // The side-view scene is synchronised before this render. A log can roll far past its spawn.
+   const width=log?2*(d.r||.27):d.w;
+   const start=bridge?d.x:(log?live.g.position.x:d.x)-width*.5;
+   if(start>at+86||start+width<at-6)continue;
+   current??=window.gdObjects.list();
+   const pose=current.find(o=>o.id===id);
+   if(!pose||!Number.isFinite(pose.x))continue;
+   if(!rigs)rigs=s.userData.objects124=new Map();
+   let rig=rigs.get(id);
+   if(!rig||rig.src!==live.g){
+    if(rig)s.remove(rig.root);
+    const root=new THREE.Group(),frame=live.g.clone(true);
+    root.rotation.y=Math.PI/2;
+    root.position.z=start+sample(a,start).z;
+    const boards=bridge?(live.planks||[]).map(o=>o.clone(true)):[];
+    root.add(frame,...boards);root.name='Crest · '+d.type;
+    // Terrain sections are rebuilt every 64 m. Render assets belong to the main scene.
+    root.traverse(o=>{if(o.isMesh){o.userData.shared=true;o.userData.own=false;o.castShadow=false}});
+    s.add(root);
+    rig={root,frame,boards,plank:d.type==='seesaw'?frame.getObjectByName('plank'):null,pad:trampoline?frame.getObjectByName('pad'):null,src:live.g};
+    rigs.set(id,rig)
+   }
+   rig.root.visible=true;
+   if(bridge){
+    rig.frame.position.set(start,d.y,0);rig.frame.scale.x=d.w/10;
+    for(let i=0;i<rig.boards.length;i++){
+     const q=pose.parts[i],board=rig.boards[i];
+     board.visible=!!q&&(!q.broken||-q.y/50>d.y-30);
+     if(!board.visible)continue;
+     board.position.set(q.x/50,-q.y/50,0);board.rotation.z=-(q.angle||0);board.scale.x=q.w/125
+    }
+   }else{
+    rig.frame.position.set(pose.x/50,-pose.y/50,0);
+    if(log){
+     const radius=(pose.r||13.5)/13.5,x=pose.x/50;
+     rig.root.position.z=x+sample(a,x).z;
+     rig.frame.scale.set(radius,radius,1);
+     rig.frame.rotation.z=-(pose.angle||0)
+    }else if(trampoline){
+     rig.frame.scale.x=pose.w/150;
+     rig.frame.rotation.z=-(pose.angle||0);
+     if(rig.pad)rig.pad.position.y=-.12*(pose.squash||0)
+    }else if(rig.plank){rig.plank.rotation.z=-(pose.angle||0);rig.plank.scale.x=pose.w/110}
+   }
+  }
+ }
  function hills(a){
   const x=bike.x/PX_PER_M,base=a.ground(x),p=sample(a,x),v=Math.abs(bike.vx/PX_PER_M);
   if(!view)view=new T.PerspectiveCamera(56,2,.048,610);
@@ -1427,6 +1488,7 @@ window.tcHelmet=(()=>{
   if(!contact){
     for(let i=1;i<=82;i++){
       const sec=i*.032,d=sec*bike.vx/PX_PER_M;
+      if(a.plan?.ridgeGaps124?.some(g=>x+d>g.a&&x+d<g.b))continue;
       if(chassis+vy*sec-.5*(a.fallG||12.8)*sec*sec<=a.ground(x+d)+tire){land=d;hang=sec;break}
     }
   }
@@ -1473,6 +1535,7 @@ window.tcHelmet=(()=>{
   const lamp=terrain.userData.lamp;lamp.position.copy(view.position);lamp.target.position.set(0,base-.14,p.z-8);
   terrain.userData.life?.(x,view);
   terrain.userData.marks98?.userData.animate98(x,raceTime);
+  visorObjects124(a,x,terrain);
   const draw=()=>a.renderer.render(terrain,view),bg=terrain.background,auto=a.renderer.autoClear;
   try{
     if(link){terrain.background=null;a.renderer.autoClear=false}
@@ -4186,1125 +4249,894 @@ for(const [def,p] of byLevel)if(!p.full)extend(def,p);
 // Second asphalt sector reuses GPU resources, but has its own checkpoint span and traffic run.
 // Each chapter has two named sections, with authored obstacle order.
 const RIDGES=[
- ['Лесная почта|К мельнице|0214|530','Дровосеки|Прыжок через ручей|5317|460','Пожарный дозор|Скальный порог|7412|067','Воздушный мост|Окно в скале|3068|524','Золотая жила|Выход из шахты|8625|703','Камнерез|Пилорама|1714|836','Гнездо орла|Полёт в долину|3876|239','Путь спасателей|Обход завала|9127|450','Линия связи|Последний маяк|4729|168','Обрыв троса|Чистое небо|6948|273'],
- ['Караван|Гребень дюны|2150|834','След паводка|Глиняная плотина|5226|317','Ледокол|Полярная станция|7018|456','Заброшенный прииск|Насосная|8443|920','Маяки каравана|Дорога факелов|9731|068','Вершины плато|Прыжок веры|4486|307','Белый шквал|Уход от лавины|3957|281','Топь|На сваях|1630|594','Световая волна|Чёрная река|0792|376','Ветряная ферма|Второе дыхание|6398|702'],
- ['Полярная ночь|Утренний поезд|7496|853','Горячий воздух|Город-призрак|3128|475','Ледяные разломы|Синий лёд|8460|197','Сломанная гать|Зелёный коридор|1017|983','Хвост скорпиона|Ядовитый зуб|5289|416','Радиомолчание|Солнечный диск|9237|860','Ледяные башни|Красная зона|4878|165','Ущелье грома|Оползневая волна|6732|940','Раскалённый карьер|Доменная печь|8591|402','Предел высоты|Последняя орбита|9786|397'],
- ['В обход пробки|Вышки связи|024163|5742','Доставка к закату|Вдоль акведука|156820|3748','Медный рудник|Цепь конвейеров|825469|2701','Рыбацкий посёлок|Побег по льду|537298|0164','Портовый кран|Сухой док|381764|9357','Путь паломника|Колокольня|246859|4713','Смена караула|Горный радар|967421|6348','Сигналы трассы|Высокое напряжение|619705|4829','Погоня за светом|Обгон экспресса|782356|1946','Над облаками|Крыша мира|493687|2698']
+ ['Лесная почта|К мельнице','Дровосеки|Прыжок через ручей','Пожарный дозор|Скальный порог','Воздушный мост|Окно в скале','Золотая жила|Выход из шахты','Камнерез|Пилорама','Гнездо орла|Полёт в долину','Путь спасателей|Обход завала','Линия связи|Последний маяк','Обрыв троса|Чистое небо'],
+ ['Караван|Гребень дюны','След паводка|Глиняная плотина','Ледокол|Полярная станция','Заброшенный прииск|Насосная','Маяки каравана|Дорога факелов','Вершины плато|Прыжок веры','Белый шквал|Уход от лавины','Топь|На сваях','Световая волна|Чёрная река','Ветряная ферма|Второе дыхание'],
+ ['Полярная ночь|Утренний поезд','Горячий воздух|Город-призрак','Ледяные разломы|Синий лёд','Сломанная гать|Зелёный коридор','Хвост скорпиона|Ядовитый зуб','Радиомолчание|Солнечный диск','Ледяные башни|Красная зона','Ущелье грома|Оползневая волна','Раскалённый карьер|Доменная печь','Предел высоты|Последняя орбита'],
+ ['В обход пробки|Вышки связи','Доставка к закату|Вдоль акведука','Медный рудник|Цепь конвейеров','Рыбацкий посёлок|Побег по льду','Портовый кран|Сухой док','Путь паломника|Колокольня','Смена караула|Горный радар','Сигналы трассы|Высокое напряжение','Погоня за светом|Обгон экспресса','Над облаками|Крыша мира']
 ];
-// Height knots in metres. Level approaches isolate adjacent obstacle families.
-const ROCK_LINES=[
- [0,0,1,2.5,2,0,1.2,3.6,2,0,0],
- [0,1.8,0,2.4,0,3.1,0,2.2,0,1.6,0],
- [0,-1,-4,-7,-8,-7,-4,-1,1.4,0,0],
- [0,-1,-1,0,3.9,1,-2,-3,-2,0,0],
- [0,2,5,7,7,7,7,5,2,0,0],
- [0,-3,-5,-5,-3,0,2.9,3,1.6,0,0],
- [0,0,2.7,0,-2,-1,2.6,.5,-1,0,0],
- [0,3,3,5.8,5.8,8,8,5,2,0,0],
- [0,0,1,4.5,2,-1,-4,-5,-3,-1,0],
- [0,-2,-5,-5,-3,1,5,6,4,1,0]
-];
-function ridgeCourse(p,old,B,end,finish){
- // Each line follows the two named passes in RIDGES. A letter selects the
- // challenge; the number is the signed elevation of its lip, shelf or trap.
- // S speed, J jump, A aerial gate, G ground, D double, H hang, F FMX, L land.
- const book=[
-  [ // Forest
-   'S-5 J1 G5 A2 | L-2 J3 S-6',
-   'J0 S-6 D2 G7 | S-7 A0 L1',
-   'G7 J4 S-8 H1 | J-2 A4 L0',
-   'A3 S-6 H1 L4 | S-6 A2 G6',
-   'L2 S-9 J-3 H0 | G5 S-7 A4',
-   'D-2 G7 J1 L3 | H0 F2 S-8',
-   'A5 G8 H3 F1 | S-9 A-2 L0',
-   'S-7 D-1 G6 L2 | H1 J-3 S-7',
-   'G7 L4 S-6 F1 | D-2 A2 H4',
-   'S-9 F-1 G5 H3 | A1 D2 F3'
-  ],
-  [ // Dunes, ice, bog
-   'S-8 D0 H3 J-2 | L2 A5 G6',
-   'H1 S-10 J-4 F0 | A3 D1 L-1',
-   'G8 S-7 D0 A3 | L3 H-2 F2',
-   'A4 L-1 G5 S-9 | F-3 J1 S-7',
-   'S-8 G6 A2 D0 | J-2 F1 H4',
-   'G9 L5 H2 F-1 | A4 S-9 L0',
-   'A5 S-10 H-3 D1 | S-9 F0 J3',
-   'D-3 L0 A2 S-8 | H-2 F1 G6',
-   'J1 G7 F4 S-10 | A1 L-3 D0',
-   'F2 H-1 S-8 A4 | L4 S-9 F-2'
-  ],
-  [ // Fractures, quarry, orbit
-   'L5 G8 S-9 F-2 | A4 H1 D0',
-   'H4 D-1 S-8 A2 | G7 L4 F2',
-   'A4 G6 F2 S-9 | D-3 H1 L4',
-   'D1 J-2 D0 G7 | S-9 A1 F3',
-   'H-2 S-10 A3 F5 | L2 D0 A5',
-   'S-8 J-3 H2 G8 | F4 A1 S-10',
-   'G9 A5 L-2 F3 | D1 H-3 F2',
-   'D-2 F2 H-1 S-10 | S-9 G7 J3',
-   'A2 H-3 S-9 D0 | G6 F3 A1',
-   'S-10 L2 F4 H5 | A4 S-9 F5'
-  ],
-  [ // Long approaches and express routes
-   'S-6 J0 G8 D1 A4 F-1 | H2 L5 G8 S-7',
-   'D0 H-2 A4 F2 S-10 J-3 | A2 L5 G7 F2',
-   'H2 S-11 D-3 L3 F1 A4 | S-9 G8 J1 D-1',
-   'J-2 A2 L4 S-10 F-2 H3 | S-8 D0 F3 G8',
-   'A5 F2 D-1 G9 L3 H0 | S-10 J-2 H3 L5',
-   'S-9 G7 A4 F3 H-2 L5 | G9 L3 D1 A5',
-   'S-10 F-2 G9 L3 A5 D-1 | F4 A2 G8 H0',
-   'D1 L3 F-1 G9 J3 H-3 | G8 A5 S-10 F3',
-   'G9 A4 S-11 H-3 L2 F5 | D-2 S-10 G7 F2',
-   'L5 S-11 A5 F4 H0 G10 | S-10 D1 F3 H5'
-  ]
- ];
- const rec=RIDGES[p.season-1][p.index].split('|'),long=p.season===4;
- const draft=book[p.season-1][p.index].split(' | ');
- const legs=[[old,B],[end,finish]].map(([a,b],j)=>{
-  const order=rec[2+j],pad=long?62:31,L=(b-a-2*pad)/order.length;
-  const codes=draft[j].split(' ');
-  const zones=[...order].map((id,i)=>{
-   const k=+id,start=a+pad+i*L,stop=start+L,style=(p.index*3+p.season+i+j*2)%6;
-   const goal='SJAGDHFL'.indexOf(codes[i][0]),h=+codes[i].slice(1);
-   const rings=[],v=[],pin=(x,y)=>v.push([x,y]);
-   const middle=j&&!long&&i===1;
-   // Preserve a level recovery strip across the 52% checkpoint.
-   const cp=Math.round((b-a)*.52)+a-start;
-   const offset=[.43,.38,.54,.46,.47,.51,.41,.56,.42,.5][k];
-   const snap=x=>Math.round(start+x)-start;
-   let lip=snap(middle?.29*L:offset*L),mark,target;
-   const depth=[5,4,8,6,5,7,6,4,8,7][k];
-   const power=.93+.025*p.season+.012*p.index;
-   pin(0,0);
-   const afterStop=long&&j&&i===2;
-   if(afterStop)pin(cp+5,0);
-   // Curved takeoff, last three metres straight. After the lip use a
-   // descending catch slope long enough for both the stock and tuned bikes.
-   function jump(x,y,tall,small=false){
-    // Banked launch, tabletop, step-down or a long catch ramp.
-    const shape=(style+i+k+rings.length)%4;
-    const rise=(small?2.33:tall?3.86:3.07)*power;
-    const run=small?9:tall?12:10,drop=small?4.5:tall?7.6:5.9;
-    pin(x-run-3,y-rise);pin(x-run,y-rise);
-    pin(x-run*.56,y-.78*rise);pin(x-3,y-1.55*rise*3/run);
-    const span=small?20:24;
-    pin(x,y);
-    if(shape===0){
-      pin(x+5,y-2.35);pin(x+10,y-2.35);pin(x+span-3,y-drop);
-    }else if(shape===1){
-      pin(x+7,y-2.62);pin(x+11,y-1.86);pin(x+14,y-1.86);
-    }else if(shape===2){
-      pin(x+4,y-1.9);pin(x+span-6,y-drop-.85);
-    }else{
-      pin(x+3,y-.81);pin(x+12,y-drop*.58);
-    }
-    pin(x+span,y-drop);
-    const lip=start+x,reach=small?3:tall?5:4;
-    rings.push({lip,x:lip+reach,run,shape,reach});
-   }
-   // Different entries: benches, reed beds, scree chutes and split ridges.
-   function approach(span,level){
-    if(afterStop||span<50)return;
-    const crown=Math.min(span*.082,Math.max(0,level+depth),Math.max(0,level+(span*.52-15)*.33));
-    if(span>68&&k===1){
-     pin(span*.18,2);pin(span*.37,-1.4);pin(span*.58,crown);
-    }else if(span>72&&(k===4||k===7)){
-     pin(span*.25,crown*.8);pin(span*.54,crown*.8);pin(span*.7,crown);
-    }else if(span>75&&(k===6||k===3)){
-     pin(span*.18,-1.7);pin(span*.47,crown);pin(span*.59,crown*.97);
-    }else if(span>34)pin(span*(k===2?.34:.48),crown);
-   }
-   if(goal===0){
-    lip=snap((middle?.42:.41+.015*(k%4))*L);
-    approach(lip,h+7);
-    pin(lip-6,h+.63);pin(lip,h);
-    mark=lip-2;target=6.1+.4*p.season+.095*p.index;
-    // Carry the trap speed into a second launch on the exit.
-    if(middle){
-     pin(cp-6,h);pin(cp+6,h);
-     jump(snap(cp+24),h*.43,false,true);
-    }else jump(lip+22,h*.52,false);
-   }else if(goal===3){
-    mark=snap((middle?.56:offset+.06)*L);
-    const width=Math.min(23,L*.12);
-    if(!afterStop&&(k===7||k===4)){
-     pin((mark-width)*.5,h*.63);pin((mark-width)*.71,h*.63);
-    }else if(!afterStop&&(k===0||k===2))pin((mark-width)*.41,-3);
-    pin(mark-width,h);pin(mark+width,h);
-   }else if(goal===4){
-    const first=snap(L*(middle?.25:.26+.012*(k%4)));
-    const second=snap(L*(middle?.735:.61+.013*(k%5)));
-    approach(first,h-2);
-    jump(first,h,false,true);
-    if(middle){pin(cp-5,h-4.5);pin(cp+4,h-4.5)}
-    jump(second,h+(k%2?1:-1),false,true);
-    mark=Math.min(L-22,second+27);
-   }else{
-    approach(lip,h-2);
-    jump(lip,h,goal===5||goal===6);
-    mark=lip+(goal===2?3:goal===1?11:goal===7?29:33);
-    if(goal===5)target=[0,.6,.7,.8,.9][p.season];
-    if(middle){
-     const floor=v.at(-1)[1];
-     pin(cp-6,floor);pin(cp+6,floor);
-    }
-   }
-   const [x,y]=v.at(-1),room=L-x-6;
-   // The last feature is selected by the original terrain family. Reserve
-   // clear space on either side of every boundary for the respawn wheels.
-   if(room>=87&&(k===1||k===6||k===3||k===9)){
-    jump(snap(x+room*.49),k===3?3:k===9?1:0,k===9);
-   }else if(room>=61&&!(middle&&cp>x-4)){
-    // Second kick off a short, level recovery deck.
-    const take=snap(x+room*.48);
-    jump(take,Math.max(-2,Math.min(3,y+2)),false,true);
-   }else if(room>48){
-    const crest=[2,3,-4,2,5,-2,2,6,-3,4][k];
-    pin(x+room*.49,Math.min(crest,y+room*.174));
-    if(k===4||k===7)pin(x+room*.64,Math.min(crest,y+room*.174));
-   }
-   pin(L-5,0);pin(L,0);
-   // Monotone Hermite tangents on uneven knots. The launch is a real
-   // one-sided lip in the metre grid, so keep its final chord straight.
-   const grade=i=>(v[i+1][1]-v[i][1])/(v[i+1][0]-v[i][0]);
-   for(let n=0;n<v.length;n++){
-    const l=n?grade(n-1):0,r=n+1<v.length?grade(n):0;
-    v[n][2]=l*r>0?2*l*r/(l+r):0;
-   }
-   return {start,stop,mark:start+mark,i,style,k,goal,target,profile:v,rings}
-  });
-  return {title:rec[j],a,b,pad,L,zones}
- });
- p.ridges=legs;
- return function(t,len,j){
-  const leg=legs[j],z=leg.zones[Math.floor((t-leg.pad)/leg.L)];
-  if(!z)return 0;
-  const x=leg.a+t-z.start,v=z.profile;
-  let n=1;
-  while(n<v.length-1&&v[n][0]<x)n++;
-  const [a,h,l]=v[n-1],[b,y,r]=v[n],w=b-a,u=(x-a)/w;
-  if(w===3&&y>h)return h+(y-h)*u;
-  return h+(y-h)*u*u*(3-2*u)+w*u*(1-u)*((1-u)*l-u*r)
- }
-}
 
-
-// Mountain stories. Each row is one itinerary; the slash separates the two passes.
-// Names deliberately do not depend on the challenge profiles or medal order.
-function storyArt98(p,act,z,box,beam,moving,ground){
- const routes=[
-  'mail kite lodge van / water mill bridge',
-  'fir logs crane saw / falls bridge water',
-  'tower fire heli tank / arch cliff eagle',
-  'bridge lift plane kite / cliff arch falls',
-  'shaft ore belt cart / tunnel drill lamps',
-  'cliff drill crane slab / logs saw lodge',
-  'fir nest eagle cliff / glider falls kite',
-  'medic heli camp tower / slide drill crane',
-  'relay dish lift mast / beacon tower light',
-  'mast lift broken heli / glider plane balloon',
-
-  'tents camel well rugs / dune kite camel',
-  'flood bridge reeds mud / dam water falls',
-  'ice ship buoy sail / polar dish mast',
-  'cart shaft ruins ore / pump tank well',
-  'camel lamps tents beacon / arch fire torch',
-  'dune spire eagle cliff / arch glider falls',
-  'polar gust fir ice / slide heli gust',
-  'mud reeds frogs flood / stilt bridge boat',
-  'neon pulse dish laser / buoy boat neon',
-  'wind gust kite rotor / glider wind plane',
-
-  'aurora polar mast lights / tunnel train bridge',
-  'balloon dune well kite / saloon ruins ghost',
-  'ice crevasse falls slide / spire ice aurora',
-  'stilt broken flood bridge / reeds fir frogs',
-  'dune tents scorpion spire / ruins tooth scorpion',
-  'ruins mast dish relay / solar disc mirror',
-  'crevasse spire ice polar / lights flare heli',
-  'cliff storm falls arch / slide flood storm',
-  'drill slab ore belt / tank forge fire',
-  'lift glider balloon relay / dish rocket orbit',
-
-  'traffic van sign car bridge traffic / mast relay dish tower',
-  'mail van bridge car lodge balloon / arch aqueduct water falls',
-  'shaft drill slab cart crane ore / belt forge crane belt',
-  'boat stilt nets buoy sail lodge / ice sled crevasse ship',
-  'buoy crane cargo ship nets crane / dock tank pump cargo',
-  'lamps shrine arch torch bridge shrine / spire bell lodge lights',
-  'gate car tower heli gate medic / dish relay mast radar',
-  'sign lights pulse neon van sign / relay power storm power',
-  'beacon laser tunnel train light pulse / bridge express sign train',
-  'balloon lift aurora glider spire plane / summit eagle orbit summit'
- ];
- const level=(p.season-1)*10+p.index;
- const kind=routes[level].split(' / ')[act].split(' ')[z.i];
- const {sin,cos,PI}=Math, sides=[-1,1], seed=level*37+act*17+z.i*7;
- const ink=0x20313f,dark=0x142434,iron=0x556673,tin=0x9facb2,white=0xfff2d3,
- sky=0x89dbdd,glass=0x386477,blue=0x317698,snow=0xe6f7ff,ice=0x8bcedf,
- rust=0x994636,red=0xe6462e,fire=0xff8d29,gold=0xffcc57,lit=0xfff4a1,
- wood=0x734539,oak=0xb77542,sand=0xe4ad66,stone=0x847570,leaf=0x327268,
- paint=[red,0x369fa1,gold,0xfa6738,0xdb4256,0x6099be][seed%6];
- // All layers are at least four metres behind the riding plane.
- const b=(x,y,w,h,c,a=0,d=1,q=-8)=>box(x,y,w,h,d,c,a,q);
- const r=(x,y,X,Y,t,c,q=-8)=>beam(x,y,X,Y,t,c,q);
- const G=x=>ground(z.mark+x)-ground(z.mark);
- const post=(x,y,w,c,q=-8,base=Math.min(G(x)-2,-4))=>b(x,(y+base)/2,w,y-base,c,0,w,q);
- const pivot=(x,y,ang,draw)=>moving(t=>[0,0,ang(t),x,y],draw);
- const sway=(dx,dy,s,draw,phase=seed)=>moving(t=>[dx*sin(t*s+phase),dy*cos(t*s+phase),0],draw);
- function disk(x,y,a,c,q=-7,d=.14){
-  for(let j=0;j<3;j++)b(x,y,1.94*a,.86*a,c,j*PI/3,d,q)
- }
- function rim(x,y,a,c,q=-7,n=12){
-  for(let i=0;i<n;i++){
-   const f=i*2*PI/n;b(x+a*cos(f),y+a*sin(f),a*2*Math.tan(PI/n)+.05,.09+a*.043,c,f+PI/2,.24,q)
-  }
- }
- function cross(x,y,c=white,q=-6.6){
-  b(x,y,.3,.98,c,0,.1,q);b(x,y,.98,.3,c,0,.1,q)
- }
- function flag(x,y,c=red){
-  b(x,y-1.1,.085,2.55,tin,0,.09,-7);
-  pivot(x,y,t=>.12*sin(t*6+seed),()=>{
-   b(x+.6,y-.34,1.23,.7,c,0,.11,-7);
-   b(x+1.43,y-.28,.51,.55,c,.22,.09,-7);
-   b(x+.33,y-.34,.11,.67,white,0,.06,-6.9)
-  })
- }
- function puffs(x,y,c,dx=1,q=-9){
-  for(let j=0;j<3;j++){
-   const phase=j/3;
-   moving(t=>{const u=(t*.39+phase)%1;return [dx*(u*2+.22*sin(u*9)),u*2.6,.7*u,x,y]},()=>{
-    b(x,y,.59,.48,c,.32,.57,q);b(x+.26,y+.09,.43,.46,c,.76,.5,q)
-   })
-  }
- }
- function deck(y=1,c=iron){
-  b(0,y,24,.38,c,0,2,-8.5);
-  b(0,y+.22,24,.08,tin,0,2.1,-8.5);
-  for(let x=-10;x<11;x+=4){
-   post(x,y,.44,c);
-   for(const s of sides)r(x,y-1.8,x+1.9*s,y,.2,c)
-  }
- }
- function hut(x,y,w,c,roof){
-  b(x,y-2,w,4,c,0,2.8,-9);
-  b(x,y-.15,w+.38,.25,ink,0,3,-9);
-  for(const s of sides)b(x+s*w*.245,y+w*.102,w*.61,.29,roof,-s*.39,3.3,-9);
-  for(let i=-2;i<=2;i++){
-   b(x+i*w*.17,y-1.07,w*.122,1.14,ink,0,.18,-7.54);
-   b(x+i*w*.17,y-1,w*.093,.8,i%3?lit:sky,0,.1,-7.42)
-  }
- }
- function rock(x,h,w,c,top,q=-10){
-  b(x,h*.5-3,w,h+6,c,0,3,q);
-  b(x,h-.12,w*1.03,.42,top,0,3.2,q);
-  for(let j=-1;j<=1;j++)b(x+j*w*.29,h-2.68+j*.39,w*.19,4.3-j*.69,j===0?iron:c,-.065*j,.27,q+1.54)
- }
- function fly(x,h,scale=1){
-  sway(3.8,.72,1.1,()=>{
-   for(const s of sides){
-    r(x,h,x+s*1.05*scale,h+.49*scale,.21*scale,ink);
-    r(x+s*scale,h+.49*scale,x+s*2.12*scale,h+.27*scale,.13*scale,ink)
-   }
-   b(x,h,.38*scale,.56*scale,wood,0,.9);
-   b(x+.09,h+.18,.31*scale,.29*scale,white,0,1)
-  },seed+x)
- }
- function cable(y,slope=.09){
-  for(const s of sides)r(-14,y-slope*14,14,y+slope*14,.077,ink,-8+s*1.1);
-  post(-5,y-5*slope,.45,iron);
-  b(-5,y-5*slope-.08,1.4,.31,ink,0,3)
- }
- function truss(x,h,w=1.4,c=iron){
-  for(const s of sides){
-   r(x-w*s,-5,x-w*s*.38,h,.23,c);
-   for(let i=0;i<4;i++)r(x-s*w*(1-.15*i),i*h/4,x+s*w*(.85-.15*i),(i+1)*h/4,.117,c)
-  }
- }
- function drops(x,y,c=ice,q=-7){
-  for(let j=0;j<(kind==='storm'?2:3);j++){
-   moving(t=>[0,-((t*5.5+j)%3),0],()=>{
-    for(let i=-1;i<=1;i++)b(x+.51*i,y+.2*sin(i*3+j),.097,.49+(i+1)*.22,c,.07,.1,q)
-   })
-  }
- }
- function wheels(x,y,w,q=-6.85){
-  for(const s of sides){
-   if(kind==='traffic'){
-    for(const a of [0,PI/4])b(x+s*w,y,.83,.83,dark,a,.14,q)
-   }else disk(x+s*w,y,.49,dark,q);
-   b(x+s*w,y,.4,.4,tin,.54,.08,q+.13)
-  }
- }
- switch(kind){
- case 'mail':case 'lodge':case 'stilt':case 'saloon':case 'medic':case 'polar':case 'ghost':{
-  const pole=kind==='polar', old=kind==='ghost'||kind==='saloon', high=kind==='stilt';
-  const y=high?6.1:old?4.7:3.8;
-  for(let x=-3;x<4;x+=1.5)post(x,y-3.9,.35,old?wood:iron);
-  hut(0,y,7,old?oak:pole?red:kind==='medic'?white:wood,pole?snow:old?wood:paint);
-  b(0,y-3.94,8,.27,oak,0,4,-8.7);
-  if(kind==='medic'){b(0,y-.9,1.54,1.6,red,0,.2,-7.2);cross(0,y-.9)}
-  else if(kind==='mail'){
-   b(0,y+.35,2.28,1.32,white,0,.14,-7.1);
-   for(const s of sides)r(0,y+.06,1.09*s,y+.93,.093,red,-6.97);
-   for(let i=0;i<3;i++){post(-5-i,1.76,.1,wood);b(-5-i,1.78,.82,.56,i%2?blue:red)}
-  }else if(old){
-   b(0,y+.56,4.56,1.74,wood,0,.3,-7);
-   for(let j=-2;j<=2;j++)b(.75*j,y+.56,.45,.45,gold,.785,.12,-6.8);
-   for(const s of sides)r(1.94*s,-2,2.9*s,y,.22,ink,-6.83)
-  }else flag(-1,y+2.44,pole?red:gold);
-  if(kind==='ghost'){
-   sway(6,.12,1.35,()=>{rim(0,1.12,.72,oak,-6);b(0,1.12,1,.27,oak,.42,.29,-6)})
-  }else{b(2.07,y+.83,.51,2.33,iron);puffs(2.07,y+2.19,pole?ice:tin)}
-  break
- }
- case 'water':case 'mill':case 'saw':{
-  const saw=kind==='saw',x=-1.9,y=2.71,R=saw?1.93:2.78;
-  hut(3,4.57,6.6,wood,saw?iron:red);
-  if(!saw){
-   for(let j=0;j<3;j++)b(0,j*.25-1,18,.33,[blue,glass,sky][j],0,2);
-   rim(x,y,R,wood);rim(x,y,R-.47,oak)
-  }else{
-   b(0,1.97,14,.34,ink);disk(x,y,R,tin)
-  }
-  pivot(x,y,t=>t*(saw?-4.7:.87),()=>{
-   for(let j=0;j<12;j++){
-    const a=j*PI/6;
-    b(x+R*cos(a),y+R*sin(a),saw?.48:.75,saw?.34:.3,saw?snow:oak,a+.47,.6,-6.8);
-    if(j<6)b(x,y,R*1.94,.15,saw?iron:wood,a,.22,-6.8)
-   }
-  });
-  disk(x,y,.44,ink,-6.4);disk(x,y,.22,gold,-6.27);
-  if(saw)b(2.75,2.27,7,.58,oak,0,.75,-5.7);
-  if(kind==='water'){
-   b(-5,1.94,1.48,6.72,blue);
-   for(let j=0;j<5;j++)b(-5.47+j*.23,2.1+.5*sin(j),.12,4.27-.43*j,ice,0,.16,-7.35)
-  }
-  break
- }
- case 'fir':case 'logs':case 'nest':{
-  for(const x of [-6,-3,2,5,8]){
-   const y=4.6+2*cos(x+seed);post(x,y,.42,wood);
-   for(let i=0;i<3;i++)for(const s of sides)b(x+s*(.47-.098*i),y-2+i*.95,2.3-.37*i,.72,i%2?leaf:glass,s*-.86,1.4,-8)
-  }
-  if(kind==='nest'){
-   post(0,4.7,.68,wood);for(let i=-3;i<=3;i++)b(i*.3,4.72+.06*i*i,1.66,.32,oak,.23*i);
-   fly(0,6.63)
-  }else if(kind==='logs'){
-   for(let i=0;i<4;i++)for(let j=0;j<=3-i;j++)disk((j+i*.5)*1.11-2.1,.51+i*1.02,.56,j%2?sand:oak,-6.9,1.75);
-   pivot(5,0,t=>.64+.49*sin(t*1.47),()=>{b(5,3,.51,6,oak,0,.46,-5.35);b(5,5.43,2,.45,leaf,.42,.58,-5.36)})
-  }else fly(-1,5.3,.7);
-  break
- }
- case 'tower':case 'gate':case 'beacon':case 'light':{
-  const sea=kind==='light'||kind==='beacon';
-  if(sea)for(let i=0;i<6;i++)b(0,i*1.19-.97,3.17-.22*i,1.23,i%2?red:white,0,2);
-  else truss(0,5.4,2.02,wood);
-  b(0,5.39,4.31,.28,ink,0,3.36);
-  b(0,6.18,3.12,1.41,glass,0,2.6);
-  for(let i=-2;i<=2;i++)b(.58*i,6.26,.46,.82,sea?gold:sky,0,.17,-6.65);
-  b(0,7.04,3.95,.32,red,0,3);
-  sway(1.08,0,3,()=>b(0,6.25,.76,.9,lit,0,.13,-6.45));
-  if(kind==='gate'){
-   post(4,2,.31,ink);
-   pivot(4,2,t=>.7+.65*sin(t*2),()=>{for(let i=0;i<8;i++)b(4+i*.65,2,.66,.22,i%2?red:white)})
-  }else flag(0,9.06,red);
-  break
- }
- case 'heli':{
-  const flight=t=>[4.35*sin(t*.94),.52*sin(t*2.5),-.084*cos(t*.94),0,5.46];
-  moving(flight,()=>{
-   b(0,5.46,3.56,1.69,red,0,1.44);b(1.56,5.58,1.11,1.45,glass,-.49,1.34);
-   b(.83,5.84,.93,.79,sky,0,.12,-7.2);cross(-.59,5.51,white,-7.17);
-   b(-3.01,5.81,3.82,.44,red,-.16);b(-4.84,6.37,.53,1.7,white,.41);
-   b(-.17,6.55,.26,1.08,ink);b(-.17,7.07,8.67,.11,ink);
-   b(.12,3.98,3.9,.14,ink);for(const s of sides)r(s*.89,4.86,s*1.13,4,.14,ink);
-   r(1.97,3.98,2.3,4.27,.12,ink);b(1.68,4.98,.48,.17,lit,-.42)
-  });
-  moving(t=>{
-   const [dx,dy,a]=flight(t);
-   return [dx-4.8*(cos(a)-1)-.81*sin(a),dy-4.8*sin(a)+.81*(cos(a)-1),t*13,-4.8,6.27]
-  },()=>{
-   b(-4.8,6.27,1.58,.16,ink,0,.15,-7.32);b(-4.8,6.27,1.58,.16,ink,PI/2,.15,-7.32)
-  });
-  truss(-6,2.8);b(-6,2.9,5,.27,iron,0,4);b(-6,3.13,4,.15,white);
-  break
- }
- case 'plane':case 'glider':case 'kite':case 'balloon':case 'eagle':{
-  if(kind==='balloon'){
-   sway(2,.84,1,()=>{
-    for(let j=-3;j<=3;j++)b(j*.83,6.3,.9,5.66-j*j*.37,j%2?paint:white,0,4.62-.32*j*j);
-    for(const s of sides){r(s*2.08,4.9,s*.66,3.06,.56,paint);r(s*.66,3.1,s*.48,1.76,.08,ink)}
-    b(0,1.67,1.43,.93,oak);b(0,2.74,.23,.61,fire)
-   });
-  }else if(kind==='kite'){
-   post(-5,1.82,.1,wood);
-   pivot(-5,1.82,t=>.086*sin(t*2),()=>{
-    r(-5,1.82,1,5.2,.047,ink);b(1.54,5.64,2.47,2.46,paint,.78,.13);
-    b(1.54,5.64,.16,3.45,white);b(1.54,5.64,3.44,.15,white);
-    for(let j=0;j<6;j++)b(1.56+.65*j,3.86+.36*sin(j*1.6),.58,.34,j%2?gold:red,.48*cos(j*1.6))
-   });fly(5,6,.56)
-  }else if(kind==='eagle'){
-   fly(0,5.11,1.32);fly(-4.31,6.7,.61);fly(4.41,4.64,.54);
-   rock(-7,3.34,3.87,stone,sand)
-  }else{
-   moving(t=>[5*sin(t*.88),.86*sin(1.85*t),.15*cos(1.85*t),0,5],()=>{
-    if(kind==='plane'){
-     b(0,5,6.1,1.06,white);b(-2.98,5.83,1.16,2.12,red,.39);b(.71,5.7,2.07,.74,glass);
-     b(0,4.93,6.2,.21,red,0,1.1);b(-.58,4.84,2.83,.26,tin,.38,6,-8);
-     b(3.21,5,.14,3.3,ink);b(3.3,5,.51,.51,gold,.78)
-    }else{
-     for(const s of sides){b(s*1.96,5.47,4.3,.58,s>0?red:gold,-.24*s,3);r(s*2.8,5.4,0,3.48,.063,ink)}
-     b(-.24,3.43,1.91,.37,ink,.12);b(.75,3.71,.46,.49,white,.23)
-    }
-   });fly(-4,3.2,.47)
-  }
-  break
- }
- case 'bridge':case 'broken':case 'lift':case 'aqueduct':case 'arch':case 'tunnel':{
-  if(kind==='lift'||kind==='broken'){
-   cable(7.1);
-   for(const s of sides){
-    const bad=kind==='broken'&&s===1;
-    if(bad)r(-5,6.66,2,3,.13,ink,-6.9);
-    moving(t=>{const u=(bad?0:6*s*sin(.67*t+seed));return [u,u*.09,(bad?-.52:0)+.09*sin(t*3),bad?2:0,bad?3:7.1]},()=>{
-     const x=bad?2:0,y=bad?3:7.1,q=-8+1.1*s;
-     b(x,y-.85,.11,1.7,ink,0,.11,q);
-     b(x,y-2.1,2.49,1.8,s===1?red:gold,0,1.53,q);
-     for(let j=-1;j<=1;j++)b(x+j*.76,y-1.92,.64,.8,glass,0,1.59,q)
-    })
-   }
-  }else if(kind==='bridge'){
-   deck(2.51,wood);
-   for(const s of sides){
-    post(7*s,7,.39,ink);
-    for(let i=0;i<7;i++){
-     const y=j=>3+.08*j*j;r(i*s,y(i),(i+1)*s,y(i+1),.13,ink);r(i*s,2.5,i*s,y(i),.066,iron)
-    }
-   }
-   flag(7,8.56,paint)
-  }else{
-   const aqua=kind==='aqueduct',tunnel=kind==='tunnel';
-   for(const X of aqua?[-7,0,7]:[0]){
-    for(const s of sides)post(X+3.28*s,2.5,.96,stone);
-    for(let i=0;i<11;i++){
-     const a=(i+.5)*PI/11;b(X+3.28*cos(a),2.5+3.28*sin(a),.94,1.14,i%2?stone:sand,a+PI/2,2)
-    }
-   }
-   if(aqua){b(0,6.42,22,.6,stone);b(0,6.86,22,.32,sky);drops(-10,6.65)}
-   else if(tunnel){
-    rock(0,6.8,13,stone,tin,-11);
-    disk(0,2.24,3.36,dark,-9.25);b(0,.53,6.66,4,dark,0,.22,-9.25);
-    sway(1,.18,2,()=>{for(const s of sides)b(s*.86,1.7,.47,.28,lit)})
-   }else fly(1,6.58,.71)
-  }
-  break
- }
- case 'falls':case 'flood':case 'dam':case 'crevasse':case 'ice':case 'cliff':case 'slide':case 'spire':case 'summit':case 'dune':{
-  const cold=['crevasse','ice','slide','summit'].includes(kind)||kind==='spire'&&[22,26,39].includes(level);
-  const dry=kind==='dune'||level===24;
-  for(let i=-3;i<=3;i++){
-   const h=4.21+2.3*sin(i*1.52+seed)+(kind==='slide'?-i*.86:0);
-   rock(i*2.8,h,2.84,cold?i%2?ice:blue:dry?oak:stone,cold?snow:dry?gold:sand,-11);
-   if(cold||kind==='spire')b(i*2.8,h,1.64,2.85,cold?ice:sand,.46,1.34,-10)
-  }
-  if(['falls','dam','flood'].includes(kind)){
-   if(kind==='dam')b(0,1.5,19,8.7,iron);
-   for(const s of sides){
-    b(s*1.22,1.3,2.53,9,blue,0,.65,-7.5);
-    b(s*1.71,1.3,.76,8.92,sky);
-    drops(1.26*s,5.5,snow,-6.9);
-    b(s*1.39,5.78,3,.44,ice,0,.91,-7.49)
-   }
-   b(0,.12,17,1.48,glass,0,1.28,-6);
-   for(let i=-5;i<=5;i++)b(i*1.52,.86,.98,.14,ice,0,.15,-5.24)
-  }else if(kind==='slide'||kind==='crevasse'){
-   for(let j=0;j<4;j++)moving(t=>{
-    const u=(t*.49+j/4)%1;return [u*13,-6.8*u,5*u,-6,6]
-   },()=>{disk(-6,6,.81,j%2?tin:snow);b(-7,6.25,.48,.45,ice,.5)})
-  }else if(kind==='summit'){
-   const h=4.21+2.3*sin(seed);
-   b(0,h+1.31,.14,3.09,ink);flag(0,h+2.87,red);fly(-4,6,.76)
-  }else fly(0,6.18,dry?.74:1);
-  break
- }
- case 'shaft':case 'ore':case 'crane':case 'cargo':case 'dock':case 'slab':case 'belt':case 'cart':case 'drill':{
-  const cargo=kind==='cargo'||kind==='dock',c=cargo?red:gold;
-  if(['shaft','crane','cargo','dock','slab'].includes(kind)){
-   truss(-3,6.36,1.56,c);b(-1,6.56,13,.53,c);
-   b(-5.86,5.82,2.42,1.25,iron);b(-2.93,5.89,2.22,1.36,c);
-   b(-2.64,5.94,1.31,.78,glass,0,.13,-7.43);
-   for(const x of [-7,5])r(-3,8.65,x,6.76,.096,ink);
-   r(-3,6.7,-3,8.65,.25,c);
-   if(cargo)for(let i=0;i<3;i++)b(-6+i*2,1+i%2,3.5,1.72,[red,blue,leaf][i],0,2,-10);
-   sway(2.51,0,1.18,()=>{
-    b(2,6.51,1.26,.83,ink);r(2,6.36,2,4,.085,ink);
-    for(const s of sides)r(2,4,2+1.66*s,3,.08,ink);
-    b(2,2.28,4.21,1.58,cargo?blue:kind==='slab'?stone:rust);
-    for(let i=-4;i<=4;i++)b(2+i*.44,2.28,.13,1.39,cargo?sky:kind==='slab'?tin:oak,0,.12,-7.43)
-   })
-  }else if(kind==='drill'){
-   deck();b(-3,2.21,5.88,1.71,gold);b(-3,3.61,2.7,1.6,glass);
-   r(-1,2.21,3,6,.61,iron);
-   sway(0,.53,9,()=>{
-    b(3,3.89,1.09,4.2,gold);b(3,1.61,.42,1.31,ink);
-    for(let i=0;i<6;i++)b(3,2.17+.52*i,1.16,.22,iron,-.27,1.08)
-   })
-  }else{
-   const slope=kind==='cart'?0:.23;
-   for(let i=-3;i<=3;i++){post(i*3,2.31+i*3*slope,.29,iron);disk(i*3,2.31+i*3*slope,.39,ink)}
-   b(0,2.44,20,.36,iron,Math.atan(slope));
-   moving(t=>{const u=6.6*sin(t*1.04);return [u,u*slope,Math.atan(slope),0,2.74]},()=>{
-    b(0,3.71,4,1.46,rust);b(0,4.42,4.52,.23,gold);
-    for(let i=-2;i<=2;i++)b(.72*i,4.61+.1*cos(i),.88,.83,kind==='ore'?gold:stone,.63*i);
-    wheels(0,3.02,1.48)
-   })
-  }
-  break
- }
- case 'mast':case 'relay':case 'dish':case 'radar':case 'solar':case 'disc':case 'mirror':case 'power':{
-  const radio=kind==='dish'||kind==='radar',sun=['solar','disc','mirror'].includes(kind);
-  if(sun||radio){
-   truss(0,4.5);
-   if(kind==='disc'){disk(-5,6.1,2.5,fire,-12);disk(-5,6.1,2.14,lit,-11.7)}
-   pivot(0,4.63,t=>.65*sin(t*1.38),()=>{
-    if(radio){
-     for(let i=-4;i<=4;i++)b(i*.79,4.62+.11*i*i,.96,.41,i%2?white:tin,.261*i);
-     for(const s of sides)r(s*2.72,5.74,0,7.76,.09,ink);
-     b(0,7.74,.43,.64,red)
-    }else{
-     b(0,4.64,7.4,3.59,tin);
-     for(let j=-2;j<=2;j++)for(let i=-1;i<=1;i++)b(j*1.45,4.64+i*1.14,1.32,1.03,i===j?sky:blue,0,.12,-7.43)
-    }
-   })
-  }else{
-   truss(0,8.34,2.04,iron);
-   for(let j=0;j<3;j++){
-    const y=7.81-j*1.61,w=2.3+.57*j;b(0,y,2*w,.26,kind==='power'?ink:red);
-    for(const s of sides){
-     b(s*w,y-.32,.28,.76,sky);
-     r(s*w,y-.71,s*13,y-2.71,.065,ink)
-    }
-   }
-   if(kind==='power')sway(6,0,2.5,()=>{for(let i=0;i<3;i++)b(0,6.24-i*1.6,.76,.14,lit)});
-   else flag(0,10.32,paint)
-  }
-  break
- }
- case 'wind':case 'rotor':case 'gust':{
-  for(const x of [-5,3]){
-   const h=x===3?6.38:5.4;
-   post(x,h,.42,white);disk(x,h,.49,ink,-7.18);
-   pivot(x,h,t=>(x===3?1.63:1.14)*t+seed,()=>{
-    for(let i=0;i<3;i++){
-     const a=i*PI*2/3;
-     b(x+1.71*cos(a),h+1.71*sin(a),3.36,.31,white,a,.41,-7.56);
-     b(x+3.39*cos(a),h+3.39*sin(a),.71,.21,red,a,.41,-7.56)
-    }
-   })
-  }
-  if(kind==='gust')sway(6,.46,2,()=>{for(let j=0;j<6;j++)b(3*sin(j*2),1+j*.81,3,.073,snow,.12,.08,-6)});
-  break
- }
- case 'van':case 'car':case 'traffic':case 'train':case 'express':case 'sled':{
-  deck(1.14,kind==='sled'?ice:iron);
-  const rail=kind==='train'||kind==='express';
-  if(rail){for(const s of sides)post(s*9,6.23,.2,ink);b(0,6.23,22,.085,ink)}
-  const dir=kind==='express'?1:-1;
-  moving(t=>[dir*6.3*sin(.88*t+seed),0,0],()=>{
-   if(rail){
-    b(0,3.23,12,2.69,kind==='express'?white:blue);
-    b(0,2.51,12.16,.46,red,0,1.12);
-    for(let j=-5;j<=5;j++)b(j,3.61,.75,1.04,j%3?glass:lit,0,1.1);
-    for(const s of sides){
-     b(s*5.47,1.66,1.21,.57,ink);r(0,6.21,s*1.54,4.56,.13,iron)
-    }
-    b(dir*6,3.04,1.22,2,glass,dir*-.49)
-   }else if(kind==='sled'){
-    b(0,1.64,5,.41,ink);b(.31,2.21,4,.96,red);b(1.7,2.92,.38,1.12,glass,.41);b(2.76,1.56,1.42,.15,iron,.17)
-   }else for(const x of kind==='traffic'?[-3,3]:[0]){
-    b(x,2.38,4.66,1.14,x<0?red:paint);b(x+.2,3.17,2.61,1.19,glass);
-    b(x-2.2,2.46,.33,.28,lit,0,1.17);
-    if(kind==='van')b(x+1,3.16,2.83,2.08,white,0,1.17);
-    wheels(x,1.88,1.48)
-   }
-  });
-  break
- }
- case 'ship':case 'buoy':case 'sail':case 'boat':case 'nets':{
-  b(0,-1.29,21,4.17,blue,0,3,-9);
-  for(let j=-7;j<=7;j++)b(j*1.4,.81+.11*sin(j*1.7),1,.15,ice,.08,.2,-6);
-  if(kind==='nets'){
-   for(const s of sides)post(s*5,5,.3,wood);
-   for(let i=-4;i<=4;i++){r(i,4.5,-i,.81,.066,tin);r(i,4.5,i*.73,1,.057,tin)}
-   r(-5,4.5,5,4.5,.17,wood);fly(0,5.8,.61)
-  }else moving(t=>[.86*sin(t),.2*sin(t*2),.055*cos(t*2),0,1],()=>{
-   if(kind==='buoy'){
-    b(0,1.25,3,1.11,red);for(const s of sides)r(s,1.5,0,5.1,.15,white);b(0,5,.46,.56,gold)
-   }else{
-    b(0,1.44,9,1.62,ink);b(0,1.07,9.22,.42,red,0,1.15);
-    b(4.47,1.64,1.24,1.58,ink,-.54);
-    if(kind==='sail'){
-     b(0,4.96,.15,6.6,wood);for(let i=0;i<8;i++)b(.24*(8-i),2.59+i*.7,.47*(8-i),.76,i%3?white:paint)
-    }else{
-     b(-1.44,3.19,4.63,2.02,white);
-     for(let i=-3;i<=3;i++)b(-1.44+i*.59,3.55,.43,.64,glass,0,1.12);
-     b(-2.21,4.84,1.01,1.35,red);b(.26,4.89,.15,2.26,iron)
-    }
-   }
-  });
-  break
- }
- case 'fire':case 'tank':case 'pump':case 'well':case 'forge':case 'flare':case 'torch':case 'lamps':{
-  const furnace=kind==='forge',pump=kind==='pump',tank=kind==='tank';
-  if(kind==='well'){
-   b(0,-.37,4.12,4.16,stone);b(0,1.73,4.41,.32,sand);
-   for(const s of sides){
-    post(1.57*s,5,.23,wood);b(s,5.38,2.36,.39,rust,-s*.41,2.26)
-   }
-   b(0,4.37,3.39,.23,oak);
-   rim(2.32,4.36,.76,wood);
-   pivot(2.32,4.36,t=>3*sin(t*2),()=>{
-    for(let j=0;j<4;j++)b(2.32,4.36,1.56,.11,oak,j*PI/4)
-   });
-   sway(0,1.02,2,()=>{
-    b(0,4.31,.08,3.24,ink,0,.08,-8.4);b(0,2.76,1.16,.94,iron)
-   });
-   break
-  }
-  if(pump||tank||furnace){
-   for(const x of [-6,-3]){
-    const h=x===-6?6.27:4.71;
-    b(x,h-4.5,2.69,9,iron);b(x,h-.12,2.95,.36,tin);
-    b(x,h-2.16,2.74,.73,furnace?fire:red,0,1.13);
-    for(let j=0;j<8;j++)b(x-.92,h-j*.64,.51,.12,tin,0,.12,-7.4)
-   }
-   if(pump){
-    truss(2,4.24,1.41,oak);
-    pivot(2,4.24,t=>.39*sin(t*2.68),()=>{
-     b(2,4.24,7.74,.46,gold);b(5.74,4.22,.93,2.41,rust);b(-1.63,4.21,1.41,1.3,iron)
-    });
-    sway(0,1.39,2.68,()=>b(5.54,1.47,.22,6.12,iron),-PI/2);
-    break
-   }
-   if(tank){
-    b(2.14,1.73,7.42,3.41,white);b(2.14,1.64,7.71,.54,red,0,1.14);
-    for(const x of [-.43,4.63])post(x,1.22,.28,ink,-8.7);
-    r(-3,4.91,2.14,4.91,.42,ink);r(2.14,4.91,2.14,3.21,.42,ink);
-    puffs(-6,6.66,tin);break
-   }
-   b(1.87,2.42,6.42,7.91,rust);
-   b(1.87,2.14,4.31,4.12,dark,0,.28,-7.36);
-   for(let j=0;j<6;j++)b(1.87,6.29-j*.31,6.63,.14,iron,0,1.17);
-   b(3.87,7.16,1.22,2.12,iron);puffs(3.87,8.31,tin)
-  }
-  if(kind==='lamps'){
-   for(const s of sides)post(s*7,6.61,.24,wood);
-   const dy=x=>3.84+.05*x*x;
-   for(let i=-7;i<7;i++)r(i,dy(i),i+1,dy(i+1),.08,ink);
-   for(let x=-6;x<=6;x+=2){
-    pivot(x,dy(x),t=>.23*sin(t*2.86+.45*x),()=>{
-     b(x,dy(x)-.37,.067,.75,ink);
-     b(x,dy(x)-1.07,.72,.96,x%4?fire:gold);
-     if(x%4)b(x,dy(x)-1.04,.82,.11,red,0,1.09)
-    })
-   }
-   break
-  }
-  const torch=kind==='torch',flare=kind==='flare';
-  for(const x of torch?[-5,0,5]:[furnace?1.84:0]){
-   const y=torch?3.21:flare?4.92:.97;
-   if(!furnace){
-    post(x,y,.38,wood);
-    for(const s of sides)b(x+.46*s,y,1.54,.41,iron,s*.42)
-   }
-   for(let j=-1;j<=1;j++)pivot(x,y,t=>.19*sin(7*t+j*1.9),()=>{
-    b(x+j*.32,y+(j===0?1.27:.88),torch?.43:.87,j===0?2.27:1.57,flare?red:fire,-.25*j,.21,-6.86);
-    b(x+j*.24,y+.62,.41,1.25,lit,-.31*j,.23,-6.61)
-   });
-   if(!torch&&!furnace)puffs(x,y+2.55,flare?red:iron)
-  }
-  break
- }
- case 'camp':case 'tents':case 'rugs':case 'camel':case 'ruins':case 'shrine':case 'bell':{
-  if(kind==='camel'){
-   for(const x of [-5,0,5])sway(.27,.14,3,()=>{
-    b(x,2.11,3.12,1.13,oak);
-    for(const s of sides){
-     b(x+s,1.01,.28,2.14,oak,.14*s);
-     if(x!==0||s===1)b(x+(x===0?0:s*.61),2.84,x===0?1.16:.92,.86,sand,.72)
-    }
-    b(x+1.71,3.12,.58,2.48,oak,-.38);b(x+2.49,4.21,1.21,.54,oak,-.21)
-   },x*.5);
-   rock(-9,2,3,oak,sand);
-   break
-  }
-  if(kind==='ruins'||kind==='shrine'||kind==='bell'){
-   const ruins=kind==='ruins',bell=kind==='bell';
-   for(const x of [-6,-3,3,6]){
-    const y=ruins?3.9+1.64*sin(x):bell?5.52:4.76;
-    post(x,y,.81,ruins?sand:stone);b(x,y,1.23,.59,white);b(x,.46,1.29,1.14,stone)
-   }
-   if(ruins){
-    b(-4.5,4.1,4.81,.81,stone,-.35);
-    for(let i=-3;i<=3;i++)b(i*1.87,.38,1.81,1.64,i%2?sand:stone,.57*i);
-    fly(3,6,.69)
-   }else{
-    b(0,bell?5.77:5.06,13.5,.49,oak);
-    for(const s of sides){
-     b(s*3.41,bell?6.91:6.12,7.46,.53,rust,-s*.29,2.6);
-     b(s*6.78,bell?6.15:5.43,1.62,.49,gold,s*.41)
-    }
-    if(bell){
-     pivot(0,5.58,t=>.66*sin(t*3),()=>{
-      for(let j=0;j<6;j++)b(0,5.32-j*.42,1.44+.076*j*j,.46,j===4?oak:gold,0,1.1+.068*j*j);
-      b(0,2.84,3.97,.41,oak);disk(0,2.53,.39,ink)
-     })
-    }else{
-     for(let i=-3;i<=3;i++)b(0,.37*i-.44,6.2-.58*i,.4,stone);
-     flag(0,9.1,red)
-    }
-   }
-  }else{
-   const medical=kind==='camp';
-   for(const x of [-5,3]){
-    for(const s of sides)b(x+s*1.35,1.76,5.42,.35,medical?white:s>0?rust:gold,-s*.972,3.17);
-    for(let i=0;i<6;i++)b(x,.47+i*.58,5.24-i*.79,.62,i%2?oak:sand,0,2.9,-8.15);
-    b(x,1,1.47,2.31,ink);if(medical){b(x,2.89,1.46,1.36,white);cross(x,2.89,red)}
-   }
-   if(kind==='rugs'){
-    for(const s of sides)post(s*5,4.97,.19,wood);
-    b(0,4.94,10,.16,wood);
-    for(let j=-2;j<=2;j++){
-     b(j*1.83,3.53,1.6,2.77,j%2?red:blue,0,.25,-6);
-     b(j*1.83,3.53,.91,.91,gold,.79,.15,-5.8)
-    }
-   }
-   flag(3,5.76,red)
-  }
-  break
- }
- case 'mud':case 'reeds':case 'frogs':{
-  const mud=kind==='mud';
-  b(0,-.61,18,2.19,mud?wood:leaf,0,3,-10);
-  for(let i=-9;i<=9;i++){
-   const x=i*.98,y=2.6+1.7*sin(seed+2*i);
-   r(x,-.3,x+.39,y,.134,leaf);b(x+.37,y,.24,.86,wood,-.14);
-   b(x,.52+.19*sin(i),.73,.076,mud?oak:sky,0,.37,-7)
-  }
-  if(kind==='frogs'){
-   for(let j=-1;j<=1;j++)moving(t=>{
-    const a=sin(t*2.6+j);return [1.44*cos(t*2.6+j),2.26*a*a,0]
-   },()=>{
-    b(4.12*j,.83,1.38,.69,leaf,0,1,-6);
-    for(const s of sides){
-     b(4.12*j+.42*s,1.22,.29,.29,lit,0,.23,-5.49);
-     b(4.12*j+.68*s,.67,.51,.27,leaf,-.51*s,.34,-6)
-    }
-   })
-  }else if(mud)for(const x of [-4,1,4])puffs(x,.49,oak,.37,-6);
-  else fly(0,4.16,.87);
-  break
- }
- case 'scorpion':case 'tooth':{
-  rock(-1,1.12,9,stone,oak);
-  b(-1,2.14,5.37,1.61,rust);b(1.37,2.24,1.85,1.62,wood,.68);
-  b(1.92,2.62,.43,.26,lit,0,.15,-7.4);
-  for(let j=-3;j<=1;j++){
-   r(j,2.38,j-.62,1.71,.32,ink,-7.34);r(j-.62,1.71,j-.67,.63,.28,ink,-7.34)
-  }
-  for(const s of sides){
-   const x=2.93+s*.79;
-   r(1.72,2.11,x,3.27,.39,rust);
-   b(x,3.45,1.12,.57,wood,s*.42);
-   b(x+.72,3.69,.97,.32,rust,-s*.57)
-  }
-  pivot(-3,2.26,t=>.23*sin(2.49*t+seed),()=>{
-   for(let j=0;j<10;j++){
-    const a=-1.42-j*.46;
-    b(-3.56+2.4*cos(a),4.57+2.4*sin(a),1.15,.75-.022*j,j%2?wood:rust,a-PI/2)
-   }
-   b(-1.16,5.46,.64,1.22,ink,.51);b(-1.04,4.86,.29,.64,kind==='tooth'?0x94ed7a:gold,-.34)
-  });
-  break
- }
- case 'rocket':case 'orbit':{
-  if(kind==='rocket'){
-   truss(-3.76,7.25,1.13,iron);
-   for(let i=0;i<3;i++)b(-2.56,2.64+i*1.87,2.62,.28,rust);
-   sway(0,1.36,1.61,()=>{
-    b(0,5.21,2.41,5.22,white);
-    for(let j=0;j<4;j++)b(0,7.95+j*.4,2.27-.57*j,.42,red);
-    for(const s of sides)b(s*1.26,3.61,.82,2.93,red,s*.36);
-    disk(0,6.35,.59,blue);b(0,2.52,1.78,.41,iron);b(0,1.64,1.51,1.62,fire);
-    b(0,.71,.72,2.12,lit)
-   });
-   puffs(0,.54,tin)
-  }else{
-   disk(-4.24,4.42,3.57,blue,-12);
-   for(let j=0;j<6;j++)b(-4.24+1.36*cos(j*1.61),2.88+.71*j,2.47,.42,j%2?leaf:snow,.14,.2,-11.72);
-   moving(t=>[4.31*sin(t),1.16*cos(t),.41*sin(t),0,4.66],()=>{
-    b(0,4.66,2.11,2.23,white);b(0,4.66,8.26,.23,tin);
-    for(const s of sides){
-     b(s*2.91,4.66,3.38,1.77,glass);
-     for(let j=-1;j<=1;j++)b(s*2.91+j*1.05,4.66,.92,1.51,blue,0,.14,-7.41)
-    }
-    b(0,6.11,.17,1.56,tin);b(0,6.87,1.44,.23,red)
-   })
-  }
-  break
- }
- case 'aurora':case 'storm':case 'laser':case 'neon':case 'pulse':case 'lights':case 'sign':{
-  if(kind==='aurora'){
-   for(let j=0;j<4;j++){
-    sway(1.81,.7,1.04,()=>{
-     for(let i=0;i<5;i++){
-      const a=(i+j*5)*.52;b(i+j*5-9.51,5.31+sin(a),1.13,3+cos(a),[0x41d8aa,0x3fa5b9,0x776ed9,0x5ccac3][j],.31,.41,-12)
-     }
-    },j)
-   }
-   for(let i=-7;i<=7;i++)b(i*1.42,1.3,2.14,3.13,ink,.78)
-  }else if(kind==='storm'){
-   for(let i=-4;i<=4;i++)disk(1.8*i,6.74+.46*sin(i*1.52),1.52,i%2?iron:ink,-10);
-   for(const x of [-4,2]){
-    pivot(x,6.28,t=>.13*sin(8*t+x),()=>{
-     const c=x<0?lit:sky;
-     r(x,6.28,x-1.1,3.36,.32,c);r(x-1.1,3.36,x+.86,3.83,.29,c);r(x+.86,3.83,x-.47,.65,.19,c)
-    });
-    drops(x+2,5.61,ice)
-   }
-  }else if(kind==='laser'){
-   for(const s of sides){
-    post(s*4,1.67,.51,ink);disk(s*4,1.67,.82,iron);
-    pivot(s*4,1.67,t=>s*(.63+.48*sin(t*2)),()=>{
-     for(let i=-1;i<=1;i++)b(s*4+i*.24,5.69,.13,8.34,i?sky:lit,.063*i,.16,-7.25)
-    })
-   }
-  }else{
-   const race=kind==='sign'||kind==='lights';
-   for(const s of sides){
-    post(5.67*s,5.66,.31,iron);r(5.67*s,2.51,3*s,4.31,.19,iron)
-   }
-   b(0,5.12,12.61,2.74,ink);b(0,6.49,12.79,.14,race?gold:sky);
-   for(let j=-5;j<=5;j++){
-    if(kind==='lights')disk(j,5.21,.4,j<-1?red:j<2?gold:0x5aef98);
-    else if(kind==='pulse'){
-     const y=n=>5.21+[0,0,.18,-.16,.04,1,-.76,.25,0,0,0,0][n+5];
-     r(j-.5,y(j),j+.5,y(j+1),.17,sky,-7.33)
-    }
-    else for(const s of sides)b(j,5.19+s*.42,1.07,.24,race?gold:j%2?sky:0xef69ac,-s*.91,.19,-7.36)
-   }
-   sway(5.36,0,3.27,()=>b(0,4.04,1.68,.19,lit,0,.14,-7.32))
-  }
-  break
- }
- }
-}
-
-// Both cameras use one terrain profile, one set of survey markers and one race clock.
 function ridgeLandmarks(T,p,ground,helmet=false,sampleZ=null,from=-Infinity,to=Infinity){
- if(!p?.ridges)return null;
- const parts=[],moves=[],lights=[];
- const steel=0x1a242e,white=0xffefce;
- for(const [act,section] of p.ridges.entries())for(const z of section.zones){
-  const x=z.mark;if(z.stop<from-8||z.start>to+8)continue;
-  const y=ground(x),base=helmet?sampleZ(x):x;
-  const box=(u,h,w,H,d,c,rot=0,depth=-6)=>parts.push([u,h,w,H,d,c,rot,depth,base,y]);
-  const beam=(a,b,c,d,r,col,depth=-6)=>box((a+c)/2,(b+d)/2,Math.hypot(c-a,d-b),r,r,col,Math.atan2(d-b,c-a),depth);
-  function moving(fn,draw){
-    const start=parts.length;draw();if(parts.length>start)moves.push({x,start,end:parts.length,fn});
+ const gaps=p?.ridgeGaps124;
+ if(!gaps?.length)return null;
+ // Positions are in the extended course's metre grid. Only the visor folds out loop lengths.
+ const nearby=gaps.filter(g=>g.b+g.landing+2>=from&&g.a-g.run-11<=to);
+ if(!nearby.length)return null;
+ // Campaign definitions persist in SETS. Retain only the current track on long sessions.
+ if(ridgeLandmarks.route124!==gaps){ridgeLandmarks.route124=gaps;ridgeLandmarks.banks124=new WeakMap()}
+ const banks=ridgeLandmarks.banks124;
+ if(!banks.has(gaps))banks.set(gaps,[new Map(),new Map()]);
+ const cache=banks.get(gaps)[+helmet];
+ const paint=new T.Color(),palette=new Map();
+ const zinc=0x99a8ae,edge=0xc2cccb,black=0x171f27,web=0x35434d,flange=0x596973,
+       brass=0xe7ad55,ivory=0xe4dfc9,boost=0x46dfd2,orange=0xf3b450;
+
+ function build(g){
+  const {a,b,y,endY,run,landing}=g,style=g.style|0;
+  const stone=({snow:0x627281,desert:0x855b49,mud:0x534e49,night:0x3c485e})[p.theme]||0x565551;
+  const tint=[0x945a43,0x52737e,0x76867c,0x716172,0x86704e][style]||web;
+  const verts=[],colors=[],ids=[];
+  let seed=(a*197+style*271+581)|0;
+  function rand(){seed=Math.imul(1664525,seed)+1013904223|0;return (seed>>>0)/4294967296}
+  const za=helmet?sampleZ(a):0,zb=helmet?sampleZ(b):0;
+  function vertex(v,c,k){
+   const [raw,h,z]=v,x=g.span124||raw<=a||raw>=b?raw:raw<(a+b)*.5?a:b;
+   if(helmet&&!g.local124)verts.push(z,h,x<=a?za+(a-x):zb+(b-x));else verts.push(x,h,z);
+   let rgb=palette.get(c);
+   if(!rgb){rgb=paint.setHex(c).toArray();palette.set(c,rgb)}
+   k*=255;
+   colors.push(Math.min(255,rgb[0]*k+.5)|0,Math.min(255,rgb[1]*k+.5)|0,Math.min(255,rgb[2]*k+.5)|0)
   }
-  storyArt98(p,act,z,box,beam,moving,ground);
-  // Share the existing instanced draw call. Align the decks to the collision grid.
-  for(const r of z.rings){
-    const gold=0xffc436,accent=[0x29dfff,0xff5a28,0x77ffae,0xbc90ff][r.shape];
-    for(let j=0;j<r.run;j++){
-      const x0=r.lip-r.run+j,u=x0-x,h=ground(x0)-y,h1=ground(x0+1)-y;
-      beam(u,h+.035,u+1,h1+.035,.13,j%3===2?white:accent,-.39);
-      if(j%3===2)box(u,h+.21,.12,.44,.13,steel,0,-1.1)
+  function face(A,B,C,D,c,k=1,k2=k){
+   const n=verts.length/3;
+   vertex(A,c,k);vertex(B,c,k);vertex(C,c,k2);ids.push(n,n+1,n+2);
+   if(D){vertex(D,c,k2);ids.push(n,n+2,n+3)}
+  }
+  function plate(x,h,u,v,left,right,c,k=1){
+   face([x,h,left],[u,v,left],[u,v,right],[x,h,right],c,k,k*.85)
+  }
+  // Solid narrow members with a silver top plane and a shaded web.
+  function bar(x,h,u,v,z,r,w,c){
+   const l=Math.hypot(u-x,v-h)||1,dx=(h-v)*r*.5/l,dy=(u-x)*r*.5/l;
+   const A=[x+dx,h+dy,z+w],B=[u+dx,v+dy,z+w],C=[u-dx,v-dy,z+w],D=[x-dx,h-dy,z+w];
+   face(A,B,C,D,c,.91,.43);
+   if(!helmet)return;
+   const E=[A[0],A[1],z-w],F=[B[0],B[1],z-w],G=[C[0],C[1],z-w],H=[D[0],D[1],z-w];
+   face(E,F,G,H,c,.81,.43);face(A,B,F,E,c,1.29);
+   if(r>.04||w>.04){face(D,A,E,H,c,.6);face(B,C,G,F,c,.71)}
+  }
+  function bolt(x,h,z){
+   const r=.032;
+   face([x-r,h,z],[x-r*.54,h+r,z],[x+r*.54,h+r,z],[x+r,h,z],edge);
+   face([x-r,h,z],[x+r,h,z],[x+r*.54,h-r,z],[x-r*.54,h-r,z],zinc,.62)
+  }
+  // A broken rock face with alternating beds. Recess each lower ledge into solid ground.
+  function cliff(x,h,dir){
+   const bounds=helmet?[-27,-11,-5,-2.08,-1.48,-.65,.09,.94,1.67,2.08,5,11,27]:[-3.9,-1.3,.38,1.25,1.98];
+   let prior=null;
+   for(const depth of [0,.48,1.15,1.74,2.84,4.12,6.3,9.4,14,23,39]){
+    const row=bounds.map((z,i)=>{
+     const far=Math.abs(z),rise=(Math.sin(x*.091+1)*1.62+Math.cos(x*.24)*.6+1.55)*1.07;
+     const shoulder=!helmet||far<=2.08?0:z<0?-(far-2.08)*1.65:
+       rise*Math.min(1,(far-2.08)*.25)+(far>7?Math.sin(x*.15+far)*.78+far*.14:0)+Math.min(1,(far-2.08)*.32)*(.48*Math.sin(.56*x+far)+.29*Math.sin(x*.93));
+     const yy=h+shoulder-depth-(depth?rand()*.29:.019);
+     return [x+dir*(.012+(depth?Math.min(1.3,depth*.074)*(.2+rand()):0)),yy,z]
+    });
+    if(prior)for(let i=1;i<row.length;i++){
+      const f=Math.max(.17,1-depth*.069)*(.69+rand()*.43);
+      face(prior[i-1],prior[i],row[i],null,stone,f,f*.62);
+      face(prior[i-1],row[i],row[i-1],null,stone,f*.86,f*.51)
     }
-    const first=parts.length;
-    for(let n=0;n<12;n++){
-      const a=n*Math.PI/6,b=a+Math.PI/6,R=1.13;
-      const u=r.x-x,v=r.y-y;
-      if(!helmet)beam(u+R*Math.cos(a),v+R*Math.sin(a),u+R*Math.cos(b),v+R*Math.sin(b),.138,n%4===0?white:gold,-.62);
-      else {
-        const t=(a+b)/2;
-        box(u,v+R*Math.sin(t),.599,.133,.13,n%4===0?white:gold,t+Math.PI/2,R*Math.cos(t));
-        parts.at(-1)[10]=true
+    prior=row
+   }
+   if(!helmet){
+    let upper=null;
+    for(const depth of [0,.28,.69,1.13,1.35,2.04,3.31,4.08,5.94,8.72,13.51,23]){
+     const row=[];
+     for(let i=0;i<7;i++){
+      const d=i?i*.71+rand()*.22:Math.min(1,depth*.047)*rand();
+      row.push([x+dir*d,ground(x+dir*d)-depth-(depth?rand()*.16:.11),1.95-rand()*.32])
+     }
+     if(upper)for(let j=1;j<row.length;j++){
+      const k=(.85+rand()*.42)*Math.max(.23,1-depth*.084);
+      face(upper[j-1],upper[j],row[j],null,stone,k,k*.57);
+      face(upper[j-1],row[j],row[j-1],null,stone,k*.73,k*.48)
+     }
+     upper=row
+    }
+   }
+   // Reinforced cap and retaining ribs terminate flush with the lip.
+   for(const z of [-1.86,-.9,0,.9,1.86]){
+    bar(x+dir*.085,h-.13,x+dir*.085,h-1.42,z,.15,.067,flange);
+    if(helmet)for(const d of [.32,1.16])face([x,h-d-.044,z-.04],[x,h-d-.044,z+.04],[x,h-d+.044,z+.04],[x,h-d+.044,z-.04],zinc)
+   }
+   for(const d of [.08,.86,1.34]){
+    const X=x+dir*.002;
+    face([X,h-d,-2.08],[X,h-d,2.08],[X,h-d-.106,2.08],[X,h-d-.106,-2.08],flange,1.25,.56)
+   }
+  }
+  function deck(start,stop,landingSide){
+   const precise=landingSide&&g.precise,accent=precise?orange:g.boost&&!landingSide?boost:ivory;
+   const length=stop-start,levels=[];
+   for(let i=0;i<=length;i++)levels.push(i+start===a?y:i+start===b?endY:ground(i+start));
+   for(let i=0;i<length;i++){
+    const x=start+i,u=x+1,h=levels[i],v=levels[i+1],dy=v-h;
+    const band=precise&&i>0?orange:(i%4===0?brass:tint);
+    const top=h+.019,far=v+.019;
+    if(helmet){
+     plate(x,top,u,far,-2.13,2.13,i%3===0?0x44505a:0x485761);
+     // Corrugation, drainage slots, traction strips and a transverse expansion joint.
+     for(const s of [-1,1]){
+      
+      plate(x,top+.008,u,far+.008,s*1.69,s*1.94,band);
+      plate(x,top+.012,u,far+.012,s*2.05,s*2.12,zinc);
+      for(const t of [.08,.41,.74]){
+       const H=top+t*dy+.006;
+       plate(x+t,H,x+t+.17,H+.17*dy,s*1.47,s*1.60,black);
+       plate(x+t,H,x+t+.034,H+.034*dy,s*.08,s*1.34,flange,1.28)
+      }
+      if(i%3===1)plate(x+.17,top+.17*dy+.01,x+.73,top+.73*dy+.01,s*.026,s*.062,ivory)
+     }
+     plate(x,top+.007,x+.032,top+.032*dy+.007,-1.68,1.68,black)
+    }
+    const z=2.155;
+    if(!helmet){
+     face([x,h+.012,z],[u,v+.012,z],[u,v-.33,z],[x,h-.33,z],web,.91,.48);
+     bar(x,h-.014,u,v-.014,z,.055,.003,zinc);
+     bar(x,h-.104,u,v-.104,z,precise&&i>0?.113:.078,.006,band);
+     // Machined oblong openings in the web, darkened on the inner face.
+     for(const d of [.19,.49,.79]){
+       const q=x+d,r=h+d*dy-.238;
+       bar(q-.088,r-.088*dy,q+.088,r+.088*dy,z+.009,.084,.003,black)
+     }
+     bolt(x+.056,h+dy*.056-.23,z+.016)
+    }
+   }
+   // A Warren truss, gussets and anchor bolts. Only the far cable is above the rider in side view.
+   for(const s of helmet?[-1,1]:[1]){
+    const z=s*2.065;
+    for(let i=0;i<length;i+=2){
+     const j=Math.min(length,i+2),x=start+i,u=start+j,h=levels[i],v=levels[j],m=(x+u)*.5;
+     const low=(h+v)*.5-1.12;
+     bar(x,h-1.13,u,v-1.13,z,.113,.071,flange);
+     bar(x,h-.329,u,v-.329,z,.095,.078,zinc);
+     bar(x,h-.35,m,low,z,.101,.045,flange);
+     bar(m,low,u,v-.35,z,.101,.045,flange);
+     bar(x+.08,h-.34,x+.08,h-1.1,z,.099,.042,web);
+     bar(m-.157,low-.157*(v-h)/(u-x),m+.157,low+.157*(v-h)/(u-x),z+.09,.22,.018,tint);
+     if(!helmet){bolt(m-.071,low,z+.121);bolt(m+.071,low,z+.121)}
+    }
+   }
+   for(const s of helmet?[-1,1]:[-1]){
+    const z=s*1.97;
+    const posts=Math.ceil(length/3.7);
+    let lastX,lastY;
+    for(let j=0;j<=posts;j++){
+     const k=Math.round(length*j/posts);
+     const x=start+k+(j===0?.13:j===posts?-.13:0),h=ground(x);
+     bar(x,h-.17,x,h+.72,z,.082,.041,web);
+     bar(x,h+.45,x,h+.625,z,.092,.048,accent);
+     bar(x,h+.664,x,h+.741,z,.122,.06,edge);
+     if(j)for(const lift of [.32,.656]){
+      let px=lastX,py=lastY+lift;
+      for(let t=1;t<=4;t++){
+       const f=t*.25,nx=lastX+(x-lastX)*f,ny=lastY+(h-lastY)*f+lift-.37*f*(1-f);
+       bar(px,py,nx,ny,z,.025,.013,zinc);px=nx;py=ny
+      }
+     }
+     lastX=x;lastY=h
+    }
+   }
+   // Chamfered amber and charcoal warning teeth on the two lips.
+   const lip=landingSide?start:stop,dir=landingSide?1:-1,H=landingSide?endY:y;
+   const slope=(landingSide?levels[1]:levels[length-1])-H;
+   if(helmet){
+    plate(lip,H+.038,lip+dir*.64,H+.038+.64*slope,-2.09,2.09,black);
+    for(let i=-5;i<=5;i++){
+     const z=i*.355;
+     face([lip,H+.045,z-.13],[lip,H+.045,z+.041],[lip+dir*.64,H+.045+.64*slope,z+.192],[lip+dir*.64,H+.045+.64*slope,z+.021],brass)
+    }
+   }else for(let i=0;i<6;i++){
+    const d=.01+i*.29,x=lip+dir*d,h=H+d*slope;
+    face([x,h-.027,2.19],[x+dir*.142,h-.027+.142*slope,2.19],[x+dir*.238,h-.282+.238*slope,2.19],[x+dir*.096,h-.282+.096*slope,2.19],brass)
+   }
+  }
+  function cables124(){
+   const span=b-a,H=Math.min(9.6,6.9+span*.035),sag=H-1.94;
+   const n=2*Math.round(span/5.8),night=p.theme==='night';
+   const iron=0x253644,steel=0x607c8c,glint=0xc5d9da,red=0xb7442e;
+   const lamp=night?0xffecaf:0xffb347,base=0x827e76;
+   // Cross-bracing lies above the rider. Its web faces the approaching camera.
+   function cross(x,z,h,u,v,d,c){
+    const len=Math.hypot(u-z,v-h),dh=d*(u-z)/len*.5,dz=d*(h-v)/len*.5;
+    const A=[x,h+dh,z+dz],B=[x,v+dh,u+dz],C=[x,v-dh,u-dz],D=[x,h-dh,z-dz];
+    face(A,B,C,D,c,1.14,.49);
+    const E=[x+.16,A[1],A[2]],F=[x+.16,B[1],B[2]];
+    face(A,E,F,B,c,1.4);
+    face(D,C,[x+.16,C[1],C[2]],[x+.16,D[1],D[2]],c,.45)
+   }
+   for(const s of helmet?[-1,1]:[-1]){
+    const z=1.99*s;
+    for(const dir of [1,-1]){
+     const X=dir>0?a:b;
+     const x=X+dir*.36;
+     const post=(u,v,r,w,c,t=0)=>bar(x+t,y+u,x+t,y+v,z,r,w,c);
+     // Masonry courses taper into the abutment. Leave the centre of the chasm open.
+     for(let j=0;j<9;j++){
+      const depth=j*.56,wide=.96+(8-j)*.092;
+      const f=.34+.56*(1-j/9);
+      face([X,y-depth,z+.36],[X+dir*wide,y-depth,z+.36],
+           [X+dir*(wide-.06),y-depth-.54,z+.36],[X,y-depth-.54,z+.36],stone,f,f*.62);
+      if(helmet)bar(x,y-depth-.26,x+dir*(wide-.36),y-depth-.26,z,.51,.35,j%2?stone:base)
+     }
+     post(-.33,.37,.85,.37,iron);post(.26,.41,.91,.39,zinc);
+     post(.41,H+.36,.39,.18,steel);
+     for(const k of [-1,1])post(.38,H+.39,.076,.213,k===dir?glint:iron,.19*k);
+     for(let j=0;j<4;j++){
+      const q=.54+j*(H-.83)/4;
+      post(q,q+.18,.536,.24,iron);
+      post(q+.14,q+.19,.54,.244,brass);
+      if(!helmet)for(const k of [-1,1])bolt(x+k*.144,y+q+.072,z+.25)
+     }
+     post(H-.22,H+.26,.64,.27,red);
+     post(H+.22,H+.33,.72,.285,glint);
+     post(H+.33,H+.56,.22,.1,0xff6536);
+     post(H+.53,H+.6,.25,.12,ivory);
+     // Backstay, cable shoe and anchor block set back on solid rock.
+     const foot=X-dir*7,fy=ground(foot);
+     bar(x,y+H,foot,fy+.45,z,.126,.065,iron);
+     bar(x,y+H+.074,foot,fy+.52,z,.029,.024,glint);
+     bar(foot,fy-.35,foot,fy+.56,z,.8,.34,stone);
+     bar(foot,fy+.44,foot,fy+.59,z,.86,.36,zinc);
+     if(helmet&&s===1){
+      cross(x-.09,-2,y+H-.6,2,y+H-.6,.32,steel);
+      cross(x-.09,-2,y+H-1.88,2,y+H-1.88,.23,iron);
+      for(let j=0;j<4;j++)cross(x-.07,j-2,y+H-(j%2?.74:1.76),j-1,y+H-(j%2?1.76:.74),.114,zinc);
+      cross(x-.12,-.8,y+H-2.04,.8,y+H-2.04,.09,lamp)
+     }
+    }
+    const X=t=>a+.36+t*(span-.72),Y=t=>y+H-4*sag*t*(1-t);
+    for(let j=0;j<n*2;j++){
+     const t=j/(2*n),u=(j+1)/(2*n);
+     bar(X(t),Y(t),X(u),Y(u),z,.124,.066,iron);
+     bar(X(t),Y(t)+.058,X(u),Y(u)+.058,z,.033,.03,glint)
+    }
+    for(let i=1;i<n;i++){
+     const t=i/n,x=X(t),v=Y(t);
+     bar(x,y-.16,x,v,z,.055,.028,steel);
+     bar(x,v-.104,x,v+.107,z,.147,.084,brass);
+     bar(x,y-.18,x,y+.16,z,.155,.103,iron);
+     bar(x,y+.15,x,y+.22,z,.136,.084,i%3===0?lamp:glint);
+     if(!helmet)bolt(x,y-.033,z+.11);
+     if(i%3===0){
+      bar(x,y+.22,x,y+.73,z,.082,.047,steel);
+      bar(x,y+.68,x,y+.87,z,.154,.091,lamp);
+      bar(x,y+.87,x,y+.93,z,.197,.11,iron)
+     }
+    }
+   }
+  }
+
+  if(g.local124){
+    if(g.belt124){
+{
+ // Four metre endless belt module. Low cleats, recessed grooves and plated side links.
+ const slab=(x,u,h,v,z,w,c,k=1,l=k)=>face([x,h,z],[u,h,z],[u,v,w],[x,v,w],c,k,l);
+ const deck=(x,u,h,z,w,c,k,l)=>slab(x,u,h,h,z,w,c,k,l);
+ const wall=(x,u,h,v,z,c,k,l)=>slab(x,u,h,v,z,z,c,k,l);
+ const rubber=0x242b30,cut=0x13191f,steel=0x74818a,lip=0xbac1c1,ochre=0xe2a832;
+ deck(0,4,-.043,-1.846,1.846,cut);
+ deck(0,4,-.24,-1.844,1.844,rubber,.52,.33);
+ for(const s of [-1,1]){
+  const z=t=>s*t;
+  wall(0,4,-.041,-.24,z(1.846),rubber,1,.43);
+  wall(0,4,-.206,-.229,z(1.849),steel,.68,.35);
+  for(let i=0;i<8;i++){
+   const a=i*.5,x=a+.009,u=a+.491;
+   const tread=i%3===1?0x3b4248:0x383f44;
+   deck(x,u,-.017,0,z(1.524),tread,1.13,.79);
+   for(const [t,h] of [[.045,.102],[.199,.256],[.353,.410]]){
+    const A=a+t,B=a+h;
+    face([A,-.012,0],[B,-.012,0],[B+.06,-.012,z(1.44)],[A+.06,-.012,z(1.44)],cut,.88,.72);
+    face([B,-.007,0],[B+.014,-.007,0],[B+.074,-.007,z(1.44)],[B+.06,-.007,z(1.44)],0x56616a,.96,.62)
+   }
+   face([x,-.042,0],[x,-.017,0],[x,-.017,z(1.522)],[x,-.042,z(1.522)],rubber);
+   deck(x,x+.022,-.004,0,z(1.524),steel,.52,.31);
+   deck(x,u,-.016,z(1.52),z(1.84),steel,1.18,.67);
+   deck(x,u,-.007,z(1.535),z(1.762),cut);
+   face([a+.023,-.003,z(1.54)],[a+.26,-.003,z(1.54)],[a+.471,-.003,z(1.757)],[a+.236,-.003,z(1.757)],ochre,1.1,.84);
+   slab(x,u,-.016,-.05,z(1.84),z(1.865),lip,.92,.48);
+   wall(x,u,-.05,-.194,z(1.865),steel,1,.47);
+   wall(x,u,-.051,-.079,z(1.866),lip,.93,.58);
+   face([a+.167,-.081,z(1.869)],[a+.313,-.081,z(1.869)],[a+.383,-.184,z(1.869)],[a+.237,-.184,z(1.869)],ochre);
+   for(const d of [.074,.426]){
+    const X=a+d,Z=z(1.87);
+    face([X-.036,-.128,Z],[X-.019,-.097,Z],[X+.019,-.097,Z],[X+.036,-.128,Z],lip,1.23,.83);
+    face([X-.036,-.128,Z],[X+.036,-.128,Z],[X+.019,-.159,Z],[X-.019,-.159,Z],steel,.73,.43);
+    deck(X-.025,X+.025,0,z(1.78),z(1.827),lip)
+   }
+  }
+ }
+}
+
+    }else{
+   const ink=0x212b34;
+   for(let i=0;i<10;i++){
+     const x=-2+i*.4,c=[0x926347,0xbd8c5c,0xa57655,0x976d4c][i%4];
+     plate(x,0,x+.397,0,-1.95,1.95,c);
+     for(const z of [-1.94,1.94]){
+       bar(x,-.064,x+.394,-.064,z,.13,.02,c);
+       bar(x,-.21,x+.4,-.21,z,.18,.06,ink);
+       if(i%2===0)bolt(x+.18,-.2,z+.07)
+     }
+     for(const z of [-1.65,1.48])plate(x,.013,x+.38,.013,z,z+.17,i%4<2?brass:ivory)
+   }
+   for(const z of [-1.96,1.96]){
+     bar(-2,-.344,2,-.344,z,.086,.09,flange);
+     for(const x of [-1.65,1.65])bar(x,-.2,x,-.41,z,.16,.084,brass)
+   }
+
+    }
+    return {pos:new Float32Array(verts),rgb:new Uint8Array(colors),idx:new Uint16Array(ids)}
+  }
+  if(g.span124&&!g.belt124)cables124();
+  if(g.belt124){
+    for(const z of [-1.89,1.89]){
+      bar(a,endY-.61,b,endY-.61,z,.41,.08,web);
+      bar(a,endY-.84,b,endY-.84,z,.087,.12,brass);
+      for(let x=a+1;x<b;x+=2){
+        for(let j=0;j<12;j++){
+          const v=j*Math.PI/6,u=v+Math.PI/6;
+          face([x,endY-.46,z+.1],[x+.23*Math.sin(v),endY-.46+.23*Math.cos(v),z+.1],[x+.23*Math.sin(u),endY-.46+.23*Math.cos(u),z+.1],null,zinc,1,.43)
+        }
+        bolt(x,endY-.46,z+.12);
+        if((x-a)%8===1){
+          bar(x,endY-.9,x,endY-18,z,.32,.13,web);
+          bar(x,endY-1,x+7,endY-8,z,.16,.08,flange)
+        }
       }
     }
-    lights.push({z:r,first,end:parts.length,hue:gold,state:0})
   }
-  const hue=[0xff781d,0x02cdff,0xffc838,0x65e6a7,0xed556f,0x52c1fc,0xf561b1,0x7fe9ac][z.goal];
-  const first=parts.length;
-  const H=[2.42,3.1,3.75,2.1,3.17,3.6,4.03,2.37][z.goal];
-  for(const s of helmet?[-1,1]:[-1]){
-   const r=s*2.66;
-   box(0,H*.5,.16,H+.15,.16,steel,0,r);
-   box(0,.26,.34,.65,.34,steel,0,r);
-   for(let j=0;j<3;j++)box(.002,.57+j*.275,.19,.13,.19,j%2?white:hue,0,r);
-   box(0,H-.34,.213,.99,.206,hue,0,r);
-   box(0,H+.19,.25,.075,.25,white,0,r);
-   if(helmet){
-    box(0,H+.1,.23,.12,.86,hue,0,r-s*.3);
-    box(0,H-.02,.105,.095,.69,white,0,r-s*.26);
-   }else{
-    for(const o of [.19,.52])for(const dir of [-1,1])beam(o,H-.27+dir*.23,o+.22,H-.27,.084,hue,r);
+  cliff(a,y,-1);cliff(b,endY,1);
+  deck(a-run,a,false);deck(b,b+landing,true);
+  // Approach markers sit off the racing line. The plates face the incoming camera.
+  for(const side of helmet?[-1,1]:[-1]){
+   const z=side*1.96,x=a-3,h=ground(x);
+   bar(x,h+.2,x,h+1.55,z,.074,.034,web);
+   const plane=(u,v)=>helmet?[x-.061,h+v,z+u]:[x+u,h+v,z+.061];
+   for(const [r,col] of [[.414,black],[.365,brass],[.295,black]]){
+    
+    const pt=(u,v)=>{const P=plane(u,1.28+v);P[helmet?0:2]+=(helmet?-1:1)*(.42-r)*.07;return P};
+    face(pt(-r,-r*.61),pt(r,-r*.61),pt(0,r*1.1),null,col)
    }
-   for(let n=1;n<=3;n++){
-    const u=-n*2.6;
-    box(u,ground(x+u)-y+.09,.74,.082,.18,hue,0,s*1.72)
+   const ink=(u,v)=>{const P=plane(u,1.28+v);P[helmet?0:2]+=helmet?-.024:.024;return P};
+   for(const [t,e] of [[-.118,-.049],[-.004,.156]])face(ink(-.035,t),ink(.035,t),ink(.04,e),ink(-.04,e),ivory)
+  }
+  if(g.boost){
+   for(let n=0;n<5;n++){
+    const x=a-run-6+n*1.46,h=ground(x),m=x+.69,q=ground(m),u=x+1.01,v=ground(u);
+    if(helmet)for(const s of [-1,1]){
+     for(const [width,k,c] of [[1.53,.028,0x246766],[1.28,.044,boost],[.91,.052,0xa4fff0]]){
+      face([x,h+k,s*width],[x+.31,ground(x+.31)+k,s*width],[u,v+k,0],[m,q+k,0],c)
+     }
+    }else{
+     let z=2.21;
+     for(const [r,c] of [[.172,0x22545b],[.122,boost],[.055,0xa4fff0]]){
+      bar(x,h-.28,m,q-.51,z,r,.014,c);
+      bar(x,h-.74,m,q-.51,z,r,.014,c);z+=.005
+     }
+     bar(x,h-.029,u,v-.029,z,.081,.033,boost)
+    }
    }
   }
-  lights.push({z,first,end:parts.length,hue,state:0})
+  return {pos:new Float32Array(verts),rgb:new Uint8Array(colors),idx:new Uint16Array(ids)}
  }
- if(!parts.length)return null;
- const mesh=new T.InstancedMesh(new T.BoxGeometry(1,1,1),new T.MeshBasicMaterial({toneMapped:false}),parts.length);
- const tmp=new T.Object3D(),paint=new T.Color();
- mesh.name='Crest · Горные этапы';mesh.userData.own=true;mesh.frustumCulled=false;
- function matrix(i,du=0,dh=0,a=0,pu=0,ph=0){
-  const [u,h,w,H,d,c,rot,depth,base,y]=parts[i];
-  const cs=Math.cos(a),sn=Math.sin(a),dx=pu+du+(u-pu)*cs-(h-ph)*sn,dy=ph+dh+(u-pu)*sn+(h-ph)*cs;
-  tmp.position.set(helmet?depth:base+dx,y+dy,helmet?base-dx:depth);
-  tmp.rotation.set(0,helmet&&!parts[i][10]?Math.PI/2:0,rot+a,'YXZ');tmp.scale.set(w,H,d);
-  tmp.updateMatrix();mesh.setMatrixAt(i,tmp.matrix)
+ // Keep one draw call; only replace its buffers when a gap enters or leaves the window.
+ const mat=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,toneMapped:false});
+ const mesh=new T.Mesh(new T.BufferGeometry(),mat);
+ mesh.name='Crest · Pass structures';mesh.userData.own=true;mesh.frustumCulled=false;
+ let lo=-1,hi=-1;
+ // Instance each carriage or plank once. Only transforms change during the crossing.
+ const rigs=new Map(),matrix=new T.Matrix4(),anchor=new T.Matrix4(),tilt=new T.Matrix4();
+ function spanMotion(at,time){
+   let poses=null;
+   for(const g of nearby){
+     if(!g.span124)continue;
+     let rig=rigs.get(g);
+     if(at<g.a-(helmet?122:35)||at>g.b+26){if(rig)rig.visible=false;continue}
+     const belt=g.belt124,width=g.b-g.a,n=belt?Math.ceil(width/4)+1:width/4;
+     if(!rig){
+       const geo=new T.BufferGeometry(),data=build({...g,local124:true});
+       geo.setAttribute('position',new T.BufferAttribute(data.pos,3));geo.setAttribute('color',new T.BufferAttribute(data.rgb,3,true));geo.setIndex(new T.BufferAttribute(data.idx,1));
+       rig=new T.InstancedMesh(geo,mat,n);rig.frustumCulled=false;
+       rig.name=belt?'Crest · Quarry':'Crest · Falling span';
+       rig.userData.shared=false;rig.userData.own=false;mesh.add(rig);rigs.set(g,rig)
+     }
+     if(!belt)poses??=window.gdObjects?.list()||[];
+     const parts=belt?null:poses.find(o=>o.chain124&&Math.abs(o.parts[0].x/50-g.a-2)<.01)?.parts;
+     const origin=helmet?sampleZ(g.a):0;
+     rig.visible=true;
+     for(let i=0;i<n;i++){
+       const part=parts?.[i],x=g.a+(belt?4*i-(time*belt)%4:4*i+2);
+       const h=part?-part.y/50:g.endY;
+       if(helmet)anchor.makeRotationY(Math.PI/2).setPosition(0,h,origin-(x-g.a));
+       else anchor.makeTranslation(x,h,0);
+       if(part?.angle)anchor.multiply(tilt.makeRotationZ(-part.angle));
+       rig.setMatrixAt(i,anchor)
+     }
+     rig.instanceMatrix.needsUpdate=true
+   }
  }
- parts.forEach((row,i)=>{matrix(i);mesh.setColorAt(i,paint.setHex(row[5]))});
- mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
- mesh.userData.animate98=(at,t)=>{
-  let changed=false;
-  for(const m of moves){
-   if(Math.abs(m.x-at)>(helmet?113:67))continue;
-   const value=m.fn(t);
-   for(let i=m.start;i<m.end;i++)matrix(i,...value);
-   changed=true
+ mesh.dispose=()=>{for(const o of rigs.values()){o.dispose?.();o.geometry.dispose()}rigs.clear()};
+
+ mesh.userData.animate98=(at,time=0)=>{
+  spanMotion(at,time);
+  let i=0,j;
+  while(i<nearby.length&&nearby[i].b+nearby[i].landing<at-(helmet?8:27))i++;
+  j=i;
+  while(j<nearby.length&&nearby[j].a-nearby[j].run-11<at+(helmet?124:36))j++;
+  if(i===lo&&j===hi)return;
+  lo=i;hi=j;mesh.visible=j>i;
+  if(!mesh.visible)return;
+  let size=0,count=0;const list=[];
+  for(let k=i;k<j;k++){
+   const gap=nearby[k];
+   let data=cache.get(gap);
+   if(!data){
+    data=build(gap);
+    if(cache.size>=8)cache.delete(cache.keys().next().value);
+    cache.set(gap,data)
+   }
+   list.push(data);size+=data.pos.length;count+=data.idx.length
   }
-  if(changed)mesh.instanceMatrix.needsUpdate=true;
-  const run=beaconRun?.p===p?beaconRun:null;
-  for(const light of lights){
-    const state=run?.won.has(light.z)?1:run?.hit.has(light.z)?2:0;
-    if(state===light.state)continue;
-    light.state=state;
-    for(let i=light.first;i<light.end;i++)if(parts[i][5]===light.hue)mesh.setColorAt(i,paint.setHex(state===1?0x62ffac:state===2?0x82615a:light.hue));
-    mesh.instanceColor.needsUpdate=true
+  const pos=new Float32Array(size),rgb=new Uint8Array(size),idx=size>196605?new Uint32Array(count):new Uint16Array(count);
+  let offset=0,n=0;
+  for(const row of list){
+   pos.set(row.pos,offset);rgb.set(row.rgb,offset);
+   for(let k=0;k<row.idx.length;k++)idx[n++]=row.idx[k]+offset/3;
+   offset+=row.pos.length
   }
+  const geo=new T.BufferGeometry();
+  geo.setAttribute('position',new T.BufferAttribute(pos,3));
+  geo.setAttribute('color',new T.BufferAttribute(rgb,3,true));geo.setIndex(new T.BufferAttribute(idx,1));
+  mesh.geometry.dispose();mesh.geometry=geo
  };
  return mesh
 }
-let beaconRun=null;
-function ridgeTask98(b){
- const z=b.active,speed=z.target|| (b.p.season===4?14:8.25),duration=z.target||.58;
- const trick=z.goal===6&&typeof gdVeh!=='undefined'&&gdVeh;
- const goal=trick?7:z.goal;
- switch(goal){
- case 0:return ['Разгон '+Math.round(3.6*speed)+' км/ч',b.v>=speed,b.v/speed];
- case 1:return ['Прыжок',b.combo>0||b.arc>=3.5,b.combo||b.arc/3.5];
- case 2:return ['Пролети створ',!b.gr&&b.airtime>.045,Math.min(1,b.airtime/.12)];
- case 3:return ['По земле',b.gr&&b.v>3.5,b.gr?b.v/3.5:0];
- case 4:return ['Два прыжка',b.combo>=2,b.combo/2];
- case 5:return ['В воздухе '+duration.toFixed(1)+' с',b.hang>=duration,b.hang/duration];
- case 6:return ['Трюк до створа',b.fmx>0,b.fmx>0?1:0];
- default:return ['Приземлись',b.landed,b.landed?1:0]
- }
-}
-function runLeg(x,gr,dt){
- const p=active?.plan;
- if(!p?.ridges||currentPlan()!==p||window.tcReel?.shot)return;
- const run=gdFeatures?._internal?.F?.run;if(!run)return;
- if(beaconRun?.run!==run||beaconRun.p!==p||raceTime<beaconRun.t){
-    beaconRun={run,p,t:raceTime,hit:new Set(),won:new Set(),last:x,active:null,chain:0,respawns:run.respawns}
- }
- const b=beaconRun;b.t=raceTime;
- const section=p.ridges.find(r=>x>=r.a&&x<r.b);
- const zone=section?.zones.find(z=>x>=z.start&&x<z.stop)||null;
- if(b.respawns!==run.respawns||Math.abs(x-b.last)>12){
-   b.respawns=run.respawns;b.active=null;b.chain=0;b.streak=0
- }
- if(b.active!==zone){
-   if(b.section!==section)b.chain=0;
-   b.active=zone;b.air=b.arc=b.airtime=b.combo=b.hang=b.fmx=0;
-   b.landed=false;b.section=section;b.last=x;
- }
- const last=b.last;b.last=x;
- if(!zone||x<last-.04)return;
-  for(const r of zone.rings){
-    if(last>=r.x||x<r.x||b.hit.has(r))continue;
-    b.hit.add(r);
-    if(!gr&&Math.abs(-bike.y/PX_PER_M-r.y)<=1.13){
-      b.won.add(r);b.rings=(b.rings||0)+1;
-      b.streak=(b.streak||0)+1;
-      const bonus=15+5*Math.min(4,b.streak-1);
-      run.score=(run.score||0)+bonus;
-      gdFeatures.popup('Кольца '+b.rings+'/'+p.ringCount+(b.streak>1?'  Серия '+b.streak:'')+'  +'+bonus,'#ffcf50','ring121')
-    }else b.streak=0
-  }
-  if(b.hit.has(zone)||x>zone.mark+3)return;
- b.gr=gr;b.v=Math.max(0,bike.vx/PX_PER_M);
- if(!gr){
-   b.air+=Math.max(0,x-last);b.airtime+=dt;b.hang+=dt;b.arc=Math.max(b.arc,b.air)
+// Each signature section owns its objective. Crossing is always enough to continue the race.
+const goals124=[
+ [
+ ['Сдвинь бревно на 2 м',t=>t.log],
+ ['Выйди из чаши без газа на спуске',t=>t.roll>5],
+ ['Взлети с верхней ступени',t=>t.flight>3],
+ ['Наклони обе доски',t=>t.tipped.size===2],
+ ['Перелети разлом без тормоза',t=>!t.brake&&t.flight>=3],
+ ['Дважды оторвись на зубьях',t=>t.jumps>=2],
+ ['Коснись трёх карнизов',t=>t.pads===7],
+ ['Не стой на падающем мосту',t=>!t.stall],
+ ['Подними переднее колесо на подъёме',t=>t.wheel>1],
+ ['Сделай трюк с пружины',t=>t.fmx>0]
+ ],[
+ ['Пройди барханы без отрыва',t=>t.flight<1],
+ ['Раскачай дно русла',t=>t.tipped.size>0],
+ ['Коснись обоих ледяных уступов',t=>(t.pads&6)===6],
+ ['Проедь ленту без отката',t=>!t.back],
+ ['Вылети из каньона с трюком',t=>t.fmx&&t.flight>3],
+ ['Убереги все доски',t=>!t.broken],
+ ['Спуск накатом · 12 м',t=>t.roll>=12],
+ ['Задействуй три плота',t=>t.tipped.size===3],
+ ['Свяжи три прыжка',t=>t.jumps>=3],
+ ['Качели и прыжок подряд',t=>t.tipped.size&&t.flight>=3]
+ ],[
+ ['Сохрани ход в ночном провале',t=>!t.stall&&t.flight>3],
+ ['Проедь по обеим вершинам',t=>(t.pads&5)===5],
+ ['Пролети над льдом 7 м',t=>t.flight>=7],
+ ['Оторвись от падающих досок',t=>t.broken&&!t.stall],
+ ['На выходе встань на заднее',t=>t.outWheel>1],
+ ['Наклони три рычага',t=>t.tipped.size>=3],
+ ['Спустись по льду без прыжка',t=>t.flight<1.5],
+ ['Перевесь доску и возьми склон',t=>t.tipped.size&&!t.back],
+ ['Не сбрасывай газ на ленте',t=>!t.lift],
+ ['Два разрыва без тормоза',t=>!t.brake&&t.jumps>=2]
+ ],[
+ ['Трюк над эстакадой',t=>t.flight>=6&&t.fmx],
+ ['Наклони створку и уйди накатом',t=>t.tipped.size&&t.roll>5],
+ ['Удержи на ленте 40 км/ч',t=>t.min>=40],
+ ['Отрыв со льдины без тормоза',t=>t.flight>=6&&!t.brake],
+ ['Перевесь обе грузовые стрелы',t=>t.tipped.size>=2],
+ ['Пройди лестницу без отката',t=>!t.back&&!t.stall],
+ ['Накатом до дна · 15 м',t=>t.roll>=15],
+ ['Уйди с моста за 5 секунд',t=>t.time<=5],
+ ['Пролети 12 м без касания',t=>t.flight>=12],
+ ['Трюк и чистый выезд',t=>t.fmx&&!t.back&&!t.stall]
+ ]
+];
+function mission124(z,b,x,gr,dt,input){
+ const p=b.p,t=b.task??={tipped:new Set(),time:0,pads:0,air:0,jumps:0,flight:0,roll:0,run:0,wheel:0,outWheel:0,min:Infinity};
+ const u=(x-z.start)/(z.stop-z.start),dx=Math.max(0,x-b.lastTask);
+ b.lastTask=x;t.fmx=b.fmx;
+ if(gr){
+   if(t.air>1)t.jumps++;
+   t.air=0;
+   const pads=p.season===2?[.24,.71,.82]:p.season===3?[.34,.52,.73]:[.29,.50,.73];
+   for(let i=0;i<3;i++)if(Math.abs(u-pads[i])<.034)t.pads|=1<<i;
+   if((wheelGround[0]&&!wheelGround[1])||GD_VEHICLE==='unicycle'&&Math.abs(bike.a)>.1){t.wheel+=dx;if(u>.56)t.outWheel+=dx}
  }else{
-   if(b.airtime>.13&&b.air>1.2)b.combo++;
-   if(b.airtime>.24&&b.air>1.9)b.landed=true;
-   b.air=b.airtime=0
+   t.air+=dx;t.flight=Math.max(t.flight,t.air);
+   if(Math.abs(x-z.mark)<.55)t.clear=true
  }
- if(x>=zone.mark&&last<zone.mark){
-   const [label,ok]=ridgeTask98(b);b.hit.add(zone);
-   if(ok){
-      b.won.add(zone);b.chain++;
-      const bonus=8+p.season*2+Math.min(5,b.chain-1)*4;
-      run.score=(run.score||0)+bonus;
-      gdFeatures.popup((b.chain>1?'Серия ×'+b.chain:label)+'  +'+bonus,'#7df5d3','beacon')
-   }else b.chain=0
+ const inside=z.span124?x>=z.a&&x<z.b:u>.13&&u<.89;
+ if(inside){
+   t.time+=dt;t.min=Math.min(t.min,bike.vx/PX_PER_M*3.6);
+   if(bike.vx<-.1*PX_PER_M)t.back=true;
+   if(bike.vx<.6*PX_PER_M)t.stall=true;
+   if(input?.brake)t.brake=true;
+   if(!input?.gas)t.lift=true;
+   t.run=!input?.gas&&!input?.brake?t.run+dx:0;
+   if((p.season!==1||p.index!==1||u<.47)&&(p.season!==4||p.index!==6||u<.57))t.roll=Math.max(t.roll,t.run)
  }
+ // Read the physical pivot angles, not just the bike's location.
+ if(z.hardware&&(!t.sample||raceTime>=t.sample)){
+   t.sample=raceTime+.047;
+   for(const o of window.gdObjects.list()){
+     if(o.x/50<z.start||o.x/50>=z.stop)continue;
+     if(o.type==='seesaw'&&o.angle>.008)t.tipped.add(o.id);
+     if(o.type==='log'&&o.x/50>z.mark+2)t.log=true;
+     if(o.broken)t.broken=true;
+   }
+ }
+ return t
 }
+
+
+let beaconRun=null;
+function runLeg(x,gr,dt,input){
+ const p=active?.plan,run=window.gdFeatures?._internal?.F?.run;
+ if(!p?.ridges||currentPlan()!==p||window.tcReel?.shot||!run)return;
+ if(beaconRun?.run!==run||beaconRun.p!==p||raceTime<beaconRun.t)
+   beaconRun={run,p,hit:new Set(),won:new Set(),last:x,chain:0,respawns:run.respawns};
+ const b=beaconRun,last=b.last;b.last=x;b.t=raceTime;
+ const leg=p.ridges.find(l=>x>=l.a&&x<l.b),z=leg?.zones.find(q=>x<q.stop);
+ if(b.respawns!==run.respawns||Math.abs(x-last)>12){
+   b.respawns=run.respawns;b.active=null;b.chain=0
+ }
+ if(b.active!==z){
+   if(!z||b.section!==leg)b.chain=0;
+   b.section=leg;b.active=z;b.task=null;b.lastTask=x;b.fmx=b.air=0;b.launch=false;b.touch=null
+ }
+ if(!z||b.hit.has(z))return;
+ if(z.label)mission124(z,b,x,gr,dt,input);
+ if(x<last-.04)return;
+ if(!gr)b.air+=dt;
+ if(last<z.mark&&x>=z.mark)b.launch=true;
+ if(!b.launch)return;
+ if(z.span124){if(x<z.b+1||!gr)return}else if(z.b){
+   if(x<z.b||!gr||b.air<.08)return;
+   b.touch??=x;
+   if(x<b.touch+1)return
+ }else if(x<z.stop-6||!gr)return;
+ b.hit.add(z);
+ const exact=z.precise&&b.touch>=z.b+1&&b.touch<=z.b+z.landing;
+ const trick=b.fmx>0,clean=z.label?goals124[p.season-1][p.index][1](b.task):z.precise?exact:z.code==='X'?trick:z.code==='W'?b.air>.35:true;
+ if(!clean){b.chain=0;return}
+ b.won.add(z);b.chain++;
+ const bonus=(z.label?90:exact?40:trick?50:12)+Math.min(5,b.chain-1)*4;
+ run.score=(run.score||0)+bonus;
+ if(z.label||exact||trick||b.chain%3===0)gdFeatures.popup((z.label?'Задание выполнено':exact?'Точно в цель':trick?'Трюк с посадкой':'Серия ×'+b.chain)+'  +'+bonus,'#ffcf50','pass124')
+}
+const cue124={H:'Затяжной подъём',W:'Гребни',T:'Ступени',B:'Хрупкий мост',S:'Качели',D:'Обрыв',P:'Попади на золото',F:'Разгон',X:'Трюк в воздухе',J:'Разрыв',V:'Ущелье'};
 function ridgeBadge(){
  const b=beaconRun,z=b?.active;
- if(!z||mode!=='play'||paused||window.tcReel?.shot||b.p!==active?.plan||b.hit.has(z)||b.run!==gdFeatures._internal.F.run)return;
- const remain=Math.ceil(z.mark-bike.x/PX_PER_M);if(remain<0||remain>115)return;
- const [goal,ok,ratio]=ridgeTask98(b);
-  const ring=z.rings.find(r=>!b.hit.has(r)&&r.x>bike.x/PX_PER_M&&r.x-bike.x/PX_PER_M<40);
+ if(!z||mode!=='play'||paused||window.tcReel?.shot||b.p!==active?.plan||b.run!==gdFeatures._internal.F.run)return;
+ const d=Math.ceil(z.mark-bike.x/PX_PER_M);
+ if(z.label?b.hit.has(z):d<1||d>38)return;
  ctx.save();ctx.setTransform(DPR,0,0,DPR,0,0);
- const w=ctx.canvas.width/DPR,h=ctx.canvas.height/DPR,size=Math.max(9,Math.min(16,h*.03,w*.0165)),cx=w*.5,cy=size*5.42;
- const span=size*16.4,left=cx-span*.5,accent=ok?'#6fffb8':'#ffb240';
- ctx.fillStyle='#101217e6';ctx.beginPath();ctx.moveTo(left+.39*size,cy);ctx.lineTo(left+span,cy);ctx.lineTo(left+span-.39*size,cy+size*2.56);ctx.lineTo(left,cy+size*2.56);ctx.fill();
- ctx.fillStyle=accent;ctx.fillRect(left,cy+2.56*size,(span-size*.39)*Math.min(1,Math.max(.015,ratio||0)),size*.14);
- ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='italic 900 '+size+'px system-ui';ctx.fillText(ring?"◎  Прыжок в кольцо  ·  "+Math.ceil(ring.x-bike.x/PX_PER_M)+" м":b.section.title,cx,cy+.72*size,span-size);
- ctx.fillStyle='#ecf6f7';ctx.font='bold '+.9*size+'px system-ui';ctx.fillText(goal+' · '+remain+' м',cx,cy+1.85*size,span-size);
+ const w=ctx.canvas.width/DPR,h=ctx.canvas.height/DPR,size=Math.max(9,Math.min(16,h*.03,w*.0165)),cx=w*.5,cy=size*5.6;
+ ctx.font='italic 800 '+size+'px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
+ const label=z.label?goals124[b.p.season-1][b.p.index][0]+'  +90':cue124[z.code]+' · '+d+' м',width=Math.min(size*(z.label?23:16),ctx.measureText(label).width+size*1.6);
+ ctx.fillStyle='#111720db';ctx.fillRect(cx-width/2,cy,width,1.65*size);
+ ctx.fillStyle=z.precise||z.label?'#ffcf50':'#f4f5f6';ctx.fillText(label,cx,cy+.8*size,width-size);
  ctx.restore()
 }
 
-
 function mountainLeg(def,p){
- const old=def.finish,base=def.pts,cut=base.findIndex(v=>v[0]>=old);
+ const original=def.finish,long=p.season===4,idx=p.index;
+ const old=long?original:Math.ceil(p.A+p.N+39),base=def.pts,cut=base.findIndex(v=>v[0]>=old);
  const before=base[cut-1],after=base[cut],level=after?before[1]+(after[1]-before[1])*(old-before[0])/(after[0]-before[0]):base.at(-1)[1];
- const pts=base.filter(v=>v[0]<old),idx=p.index,seed=idx*2.89+p.season*7.47+(p.bonus?4:0);
- const long=p.season===4,L=long?1320+idx*68:690+idx*31+p.season*55;
+ const pts=base.filter(v=>v[0]<old);
+ if(p.season===3&&[3,7].includes(idx))for(const q of pts)if(q[0]>p.A+p.N){const u=(q[0]-p.A-p.N)/(old-p.A-p.N);q[1]=p.Y+(level-p.Y)*u*u*(3-2*u)}
+ const L=long?1320+idx*68:690+idx*31+p.season*55;
  const final=long?750+idx*42:420+idx*27+p.season*47;
- const B=Math.ceil(old+L),end=B+p.N,finish=end+final;
- const fade=u=>{u=Math.max(0,Math.min(1,u));return u*u*(3-2*u)};
- const hill=ridgeCourse(p,old,B,end,finish);
- pts.push([old,level]);
- for(let x=Math.floor(old)+1;x<B;x++)pts.push([x,level*(1-fade((x-old)/Math.max(135,Math.abs(level)*5.3)))+hill(x-old,B-old,0)]);
+ const B=Math.ceil(original+L),end=B+p.N,finish=end+final;
+ const [first,last]=RIDGES[p.season-1][idx].split('|');
+ const gaps=p.ridgeGaps124=[],flags=def.checkpoints.filter(x=>x<old-12);
+ if(!long&&def.objects)def.objects=def.objects.filter(o=>Math.max(o.x||0,o.x1||0,o.x2||0)<old-5);
+ // Each route has a distinct line. H climb, T rock steps, W rollers, V ravine,
+ // B collapsing span, S pivot, J launch, F boost, P target, D drop, X trick.
+ const lines=[
+ ['JHBWSTF/WTBP','WBTSJPV/HSJD','TWHJBPST/VWFX','BSPHJVWD/TBDP','HVTBWJSF/BPWH','SWJBHTPS/VWFJ','JDXHWBPT/HSFVP','VHSTFPBD/WSJHX','WFBJSTXHP/VDBFT','BHDWJSPFX/VTFXBP'],
+ ['WHFVTJSBP/HTWD','BVSHTBWPJ/DFTS','JTWDPBSHF/WVBP','HBSVFWDTJ/TSXH','VFTWBHJSP/WHXDP','TFHPVDBSJ/HWTFS','WDJBSTVFHX/PSBWT','BSWTJHPVBD/TFJWS','FWPVHJSXBTD/VPWFHX','HJTSBVDWFXP/WBTPXJ'],
+ ['BTVPSJHFWX/DSFTP','HFXWVDJSPB/WTJHV','DPBTHJSWFX/VBPWT','SWBHPVTSJD/HTFWB','WJXSTHFBVPD/BWXSF','VHTBFJPSWDX/SHDJP','PXWJBSVHTFD/TBWPXF','THDWSFJPXVBH/HDSWFX','HSJWPBFXTDVH/TFBVJP','XWDPJHTVBSFX/HJPWDXF'],
+ ['JHFWTBSPVD/BPWFHT','TBHJSVWFPX/WTDSBJ','HWBPSFTVDXJ/SBJHWP','BWVJSPTHDFX/WHFBTD','FWTXHBJSPVDT/VWJSBX','HSTBWPVJXHDF/WTDHPJ','VPWTHFBJSXDW/BVHJXPT','WFJXBPTHSVDFX/TWSVPHJ','PXHTJWBSDVFXP/HDJSFWX','XDJWFTBSHPVFXJ/WPBVTHDX']
+ ];
+ const [route,home]=lines[p.season-1][idx].split('/');
+ const objects=def.objects??=[];
+ function leg(start,stop,h,title,order){
+   const zones=[],span=stop-start;
+   let cursor=start,floor=h;
+   // Keep rolling speed over the city seam. Reserve longer runouts for highway bikes.
+   const weights=Array.from(order,c=>({H:145,T:106,V:112,B:82,S:69,W:88,D:116,F:128,X:110,J:101,P:95}[c]));
+   const total=weights.reduce((a,b)=>a+b);
+   let distance=0;
+   function join(to,height){
+     const len=to-cursor;
+     if(len<0)throw Error('Backwards course '+title);
+     for(let t=cursor;t<to;t++){
+       const u=(t-cursor)/len;
+       pts.push([t,floor+(height-floor)*u*u*(3-2*u)])
+     }
+     cursor=to;floor=height
+   }
+   for(let i=0;i<order.length;i++){
+     const code=order[i],left=cursor;
+     distance+=weights[i];
+     const right=Math.round(start+span*distance/total),w=right-left;
+     const dest=h*(stop-right)/span,base=floor;
+     const variant=(p.index+2*p.season+i)%4;
+     const cp=left+4;
+     if(i===0||'BS'.includes(code)||left-flags.at(-1)>155)flags.push(cp);
+     const point=(u,dy)=>join(left+Math.round(w*u),base+(dest-base)*u+dy);
+     if('HTWVBS'.includes(code)){
+       join(left+8,base);
+       let mark=left+Math.round(w*.5);
+       if(code==='H'){
+         // Two climbing pitches separated by a shelf and a longer ride down.
+         const top=w*(long?.077:.092)+variant*.43;
+         point(.14,-.8);point(.32,top*.37);point(.39,top*.37);
+         point(.58,top);
+         if(variant%2){
+           point(.61,top);point(.76,top*.41);point(.81,top*.41);point(.96,0)
+         }else{point(.65,top-.4);point(.91,.35)}
+       }else if(code==='T'){
+         const count=3+variant%2;
+         for(let j=0;j<count;j++){
+           const u=.13+.51*j/count,step=w*.066/count;
+           point(u,step*j);point(u+.34/count,step*(j+1))
+         }
+         point(.66,w*.066);point(.91,.45)
+       }else if(code==='W'){
+         // Staggered doubles. The second crest sits below the line of a fast launch.
+         if(variant%2){
+           const pairs=Math.max(2,Math.floor(w/29));
+           for(let j=0;j<pairs;j++){
+             const u=.14+j*.75/pairs,scale=.75/pairs,step=w*scale;
+             point(u,0);point(u+scale*.27,step*((idx===4&&start===end&&p.season>=3||long&&idx===6&&i===11||long&&idx===7&&!i)?.059:long&&idx===5&&i===4&&start!==end?.067:.071));point(u+scale*.47,0);
+             point(u+scale*.59,step*.021);point(u+scale*.78,-step*.017)
+           }
+         }else{
+         const n=3+variant;
+         for(let j=0;j<n;j++){
+           const u=.14+.75*j/n;
+           point(u,0);point(u+.37/n,(j%2?.048:.077)*w/n)
+         }
+         }
+         point(.89,0)
+       }else if(code==='V'){
+         if(variant<2){
+           // Dive under the crest, skip off the low shelf and climb out in two stages.
+           point(.18,0);point(.4,-.083*w);point(.48,-.067*w);point(.59,-.072*w);
+           point(.74,-.028*w);point(.79,-.028*w);point(.93,0)
+         }else{
+         point(.24,-w*(long&&!i?.009:.025));point(.43,-w*.091);point(.5,-w*.092);
+         point(.73,-w*.019);point(.81,-w*.013)
+         }
+       }else{
+         const y=(base+dest)/2;
+                  let feature='',label='';
+         if(code==='B'&&start===old&&i===order.indexOf('B')){
+           function gap(u,run,rise,drop,width){
+             const a=left+Math.round(w*u),b=a+width,h=floor;
+             join(a-run-10,h);join(a-run,h);
+             for(let j=0;j<=run;j++)pts.push([a-run+j,h+rise*(j/run)**2]);
+             cursor=b;floor=h+rise-drop;join(b+13,floor);
+             mark=a;
+             gaps.push({code:'J',a,b,y:h+rise,endY:floor,run,landing:13,style:idx%5,checkpoint:cp,start:left,stop:right,mark});
+           }
+           const pivot=(x,length,angle)=>objects.push({type:'seesaw',x,length,angle,maxAngle:angle,pivotHeight:length*.5*Math.sin(angle*Math.PI/180),mass:1.1,damping:1.4});
+           if(p.season===1){
+             if(idx===0){
+ label='Лесной завал';mark=left+Math.round(w*.45);objects.push({type:'log',x:mark,radius:.19,mass:.18,friction:.73,restitution:.08});
+ // A long downhill start carries the rider over a low double. The exit is level.
+ point(.16,0);point(.41,-5.5);point(.49,-5.5);
+ point(.59,-3.55);point(.67,-4.95);point(.74,-4.18);point(.94,0);
+}else if(idx===1){
+ label='Четверть трубы · вылет из чаши';
+ point(.16,0);point(.37,-5.25);point(.46,-5.35);
+ point(.56,-4.46);point(.69,-1.25);point(.78,.72);point(.94,0);
+}else if(idx===2){
+ label='Ступени · прыжок с верхней площадки';
+ join(left+15,base+1.3);join(left+19,base+1.3);
+ join(left+26,y+2.75);join(left+31,y+2.75);
+ gap(.63,12,1.58,2.42,3);
+}else if(idx===3){
+ label='Узкие полки · весы над уступом';
+ // The second pivot is shorter and steeper than the first.
+ join(mark-20,y);join(mark+18,y);
+ for(const [dx,length,angle] of [[-12,7.4,7],[10,5.2,10]]){
+  objects.push({type:'seesaw',x:mark+dx,length,angle,maxAngle:angle,pivotHeight:length*.5*Math.sin(angle*Math.PI/180),mass:1.08,damping:1.55})
+ }
+ point(.82,-2.36);
+}else if(idx===4){
+ label='Каньон · перелёт на нижний берег';
+ point(.22,1.72);point(.28,1.72);
+ gap(.56,11,1.25,4.25,3);
+}else if(idx===5){
+ label='Пила · пять зубьев';
+ // Unequal spacing breaks the rhythm on the final two crests.
+ for(const [u,h] of [[.2,1.21],[.27,-.22],[.35,1.35],[.42,-.26],[.51,1.61],[.59,-.21],[.66,1.14],[.73,-.28],[.84,1.98],[.95,0]])point(u,h);
+}else if(idx===6){
+ label='Карниз · спуск по полкам';
+ point(.24,3.12);point(.33,3.12);
+ point(.46,.38);point(.54,.38);
+ point(.68,-2.77);point(.77,-2.77);point(.94,0);
+}else if(idx===7){
+ label='Обвал · цепной мост';
+ feature='bridge';
+}else if(idx===8){
+ label='Перевал · ночная вершина';
+ point(.16,-.75);point(.34,3.5);point(.5,7.48);
+ point(.59,7.48);point(.91,-.25);
+}else if(idx===9){
+ label='Гравитация · пружинный взлёт';
+ join(mark-19,y-2.08);join(mark+9,y-2.08);
+ objects.push({type:'trampoline',x:mark-7,width:4.4,lift:.05,restitution:.83,boost:51,angle:0});
+ join(mark+22,y+.55);join(mark+31,y+.55);
+}
+
+           }else if(p.season===2){
+             if(idx===0){
+ label='Барханы · Три гребня';
+ // Windward faces grow steeper. The last crest has a long reverse slope.
+ point(.14,-.42);point(.24,1.44);point(.328,-.53);
+ point(.466,2.56);point(.58,.04);point(.748,3.90);point(.946,0)
+}else if(idx===1){
+ label='Сухое русло · Качели на дне';
+ // A deeply cut channel. The low crossing rocks on a pivot before the exit climb.
+ const low=y-5.25;
+ join(mark-10,low);join(mark+10,low);
+ objects.push({type:'seesaw',x:mark,length:7.8,angle:6,maxAngle:9,pivotHeight:3.9*Math.sin(Math.PI/30),mass:1.35,damping:1.68,spring:.46});
+ join(right-10,y+.74)
+}else if(idx===2){
+ label='Ледяные ступени · Сброс высоты';
+ // The takeoff exits onto a succession of lower shelves, not an uphill staircase.
+ gap(.404,11,1.52,2.72,3);
+ point(.675,-2.19);point(.73,-2.19);point(.80,-3.05);point(.853,-3.05)
+}else if(idx===3){
+ label='Глиняный склон · Карьерная лента';
+ feature='belt'
+}else if(idx===4){
+ label='Ночной каньон · Прыжок из ущелья';
+ // Build speed in the dip. Leave a straight runway ahead of the lip.
+ point(.247,-2.56);point(.39,0);gap(.675,11,1.86,1.98,3)
+}else if(idx===5){
+ label='Столовые горы · Две вершины';
+ // Two high mesas separated by a saddle with a short, suspended timber deck.
+ const high=y+4.08;
+ join(mark-20,high);join(mark-8,high);join(mark,high-1.83);
+ join(mark+8,high);join(mark+19,high);
+ objects.push({type:'bridge_collapse',x1:mark-8,x2:mark+8,deckY:high,segments:6,delay:1.26,sag:.44})
+}else if(idx===6){
+ label='Лавина · По следу обвала';
+ // Roll over the cornice, then run down a long chute with a counter-slope at its foot.
+ point(.205,1.87);point(.278,1.87);point(.56,-4.52);
+ point(.632,-4.52);point(.74,-2.25);point(.805,-2.76);point(.95,.48)
+}else if(idx===7){
+ label='Болото · Три плавучих настила';
+ // Damped raft, light rocker, then a heavy counterweight. Pivot heights match the entry edges.
+ join(mark-18,y);join(mark+18,y);
+ for(const [dx,length,angle,mass,damping,spring] of [[-11,6,6,1.55,2.1,.72],[0,7.4,8,.87,.86,.19],[11,6.5,7,1.86,1.22,.34]]){
+   objects.push({type:'seesaw',x:mark+dx,length,angle,maxAngle:angle,pivotHeight:length*.5*Math.sin(angle*Math.PI/180),mass,damping,spring})
+ }
+}else if(idx===8){
+ label='Фонари · Ритм набережной';
+ // Three progressively shorter intervals. Each landing feeds the next jump.
+ join(mark-28,y);
+ for(const [dx,h,r] of [[-26,2.29,10],[-4,1.68,8],[13,1.18,6],[26,.73,4]]){
+   join(mark+dx,y);join(mark+dx+r,y+h);join(mark+dx+2*r,y)
+ }
+}else if(idx===9){
+ label='Перевал ветров · Через седловину';
+ // A sprung takeoff approach and an elevated landing with a short runout.
+ join(mark-26,y);join(mark-15,y);
+ objects.push({type:'seesaw',x:mark-21,length:6.4,angle:7,maxAngle:7,pivotHeight:3.2*Math.sin(7*Math.PI/180),mass:1.28,damping:1.08,spring:1.34});
+ gap(.667,12,2.21,1.54,3)
+}
+
+
+           }else if(p.season===3){
+             switch(idx){
+               case 0: label='Разрыв в тоннеле';point(.25,-2);gap(.56,13,1.5,2.7,3);point(.85,-2);break;
+               case 1: label='Мираж · двойной стол';point(.29,3.2);point(.39,3.2);point(.5,.4);point(.66,4.1);point(.79,4.1);break;
+               case 2: label='Ледяной разлом';point(.28,3);gap(.58,10,1.57,4.4,3);point(.84,-.7);break;
+               case 3: label='Тонущая гать';feature='bridge';break;
+               case 4: label='Хвост скорпиона';point(.31,-4.5);point(.43,-4.5);point(.7,2.4);point(.75,3.1);point(.82,3.1);break;
+               case 5: label='Ножницы';join(mark-19,y);pivot(mark-13,7,9);pivot(mark+1,5,12);pivot(mark+14,8,7);join(mark+21,y);break;
+               case 6: label='Сломанный ледопад';point(.27,-3.4);point(.35,-3.4);point(.49,-6.4);point(.61,-6.4);point(.82,-1.4);break;
+               case 7: label='Оползень · уход наверх';join(mark-22,y);pivot(mark-15,8,11);join(mark-6,y);point(.66,4.3);point(.73,4.3);point(.93,-.3);break;
+               case 8: label='Лента карьера';feature='belt';break;
+               case 9: label='Двойной отрыв';gap(.4,11,1.65,1.54,3);gap(.79,10,1.9,1.77,3);break
+             }
+           }else{
+             switch(idx){
+               case 0: label='Разгон с эстакады';point(.24,2.3);gap(.54,14,1.1,2.95,6);break;
+               case 1: label='Разводная полоса';join(mark-23,y);pivot(mark-12,14,7);join(mark,y);point(.69,-3.1);point(.79,-3.1);break;
+               case 2: label='Встречный конвейер';feature='belt';break;
+               case 3: label='Отрыв льдины';point(.28,-2.5);point(.39,-2.5);gap(.65,13,1.1,1.5,6);break;
+               case 4: label='Портовый кран';join(mark-30,y);pivot(mark-20,12,6);join(mark-8,y);pivot(mark+15,16,7);join(mark+27,y);break;
+               case 5: label='Лестница храма';point(.22,1.9);point(.3,1.9);point(.42,4.2);point(.46,4.2);point(.58,6.9);point(.68,6.9);break;
+               case 6: label='Нырок между опорами';point(.25,1.5);point(.52,-5.9);point(.59,-6.1);point(.71,-3.8);point(.8,-3.8);break;
+               case 7: label='Обвал развязки';feature='bridge';break;
+               case 8: label='Прыжок через две полосы';gap(.43,15,1.08,1.94,7);point(.75,.55);point(.84,.55);break;
+               case 9: label='Крыша на изломе';point(.23,2);point(.3,2);point(.41,.3);gap(.66,14,1.24,2.25,6);break
+             }
+           }
+           if(!feature){
+             zones.push({code,label,hardware:true,start:left,stop:right,mark,checkpoint:cp});
+             join(right,dest);continue
+           }
+         }
+
+         if(!feature)join(mark-13,y);
+         if(feature){
+           const belt124=feature==='belt'?(long?3.8:1.85):0;
+           const width=Math.min(72,Math.floor((w-36)/4)*4),a=mark-width/2,b=mark+width/2;
+           // The support comes entirely from the working deck, with no solid ground behind it.
+           
+           join(a-7,y);
+           for(let j=0;j<=7;j++)pts.push([a-7+j,y+(belt124?.86*(j/7)**2:0)]);
+           cursor=b;floor=y;join(b+5,y);if(belt124)join(b+12,y+1.21);
+           const ev={label,hardware:true,span124:true,code,start:left,stop:right,checkpoint:cp,mark:a,a,b,y:y+(belt124?.86:0),endY:y,belt124,run:7,landing:5,style:0};
+           objects.push({type:'bridge_collapse',x1:a,x2:b,deckY:y,segments:belt124?1:width/4,delay:belt124?999999:.81,chain124:!belt124,belt124});
+           zones.push(ev);gaps.push(ev);join(right,dest);continue
+         }else if(code==='B'){
+           const half=6+variant;
+           join(mark-half,y);join(mark-2,y-2.3);join(mark+2,y-2.3);join(mark+half,y);
+           objects.push({type:'bridge_collapse',x1:mark-half,x2:mark+half,deckY:y,segments:4,delay:.85,sag:0})
+         }else{
+           const length=5.6+variant*.55,angle=8+variant;
+           objects.push({type:'seesaw',x:mark,length,angle,maxAngle:angle,pivotHeight:length*.5*Math.sin(angle*Math.PI/180),mass:1.1,damping:1.4})
+         }
+         join(mark+12,y);
+         if(right-mark>=33){join(mark+21,y+(code==='B'?1.52:-1.32));join(right-5,dest)}
+       }
+       zones.push({code,start:left,stop:right,mark,checkpoint:cp});
+     }else{
+       const fast=!i||long,style='JPFXD'.indexOf(code),boost=code==='F',precise=code==='P';
+       const run=fast?14:[10,12,13,10,11][style];
+       const rise=fast?1.12:[1.9,1.48,1.65,2.18,1.28][style];
+       const drop=fast?1.85:[1.5,1.78,1.62,1.55,3.25][style];
+       const a=left+Math.max(34+run,Math.round(w*.45));
+       const b=a+(long?6:boost?4:3),landing=precise?(long?12:6):boost?24:18;
+       const low=base+(dest-base)*.45;
+       join(left+5,base);join(a-run-12,low);join(a-run,low);
+       for(let j=0;j<=run;j++)pts.push([a-run+j,low+rise*(j/run)**2]);
+       const y=low+rise,endY=y-drop;
+       cursor=b;floor=endY;
+       join(Math.min(right-10,b+(fast?45:boost?36:26)),endY);
+       const g={a,b,y,endY,style,code,run,landing,boost,precise,checkpoint:cp,mark:a,start:left,stop:right};
+       gaps.push(g);zones.push(g)
+     }
+     join(right,dest)
+   }
+   return {a:start,b:stop,title,zones}
+ }
+ const firstLeg=leg(old,B,level,first,route);
  for(let x=B;x<end;x+=8)pts.push([x,0]);
- for(let x=end;x<=finish+48;x++)pts.push([x,hill(x-end,final,1)]);
- // Sample the finished metre grid, including the descent from the original route.
-  const first=Math.floor(old)+1,baseIndex=pts.findIndex(t=>t[0]===first);
-  const exitIndex=pts.findIndex(t=>t[0]===end);
-  // Limit the approach grade for stock bikes. Keep takeoff heights and the city seams.
-  for(const [lo,hi] of [[baseIndex,baseIndex+B-first-1],[exitIndex,pts.length-1]]){
-    for(let i=hi-1;i>=lo;i--)pts[i][1]=Math.max(pts[i][1],pts[i+1][1]-.59);
-    for(let i=lo+1;i<=hi;i++)pts[i][1]=Math.max(pts[i][1],pts[i-1][1]-.64)
-  }
-  p.ringCount=0;
-  for(const [j,ridge] of p.ridges.entries())for(const z of ridge.zones)for(const ring of z.rings){
-    const at=x=>pts[(j?exitIndex:baseIndex)+Math.round(x-(j?end:first))][1];
-    const slope=(at(ring.lip)-at(ring.lip-3))/3;
-    ring.y=Math.max(at(ring.x)+1.34,at(ring.lip)+.6+ring.reach*slope*.62);
-    ring.id=++p.ringCount
-  }
-  const checkpoints=[...def.checkpoints,old+5,Math.round((old+B)*.5),B-8,B+Math.round(p.N*.5),end+6,end+Math.round(final*.52)].sort((a,b)=>a-b).filter((x,i,arr)=>x<finish&&(!i||x-arr[i-1]>7));
+ p.ridges=[firstLeg,leg(end,finish,0,last,home)];
+ for(let x=finish;x<=finish+48;x++)pts.push([x,0]);
+ const checkpoints=[...flags,B-8,B+Math.round(p.N*.5),end+4].sort((a,b)=>a-b).filter((x,i,arr)=>x<finish&&(!i||x-arr[i-1]>7));
+
+
+
  for(const key of ['stars','stars100','stars140','stars175','stars220'])if(def[key])for(const tier of ['gold','silver']){
    if(Number.isFinite(def[key][tier]))def[key][tier]+=Math.ceil((p.N/22+(L+final)/(long?16:9.8))*(tier==='gold'?1:1.31))
  }
@@ -5329,18 +5161,23 @@ window.addTime=function(i,ms){
 };
 const ls=window.gdFeatures?._internal?.LS;
 if(ls){
- const key=k=>/^ghost:[1235]-[0-9]$/.test(k)?'pass5:'+k:/^ghost:4-[0-9]$/.test(k)?'pass4:'+k:k;
+ const key=k=>/^ghost:[1235]-[0-9]$/.test(k)?'pass6:'+k:/^ghost:4-[0-9]$/.test(k)?'pass4:'+k:k;
  for(const method of ['get','set','del']){
   const f=ls[method];ls[method]=(k,...args)=>f(key(k),...args)
  }
  const keys=ls.keys;
- ls.keys=prefix=>prefix==='ghost:'&&currentPlan()?.ridges?keys('pass5:ghost:').map(k=>k.slice(6)):keys(prefix);
+ ls.keys=prefix=>prefix==='ghost:'&&currentPlan()?.ridges?keys('pass6:ghost:').map(k=>k.slice(6)):keys(prefix);
 }
 const flare=document.createElement('div');flare.id='flare95';
 flare.style.cssText='position:fixed;inset:0;pointer-events:none;background:#fff1c0;z-index:3;opacity:0';document.body.appendChild(flare);
 const master=window.firstGasMaster,load=window.firstGasLoading,read=window.readInput,draw=window.draw;
 let active=null;
-window.tcDeckVoid=(a,b)=>currentPlan()?.roofOnly&&currentPlan().kickers.some(k=>a*GD_S/PX_PER_M>=k.edge-.001&&b*GD_S/PX_PER_M<=k.next+.001);
+window.tcGap124=x=>currentPlan()?.ridgeGaps124?.find(g=>x>g.a&&x<g.b);
+window.tcRecovery124=x=>currentPlan()?.ridgeGaps124?.find(g=>x>g.checkpoint&&x<g.b+1)?.checkpoint??x;
+window.tcDeckVoid=(a,b)=>{
+ const p=currentPlan(),lo=a*GD_S/PX_PER_M+.001,hi=b*GD_S/PX_PER_M-.001;
+ return p?.roofOnly?p.kickers.some(k=>lo>=k.edge&&hi<=k.next):p?.ridgeGaps124?.some(g=>lo>=g.a&&hi<=g.b)
+};
 // The monowheel uses the six-point GD hub and pendulum, outside TCPhysics.
 // Keep the controller instance local: replays, retries and vehicle changes never share a speed cap.
 if(window.GDVehicles){
@@ -5359,6 +5196,21 @@ if(window.GDVehicles){
    C.speedCap=plan?.roofOnly?16.1:target;C.omegaMax=C.speedCap/(unit*GD_TIME_SCALE*C.ringRadius)*1.25;
    const out=tick.call(this,sim,fly?{...input,lean:0,leanAxis:0,brake:false}:input,dt);
    const contact=sim.flags().ground;
+   if(plan?.ridgeGaps124){
+     const g=plan.ridgeGaps124.find(g=>m>=g.a-g.run-6&&m<g.b);
+     if(g?.belt124&&m>=g.a&&m<g.b&&(contact[1]||contact[2])){
+       const P=sim.params,kRoll=P.tractionFromSpin/Math.max(.05,1-P.slideKeep);
+       for(const i of [1,2]){
+         const rel=s.vx[i]+g.belt124/(unit*GD_TIME_SCALE);
+         s.om[i]=Math.max(-P.maxOmega,Math.min(P.maxOmega,-rel/(kRoll*P.radius[i])))
+       }
+     }
+     if(g&&m>g.a&&s.y[1]*unit<g.endY-.1){sim.setCrash('missed_deck');return out}
+     if(g?.boost&&m<g.a-g.run+1&&input.gas&&!input.brake&&(contact[1]||contact[2])){
+       const k=unit*GD_TIME_SCALE,dv=Math.max(0,Math.min(10*dt,16-s.vx[1]*k))/k;
+       for(let j=0;j<6;j++)s.vx[j]+=dv
+     }
+   }
    if(input.brake&&!fly&&(contact[1]||contact[2])){
       const k=unit*GD_TIME_SCALE,v=(s.vx[1]+s.vx[2])*.5*k;
       const a=sim.groundAngle(x),cx=Math.cos(a),sy=Math.sin(a);
@@ -5403,12 +5255,29 @@ if(window.GDVehicles){
 
 const assist=TCPhysics.createBike;
 TCPhysics.createBike=function(track,config){
+ const unit=.183*PX_PER_M/GD_S,gaps=currentPlan()?.ridgeGaps124;
+ if(gaps&&!track.ridge124){
+   track.ridge124=true;
+   track.segs=track.segs.filter(seg=>!gaps.some(g=>seg.x0>=g.a*unit-.001&&seg.x1<=g.b*unit+.001))
+ }
  const b=assist(track,config),step=b.step,p=b.P,s=b.state;
  const vmax=p.electric?26:window.tcYellow?31:24+GD_LEAGUE*2;
  const r=p.wheelRadius,ratios=(p.ratios||TCPhysics.ratios).slice(),maxOmega=p.maxWheelOmega;
  let boosted=false,lastRatio=-1;
  b.step=function(input){
   const plan=currentPlan(),x=s.x/(.183*PX_PER_M/GD_S),d=plan?x-(x>plan.turnAt?plan.B:plan.A):-1;
+  if(gaps&&x>=gaps[0].checkpoint){
+    const g=gaps.find(g=>x>g.a-g.run-6&&x<g.b+2);
+    if(g){
+      for(let i=0;i<2;i++)if(s.wx[i]>g.a*unit&&s.wx[i]<g.b*unit&&s.wy[i]<g.endY*unit+r-(g.span124?.63:.18)){
+        s.cause='missed_deck';s.crashed=true;return
+      }
+      if(g.boost&&x<g.a-g.run+1&&input.gas&&!input.brake&&!input.reverse&&s.onGround.some(Boolean)){
+        const dv=Math.max(0,Math.min(12*p.dt,(plan.mixed?29:14)-s.vx));
+        s.vx+=dv;for(let j=0;j<2;j++){s.wvx[j]+=dv;s.ww[j]-=dv/r}
+      }
+    }
+  }
   if(plan?.roofOnly)return stepDeck(step,track,s,p,plan,input);
   if(!plan||(!plan.mixed&&(d<0||d>plan.N)&&!(boosted&&d>plan.N&&s.vx>8))){
    if(boosted){if(!p.electric)p.ratios=ratios;p.maxWheelOmega=maxOmega;boosted=false}
@@ -5862,9 +5731,10 @@ function drawSteering(){
  ctx.restore();
 };
 // A continuous open shoulder. Keep the mountain layer in the sky longer than at tyre height.
-const valleyWeight={value:1};
+const valleyWeight={value:1},boundary124={value:new T.Vector3()};
 const patched=new Set();
 function shore(group){
+ boundary124.value.set(A,A+N,Y);
  for(const obj of group.children){
   if(obj.isGroup){if(Math.min(dNow(),N-dNow())>0)obj.visible=false;continue}
   if(vistas&&obj.renderOrder===-2100&&obj.material?.map?.image){
@@ -5876,12 +5746,12 @@ function shore(group){
   m.transparent=true;m.depthWrite=false;
   m.customProgramCacheKey=()=>skyLayer?'95-distant-v3':'95-gravel-v3';
   m.onBeforeCompile=shader=>{
-   shader.uniforms.valleyWeight=valleyWeight;
+   shader.uniforms.valleyWeight=valleyWeight;shader.uniforms.boundary124=boundary124;
    shader.vertexShader='varying vec2 edgePos;\n'+shader.vertexShader.replace('#include <project_vertex>',
     '#include <project_vertex>\nedgePos=(modelMatrix*vec4(transformed,1.)).xy;');
-   shader.fragmentShader='varying vec2 edgePos; uniform float valleyWeight;\n'+shader.fragmentShader.replace('#include <output_fragment>',`
-    float roadSpan=min(edgePos.x-${A.toFixed(4)},${(A+N).toFixed(4)}-edgePos.x);
-    float height=edgePos.y-(${Y.toFixed(4)});
+   shader.fragmentShader='varying vec2 edgePos; uniform vec3 boundary124; uniform float valleyWeight;\n'+shader.fragmentShader.replace('#include <output_fragment>',`
+    float roadSpan=min(edgePos.x-boundary124.x,boundary124.y-edgePos.x);
+    float height=edgePos.y-boundary124.z;
     float grit=fract(sin(dot(floor(edgePos*36.),vec2(12.9898,78.233)))*4375.545);
     float mask=1.-smoothstep(-1.72,1.45,roadSpan+(grit-.5)*.68);
     ${skyLayer?`float horizon=smoothstep(.12,1.1,height);
@@ -7346,13 +7216,14 @@ function render(args){
   $('flare95').style.opacity=0;window.tcHelmet.hills({...args,plan:second?secondView:plan});return true
  }
  city.rotation.order='XYZ';
- const extension=!plan.full&&A+d>=def.tourStart;const shift=plan.full||extension||d<N/2?0:N;
+ const extension=!plan.full&&A+d>=plan.A+plan.N-26;const shift=plan.full||extension||d<N/2?0:N;
  const camLook=args.camLook.clone();
  camLook.x=camLook.x-shift;
  if(!plan.full&&!extension&&d>=0&&d<N)camLook.x=A+Math.max(-10,Math.min(10,camLook.x-A));
  const ground=x=>args.ground(x+shift);
  const focus=railView(A+d);
- window.tcZoomRail=focus?.zoom||1;
+ const feature=plan.ridgeGaps124?.find(g=>g.span124&&A+d>g.a-24&&A+d<g.b+21);
+ window.tcZoomRail=feature?1+.36*ease((A+d-feature.a+24)/22)*ease((feature.b+21-A-d)/20):focus?.zoom||1;
  if(season===5&&!shot){
    // A follow shot through the loop, with the same point of contact as showRail().
    const f=focus?.l?focus:null,theta=f?.a||0,blend=f?.k||0;
@@ -7487,7 +7358,7 @@ function saveRoad109(){
  const p=currentPlan();if(!p||active?.plan!==p)return null;
  const e=p.roofOnly&&p.event,b=beaconRun?.p===p?beaconRun:null;
  return {p,traffic:active.saveTraffic109?.(),
-   ridge:b&&{hit:[...b.hit],won:[...b.won],rings:b.rings},
+   ridge:b&&{hit:[...b.hit],won:[...b.won]},
    roof:e&&{...e,steps:[],seen:new Set(e.seen),take:null}}
 }
 function restoreRoad109(c){
@@ -7495,7 +7366,7 @@ function restoreRoad109(c){
  if(c.roof)c.p.event={...c.roof,steps:[],seen:new Set(c.roof.seen),clean:false,chain:0};
  const run=gdFeatures._internal.F.run;
  beaconRun=c.ridge?{run,p:c.p,t:raceTime,last:bike.x/PX_PER_M,respawns:run.respawns,
-   rings:c.ridge.rings,hit:new Set(c.ridge.hit),won:new Set(c.ridge.won),active:null,chain:0}:null;
+   hit:new Set(c.ridge.hit),won:new Set(c.ridge.won),active:null,chain:0}:null;
  active.restoreTraffic109?.(c.traffic)
 }
 window.tcRoads={saveRoad109,restoreRoad109,runLeg,version:'3.7',get pitch(){return active?.pitch||0},get rate(){return active?.rate||0},get hang(){return active?.hang||0},get flying(){return !!active?.flying},fmxCredit:n=>{if(n>0&&beaconRun?.active&&beaconRun?.p===active?.plan)beaconRun.fmx++;active?.fmxCredit(n)},snapshot:()=>active?.snapshot(),get stats(){return active?.stats},get arcadePlan(){return currentPlan()},get route(){return currentPlan()?.label},get ready(){return !!active?.ready}};
