@@ -1,206 +1,3 @@
-
-// FMX controls. A tap loads the rear axle once. Sustained drive holds it up.
-window.tcFMX=(()=>{
- const names=['Поднять','Без рук','Без ног','Супермен','Рок-солид','Ножницы','Харт-атак','Клифф','Шаолинь','Индиан','Кан-кан','Звезда','Нэк-нэк','Хилкликер','Кордова','Супермен одной рукой','Шпагат','Захват-флип','Пика','Свободный полёт','Двойной захват','Боковой захват','Крюк-флип'],types=['wheelie','nohands','nofeet','superman','rocksolid','scissor','hart','cliff','shaolin','indian','cancan','starfish','nacnac','heelclick','cordova','onefly','vsplit','grabflip','pike','freeflight','doublegrab','sidegrab','hookflip'];
- const points=[0,12,17,30,54,32,48,51,40,45,38,46,43,54,65,60,57,108,62,94,81,89,111],duration=[0,.38,.47,.68,.98,.59,.81,.87,.76,.85,.81,.93,.85,.94,1.07,1.01,.90,1.12,.91,1.17,1.04,1.08,1.09];
- const cap=x=>Math.max(0,Math.min(1,x)),soft=x=>(x=cap(x),x*x*(3-2*x));
- let upside=false,series=0,flight=0,stamp='',flash=0;
- const compact=['Поднять','Руки','Ноги','Супер','Рок','Ножн.','Харт','Клифф','Шао','Инди','Кан','Звезда','Нэк','Хил','Арка','Супер¹','V','Хват↻','Пика','Полёт','Хват²','Бок','Крюк↻'];
- let release=0,lift=0,arm=0,up=0,time=0,score=0,air=0,ground=0,queue=0,life=0,id=0,age=0,pose=null,mask=0,pending=0;
- let box,layout='',buttons=[],visible=false,four=false,model='',prev='',world=false;
- const flipOnly=i=>i===17||i===22;
- const length=i=>flipOnly(i)?.34:Math.max(.285,duration[i]*.52);
- // Shuffle once per flight. A disappearing option leaves a gap until the next deal.
- let pool=[],slots=[],valid=0,phase='ground',remaining=0,scan=0,inverted=false,spent=false;
- function clearFlight(){
-   pool=[];slots=[];valid=0;phase='ground';remaining=scan=0;inverted=spent=false
- }
- function deal(){
-   pool=types.map((_,i)=>i).filter(i=>i&&!flipOnly(i));
-   for(let i=pool.length-1;i>0;i--){
-     const j=Math.floor(Math.random()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]]
-   }
- }
- function options(dt,v){
-   if(!v.air||four){
-     if(phase!=='ground'||pool.length)clearFlight();
-     return
-   }
-   if(air<.055)return;
-   if(!pool.length)deal();
-   scan-=dt;remaining-=dt;
-   if(scan<=0){scan=.045;remaining=Math.min(6,Math.max(0,v.hang?.()||0))}
-   const c=Math.cos(v.pitch||0),outgoing=Math.sin(v.pitch||0)*(v.spin||0)<0;
-   inverted=inverted?c<-.24:c<-.37;
-   if(!inverted)spent=false;
-   const branch=inverted&&!((outgoing&&c>-.83)||Math.abs(v.spin||0)<.08&&c>-.9)?'flip':c>.28?'up':'edge';
-   const busy=id?Math.max(0,length(id)-age):0;
-   const budget=remaining-busy-.15;
-   const fits=i=>!(mask&(1<<i))&&length(i)<=budget;
-   if(phase!==branch||!slots.length&&branch==='up'&&budget>.25){
-     phase=branch;
-     if(branch==='flip')slots=[17,22];
-     else if(branch==='up'){
-       const available=pool.filter(fits),quick=available.find(i=>length(i)<.34);
-       const featured=available.find(i=>i>=16);
-       slots=[...new Set([featured,quick,...available].filter(Boolean))].slice(0,5);
-     }else slots=[]
-   }
-   valid=0;
-   if(!queue)for(const i of slots)if(fits(i)&&(phase!=='flip'||!spent&&!id))valid|=1<<i;
- }
- const motionQuery=window.matchMedia?.('(prefers-reduced-motion: reduce)');
- let hold=0,wheelShot=0;
- function timeScale(dt,live,pitch){
-   const film=live&&!motionQuery?.matches;
-   const aerial=air>.04&&!four;
-   const inv=aerial&&Math.cos(pitch||0)<-.32;
-   if(!film)hold=wheelShot=0;
-   else if(aerial&&(id||queue||inv))hold=Math.max(hold,(id||queue) ? .165 : .115);
-   else hold=Math.max(0,hold-dt);
-   if(!aerial&&ground>.025)hold=0;
-   const shot=film&&(hold>0||wheelShot>0);
-   wheelShot=Math.max(0,wheelShot-dt);
-   const old=window.tcLens||0;
-   window.tcLens=film?old+((shot?1:0)-old)*(1-Math.exp(-dt*(shot?32:10))):0;
-   return !film?1:shot ? .28 :1-.72*window.tcLens
- }
- // Pitch controller for the two 3D modes whose airborne position is ballistic.
- function rotate(body,h,key){
-   const w=body.turnRate||0,angle=body.flipAngle||0;
-   const limit=6.45;
-   const delta=key?-key*limit-w:-w-2.9*Math.sin(angle);
-   body.turnRate=Math.max(-limit,Math.min(limit,w+delta*(1-Math.exp(-h*(key?6.8:9)))));
-   body.flipAngle=angle+body.turnRate*h
- }
- function reset(){
-   window.tcLens=0;hold=wheelShot=0;
-   clearFlight();series=flight=flash=0;stamp="";release=lift=arm=up=time=air=ground=queue=life=id=age=mask=pending=0;pose=null
- }
- function press(i){
-   if(!i){if(!up&&!lift&&air<.04)arm=1.4;return}
-   if(!(valid&(1<<i))||four||!types[i]||i===id||mask&(1<<i))return;
-   queue=i;life=.71;valid=0
- }
- function show(on,key,isWorld=false,inset=0,ctl={},H=0){
-   if(key!==model){reset();model=key;four=key==='quad'||key==='buggy'}
-   world=isWorld;visible=!!on&&!!key&&key!=='unicycle';
-   if(!visible&&!box)return;
-   if(!box){
-     if(typeof document==='undefined'||!document.body?.appendChild)return;
-     box=document.createElement('div');box.id='tc-fmx';
-     box.style.cssText='position:absolute;left:max(3%,env(safe-area-inset-left));bottom:'+(world?'23vh':'34%')+';pointer-events:none;gap:.82vmin;z-index:12;align-items:center';
-     if(!world)box.style.right='max(3%,env(safe-area-inset-right))';
-     const host=world?document.getElementById('hud'):document.body;
-     host.appendChild(box);
-     buttons=names.map((name,i)=>{
-       const b=document.createElement('button');b.textContent=name;b.type='button';
-       b.style.cssText='pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;white-space:nowrap;min-width:clamp(38px,10vmin,72px);height:clamp(34px,10vmin,52px);padding:0 1.13vmin;border-radius:2.35vmin;border:1px solid #ffffff70;box-shadow:inset 0 1px #fff2,0 3px 0 #100d11ab;color:white;font:italic 900 clamp(10px,2.48vmin,15px) system-ui;text-transform:uppercase;text-shadow:0 1px 2px #0009';
-       if(!i&&!world){b.style.order=4;b.style.marginLeft='auto';b.style.marginRight='13%'}
-       b.addEventListener('pointerdown',e=>{e.stopPropagation();e.preventDefault();press(i)});
-       b.addEventListener('click',e=>{e.stopPropagation();if(!e.detail)press(i)});
-       box.appendChild(b);return b
-     });
-     window.addEventListener('keydown',e=>{
-       if(!visible||box.parentElement?.hidden||e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;
-       const n=['Digit1','Digit2','Digit3','Digit4','Digit5'].indexOf(e.code);
-       const i=e.code==='KeyR'||e.code==='Digit4'&&!air?0:(slots[n]??-1);
-       if(i>=0&&(!four||!i))press(i)
-     })
-   }
-   if(inset&&!world&&ctl.back&&ctl.rev){
-     const left=ctl.back.x,width=ctl.fwd.x+ctl.fwd.w-left;
-     const cw=Math.max(39,Math.min(74,Math.floor(width/3.75))),ch=Math.min(48,Math.max(37,H*.102));
-     const space=ctl.rev.x-ctl.fwd.x-ctl.fwd.w;
-     const key=[left,width,ch,space,inset].join('/');
-     if(key!==layout){
-       layout=key;
-       box.style.cssText='position:absolute;display:flex;pointer-events:none;align-items:center;gap:3px;z-index:12;left:'+left+'px;bottom:'+inset+'px;height:'+ch+'px';
-       for(const [j,el] of buttons.entries()){
-         el.style.minWidth='0';el.style.padding='0';el.style.margin='0';el.style.width=(cw-2)+'px';el.style.height=ch+'px';
-         el.style.fontSize=Math.min(14,cw*.204)+'px';el.style.borderRadius='9px';el.style.boxShadow='inset 0 1px #fff2';
-         if(j<buttons.length)el.setAttribute('aria-label',names[j])
-       }
-       const upBtn=buttons[0],bottom=H-ctl.fwd.y-ctl.fwd.h;
-       upBtn.style.position='absolute';upBtn.style.width=Math.min(90,Math.max(42,space-8))+'px';
-       upBtn.style.left=(width+Math.max(3,Math.min(14,space*.12)))+'px';
-       upBtn.style.bottom=(bottom-inset)+'px';upBtn.style.height=Math.round(Math.min(58,ctl.fwd.h*.75))+'px';
-       upBtn.style.fontSize=Math.min(13,Math.max(9,(space-12)/6.8))+'px';prev=''
-     }
-   }
-   const tag=[visible,four,id,!!(arm||up),slots.join('/'),valid,layout].join(':');
-   if(tag===prev)return;prev=tag;
-   box.style.display=visible?'flex':'none';
-   buttons.forEach((b,i)=>{
-     if(!i){b.style.display=world?'none':'block';b.style.background=arm||up?'#df5417':'linear-gradient(#872a1eae,#361015a8)';return}
-     const slot=slots.indexOf(i),ok=!!(valid&(1<<i));
-     b.style.display=slot<0||four?'none':'block';
-     b.style.order=slot;if(world){b.style.width='clamp(40px,11vmin,70px)';b.style.padding='0'}
-     b.style.visibility=ok?'visible':'hidden';
-     b.disabled=!ok;
-     if(!ok)return;
-     b.textContent=compact[i];
-     b.style.fontSize=Math.min(14,(parseFloat(b.style.width)||48)/(b.textContent.length*.81+.57))+'px';
-     b.style.background=flipOnly(i)?'linear-gradient(#ff7424,#af1805)':i>=16?'linear-gradient(#962753,#451534)':'linear-gradient(#1a2737ef,#071122e8)';
-     b.style.borderColor=flipOnly(i)?'#ffca68':i>=16?'#ff929e':'#b4dbed';
-   })
- }
- function tick(dt,v,award){
-   if(v.crash){reset();return}
-   const give=(n,value,t)=>{score+=value;award(types[n],value,names[n],t)};
-   if(v.air){air+=dt;ground=0}else{ground+=dt;air=0}
-   if(arm&&v.rear&&!v.air&&v.speed>1.25&&!v.brake){up=1;arm=0;time=0}
-   arm=v.brake?0:Math.max(0,arm-dt);
-   if(up){
-     time+=dt;
-     if(v.brake||v.speed<.93||air>.074||time>.34&&!v.gas&&lift<.135)up=0
-   }
-   const demand=up?(four?(model==='buggy'?.33:.41):.55)*(.51+.49*cap((v.speed-1)/7))*(v.gas?1:time<.32?.82:0):0;
-   if(time>0&&time<=dt+.00001&&up&&lift<.06)wheelShot=.46;
-   lift+=(demand-lift)*(1-Math.exp(-dt*(v.brake?11:demand>lift?6.2:4.9)));
-   if(!up&&lift<.012)lift=0;
-   if(world){
-     if(up&&lift>.17&&v.rear&&v.speed>1.8){
-       const before=Math.floor(time);if(before>Math.floor(time-dt))give(0,5,time)
-     }
-   }
-   flash=Math.max(0,flash-dt);
-   if(v.air)flight+=dt;options(dt,v);
-   const flip=queue===17||queue===22;
-   const angle=Math.atan2(Math.sin(v.pitch||0),Math.cos(v.pitch||0));
-   const readyFlip=!flip||inverted;
-   if(!v.air||flip&&!inverted||queue&&(life-=dt)<=0)queue=0;
-   if(air>.055&&queue&&!id&&readyFlip&&!(mask&(1<<queue))){
-     if(flip)spent=true;
-     upside=false;release=0;id=queue;mask|=1<<id;queue=age=0;life=1.25
-   }
-   if(id){
-     age+=dt;if(Math.cos(angle)<-.87)upside=true;
-     const u=age/length(id);
-     if(!v.air||u>=1){
-       if(u>=1&&v.air&&(id!==17&&id!==22||upside))pending|=1<<id;
-       id=0;release=pose?.v||0
-     }else pose={id,u,v:soft(u/.37)*soft((1-u)/.42)}
-   }
-   if(!id&&pose){
-     release=Math.max(0,release-dt*9);
-     pose=release?{id:pose.id,u:pose.u,v:release}:null
-   }
-   if(ground>.13&&flight>0){
-     if(pending&&v.safe!==false){
-       const list=types.map((_,i)=>i).filter(i=>pending&(1<<i));
-       series=Math.min(5,series+1);
-       let pts=0;
-       for(const i of list){const value=Math.round(points[i]*(1+.25*(series-1))*(list.length>1?1.5:1));give(i,value,0);pts+=value}
-       stamp=(list.length>1?'СВЯЗКА ×'+list.length:'СЕРИЯ '+series)+'  +'+pts;
-       flash=1.65;
-     }else if(flight>.57){series=0}
-     if(mask||flight>.28&&flip)queue=0;
-     pending=mask=flight=0
-   }
- }
- return {show,press,tick,reset,rotate,timeScale,get choices(){return slots.filter(i=>valid&(1<<i))},get inverted(){return inverted},get caption(){return id?names[id]+(queue?"  ›  "+names[queue]:""):queue?names[queue]:flash?stamp:""},get series(){return series},get pose(){return pose},get lift(){return lift},get score(){return score}}
-})();
 window.tcMix=(()=>{let silent=false;const gates=[];return {output(ctx,to){const node=ctx.createGain();node.gain.value=silent?0:1;node.connect(to);gates.push(node);return node},loading(on){if(silent===on)return;silent=on;for(const node of gates){let p=node.gain,t=node.context.currentTime;p.cancelScheduledValues(t);if(on){p.value=0;p.setValueAtTime(0,t);}else p.setTargetAtTime(1,t,.07)}}}})();
 window.__gdModelBuf=(function(){var singles={},CORE={bike140_mobile:1,driver_A_rigged:1},packs={},warmed=false;function load(url){if(!packs[url])packs[url]=fetch(url).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.arrayBuffer();}).then(function(buf){var n=new DataView(buf).getUint32(0,true);var idx=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,4,n)));return{buf:buf,base:4+n,idx:idx};}).catch(function(e){delete packs[url];throw e;});return packs[url];}function cut(m,name){var e=m.idx[name];if(!e)throw new Error('нет модели '+name);return m.buf.slice(m.base+e[0],m.base+e[0]+e[1]);}function warm(){if(warmed)return;warmed=true;setTimeout(function(){try{if(!(navigator.connection&&navigator.connection.saveData))load('./models.bin?v=954ride').catch(function(){});}catch(e){}},20000);}return function(name){if(name==='driver_C_rigged'){
  if(!singles[name])singles[name]=fetch('./race-models/Zoe.glb?v=954ride').then(r=>{if(!r.ok)throw Error(r.status);return r.arrayBuffer()}).catch(()=>{delete singles[name];return window.__gdModelBuf('driver_B_rigged')});return singles[name].then(b=>b.slice(0))}
@@ -9199,11 +8996,11 @@ html.gd-pt .gdf-crashbar{top:calc(112px + var(--sat,0px))}
   function hideCrashBar() { crashBar.style.display = 'none'; }
 
   // ======================= 4. ТРЮКИ =======================
-  const TRICK_NAMES = { ice90:'В створ',bowl90:'Смена борта',escape90:'Уход от погони',echo90:'Впереди тени',wind90:'Против ветра',film90:'Снято!', vsplit:'Шпагат',grabflip:'Захват-флип',pike:'Пика',freeflight:'Свободный полёт',doublegrab:'Двойной захват',sidegrab:'Боковой захват',hookflip:'Крюк-флип',cancan:'Кан-кан',starfish:'Звезда',nacnac:'Нэк-нэк',heelclick:'Хилкликер',cordova:'Кордова',onefly:'Супермен одной рукой',roofdrop:'Свободное падение',roofwall:'Проезд по стене',roofglass:'Сквозь стекло',roofpad:'В цель',roofloop:'Мёртвая петля',roofchain:'Трое ворот подряд',roofpair:'Двойной прыжок',roofrisk:'Золотой маршрут',roofgate:'Точная линия',rocksolid:"Рок-солид",scissor:"Ножницы",hart:"Харт-атак",cliff:"Клиффхэнгер",shaolin:"Шаолинь",indian:"Индиан-эйр", nohands:'Без рук', nofeet:'Без ног', superman:'Супермен', backflip: 'Сальто назад', frontflip: 'Сальто вперёд', flip: 'Сальто', air: 'Полёт', bigair: 'Полёт', wheelie: 'Вилли', stoppie: 'Стоппи', landing: 'Чистое приземление', combo: 'Комбо' };
+  const TRICK_NAMES = { ...Object.fromEntries(window.tcFMX.airMoves.map(([k,v])=>[k,v])), ice90:'В створ',bowl90:'Смена борта',escape90:'Уход от погони',echo90:'Впереди тени',wind90:'Против ветра',film90:'Снято!', vsplit:'Шпагат',grabflip:'Захват-флип',pike:'Пика',freeflight:'Свободный полёт',doublegrab:'Двойной захват',sidegrab:'Боковой захват',hookflip:'Крюк-флип',cancan:'Кан-кан',starfish:'Звезда',nacnac:'Нэк-нэк',heelclick:'Хилкликер',cordova:'Кордова',onefly:'Супермен одной рукой',roofdrop:'Свободное падение',roofwall:'Проезд по стене',roofglass:'Сквозь стекло',roofpad:'В цель',roofloop:'Мёртвая петля',roofchain:'Трое ворот подряд',roofpair:'Двойной прыжок',roofrisk:'Золотой маршрут',roofgate:'Точная линия',rocksolid:"Рок-солид",scissor:"Ножницы",hart:"Харт-атак",cliff:"Клиффхэнгер",shaolin:"Шаолинь",indian:"Индиан-эйр", nohands:'Без рук', nofeet:'Без ног', superman:'Супермен', backflip: 'Сальто назад', frontflip: 'Сальто вперёд', flip: 'Сальто', air: 'Полёт', bigair: 'Полёт', wheelie: 'Вилли', stoppie: 'Стоппи', landing: 'Чистое приземление', combo: 'Комбо' };
   // Семантика комбо (согласовано с детектором gd.js): цепочку продлевают только отдельные трюки —
   // backflip / frontflip / wheelie / stoppie / bigair (и air встроенного детектора). Вилли/стоппи детектор объявляет ОДИН раз,
   // когда они закончились. 'landing' очки даёт, но цепочку не продлевает. Служебное событие 'combo' — не трюк: игнорируется.
-  const CHAIN_TYPES = new Set(['nohands','nofeet','superman','rocksolid','scissor','hart','cliff','shaolin','indian','cancan','starfish','nacnac','heelclick','cordova','onefly','vsplit','grabflip','pike','freeflight','doublegrab','sidegrab','hookflip','backflip', 'frontflip', 'flip', 'air', 'bigair', 'wheelie', 'stoppie']);
+  const CHAIN_TYPES = new Set([...window.tcFMX.types.slice(1),'backflip', 'frontflip', 'flip', 'air', 'bigair', 'wheelie', 'stoppie']);
   const SCORED_TYPES = new Set([...CHAIN_TYPES,'ice90','bowl90','escape90','echo90','wind90','film90','roofwall','roofglass','roofdrop', 'landing','roofgate','roofrisk','roofpad','roofpair','roofloop','roofchain']);
   let tricksSrc = null, stub = null;
   function trickLabel(ev, pts) {
@@ -9213,7 +9010,7 @@ html.gd-pt .gdf-crashbar{top:calc(112px + var(--sat,0px))}
     return `${name} +${pts}`;
   }
   function deckCombo(run,type){
-    if(!['nohands','nofeet','superman','rocksolid','scissor','hart','cliff','shaolin','indian','cancan','starfish','nacnac','heelclick','cordova','onefly','vsplit','grabflip','pike','freeflight','doublegrab','sidegrab','hookflip'].includes(type))return 0;
+    if(![...window.tcFMX.types.slice(1)].includes(type))return 0;
     const line=run.roofCombo??=[];
     if(line.includes(type))line.length=0;
     line.push(type);
@@ -9233,7 +9030,7 @@ html.gd-pt .gdf-crashbar{top:calc(112px + var(--sat,0px))}
     const variety=LEVELS[lvl]?.highway?.roofOnly?deckCombo(r,ev.type):0;
     const pts = val * mult; r.score += pts+variety; r.tricksSeen++;
     if(variety)popup('Три разных трюка +25');
-    if(['wheelie','nohands','nofeet','superman','rocksolid','scissor','hart','cliff','shaolin','indian','cancan','starfish','nacnac','heelclick','cordova','onefly','vsplit','grabflip','pike','freeflight','doublegrab','sidegrab','hookflip'].includes(ev.type))window.tcRoads?.fmxCredit(pts);
+    if(['wheelie',...window.tcFMX.types.slice(1)].includes(ev.type))window.tcRoads?.fmxCredit(pts);
     if (ev.type === 'wheelie' || ev.type === 'stoppie') {   // завершаем живой попап «Вилли 2.3 с» этим же элементом
       const lp = pops.find(x => x.key === 'live:' + ev.type); if (lp) { lp.live = false; }
       popup(trickLabel(ev, pts), null, 'live:' + ev.type);
@@ -16496,7 +16293,7 @@ async function makeFour(model){
       }
     }
 
-    const trick=tg.live&&!tg.guest&&!boarding?(window.tcReel?.active?window.tcReel.shot?.fmx:window.tcFMX?.pose):null;
+    const trick=window.tcFMX.resolve110(tg.live&&!boarding?(window.tcReel?.active?window.tcReel.shot?.fmx:window.tcFMX?.pose):null), mod110=trick?.mod;
     const action=trick?.id||0,amp=trick?.v||0,phase=trick?.u||0,beat=Math.sin(2*Math.PI*phase);
     // Photo poses use the bike's rotating frame. Move the pelvis first,
     // switch grips during the extension, tuck knees before regaining the pegs.
@@ -16506,6 +16303,154 @@ async function makeFour(model){
     const mount=seat.clone(),pulse=t=>{t=Math.min(1,Math.max(0,t));return t*t*(3-2*t)};
     const motion=(a,b)=>pulse(phase/a)*pulse((1-phase)/b);
     const reachOut=photo?Math.min(amp,motion(.44,.36)):0;
+    const weight110=tg.live&&!tg.guest&&!boarding&&!mono&&!tg.four&&!action?tg.balance110||0:0;
+    const wheel110=pulse(weight110/.82),stop110=pulse(-weight110/.62);
+    if(weight110)seat.addScaledVector(f,m*(.198*stop110-.096*wheel110)).addScaledVector(u,m*(.145*stop110+.025*wheel110));
+    const air110=action>=23&&action<=44&&amp>0&&tg.hands?.every(Boolean)?buildAirRig110():null;
+    function buildAirRig110(){
+      const id=action,w=amp,sweep=Math.sin(Math.PI*w);
+      const axis=(x,y,z=0)=>f.clone().multiplyScalar(x).addScaledVector(u,y).add(new V(0,0,z));
+      const at=(base,x,y,z=0)=>base.clone().addScaledVector(axis(x,y,z),m);
+      const grips=tg.hands.map(h=>h.clone());
+      const bar=grips[0].clone().lerp(grips[1],.5);
+      const scissor=Math.sin((phase-.36)*Math.PI*3.65);
+      const swing=Math.cos(Math.PI*pulse((phase-.212)/.55));
+      const lazy=id===25||id===40,whip=id===23||id===39,nac=id===33||id===34;
+      const grab=id===36||id===37,vertical=id===27||id===28||id===41;
+      let pitch,sideLean=0,look=0,hipTurn=1,arch=0;
+      function travel(base,x,y,z,bow,arc=.12){
+        seat.lerp(at(base,x,y,z),w).addScaledVector(u,arc*m*sweep);
+        pitch=bow;
+      }
+      if(whip||id===24){
+        const s=id===23?1:-1;
+        travel(mount,.05,id===24?.126:.072,s*(id===24?.125:.103),id===24?1.04:.88,.025);
+        sideLean=s*(id===24?.49:.235);look=-.53;hipTurn=.48
+      }else if(lazy){
+        travel(mount,.065,.083,0,id===25?-1.45:-1.54,.051);look=.31;
+      }else if(id===26){
+        travel(bar,.095,.415,0,-1.51,.23);look=.47;
+      }else if(vertical){
+        // Ruler continues past vertical as the bike pitches up. Keep the spine in line.
+        if(id===28)travel(bar,.53,.677,0,3.86,.32);
+        else if(id===27)travel(bar,.079,.967,0,3.03,.17);
+        else travel(bar,.077,.667,0,2.86,.23);
+        look=id===41?-.96:-.48;
+      }else if(id===29||id===30){
+        const s=id===30?swing:1;
+        travel(bar,-.336,.305,.244*s,.94,.14);sideLean=-.24*s;look=-.56;hipTurn=.58
+      }else if(id===31||id===32){
+        travel(bar,-.277,.216,id===31?-.067:.081,.59,.118);
+        look=-.28;hipTurn=.51
+      }else if(nac){
+        travel(bar,-.651,.311,-.306,1.58,.143);sideLean=.39;look=-.63;
+      }else if(id===35){
+        travel(bar,-.066,.195,0,-.257,.255);look=.29;hipTurn=.24
+      }else if(grab){
+        travel(bar,-.851,.286,.054,1.65,.13);look=-.76;
+      }else if(id===38){
+        travel(bar,-.154,.057,0,-1.026,.067);look=.58;hipTurn=.65;
+      }else if(id===42){
+        travel(bar,-.908,.233,0,1.68,.127);look=-.78;
+      }else if(id===43){
+        travel(bar,-.112,.775,0,-.112,.138);look=.25;
+      }else if(id===44){
+        travel(bar,.124,.334,0,-1.521,.188);arch=-.39;look=-.64;hipTurn=.37
+      }
+      function torso(bow){
+        const pose=(joint,factor,target,side)=>{
+          const angle=bow*factor+(target-bow*factor)*w;
+          daim(D,joint,tilt(angle).add(new V(0,0,side*sideLean*w)));
+        };
+        pose('hips',.36,pitch*hipTurn,.6);
+        pose('spine',.94,pitch-arch,.92);
+        pose('chest',1.12,pitch+arch,1.12);
+        pose('neck',.44,pitch+arch+look*.68,.68);
+        pose('head',.15,pitch+arch+look,.24);
+        if(vertical)tg.inverted110=Math.min(1,3.4*w)
+      }
+      function arms(){
+        // Let go before reclining, catch again before landing. Only the right
+        // hand changes anchor for a seat grab or clears the Saran Wrap.
+        const free=lazy||id===43,wrap=id===32;
+        const hand=Math.min(1,w*(free?1.42:1.18));
+        const palms=[],shoulders=[],shift=new V();
+        for(let i=0;i<2;i++){
+          const out=i?1:-1,s=DSIDE[i],P=dpos(D,'upperarm_'+s),h=tg.hands[i];
+          shoulders.push(P);
+          const length=m*(D.len['upperarm_'+s]+D.len['forearm_'+s]);
+          const open=free||wrap&&i;
+          if(grab&&i){
+            const t=pulse(Math.min(1,w*1.68));
+            h.lerp(at(mount,-.149,.027,.108),t).addScaledVector(u,.169*m*Math.sin(Math.PI*t));
+          }else if(open){
+            const ray=id===43?axis(-.11,.98,out*.28):wrap?axis(-.47,.73,.64):
+              axis(-1,id===25?.144:.005,out*(id===25?.233:.128));
+            h.lerp(P.clone().add(ray.setLength(length*.982)).addScaledVector(u,-.056*m),hand)
+              .addScaledVector(u,.256*m*Math.sin(Math.PI*hand));
+          }
+          palms.push({h,open,length});
+        }
+        // Project onto both arm-reach spheres before solving elbows and knees.
+        // This moves the entire skeleton, so the grips stay fixed without rubber arms.
+        for(let n=0;n<3;n++)for(let i=0;i<2;i++){
+          const {h,open,length}=palms[i];if(open)continue;
+          const delta=at(h,-.008,.056).sub(shoulders[i]).sub(shift),d=delta.length();
+          if(d>length*.985)shift.addScaledVector(delta,(1-length*.985/d)*Math.min(1,w*8))
+        }
+        if(shift.lengthSq()>1e-10){
+          D.wrap.position.add(shift);seat.add(shift);D.wrap.updateMatrixWorld(true);
+        }
+        for(let i=0;i<2;i++){
+          const {h,open,length}=palms[i];if(!open)continue;
+          const P=shoulders[i].add(shift),delta=at(h,-.008,.056).sub(P);
+          if(delta.length()>length*.989)h.copy(at(P,.008,-.056)).add(delta.setLength(length*.989));
+        }
+      }
+      function leg(i,P,T,pole,length){
+        if(whip||id===24||id===31&&i||id===32&&!i)return 0;
+        const out=i?1:-1;
+        const e=w,tuck=Math.sin(Math.PI*e);
+        let dx=1,dy=0,dz=out*.105,ext=.987,shoe=.83,kx=.48,ky=1,kz=out*.2;
+        let lift=.22,wide=.16,target;
+        if(lazy||id===38){
+          dy=id===40?-.015:-.137;dz=out*.248;shoe=.66;lift=.122;wide=.24
+        }else if(id===26||id===35||id===31||id===32){
+          dy=id===26?.068:id===35?.252:id===31?.32:.265;
+          dz=id===32?.17-.57*swing:id===31?.103:out*.09;
+          T.addScaledVector(f,.29*tuck*m);
+          lift=.382;wide=id===32?.27*swing:.066;shoe=1.05
+        }else if(vertical){
+          dx=id===28?.664:id===27?-.179:-.07;dy=id===28?.77:1;
+          shoe=id===28?-3.73:-2.91;kx=-1;ky=-.3;lift=.09;
+          // Sweep backwards to clear the seat before coming up into the handstand.
+          T.addScaledVector(f,-.58*m*tuck);
+        }else if(id===29||id===30){
+          const s=id===30?swing:1;
+          dx=id===30?-.28-.46*(1-s*s):.76;dy=id===30?-.36+.51*(1-s*s):-.31;
+          dz=s*(.86+out*.157)+out*.109;shoe=.34;kz=s*.2+out*.5;lift=id===30?.19:.36;
+          if(id===30){kx=1;ky=-.23;kz=s*.64}
+        }else if(nac||grab||id===42){
+          const split=(id===34||id===37)?scissor:0;
+          dx=nac?-.83:-1;dy=(nac?.095:id===42?.159:.04)+out*split*.694;
+          dz=(nac?-.72:0)+out*(.112-.34*Math.abs(split));
+          kx=.112;ky=-1;shoe=-1.37-out*split*.46;lift=.102
+        }else if(id===43||id===44){
+          target=at(grips[i],-.068,-.019,-out*.062);shoe=id===43?.21:.72;
+          lift=.331;wide=.181;kx=1;ky=.55
+        }
+        if(!target)target=P.clone().add(axis(dx,dy,dz).setLength(length*ext));
+        T.lerp(target,e).addScaledVector(u,lift*m*tuck);
+        T.z+=out*wide*m*tuck;
+        pole.lerp(axis(kx,ky,kz),e);pole.z+=out*.32*tuck;
+        if(id===26||id===31||id===32||id===35){
+          const r=T.clone().sub(P);
+          pole.lerp(axis(-r.dot(u),r.dot(f),out*.17),tuck)
+        }
+        return shoe*e
+      }
+      return {torso,arms,leg}
+    }
     if(photo){
       const [dx,dy,dz]=[[.36,.38,0],[-.94,.49,0],[.55,.52,0],[-.65,.88,0],[-.78,.72,0],[-.55,.56,.22],[.035,.70,0]][action-16];
       seat.addScaledVector(f,m*dx*amp).addScaledVector(u,m*(dy*amp+.19*Math.sin(Math.PI*amp)));
@@ -16547,8 +16492,85 @@ async function makeFour(model){
     bow+=(.02-bow)*cliff+(.29-bow)*split+(.72-bow)*hart+(.22-bow)*shaolin;
     bow+=(.07-bow)*star+(.52-bow)*can+(.17-bow)*heel+(.81-bow)*nac+(-.54-bow)*arc;
     if(photo)bow+=([-.14,1.42,-.36,1.28,1.86,1.65,.87][action-16]-bow)*amp;
+    if(weight110)bow+=wheel110*.04+stop110*(1.086-bow);
+    if(air110){air110.torso(bow);air110.arms()}
+    else{
     daim(D,'hips',tilt(bow*.36));daim(D,'spine',tilt(bow*.94));daim(D,'chest',tilt(bow*1.12));
     daim(D,'neck',tilt(.44*bow));daim(D,'head',tilt(.15*bow-(tg.nod||0)));
+    }
+    if(photo&&tg.hands?.every(Boolean))for(let i=0;i<2;i++){
+      const out=i?1:-1;
+      if(splitV||pike||hook||cross&&i)continue;
+      const palm=bird?dpos(D,'upperarm_'+DSIDE[i]).addScaledVector(u,.50*m).addScaledVector(f,-.16*m):
+         mount.clone().addScaledVector(f,(cross?-.15:tailFlip?-.43:-.34)*m).addScaledVector(u,.052*m);
+      palm.z+=out*m*(bird?.32:.116);
+      const grab=motion(.30,.35);
+      tg.hands[i].lerp(palm,grab).addScaledVector(u,.16*m*Math.sin(grab*Math.PI))
+    }
+    if((star||one)&&tg.hands?.every(Boolean))for(let i=0;i<2;i++){
+      if(one&&!i)continue;
+      const shoulder=dpos(D,'upperarm_'+DSIDE[i]);
+      const palm=shoulder.addScaledVector(u,m*(star?.36:.52)).addScaledVector(f,m*(star?.18:-.29));
+      palm.z+=(i?1:-1)*(star?.41:.25)*m;
+      tg.hands[i].lerp(palm,amp)
+    }
+    if((free||rock||cliff)&&tg.hands?.every(Boolean))for(let i=0;i<2;i++){
+      const shoulder=dpos(D,'upperarm_'+DSIDE[i]);
+      const palm=shoulder.addScaledVector(u,(cliff?.49:rock?.092:.236)*m).addScaledVector(f,(rock?-.4:cliff?-.08:-.112)*m);
+      palm.z+=(i?1:-1)*(rock?.3:cliff?.17:.416)*m;
+      tg.hands[i].lerp(palm,rock?rock*Math.max(0,Math.min(1,(.36-Math.abs(phase-.5))*7)):amp)
+    }
+    if(mod110&&amp&&tg.hands?.every(Boolean))for(let i=0;i<2;i++){
+      const out=i?1:-1;
+      if(!(mod110==='both'||mod110==='cross'||mod110==='suicide'||mod110==='wave'&&i||mod110==='left'&&!i))continue;
+      const P=dpos(D,'upperarm_'+DSIDE[i]),ray=f.clone().multiplyScalar(mod110==='suicide'?-.94:mod110==='cross'?0:-.31);
+      ray.addScaledVector(u,mod110==='suicide'?-.23:mod110==='cross'?.035:.67+.13*beat);
+      ray.z=out*(mod110==='cross'?1:mod110==='suicide'?.25:.48);
+      tg.hands[i].lerp(P.add(ray.setLength(.51*m)),amp)
+    }
+    // Solve the older air poses in the same rotating frame as the new ones.
+    // Translate the rider before solving the knees, keeping occupied grips fixed.
+    if(amp>0&&(action>0&&action<=22||mod110)&&tg.hands?.every(Boolean)){
+      const wristLinks110=[],shift=new V(),delta=new V();
+      const palm=f.clone().multiplyScalar(.008*m).addScaledVector(u,-.056*m);
+      for(let i=0;i<2;i++){
+        const s=DSIDE[i],upper='upperarm_'+s;
+        const release=mod110==='both'||mod110==='cross'||mod110==='suicide'||
+            mod110==='wave'&&i||mod110==='left'&&!i;
+        const detached=free||cliff||star||bird||one&&i||release||
+            rock&&Math.abs(phase-.5)<.36;
+        const radius=(D.len[upper]+D.len['forearm_'+s])*m*.988;
+        const base=dpos(D,upper).add(palm);
+        wristLinks110.push({base,h:tg.hands[i],radius,detached});
+      }
+      // Average the first corrections to avoid bias towards the left grip.
+      const correction=new V();
+      for(let n=0;n<6;n++){
+        let valid=true;
+        correction.set(0,0,0);
+        let outside=0;
+        for(const {base,h,radius,detached} of wristLinks110){
+          if(detached)continue;
+          delta.copy(h).sub(base).sub(shift);
+          const d=delta.length();
+          if(d>radius+.00001){
+            (n<3?correction:shift).addScaledVector(delta,1-radius/d);
+            outside++;valid=false
+          }
+        }
+        if(valid)break
+        if(n<3)shift.addScaledVector(correction,1/outside)
+      }
+      if(shift.lengthSq()>1e-10){
+        shift.multiplyScalar(Math.min(1,amp*16));
+        seat.add(shift);D.wrap.position.add(shift);D.wrap.updateMatrixWorld(true)
+      }
+      for(const {base,h,radius,detached} of wristLinks110)if(detached){
+        base.add(shift);h.addScaledVector(shift,amp);
+        delta.copy(h).sub(base);
+        if(delta.lengthSq()>radius*radius)h.copy(base).add(delta.setLength(radius))
+      }
+    }
     for(let i=0;i<2;i++){
       const side=DSIDE[i],out=i?1:-1,foot='foot_'+side,leg='thigh_'+side,shin='shin_'+side;
       const P=dpos(D,leg),raw=tg.feet?.[i];
@@ -16606,31 +16628,30 @@ async function makeFour(model){
         T.lerp(P.clone().add(ray.setLength(reach)),kick||fly);
         pole.addScaledVector(u,-1.5*fly)
       }
+      const boot110=air110?air110.leg(i,P,T,pole,(D.len[leg]+D.len[shin])*m):0;
+      if(mod110&&amp){
+        if(mod110==='indy'){
+          const sc=Math.sin((phase-.36)*Math.PI*3.8)*amp;
+          const vertical=action===27||action===6;
+          T.addScaledVector(vertical?f:u,out*.48*sc*m);
+          T.z-=out*amp*m*(.12+.27*Math.abs(sc));
+          pole.z+=.22*out*sc
+        }else if(mod110==='curl'||mod110==='can'||mod110==='vertical'){
+          const v=mod110==='vertical',c=mod110==='curl';
+          const target=P.clone().addScaledVector(f,m*(v?-.13:c?-.49:-.55)).addScaledVector(u,m*(v?.78:c?.21:.09));
+          target.z+=(v||c?out*.115:.55+out*.09)*m;
+          T.lerp(target,amp);pole.addScaledVector(u,amp*(c?1.4:-1.1))
+        }
+      }
+      if(hart||bird||tail){
+        // Sweep behind the saddle instead of folding the ankle through the hip.
+        const arc=Math.sin(amp*Math.PI);
+        T.addScaledVector(f,-.43*m*arc);
+        T.z+=out*.12*m*arc;pole.z+=out*1.44*arc
+      }
       const [K,end]=twoBone(P,T,D.len[leg]*m,D.len[shin]*m,pole);
       daim(D,leg,K.clone().sub(P));daim(D,shin,end.clone().sub(K));
-      clubBoot(D,side,az+(bug||mono?.339:-.046)*down-.31*liftBoot-1.31*fly+reachOut*([.93,-1.37,1.13,-.82,-.65,-1.05,.55][action-16]||0),-out*(.064+.22*liftBoot));
-    }
-    if(photo&&tg.hands?.every(Boolean))for(let i=0;i<2;i++){
-      const out=i?1:-1;
-      if(splitV||pike||hook||cross&&i)continue;
-      const palm=bird?dpos(D,'upperarm_'+DSIDE[i]).addScaledVector(u,.50*m).addScaledVector(f,-.16*m):
-         mount.clone().addScaledVector(f,(cross?-.15:tailFlip?-.43:-.34)*m).addScaledVector(u,.052*m);
-      palm.z+=out*m*(bird?.32:.116);
-      const grab=motion(.30,.35);
-      tg.hands[i].lerp(palm,grab).addScaledVector(u,.16*m*Math.sin(grab*Math.PI))
-    }
-    if((star||one)&&tg.hands?.every(Boolean))for(let i=0;i<2;i++){
-      if(one&&!i)continue;
-      const shoulder=dpos(D,'upperarm_'+DSIDE[i]);
-      const palm=shoulder.addScaledVector(u,m*(star?.36:.52)).addScaledVector(f,m*(star?.18:-.29));
-      palm.z+=(i?1:-1)*(star?.41:.25)*m;
-      tg.hands[i].lerp(palm,amp)
-    }
-    if((free||rock||cliff)&&tg.hands?.every(Boolean))for(let i=0;i<2;i++){
-      const shoulder=dpos(D,'upperarm_'+DSIDE[i]);
-      const palm=shoulder.addScaledVector(u,(cliff?.49:rock?.092:.236)*m).addScaledVector(f,(rock?-.4:cliff?-.08:-.112)*m);
-      palm.z+=(i?1:-1)*(rock?.3:cliff?.17:.416)*m;
-      tg.hands[i].lerp(palm,rock?rock*Math.max(0,Math.min(1,(.36-Math.abs(phase-.5))*7)):amp)
+      clubBoot(D,side,az+boot110+(bug||mono?.339:-.046)*down-.31*liftBoot-1.31*fly+reachOut*([.93,-1.37,1.13,-.82,-.65,-1.05,.55][action-16]||0),-out*(.064+.22*liftBoot));
     }
     if(tg.hands?.every(Boolean))alignGrips(D,tg,m,az);
     D.wrap.visible=true;D.wrap.updateMatrixWorld(true);
@@ -16735,6 +16756,10 @@ async function makeFour(model){
       if((i&&tg.waving||tg.board!==undefined)&&P.distanceTo(T)>(a+b)*.994)T.sub(P).setLength((a+b)*.994).add(P);
       const reach=Math.max(1,P.distanceTo(T)/((a+b)*.992));
       const pole=new THREE.Vector3(-.38,-.67,(i?1:-1)*(D.modern?.50:1)).applyAxisAngle(_Z,az);
+      if(tg.inverted110){
+        const ray=T.clone().sub(P).divideScalar(k);
+        pole.lerp(new THREE.Vector3(ray.y,-ray.x,(i?1:-1)*.73),tg.inverted110)
+      }
       if(tg.board!==undefined&&tg.board<.31){
         const t=tg.board/.31;
         pole.lerp(new THREE.Vector3(-1,-.26,i?.17:-.17).applyAxisAngle(_Z,az),1-t*t*(3-2*t))
@@ -18237,8 +18262,20 @@ function drawFour(c){
         if (P && (P.rider || P.masses) && gameDrv && !heroFactory) { const o = M3[want(id)], M = c.M; if (o && o.root.visible !== false) { o.root.updateMatrixWorld(true); const n = o.nodes;
           const RH = P.rider ? P.rider.hips : P.masses[4], RHd = P.rider ? P.rider.head : P.masses[5]; let hip = V(RH, M), head = V(RHd, M); const ph = hip.clone();
           if (n.hips && (useEV || use140 || use175 || use220)) { hip = wpos(n.hips); head = hip.clone().add(V(RHd, M).sub(ph)); }
-          const tg = rideTargets(n, id); tg.sit = true;tg.live=true;if(window.tcArrival)tg.axle=wpos(o.root);tg.four=four;tg.noLean=id==='buggy'; tg.sport=id==='yellow';tg.f=1; tg.fwd = new THREE.Vector3(1, 0, 0).applyQuaternion(o.root.getWorldQuaternion(new THREE.Quaternion())); tg.fwd.z = 0; tg.fwd.normalize(); window.__gdDrv = gameDrv;
-          try { placeRider(gameDrv, hip, four?o.root.rotation.z:leanOf(gameDrv, hip, head), SEAT[id].k, tg); } catch (e) { window.__drvErr = String(e.stack || e); } } }
+          const tg = rideTargets(n, id); tg.sit = true;tg.live=true;tg.balance110=window.tcFMX.lift;if(window.tcArrival)tg.axle=wpos(o.root);tg.four=four;tg.noLean=id==='buggy'; tg.sport=id==='yellow';tg.f=1; tg.fwd = new THREE.Vector3(1, 0, 0).applyQuaternion(o.root.getWorldQuaternion(new THREE.Quaternion())); tg.fwd.z = 0; tg.fwd.normalize(); window.__gdDrv = gameDrv;
+          try { placeRider(gameDrv, hip, four?o.root.rotation.z:leanOf(gameDrv, hip, head), SEAT[id].k, tg); 
+            const move=window.tcFMX.style110(window.tcReel?.active?window.tcReel.shot?.fmx:window.tcFMX.pose);
+            if(move&&!four){
+              // Rotate both solved meshes around the same bike-local pivot, never around the world origin.
+              const base=use140?g140:use175?g175:use220?g220:o.root;
+              const q=base.quaternion.clone(),pivot=base.position.clone();
+              const twist=new THREE.Quaternion().setFromEuler(new THREE.Euler(move.roll,move.yaw,move.pitch,'ZYX'));
+              const delta=q.clone().multiply(twist).multiply(q.invert());
+              base.quaternion.premultiply(delta);
+              gameDrv.wrap.position.sub(pivot).applyQuaternion(delta).add(pivot);
+              gameDrv.wrap.quaternion.premultiply(delta)
+            }
+          } catch (e) { window.__drvErr = String(e.stack || e); } } }
         if (P) { const s = P.masses[4]; lastMount = { x: s.x * c.M, y: -s.y * c.M, z: 0, angle: -P.body.angle }; }
         return heroCall(c, P);
       }

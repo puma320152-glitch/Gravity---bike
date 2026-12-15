@@ -558,10 +558,10 @@ window.tcHelmet=(()=>{
   }
   for(const group of [...bars.children,...wheel.children,...boots,crown,tyre.spin,spare])if(group.isGroup)mergeGrip105(group);
   function draw(speed,args,steer,air){
-   const fmx=window.tcFMX?.pose,release=[1,4,7,11,15,17,19,20,21].includes(fmx?.id)?fmx.v:0;
+   const fmx=window.tcFMX.resolve110(window.tcFMX?.pose),release=fmx&&([1,4,7,11,15,17,19,20,21,25,32,36,37,40,43].includes(fmx.id)||['cross','both','wave','left','suicide'].includes(fmx.mod))?fmx.v:0;
    for(let j=0;j<2;j++){
      const b=boots[j],s=j?1:-1;
-     b.visible=fmx?.id===16||fmx?.id===18||fmx?.id===22;
+     b.visible=[16,18,22,25,26,35,38,40,43,44].includes(fmx?.id)||[31,32].includes(fmx?.id)&&j===0;
      if(!b.visible)continue;
      const v=fmx.v,split=fmx.id===16,hook=fmx.id===22;
      const dx=split?.54:hook?.28:.12;
@@ -569,8 +569,8 @@ window.tcHelmet=(()=>{
      b.rotation.set(-.07,0,-s*(split?.67:.09)*v)
    }
    for(const o of bars.children)if(o.userData.handSide){
-     const amount=(fmx?.id===15&&o.userData.handSide<0||fmx?.id===21&&o.userData.handSide>0)?0:release;
-     const rear=[17,20,21].includes(fmx?.id);o.position.set(o.userData.handSide*(rear?-.22:.35)*amount,(rear?-.19:.24)*amount,(rear?.29:.115)*amount)
+     const amount=(fmx?.mod==='wave'&&o.userData.handSide<0||fmx?.mod!=='left'&&[32,36,37].includes(fmx?.id)&&o.userData.handSide<0||fmx?.id===15&&o.userData.handSide<0||fmx?.id===21&&o.userData.handSide>0)?0:release;
+     const rear=[17,20,21,25,36,37,40].includes(fmx?.id);o.position.set(o.userData.handSide*(rear?-.22:.35)*amount,(rear?-.19:.24)*amount,(rear?.29:.115)*amount)
    }
    const pilot=window.gdRC.pilot||'A';gloves.color.set({A:0xf279aa,B:0x7546c7,C:0xe24e21,D:0x0088ac}[pilot]);trim.color.set(pilot==='D'?0x63fff1:0xfff4fa);
    tyre.front.visible=window.gdRC.current()!=='quad';tyre.spin.rotation.x=-(args.spin??bike.x/(PX_PER_M*.3))-(args.wheelPitch||0);tyre.front.position.y=-.113-(args.touchDeck?.045:0)+clamp(args.sag||0,0,.075)*.42;tyre.front.rotation.y=steerTrial?0:steer*.16;
@@ -608,12 +608,22 @@ window.tcHelmet=(()=>{
    draw(v,args,steer,air);deck.position.set(-steer*.009,touchLift-Math.max(.435,.75/aspect)*.704+.018*Math.sin(raceTime*8)*Math.min(.32,v*.026)+air*.086,-1+.065*air);
    deck.rotation.set(air*.26,steerTrial?0:steer*.055,-steer*.063);
    if(window.tcFMX?.pose){
-     const f=window.tcFMX?.pose,i=f?.id||0,v=f?.v||0,t=v*Math.sin((f?.u||0)*tau);
+     const f=window.tcFMX.resolve110(window.tcFMX.pose),i=f.id,v=f.v,t=v*Math.sin(f.u*tau);
+     if(i>=23){
+       const motion=window.tcFMX.style110(window.tcFMX.pose);
+       const high=[27,28,41,43,44].includes(i),low=[25,38,40].includes(i),side=i===30?t:[29,31,32].includes(i)?v:[33,34].includes(i)?-v:0;
+       deck.position.z-=([36,37,42].includes(i)?.39:high?.25:low?.34:.12)*v;
+       deck.position.y+=(low?.047:high?-.147:-.045)*v;
+       deck.position.x+=.184*side+.14*motion.yaw;
+       deck.rotation.x+=motion.pitch*.36+(high?.26:low?-.16:.05)*v;
+       deck.rotation.z+=motion.roll*.48+side*.23;deck.rotation.y+=motion.yaw*.52
+     }else{
      deck.position.z-=[0,.065,.085,.26,.39,.15,.19,.16,.15,.27,.09,.33,.13,.17,.12,.37,.13,.49,.095,.48,.41,.29,.12][i]*v;
      deck.position.y-=[0,.028,.06,.043,.033,.046,.11,.075,.054,.044,.079,.09,.043,.09,.04,.056,.07,.048,.087,.09,.013,.05,.06][i]*v;
      deck.position.x+=[0,.01,-.04,.02,-.06,.13,.01,.03,-.058,.122,.17,.02,-.14,.01,0,.085,.012,-.04,0,.01,.015,-.24,.01][i]*([5,9].includes(i)?t:v);
      deck.rotation.x+=[0,.04,.12,-.09,-.12,.18,.36,.23,-.16,.15,.08,.13,-.04,-.15,.31,-.08,.14,-.17,.22,-.19,-.22,-.07,.29][i]*v;
      deck.rotation.z+=i===5?.23*t:i===9?-.21*t:i===10?.18*v:i===12?-.15*v:i===21?.34*v:.058*v
+     }
    }
    const old=r.autoClear;
    try{r.autoClear=false;r.clearDepth();r.render(scene,cam)}finally{r.autoClear=old}
@@ -2501,9 +2511,10 @@ function standardRun(plan){
    if(!frame||back!==first){
       release(frame);back=first;frame=deckCity(T,plan,-55,plan.finish+35);city.add(frame)
    }
-   const stunt=shot?.fmx||window.tcFMX?.pose,id=stunt?.id||0,u=stunt?.u||0,m=stunt?.v||0;
+   const raw110=shot?.fmx||window.tcFMX?.pose,stunt=window.tcFMX.resolve110(raw110),motion110=window.tcFMX.style110(raw110),u=stunt?.u||0,m=stunt?.v||0;
+   const id=stunt?.id>=23?[2,12,1,18,7,7,10,5,18,10,12,12,18,3,9,1,2,1,7,3,7,14][stunt.id-23]:stunt?.id||0;
    const tick=Math.sin(u*Math.PI*2)*m;
-   const roll=[0,.018,.058,-.04,.064,.155,.038,-.079,.065,-.12,.16,.015,-.18,.021,.04,-.082,.02,-.082,-.012,.066,-.04,.26,.044][id]*m;
+   const roll=[0,.018,.058,-.04,.064,.155,.038,-.079,.065,-.12,.16,.015,-.18,.021,.04,-.082,.02,-.082,-.012,.066,-.04,.26,.044][id]*m+(motion110?.roll||0)*.10;
    const shift=[0,0,.05,-.08,.13,.24,0,.12,-.11,.23,.25,0,-.22,.02,0,.12,0,-.03,.012,.04,-.02,.32,.01][id]*(id===5||id===9?tick:m);
    const rise=[0,.14,.19,.27,.38,.32,.63,.76,.37,.29,.23,.4,.21,.35,.53,.27,.39,.16,.51,.68,.21,.19,.53][id]*m;
    const drop=[0,.02,.05,.055,.09,.08,.18,.16,.11,.08,.076,.11,.064,.1,-.2,.095,-.04,.15,-.09,.26,.21,.14,.28][id]*m;
@@ -3945,9 +3956,10 @@ function roofRun(plan){
    if(!frame||back!==first){
       release(frame);back=first;frame=verticalCity(T,plan,-55,plan.finish+35);city.add(frame)
    }
-   const stunt=shot?.fmx||window.tcFMX?.pose,id=stunt?.id||0,u=stunt?.u||0,m=stunt?.v||0;
+   const raw110=shot?.fmx||window.tcFMX?.pose,stunt=window.tcFMX.resolve110(raw110),motion110=window.tcFMX.style110(raw110),u=stunt?.u||0,m=stunt?.v||0;
+   const id=stunt?.id>=23?[2,12,1,18,7,7,10,5,18,10,12,12,18,3,9,1,2,1,7,3,7,14][stunt.id-23]:stunt?.id||0;
    const tick=Math.sin(u*Math.PI*2)*m;
-   const roll=[0,.018,.058,-.04,.064,.155,.038,-.079,.065,-.12,.16,.015,-.18,.021,.04,-.082,.02,-.082,-.012,.066,-.04,.26,.044][id]*m;
+   const roll=[0,.018,.058,-.04,.064,.155,.038,-.079,.065,-.12,.16,.015,-.18,.021,.04,-.082,.02,-.082,-.012,.066,-.04,.26,.044][id]*m+(motion110?.roll||0)*.10;
    const shift=[0,0,.05,-.08,.13,.24,0,.12,-.11,.23,.25,0,-.22,.02,0,.12,0,-.03,.012,.04,-.02,.32,.01][id]*(id===5||id===9?tick:m);
    const rise=[0,.14,.19,.27,.38,.32,.63,.76,.37,.29,.23,.4,.21,.35,.53,.27,.39,.16,.51,.68,.21,.19,.53][id]*m;
    const drop=[0,.02,.05,.055,.09,.08,.18,.16,.11,.08,.076,.11,.064,.1,-.2,.095,-.04,.15,-.09,.26,.21,.14,.28][id]*m;

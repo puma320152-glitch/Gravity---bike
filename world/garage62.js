@@ -822,7 +822,7 @@ async function makeFour(model){
       }
     }
 
-    const trick=tg.live&&!tg.guest&&!boarding?tg.trick:null;
+    const trick=window.tcFMX.resolve110(tg.live&&!boarding?tg.trick:null), mod110=trick?.mod;
     const action=trick?.id||0,amp=trick?.v||0,phase=trick?.u||0,beat=Math.sin(2*Math.PI*phase);
     // Photo poses use the bike's rotating frame. Move the pelvis first,
     // switch grips during the extension, tuck knees before regaining the pegs.
@@ -832,6 +832,278 @@ async function makeFour(model){
     const mount=seat.clone(),pulse=t=>{t=Math.min(1,Math.max(0,t));return t*t*(3-2*t)};
     const motion=(a,b)=>pulse(phase/a)*pulse((1-phase)/b);
     const reachOut=photo?Math.min(amp,motion(.44,.36)):0;
+    const weight110=tg.live&&!tg.guest&&!boarding&&!mono&&!tg.four&&!action?tg.balance110||0:0;
+    const wheel110=pulse(weight110/.82),stop110=pulse(-weight110/.62);
+    if(weight110)seat.addScaledVector(f,m*(.198*stop110-.096*wheel110)).addScaledVector(u,m*(.145*stop110+.025*wheel110));
+    const air110=action>=23&&action<=44&&amp>0&&tg.hands?.every(Boolean)?buildAirRig110():null;
+    const streetPose110=tg.live&&!tg.guest&&!boarding&&!mono&&!tg.four&&!action&&!tg.waving&&
+      tg.street110?.v>0&&[1,2,3,4,5].includes(tg.street110.id)&&tg.feet?.every(Boolean)&&tg.hands?.every(Boolean)
+      ?buildStreetRig110(tg.street110):null;
+    function buildStreetRig110(state){
+      const surf=state.id===1,pegs=state.id===2,one=state.id===3;
+      const chair=state.id===4,special=state.id===5;
+      const w=Math.min(1,state.v),t=state.u||0,rock=Math.sin(2.3*t),sway=Math.sin(3.1*t+.64);
+      const moving=Math.sin(Math.PI*w);
+      const offset=(x,y,z=0)=>f.clone().multiplyScalar(x*m).addScaledVector(u,y*m).add(new V(0,0,z*m));
+      const from=(base,x,y,z)=>base.clone().add(offset(x,y,z));
+      const bar=tg.hands[0].clone().lerp(tg.hands[1],.5);
+      const reach=bar.clone().sub(mount).multiplyScalar(1/m);
+      const foot=tg.feet[0].clone().lerp(tg.feet[1],.5).sub(mount).multiplyScalar(1/m);
+      const ankleX=foot.dot(f)-.045,ankleY=foot.dot(u)+.087-.06/m;
+      // Contact patches sampled on each bike mesh, relative to the seated hips.
+      // Front and rear boots are staggered along the crown of the saddle.
+      let pads;
+      if(surf){
+        const [x1,y1,x2,y2,z]=({
+          moto140:[.081,-.098,-.212,-.102,.048],
+          moto175:[.084,-.074,-.195,-.036,.049],
+          moto220:[.086,-.034,-.195,-.004,.047],
+          yellow:[.023,-.074,-.158,-.029,.059],
+          trail:[-.021,-.054,-.211,-.051,.035],
+          naked:[-.018,-.127,-.173,-.082,.047],
+          electric:[.058,-.077,-.202,-.061,.052]
+        })[tg.vid]||[.06,-.08,-.18,-.08,.05];
+        const deck=from(mount,-.047*lean*k/m,0);
+        pads=[from(deck,x1,y1+.091,-z),from(deck,x2,y2+.091,z)];
+        const center=pads[0].clone().lerp(pads[1],.5);
+        const rise=.28*pulse(w/.39)+.72*pulse((w-.33)/.67);
+        const height=.775+.008*rock;
+        seat.lerp(from(center,-.016+.017*sway,height,.018*rock),rise)
+          .addScaledVector(f,.054*m*moving);
+      }else if(pegs){
+        // Leave a little travel in the knees and follow the handlebar height.
+        const height=Math.min(ankleY+.767,reach.dot(u)+.322);
+        const x=Math.min(.162,ankleX-.104)-.054*wheel110+.043*stop110;
+        seat.lerp(from(mount,x+.012*rock,height+.011*sway,.012*rock),w)
+      }else if(chair||special){
+        const dx=reach.dot(f)-(chair?.186:.295);
+        const dy=Math.max(.041,reach.dot(u)+(chair?.065:.042));
+        seat.lerp(from(mount,dx,dy+.008*rock,special?.033:0),w)
+            .addScaledVector(u,(chair?.088:.048)*m*moving);
+      }else{
+        seat.add(offset(-.026*w,.037*w,(-.032+.008*rock)*w))
+      }
+      function torso(bow){
+        if(surf)return bow+(.045+.034*rock+.43*weight110-bow)*w+.28*moving;
+        if(pegs)return Math.max(bow,.73*w+.075*moving)+.057*w;
+        if(chair||special)return bow+((chair?-.078:.242)+.031*rock-bow)*w+.151*moving;
+        return bow+.107*w
+      }
+      function support(){
+        if(surf)return;
+        // Settle the pelvis within reach of the occupied grips and pegs,
+        // including long forks, low sport bars and the high E-Trail saddle.
+        const links=[],shift=new V();
+        for(let i=0;i<2;i++){
+          const side=DSIDE[i],arm='upperarm_'+side,leg='thigh_'+side;
+          if(!one||i)links.push([from(tg.hands[i],-.008,.056).sub(dpos(D,arm)),
+                                    m*(D.len[arm]+D.len['forearm_'+side])*.989]);
+          if(!chair&&(!special||i)){
+            const ankle=from(tg.feet[i],-.045,.087).add(new V(0,-.06,i?.068:-.068));
+            links.push([ankle.sub(dpos(D,leg)),m*(D.len[leg]+D.len['shin_'+side])*.991])
+          }
+        }
+        const delta=new V();
+        for(let pass=0;pass<3;pass++)for(const [target,radius] of links){
+          delta.copy(target).sub(shift);
+          const d=delta.length();
+          if(d>radius)shift.addScaledVector(delta,1-radius/d)
+        }
+        if(shift.lengthSq()>1e-10){
+          shift.multiplyScalar(Math.min(1,w*12));seat.add(shift);
+          D.wrap.position.add(shift);D.wrap.updateMatrixWorld(true)
+        }
+      }
+      function boot(i,T,pole,P,length){
+        if(chair||special&&!i){
+          // Tuck the boot past the bar before extending over the front fender.
+          const side=i?1:-1,step=w,arc=Math.sin(Math.PI*step);
+          const dir=offset(1,(chair?.185:.286)+.06*rock,special?.176:side*.058);
+          const end=P.clone().add(dir.setLength(length*(chair?.981:.958)));
+          T.lerp(end,step).add(offset(.151*arc,.342*arc,side*.068*arc));
+          const r=T.clone().sub(P);
+          pole.lerp(offset(-r.dot(u),r.dot(f),side*.132),arc);
+          pole.addScaledVector(u,step*.81);
+          return (chair?.91:1.06)*step
+        }
+        if(!surf)return 0;
+        const step=i?pulse((w-.161)/.617):pulse(w/.564);
+        const raise=Math.sin(Math.PI*step);
+        T.lerp(pads[i],step).addScaledVector(u,.116*m*raise);
+        T.z+=(i?1:-1)*.179*m*raise;
+        pole.z+=(i?1:-1)*(.42*raise-.246*step);
+        return 0
+      }
+      const lift=surf?pulse(w/.66):w;
+      function arms(){
+        if(!surf&&!one)return;
+        for(let i=0;i<(one?1:2);i++){
+          const side=DSIDE[i],sign=i?1:-1;
+          const A=dpos(D,'upperarm_'+side),hand=tg.hands[i];
+          const span=(D.len['upperarm_'+side]+D.len['forearm_'+side])*m;
+          const ray=surf?offset(-sign*.25+.053*rock,.094+sign*.135*sway,sign):
+            offset(-.3+.079*sway,.90+.18*rock,-.87);
+          const wrist=A.clone().add(ray.setLength(span*.981));
+          const arc=Math.sin(Math.PI*lift);
+          hand.lerp(from(wrist,.008,-.056),lift).add(offset(.05*arc,.109*arc,sign*.121*arc));
+          const delta=from(hand,-.008,.056).sub(A);
+          if(delta.length()>span*.989)hand.copy(from(A,.008,-.056)).add(delta.setLength(span*.989))
+        }
+      }
+      function hands(){
+        if(!surf&&!one)return;
+        for(let i=0;i<(one?1:2);i++){
+          const side=DSIDE[i],name='hand_'+side;
+          const ray=dpos(D,name).sub(dpos(D,'forearm_'+side)).normalize();
+          daim(D,name,offset(.08,-1,i?-.025:.025).normalize().lerp(ray,lift))
+        }
+      }
+      return {torso,support,boot,arms,hands}
+    }
+    function buildAirRig110(){
+      const id=action,w=amp,sweep=Math.sin(Math.PI*w);
+      const axis=(x,y,z=0)=>f.clone().multiplyScalar(x).addScaledVector(u,y).add(new V(0,0,z));
+      const at=(base,x,y,z=0)=>base.clone().addScaledVector(axis(x,y,z),m);
+      const grips=tg.hands.map(h=>h.clone());
+      const bar=grips[0].clone().lerp(grips[1],.5);
+      const scissor=Math.sin((phase-.36)*Math.PI*3.65);
+      const swing=Math.cos(Math.PI*pulse((phase-.212)/.55));
+      const lazy=id===25||id===40,whip=id===23||id===39,nac=id===33||id===34;
+      const grab=id===36||id===37,vertical=id===27||id===28||id===41;
+      let pitch,sideLean=0,look=0,hipTurn=1,arch=0;
+      function travel(base,x,y,z,bow,arc=.12){
+        seat.lerp(at(base,x,y,z),w).addScaledVector(u,arc*m*sweep);
+        pitch=bow;
+      }
+      if(whip||id===24){
+        const s=id===23?1:-1;
+        travel(mount,.05,id===24?.126:.072,s*(id===24?.125:.103),id===24?1.04:.88,.025);
+        sideLean=s*(id===24?.49:.235);look=-.53;hipTurn=.48
+      }else if(lazy){
+        travel(mount,.065,.083,0,id===25?-1.45:-1.54,.051);look=.31;
+      }else if(id===26){
+        travel(bar,.095,.415,0,-1.51,.23);look=.47;
+      }else if(vertical){
+        // Ruler continues past vertical as the bike pitches up. Keep the spine in line.
+        if(id===28)travel(bar,.53,.677,0,3.86,.32);
+        else if(id===27)travel(bar,.079,.967,0,3.03,.17);
+        else travel(bar,.077,.667,0,2.86,.23);
+        look=id===41?-.96:-.48;
+      }else if(id===29||id===30){
+        const s=id===30?swing:1;
+        travel(bar,-.336,.305,.244*s,.94,.14);sideLean=-.24*s;look=-.56;hipTurn=.58
+      }else if(id===31||id===32){
+        travel(bar,-.277,.216,id===31?-.067:.081,.59,.118);
+        look=-.28;hipTurn=.51
+      }else if(nac){
+        travel(bar,-.651,.311,-.306,1.58,.143);sideLean=.39;look=-.63;
+      }else if(id===35){
+        travel(bar,-.066,.195,0,-.257,.255);look=.29;hipTurn=.24
+      }else if(grab){
+        travel(bar,-.851,.286,.054,1.65,.13);look=-.76;
+      }else if(id===38){
+        travel(bar,-.154,.057,0,-1.026,.067);look=.58;hipTurn=.65;
+      }else if(id===42){
+        travel(bar,-.908,.233,0,1.68,.127);look=-.78;
+      }else if(id===43){
+        travel(bar,-.112,.775,0,-.112,.138);look=.25;
+      }else if(id===44){
+        travel(bar,.124,.334,0,-1.521,.188);arch=-.39;look=-.64;hipTurn=.37
+      }
+      function torso(bow){
+        const pose=(joint,factor,target,side)=>{
+          const angle=bow*factor+(target-bow*factor)*w;
+          daim(D,joint,tilt(angle).add(new V(0,0,side*sideLean*w)));
+        };
+        pose('hips',.36,pitch*hipTurn,.6);
+        pose('spine',.94,pitch-arch,.92);
+        pose('chest',1.12,pitch+arch,1.12);
+        pose('neck',.44,pitch+arch+look*.68,.68);
+        pose('head',.15,pitch+arch+look,.24);
+        if(vertical)tg.inverted110=Math.min(1,3.4*w)
+      }
+      function arms(){
+        // Let go before reclining, catch again before landing. Only the right
+        // hand changes anchor for a seat grab or clears the Saran Wrap.
+        const free=lazy||id===43,wrap=id===32;
+        const hand=Math.min(1,w*(free?1.42:1.18));
+        const palms=[],shoulders=[],shift=new V();
+        for(let i=0;i<2;i++){
+          const out=i?1:-1,s=DSIDE[i],P=dpos(D,'upperarm_'+s),h=tg.hands[i];
+          shoulders.push(P);
+          const length=m*(D.len['upperarm_'+s]+D.len['forearm_'+s]);
+          const open=free||wrap&&i;
+          if(grab&&i){
+            const t=pulse(Math.min(1,w*1.68));
+            h.lerp(at(mount,-.149,.027,.108),t).addScaledVector(u,.169*m*Math.sin(Math.PI*t));
+          }else if(open){
+            const ray=id===43?axis(-.11,.98,out*.28):wrap?axis(-.47,.73,.64):
+              axis(-1,id===25?.144:.005,out*(id===25?.233:.128));
+            h.lerp(P.clone().add(ray.setLength(length*.982)).addScaledVector(u,-.056*m),hand)
+              .addScaledVector(u,.256*m*Math.sin(Math.PI*hand));
+          }
+          palms.push({h,open,length});
+        }
+        // Project onto both arm-reach spheres before solving elbows and knees.
+        // This moves the entire skeleton, so the grips stay fixed without rubber arms.
+        for(let n=0;n<3;n++)for(let i=0;i<2;i++){
+          const {h,open,length}=palms[i];if(open)continue;
+          const delta=at(h,-.008,.056).sub(shoulders[i]).sub(shift),d=delta.length();
+          if(d>length*.985)shift.addScaledVector(delta,(1-length*.985/d)*Math.min(1,w*8))
+        }
+        if(shift.lengthSq()>1e-10){
+          D.wrap.position.add(shift);seat.add(shift);D.wrap.updateMatrixWorld(true);
+        }
+        for(let i=0;i<2;i++){
+          const {h,open,length}=palms[i];if(!open)continue;
+          const P=shoulders[i].add(shift),delta=at(h,-.008,.056).sub(P);
+          if(delta.length()>length*.989)h.copy(at(P,.008,-.056)).add(delta.setLength(length*.989));
+        }
+      }
+      function leg(i,P,T,pole,length){
+        if(whip||id===24||id===31&&i||id===32&&!i)return 0;
+        const out=i?1:-1;
+        const e=w,tuck=Math.sin(Math.PI*e);
+        let dx=1,dy=0,dz=out*.105,ext=.987,shoe=.83,kx=.48,ky=1,kz=out*.2;
+        let lift=.22,wide=.16,target;
+        if(lazy||id===38){
+          dy=id===40?-.015:-.137;dz=out*.248;shoe=.66;lift=.122;wide=.24
+        }else if(id===26||id===35||id===31||id===32){
+          dy=id===26?.068:id===35?.252:id===31?.32:.265;
+          dz=id===32?.17-.57*swing:id===31?.103:out*.09;
+          T.addScaledVector(f,.29*tuck*m);
+          lift=.382;wide=id===32?.27*swing:.066;shoe=1.05
+        }else if(vertical){
+          dx=id===28?.664:id===27?-.179:-.07;dy=id===28?.77:1;
+          shoe=id===28?-3.73:-2.91;kx=-1;ky=-.3;lift=.09;
+          // Sweep backwards to clear the seat before coming up into the handstand.
+          T.addScaledVector(f,-.58*m*tuck);
+        }else if(id===29||id===30){
+          const s=id===30?swing:1;
+          dx=id===30?-.28-.46*(1-s*s):.76;dy=id===30?-.36+.51*(1-s*s):-.31;
+          dz=s*(.86+out*.157)+out*.109;shoe=.34;kz=s*.2+out*.5;lift=id===30?.19:.36;
+          if(id===30){kx=1;ky=-.23;kz=s*.64}
+        }else if(nac||grab||id===42){
+          const split=(id===34||id===37)?scissor:0;
+          dx=nac?-.83:-1;dy=(nac?.095:id===42?.159:.04)+out*split*.694;
+          dz=(nac?-.72:0)+out*(.112-.34*Math.abs(split));
+          kx=.112;ky=-1;shoe=-1.37-out*split*.46;lift=.102
+        }else if(id===43||id===44){
+          target=at(grips[i],-.068,-.019,-out*.062);shoe=id===43?.21:.72;
+          lift=.331;wide=.181;kx=1;ky=.55
+        }
+        if(!target)target=P.clone().add(axis(dx,dy,dz).setLength(length*ext));
+        T.lerp(target,e).addScaledVector(u,lift*m*tuck);
+        T.z+=out*wide*m*tuck;
+        pole.lerp(axis(kx,ky,kz),e);pole.z+=out*.32*tuck;
+        if(id===26||id===31||id===32||id===35){
+          const r=T.clone().sub(P);
+          pole.lerp(axis(-r.dot(u),r.dot(f),out*.17),tuck)
+        }
+        return shoe*e
+      }
+      return {torso,arms,leg}
+    }
     if(photo){
       const [dx,dy,dz]=[[.36,.38,0],[-.94,.49,0],[.55,.52,0],[-.65,.88,0],[-.78,.72,0],[-.55,.56,.22],[.035,.70,0]][action-16];
       seat.addScaledVector(f,m*dx*amp).addScaledVector(u,m*(dy*amp+.19*Math.sin(Math.PI*amp)));
@@ -873,8 +1145,88 @@ async function makeFour(model){
     bow+=(.02-bow)*cliff+(.29-bow)*split+(.72-bow)*hart+(.22-bow)*shaolin;
     bow+=(.07-bow)*star+(.52-bow)*can+(.17-bow)*heel+(.81-bow)*nac+(-.54-bow)*arc;
     if(photo)bow+=([-.14,1.42,-.36,1.28,1.86,1.65,.87][action-16]-bow)*amp;
+    if(weight110)bow+=wheel110*.04+stop110*(1.086-bow);
+    if(streetPose110)bow=streetPose110.torso(bow);
+    if(air110){air110.torso(bow);air110.arms()}
+    else{
     daim(D,'hips',tilt(bow*.36));daim(D,'spine',tilt(bow*.94));daim(D,'chest',tilt(bow*1.12));
     daim(D,'neck',tilt(.44*bow));daim(D,'head',tilt(.15*bow-(tg.nod||0)));
+    if(streetPose110)streetPose110.support();
+    }
+    if(photo&&tg.hands?.every(Boolean))for(let i=0;i<2;i++){
+      const out=i?1:-1;
+      if(splitV||pike||hook||cross&&i)continue;
+      const palm=bird?dpos(D,'upperarm_'+DSIDE[i]).addScaledVector(u,.50*m).addScaledVector(f,-.16*m):
+         mount.clone().addScaledVector(f,(cross?-.15:tailFlip?-.43:-.34)*m).addScaledVector(u,.052*m);
+      palm.z+=out*m*(bird?.32:.116);
+      const grab=motion(.30,.35);
+      tg.hands[i].lerp(palm,grab).addScaledVector(u,.16*m*Math.sin(grab*Math.PI))
+    }
+    if((star||one)&&tg.hands?.every(Boolean))for(let i=0;i<2;i++){
+      if(one&&!i)continue;
+      const shoulder=dpos(D,'upperarm_'+DSIDE[i]);
+      const palm=shoulder.addScaledVector(u,m*(star?.36:.52)).addScaledVector(f,m*(star?.18:-.29));
+      palm.z+=(i?1:-1)*(star?.41:.25)*m;
+      tg.hands[i].lerp(palm,amp)
+    }
+    if((free||rock||cliff)&&tg.hands?.every(Boolean))for(let i=0;i<2;i++){
+      const shoulder=dpos(D,'upperarm_'+DSIDE[i]);
+      const palm=shoulder.addScaledVector(u,(cliff?.49:rock?.092:.236)*m).addScaledVector(f,(rock?-.4:cliff?-.08:-.112)*m);
+      palm.z+=(i?1:-1)*(rock?.3:cliff?.17:.416)*m;
+      tg.hands[i].lerp(palm,rock?rock*Math.max(0,Math.min(1,(.36-Math.abs(phase-.5))*7)):amp)
+    }
+    if(streetPose110)streetPose110.arms();
+    if(mod110&&amp&&tg.hands?.every(Boolean))for(let i=0;i<2;i++){
+      const out=i?1:-1;
+      if(!(mod110==='both'||mod110==='cross'||mod110==='suicide'||mod110==='wave'&&i||mod110==='left'&&!i))continue;
+      const P=dpos(D,'upperarm_'+DSIDE[i]),ray=f.clone().multiplyScalar(mod110==='suicide'?-.94:mod110==='cross'?0:-.31);
+      ray.addScaledVector(u,mod110==='suicide'?-.23:mod110==='cross'?.035:.67+.13*beat);
+      ray.z=out*(mod110==='cross'?1:mod110==='suicide'?.25:.48);
+      tg.hands[i].lerp(P.add(ray.setLength(.51*m)),amp)
+    }
+    // Solve the older air poses in the same rotating frame as the new ones.
+    // Translate the rider before solving the knees, keeping occupied grips fixed.
+    if(amp>0&&(action>0&&action<=22||mod110)&&tg.hands?.every(Boolean)){
+      const wristLinks110=[],shift=new V(),delta=new V();
+      const palm=f.clone().multiplyScalar(.008*m).addScaledVector(u,-.056*m);
+      for(let i=0;i<2;i++){
+        const s=DSIDE[i],upper='upperarm_'+s;
+        const release=mod110==='both'||mod110==='cross'||mod110==='suicide'||
+            mod110==='wave'&&i||mod110==='left'&&!i;
+        const detached=free||cliff||star||bird||one&&i||release||
+            rock&&Math.abs(phase-.5)<.36;
+        const radius=(D.len[upper]+D.len['forearm_'+s])*m*.988;
+        const base=dpos(D,upper).add(palm);
+        wristLinks110.push({base,h:tg.hands[i],radius,detached});
+      }
+      // Average the first corrections to avoid bias towards the left grip.
+      const correction=new V();
+      for(let n=0;n<6;n++){
+        let valid=true;
+        correction.set(0,0,0);
+        let outside=0;
+        for(const {base,h,radius,detached} of wristLinks110){
+          if(detached)continue;
+          delta.copy(h).sub(base).sub(shift);
+          const d=delta.length();
+          if(d>radius+.00001){
+            (n<3?correction:shift).addScaledVector(delta,1-radius/d);
+            outside++;valid=false
+          }
+        }
+        if(valid)break
+        if(n<3)shift.addScaledVector(correction,1/outside)
+      }
+      if(shift.lengthSq()>1e-10){
+        shift.multiplyScalar(Math.min(1,amp*16));
+        seat.add(shift);D.wrap.position.add(shift);D.wrap.updateMatrixWorld(true)
+      }
+      for(const {base,h,radius,detached} of wristLinks110)if(detached){
+        base.add(shift);h.addScaledVector(shift,amp);
+        delta.copy(h).sub(base);
+        if(delta.lengthSq()>radius*radius)h.copy(base).add(delta.setLength(radius))
+      }
+    }
     for(let i=0;i<2;i++){
       const side=DSIDE[i],out=i?1:-1,foot='foot_'+side,leg='thigh_'+side,shin='shin_'+side;
       const P=dpos(D,leg),raw=tg.feet?.[i];
@@ -936,33 +1288,34 @@ async function makeFour(model){
         T.lerp(P.clone().add(ray.setLength(reach)),kick||fly);
         pole.addScaledVector(u,-1.5*fly)
       }
+      const boot110=air110?air110.leg(i,P,T,pole,(D.len[leg]+D.len[shin])*m):0;
+      const streetBoot110=streetPose110?streetPose110.boot(i,T,pole,P,(D.len[leg]+D.len[shin])*m):0;
+      if(mod110&&amp){
+        if(mod110==='indy'){
+          const sc=Math.sin((phase-.36)*Math.PI*3.8)*amp;
+          const vertical=action===27||action===6;
+          T.addScaledVector(vertical?f:u,out*.48*sc*m);
+          T.z-=out*amp*m*(.12+.27*Math.abs(sc));
+          pole.z+=.22*out*sc
+        }else if(mod110==='curl'||mod110==='can'||mod110==='vertical'){
+          const v=mod110==='vertical',c=mod110==='curl';
+          const target=P.clone().addScaledVector(f,m*(v?-.13:c?-.49:-.55)).addScaledVector(u,m*(v?.78:c?.21:.09));
+          target.z+=(v||c?out*.115:.55+out*.09)*m;
+          T.lerp(target,amp);pole.addScaledVector(u,amp*(c?1.4:-1.1))
+        }
+      }
+      if(hart||bird||tail){
+        // Sweep behind the saddle instead of folding the ankle through the hip.
+        const arc=Math.sin(amp*Math.PI);
+        T.addScaledVector(f,-.43*m*arc);
+        T.z+=out*.12*m*arc;pole.z+=out*1.44*arc
+      }
       const [K,end]=twoBone(P,T,D.len[leg]*m,D.len[shin]*m,pole);
       daim(D,leg,K.clone().sub(P));daim(D,shin,end.clone().sub(K));
-      clubBoot(D,side,az+(bug||mono?.339:-.046)*down-.31*liftBoot-1.31*fly+reachOut*([.93,-1.37,1.13,-.82,-.65,-1.05,.55][action-16]||0),-out*(.064+.22*liftBoot));
-    }
-    if(photo&&tg.hands?.every(Boolean))for(let i=0;i<2;i++){
-      const out=i?1:-1;
-      if(splitV||pike||hook||cross&&i)continue;
-      const palm=bird?dpos(D,'upperarm_'+DSIDE[i]).addScaledVector(u,.50*m).addScaledVector(f,-.16*m):
-         mount.clone().addScaledVector(f,(cross?-.15:tailFlip?-.43:-.34)*m).addScaledVector(u,.052*m);
-      palm.z+=out*m*(bird?.32:.116);
-      const grab=motion(.30,.35);
-      tg.hands[i].lerp(palm,grab).addScaledVector(u,.16*m*Math.sin(grab*Math.PI))
-    }
-    if((star||one)&&tg.hands?.every(Boolean))for(let i=0;i<2;i++){
-      if(one&&!i)continue;
-      const shoulder=dpos(D,'upperarm_'+DSIDE[i]);
-      const palm=shoulder.addScaledVector(u,m*(star?.36:.52)).addScaledVector(f,m*(star?.18:-.29));
-      palm.z+=(i?1:-1)*(star?.41:.25)*m;
-      tg.hands[i].lerp(palm,amp)
-    }
-    if((free||rock||cliff)&&tg.hands?.every(Boolean))for(let i=0;i<2;i++){
-      const shoulder=dpos(D,'upperarm_'+DSIDE[i]);
-      const palm=shoulder.addScaledVector(u,(cliff?.49:rock?.092:.236)*m).addScaledVector(f,(rock?-.4:cliff?-.08:-.112)*m);
-      palm.z+=(i?1:-1)*(rock?.3:cliff?.17:.416)*m;
-      tg.hands[i].lerp(palm,rock?rock*Math.max(0,Math.min(1,(.36-Math.abs(phase-.5))*7)):amp)
+      clubBoot(D,side,az+boot110+streetBoot110+(bug||mono?.339:-.046)*down-.31*liftBoot-1.31*fly+reachOut*([.93,-1.37,1.13,-.82,-.65,-1.05,.55][action-16]||0),-out*(.064+.22*liftBoot));
     }
     if(tg.hands?.every(Boolean))alignGrips(D,tg,m,az);
+    if(streetPose110)streetPose110.hands();
     D.wrap.visible=true;D.wrap.updateMatrixWorld(true);
     if(driverOK(D))D.good=true;
     else{D.badPose=(D.badPose||0)+1;restDriver(D);D.wrap.updateMatrixWorld(true)}
@@ -1065,6 +1418,10 @@ async function makeFour(model){
       if((i&&tg.waving||tg.board!==undefined)&&P.distanceTo(T)>(a+b)*.994)T.sub(P).setLength((a+b)*.994).add(P);
       const reach=Math.max(1,P.distanceTo(T)/((a+b)*.992));
       const pole=new THREE.Vector3(-.38,-.67,(i?1:-1)*(D.modern?.50:1)).applyAxisAngle(_Z,az);
+      if(tg.inverted110){
+        const ray=T.clone().sub(P).divideScalar(k);
+        pole.lerp(new THREE.Vector3(ray.y,-ray.x,(i?1:-1)*.73),tg.inverted110)
+      }
       if(tg.board!==undefined&&tg.board<.31){
         const t=tg.board/.31;
         pole.lerp(new THREE.Vector3(-1,-.26,i?.17:-.17).applyAxisAngle(_Z,az),1-t*t*(3-2*t))
@@ -1277,7 +1634,7 @@ async function load(id=window.worldGarage.id,pilot=DRV_ID,guest=false){
    frame.updateMatrixWorld(true);
    const hip=wpos(anchor);if(mono)hip.y+=.06;
    const goals=Object.assign(rideTargets(n,id),{sit:!mono,live:true,four,noLean:id==='buggy'||mono,sport:id==='yellow',f:1,fwd:new T.Vector3(1,0,0)});
-   goals.guest=guest;goals.trick=p.fmx;goals.deck=sag-radius;
+   goals.guest=guest&&!p.fmx&&!p.street110&&!p.lift;goals.street110=p.street110;goals.balance110=p.lift;goals.trick=p.fmx;goals.deck=sag-radius;
    placeRider(D,hip,mono?swing:0,SEAT[id].k,goals)
  }
  

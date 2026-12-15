@@ -122,13 +122,36 @@ em{color:#ff773a}#controls p{margin:0;color:#b6cfdb;font-weight:500;font-size:.9
 #fmToggle.live .fmOn{transform-origin:50% 50%;animation:crestLevel .85s ease-in-out infinite alternate}
 @keyframes crestLevel{0%,65%{transform:scaleY(.68)}34%,100%{transform:scaleY(1)}}
 @media(prefers-reduced-motion:reduce){#fmToggle.live .fmOn{animation:none}}
+
+#yardDialog{background:linear-gradient(110deg,#04060bf2,#100f1ac9);display:grid;place-items:center;z-index:21;touch-action:manipulation}
+#yardDialog>div{background:linear-gradient(125deg,#22222c,#111218 69%);border:1px solid #706263;border-top:1vh solid #ff541e;max-width:86vw;width:139vh;box-shadow:0 10px 55px #000b;padding:3vh 4vh;display:grid;gap:2.4vh;transform:skew(-2deg)}
+#yardDialog header,#yardDialog footer,#yardCrew,#streetPad{display:flex;align-items:center;gap:1.8vh}
+#yardDialog header{justify-content:space-between;font-size:4.8vh;font-weight:1000;font-style:italic}
+#yardDialog button,#yardPick{height:11vh;min-height:32px;padding:.2em .65em;color:white;font-size:3.45vh;flex:1}
+#yardDialog #yardBack{flex:none}
+#yardDialog button.sel,#yardDialog .hot{background:linear-gradient(135deg,#ff7c22,#c02109);border-color:#ffbc7c}
+#yardQuote,#yardRule{margin:0;font-weight:750;font-size:3.35vh;line-height:1.3;color:#ffd68d}
+#yardRule{font-weight:500;color:#e8edf8;font-size:3.18vh}
+#yardPick{background:#151924;border:1px solid #6c7780;width:100%;height:10vh;flex:none}
+#streetPad{position:absolute;bottom:27vh;left:0;gap:.9vh}
+#streetPad button{height:10vh;min-height:34px;min-width:11vh;font-size:2.8vh;padding:.4em .62em;color:#fff6de;background:#25172adc;border:1px solid #ff885b}
+#streetPad .hot{background:#db4509}
+#yardBoard{position:absolute;top:15%;right:0;font:italic 850 clamp(10px,3.05vh,16px) system-ui;background:#0c1018ec;color:#ffdf88;padding:.65em .9em;border-right:3px solid #ff521c;white-space:pre-line;text-align:right}
+#yardOpen{position:absolute;bottom:1vh;left:50%;transform:translateX(-50%);font-size:3vh;padding:.7em 1em;background:linear-gradient(125deg,#f35915,#b51b0c);border-color:#ffa653}
+#controls #parkLinks button{padding:.38em .13em;font-size:min(1.7vw,3.15vh);border-color:#fc7134;color:#ffce92}
+@media(max-aspect-ratio:17/10){#streetPad button{padding:.24em;font-size:2.42vh}#yardOpen{font-size:2.5vh}#yardBoard{top:29%}}
+
+#lobby #practice110{position:absolute;left:4%;top:25%;border-color:#ff783d;background:#2f160ef0;color:#ffda95;text-transform:uppercase;font-style:italic;font-weight:900}
+#lesson110{position:absolute;bottom:0;left:48%;transform:translateX(-50%);background:#b83912;font-size:3vh}
+#streetPad button{min-width:9.5vh}
+#yardFormat{border-color:#ff833e;color:#ffe6bf!important;height:10vh!important}#yardDialog footer button{font-size:min(3.4vh,2.5vw)}#yardCrew button{padding:0 .4em;font-size:min(3.35vh,2.38vw)}#yardPick{font-size:3.24vh}#yardDialog>div{gap:2vh}#yardDialog header{font-size:min(4.75vh,3.9vw)}
 </style></head>
 <body><canvas id="gl"></canvas>
 
 <section id="lobby" hidden>
  <header><div><b>CREST <em>CLUB</em></b><small id="clubName"></small></div>
  <button id="team">Позвать всех</button><button id="baySettings">Режимы</button><button id="quickExit">На трассу ›</button><a class="toMenu" href="../" aria-label="В главное меню"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M2 11 12 3l10 8M5 9v12h5v-7h4v7h5V9"/></svg>Меню</a></header>
- <div id="steps"><button id="west" aria-label="Идти влево">‹</button><button id="east" aria-label="Идти вправо">›</button></div>
+ <button id="practice110" hidden>⚡ Тренировка</button><div id="steps"><button id="west" aria-label="Идти влево">‹</button><button id="east" aria-label="Идти вправо">›</button></div>
  <div id="startTip"></div><button id="ignite">К байку</button>
 </section>
 <div id="hud">
@@ -140,8 +163,14 @@ em{color:#ff773a}#controls p{margin:0;color:#b6cfdb;font-weight:500;font-size:.9
 <div id="right"><button data-key="brake" id="brake" class="pad"><b>−</b><small>ТОРМОЗ</small></button><button data-key="gas" id="gas" class="pad"><b>»</b><small>ГАЗ</small></button></div>
 <button id="club">Клуб　<span id="watch"></span></button>
 <button class="pad" data-key="lift" id="lift" hidden>Поднять</button><button class="pad" data-key="burst" id="burst" hidden>Турбо</button>
-<div id="flash" hidden></div><div id="race" hidden></div><button id="challenge" hidden>Вызвать</button>
+<button id="lesson110" hidden>Далее ›</button><div id="streetPad" hidden></div><button id="yardOpen" hidden>Дуэль</button><div id="yardBoard" hidden></div><div id="flash" hidden></div><div id="race" hidden></div><button id="challenge" hidden>Вызвать</button>
 </div>
+<section id="yardDialog" class="full" hidden role="dialog" aria-label="Дуэль">
+ <div><header><strong id="yardTitle"></strong><button id="yardBack" aria-label="Закрыть">×</button></header>
+ <div id="yardCrew"></div><p id="yardQuote"></p><p id="yardRule"></p>
+ <button id="yardFormat" hidden></button><select id="yardPick" aria-label="Любимый трюк"></select>
+ <footer><button id="yardFree">Свободно</button><button id="yardGo" class="hot">Принять вызов</button></footer></div>
+</section>
 <section class="full" id="panel" hidden><div id="desk"><header><h1>CREST <em>CLUB</em></h1><span id="who"></span><button id="resume">Продолжить　×</button></header><nav id="groups"></nav><div id="options"></div><p id="hint"></p></div></section>
 <div id="cinema" hidden><input aria-label="Позиция повтора" id="seek" type="range" min="0" max="1000" value="0"><button id="hold">Пауза</button><button id="angleBtn">Облёт</button><button id="frame">Дрон</button><button id="minus">−</button><button id="plus">+</button><button id="slow">1×</button><button class="hot" id="snap">Сохранить</button><button id="out">Выйти</button></div>
 <div id="sheet" class="full" hidden>
@@ -152,7 +181,7 @@ em{color:#ff773a}#controls p{margin:0;color:#b6cfdb;font-weight:500;font-size:.9
 <div class="picker"><button id="prevPoint" aria-label="Предыдущая точка">‹</button><select id="sector" aria-label="Участок"></select><button id="nextPoint" aria-label="Следующая точка">›</button></div>
 <div class="cities"><button id="district0">Неон-Сити</button><button id="district1">Зона пепла</button><button id="district2">Высотки</button><button id="district3">Сити-Блок</button><button id="district4">Нью-Йорк</button></div><p id="target" aria-live="polite"></p>
 <div class="actions"><button id="jump" class="hot">К точке</button><button id="ride">Назад в мир</button></div>
-<p>Парки FMX — в списке «Участок» и на севере карты.</p>
+<div class="cities" id="parkLinks"><button id="parkLink4">RIOT YARD</button><button id="parkLink1">Kickstart</button><button id="parkLink2">Hell’s Gap</button><button id="parkLink3">Skybreaker</button></div>
 <div><a href="map.png" target="_blank">Обзор</a>　<a href="models.html" target="_blank">3D-макеты</a>　<a href="districts.html" target="_blank">Авторы</a>　<a href="../">Главное меню</a></div>
 </div></div>
 <div id="wait" class="full"><h1>TILT <em>CREST</em></h1><b>ОТКРЫТЫЙ МИР</b><div id="bar"><i></i></div><a hidden id="menu" href="../">В главное меню</a><div id="status">Проверяем кубки…</div></div><div id="portrait">Поверни телефон горизонтально</div>
@@ -189,7 +218,7 @@ function tcWorldPass(){
  status.textContent='Собираем 40 дорог…';
  function fail(){back.hidden=false;status.textContent='Не удалось загрузить мир. Проверь соединение и обнови страницу.'}
  window.addEventListener('error',fail,{once:true});
- for(const url of ['three149.js','profiles.js','motor.js','../pit-crew107.js?v=1109grid','garage62.js?v=1109grid','ride55.js?v=1109grid']){
+ for(const url of ['three149.js','profiles.js','motor.js','../pit-crew107.js?v=1110riot','../air110.js?v=1110riot','garage62.js?v=1110riot','ride55.js?v=1110riot']){
    const file=document.createElement('script');file.async=false;file.src=url;file.onerror=fail;document.body.append(file)
  }
 })();</script></body></html>
