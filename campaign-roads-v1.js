@@ -2579,7 +2579,8 @@ function standardRun(plan){
    }
    const r=a.renderer;
    visorLight103.value=+!side;skylineHelmet103(T,plan,frame,worldView,side,time*.001);
-   r.render(city,worldView);
+   if(!side&&!shot&&window.tcArcade?.visor)window.tcArcade.visor(city,()=>r.render(city,worldView),null,{deck:plan});
+   else r.render(city,worldView);
    if(side){
      const old=r.autoClear,bg=a.scene.background,hide=[a.trackG,a.skyMesh,a.skyGroup,a.photoMesh].filter(v=>v?.visible);
      try{
@@ -4026,7 +4027,8 @@ function roofRun(plan){
    }
    const r=a.renderer;
    visorLight103.value=+!side;skylineHelmet103(T,plan,frame,worldView,side,time*.001);
-   r.render(city,worldView);
+   if(!side&&!shot&&window.tcArcade?.visor)window.tcArcade.visor(city,()=>r.render(city,worldView),null,{deck:plan});
+   else r.render(city,worldView);
    if(side){
      const old=r.autoClear,bg=a.scene.background,hide=[a.trackG,a.skyMesh,a.skyGroup,a.photoMesh].filter(v=>v?.visible);
      try{
@@ -6860,10 +6862,10 @@ function positionItem(car,x,z,reverse){
 }
 // Sweep the rider against moving lane rectangles, including vehicles already overtaken.
 function roadImpact(f,delta,lane,lat,limit,d){
- const long=(f.truck?5.75:2.18)+(window.tcFour?1.33:1.05);
+ const long=f.arcade?(window.tcFour==='buggy'?2.52:2.01):(f.truck?5.75:2.18)+(window.tcFour?1.33:1.05);
  const lateral=lat-lane;
  const old=f.contactSample;f.contactSample={delta,lateral,t:raceTime};
- if(launch&&flightY>(f.truck?3.15:1.58)||launch&&f.payload===launch.f)return false;
+ if(launch&&flightY>(f.truck?3.15:f.arcade?1.23:1.58)||launch&&f.payload===launch.f)return false;
  let entry=0,exit=1;
  const sample=old&&raceTime>old.t&&raceTime-old.t<.21&&Math.abs(delta-old.delta)<12?old:null;
  const clip=(a,b,r)=>{
@@ -6891,22 +6893,23 @@ function roadImpact(f,delta,lane,lat,limit,d){
    dx=Math.max(-4,Math.min(0,delta-long-.04));
    dv=-Math.min(Math.max(0,speed),1.08*closing);
  }
- if(gdSim.trafficImpulse)gdSim.trafficImpulse(dv,dx);
- else{
-   const s=gdSim.state();
-   for(let i=0;i<6;i++){s.x[i]+=dx*PX_PER_M/GD_S;s.vx[i]+=dv*PX_PER_M/(GD_S*GD_TIME_SCALE*.75)}
- }
+ if(f.arcade&&f.lastHit!=null&&raceTime-f.lastHit<.72)dv=0;
+ arcImpulse107(dv,dx);
  if(!f.lastHit||raceTime-f.lastHit>.72){
    if(closing>1||glance){
      hits++;chain=0;slowUntil=raceTime+(glance?.19:.31);f.lastHit=raceTime;
      const hard=front&&!glance&&opposed&&closing>22;
      if(hard)gdSim.setCrash('traffic');
-     gdFeatures.popup(hard?'Лобовой удар':glance?'Боковой контакт':front?'Удар в бампер':'Удар сзади','#ff8954','contact')
+     gdFeatures.popup(f.arcade?(glance?'Касание · ':front?'Удар · ':'Сзади · ')+f.name:hard?'Лобовой удар':glance?'Боковой контакт':front?'Удар в бампер':'Удар сзади','#ff8954','contact')
    }
  }
  return true
 }
+function contactGrid107(d,lat){
+ if(d>=55&&d<=N-55)window.tcArcade?.onAsphalt107?.(A,d,lat,roadImpact)
+}
 function highwayTraffic(d,lat){
+ contactGrid107(d,lat);
  if(full&&(d<55||d>N-55)){for(const g of gates)g.post.visible=false;for(const f of flow)f.car.visible=false;for(const f of flags)f.gate.visible=false;for(const f of fences){f.car.visible=false;for(const b of f.bits)b.visible=false}if(patrol)patrol.car.visible=false;return}if(!flow.length){if(!full&&d>N-14)return;createFlow()}
  if(!window.tcReel?.shot&&!raceTime&&lastD>0)resetFlow();
  for(const {gate,dist} of flags){gate.visible=dist-d<180&&dist-d>-10;if(gate.visible)positionItem(gate,0,dist,false)}
@@ -6917,6 +6920,7 @@ function highwayTraffic(d,lat){
   if((f.ramp||f.payload)&&(f.payload||f).z+f.v*trafficTime>N-112&&!f.taken&&!f.payload?.taken){car.visible=false;continue}
   const lane=laneAt(f,raceTime,z),gap=Math.abs(lat-lane),limit=(window.tcFour?1.84:1.18)+(f.truck?.36:0);
   if(f.ramp){positionItem(car,lane,z,false);continue}
+  if(d>=55&&d<=N-55)window.tcArcade?.traffic107?.(A,z,lane,f);
   if(!window.tcReel?.shot&&started&&mode==='play'&&!paused&&d>57&&d<N-57&&Math.abs(delta)<13){
    if(roadImpact(f,delta,lane,lat,limit,d)){f.decided=true}
    if(!f.decided&&delta<(f.truck?7:5)&&delta>-4&&d>lastD&&!launch){

@@ -4898,49 +4898,30 @@ const crossing=group();
     actor.walk(v,dt,station.age,rest,activity);
     g.position.copy(roomPoint(x,z,.025));g.rotation.y=station.base.a+a-PI*.5;g.updateMatrixWorld(true)
  }
- function propFor(b,type){
-   if(b.prop)return b.prop;
-   const o=group();
-   if(type==='coffee'){
-     part(o,cream,0,.043,0,.092,.138,.092,rod);
-     part(o,ink,0,.115,0,.099,.013,.099,rod);
-     part(o,red,0,.035,0,.097,.048,.097,rod)
-   }else if(type==='map'){
-     part(o,cream,0,0,0,.03,.28,.51).rotation.z=.58;
-     for(let i=0;i<4;i++)part(o,i%2?red:ice,-.025,.04-.03*i,-.18+i*.115,.017,.035,.12).rotation.z=.58
-   }else if(type==='repair'){
-     part(o,0xb3c5ce,0,0,0,.041,.255,.033);part(o,red,0,.11,0,.078,.127,.06)
-   }
-   return b.prop=o
- }
  function lounge(b,i,dt){
     const st=station;
     if(!b.stand){b.stand=group();b.stand.visible=false}
     if(b.house!==st){b.unit.style(true);b.house=st;b.last=-1}
-    const outside=st.phase==='ride',j=b.ix;
     const [x,z,a]=[[3.58,3.31,-1.11],[-3.5,3.17,1.09],[4.42,-.37,-.87]][i];
     const q=roomPoint(x,z,.016);
     const getting=escort&&st.phase!=='idle'&&st.phase!=='return';
     if(getting&&st.mount>.7){
        if(b.unit.crew.wrap.parent!==b.unit.frame){b.unit.frame.add(b.unit.crew.wrap);b.stand.visible=false;b.unit.style()}
-       if(b.prop)b.prop.visible=false;
        b.rig.pose({...q,a:st.base.a+a,v:0,bank:0,fork:0,spin:0},0,.018,q.y,0,true);
        return
     }
-    if(st.age-b.last<.072)return;b.last=st.age;
-    const task=['seat','repair','coffee','map'][j];
-    if(task==='seat'){
-      b.rig.pose({...q,a:st.base.a+a,v:0,bank:0,fork:.04*sin(st.age),spin:0},0,.018,q.y,0,true);return
-    }
-    const side=i===1?1:-1,from=task==='repair'?.87:1.19;
-    const dx=x+side*from,dz=z-.57;
-    const aim=atan2(x-dx,z-dz);
-    walkFrame(b.unit,b.stand,dx,dz,aim,0,dt,task);
+    if(st.age-b.last<.032)return;b.last=st.age;
+    const D=b.unit.crew,g=b.stand;
+    if(D.wrap.parent!==g)g.add(D.wrap);
+    g.visible=true;
+    const side=i===1?1:-1;
+    const job=window.tcPitCrew107.animate(b,T,D,g,st.age,b.ix,[0,2,1][i],st,false,b.unit.service107);
+    const dist=.71+job.z;
+    const dx=x+side*dist*cos(a)+job.x*sin(a),dz=z-side*dist*sin(a)+job.x*cos(a);
+    const aim=a-side*PI/2;
+    g.position.copy(roomPoint(dx,dz,.025));g.rotation.y=st.base.a+aim-PI*.5-side*job.yaw;
+    g.updateMatrixWorld(true);
     b.rig.pose({...q,a:st.base.a+a,v:0,bank:0,fork:0,spin:0},0,.018,q.y,0,false);
-    const o=propFor(b,task);o.visible=true;
-    const h=b.unit.crew.b.hand_R;h.getWorldPosition(o.position);
-    if(task==='map')o.position.lerp(b.unit.crew.b.hand_L.getWorldPosition(new V()),.5);
-    o.rotation.set(0,st.base.a+aim-PI/2,task==='repair'?1.28+sin(st.age*6)*.32:0)
  }
  function backOn(actor){actor.frame.add(actor.crew.wrap);actor.style()}
  function park(){
@@ -4963,7 +4944,7 @@ const crossing=group();
    const keep=station.lastView;
    station=null;window.tcArrival=0;depot.visible=standing.visible=false;
    for(let b of mates){
-     if(b.prop)b.prop.visible=false;if(b.stand)b.stand.visible=false;
+      if(b.stand)b.stand.visible=false;
      backOn(b.unit);b.rig.setVisible(false);b.last=-1
    }
    backOn(unit);H.hidden=false;$('lobby').hidden=true;crestRadio.bay(false);

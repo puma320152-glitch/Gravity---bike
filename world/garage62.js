@@ -1375,7 +1375,12 @@ function walk(v,dt,t,resting,activity=''){
  bendWorldZ(D,'neck',.045*wave);
  if(!D.modern&&D.helmet.visible){D.b.head.getWorldQuaternion(_q1);D.helmet.quaternion.copy(_q1.invert())}
 }
-return {frame,animate,model:o,crew:D,walk,style}
+function service107(actor,hip,face,hands,feet,task,pitch){
+ if(actor.modern)clubStand(actor,hip,face,hands,feet,task);
+ else{restDriver(actor);poseDriver(actor,hip,face,hands,feet,null,1.12)}
+ bendWorldZ(actor,'head',pitch)
+}
+return {frame,animate,model:o,crew:D,walk,style,service107}
 }
 return {id,drive,load,edition:rare?edition:-1,titles,pilot:DRV_ID,crew,cockpitMotion:p=>{swing=-p.pitch*.45-.055*gasVis},label:(rare?titles[edition]:car.name)+' · '+crew['ABCD'.indexOf(DRV_ID)]}
 })();
