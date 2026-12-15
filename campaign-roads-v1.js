@@ -550,6 +550,7 @@ window.tcHelmet=(()=>{
    s.background.setHex(night?0x192344:a.plan.theme==='desert'?0xffbf86:0x82c6ed);
    s.add(roofCity(T,a.plan,start,end,a.ground,true,t=>sample(a,t)));return
   }
+  const art=ridgeLandmarks(T,a.plan,a.ground,true,t=>sample(a,t).z,start,end);if(art)s.add(art);
   const hash=t=>{let n=Math.sin(t*172.826+4.5)*1456.76;return n-Math.floor(n)};
   const lane=2.08;
   function groundOffset(side,d){return (Math.sin(d*.091+side)*1.62+Math.cos(d*.24)*.6+1.55)*(side===1?1.07:.32)}
@@ -1630,7 +1631,7 @@ function standardRun(plan){
  let ready=false,closed=false,back,sky,frame,previous=0,dip=0,wasAir=false,wasSide=false;
  let grade=0;
  let follow=0,focus=0,tilt=0,lastX=-1e3;
- const release=o=>{if(!o)return;city.remove(o);o.traverse(n=>{n.geometry?.dispose();n.material?.dispose()})};
+ const release=o=>{if(!o)return;city.remove(o);o.traverse(n=>{if(n.isInstancedMesh)n.dispose?.();n.geometry?.dispose();n.material?.dispose()})};
  const clean=()=>{release(frame);release(sky);release(blocks);release(shade);roofViews.get(plan)?.dispose();roofViews.delete(plan)};
  const task=Promise.all([roofMaterials(T,plan),cityPackStage(T,plan,blocks)]).then(()=>{
    if(closed){clean();return}
@@ -1744,12 +1745,12 @@ function standardRun(plan){
  function render(a){
    if(!ready)return true;
    window.tcVista?.();
-   const shot=window.tcReel?.shot,side=!window.tcHelmet.enabled||!!shot;
+   const shot=window.tcReel?.shot,side=!window.tcHelmet.on()||!!shot;
    const x=bike.x/PX_PER_M,y=-bike.y/PX_PER_M,speed=bike.vx/PX_PER_M,vy=-bike.vy/PX_PER_M;
    const time=performance.now(),dt=Math.max(0,Math.min(.06,(time-previous)*.001));
-   const reset=side!==wasSide||Math.abs(x-lastX)>3||!previous||time-previous>400;
+   const reset=!!shot?.photo||side!==wasSide||Math.abs(x-lastX)>3||!previous||time-previous>400;
    previous=time;wasSide=side;
-   const d=plan.drive,z=d?.z||0;
+   const d=shot?.roof||plan.drive,z=d?.z||0;
    const turn=Math.tanh((d?.fork||0)*3.5);
    const first=0;
    if(!frame||back!==first){
@@ -1808,6 +1809,9 @@ function standardRun(plan){
      view.position.set(x+.04-.32*m,follow+rise,z+shift);
      view.lookAt(x+9,follow+rise+9*Math.tan(tilt-drop),z+.09*shift+9*turned);
      view.rotateZ((d?.bank||0)*.32+(id===5||id===9?roll*Math.sin(u*Math.PI*2):roll))
+   }
+   if(shot?.photo){
+    const ph=shot.photo;view.fov=360/Math.PI*Math.atan(Math.tan(view.fov*Math.PI/360)/(ph.z||1));view.rotateY(-(ph.x||0)*.063);view.rotateX((ph.y||0)*.10)
    }
    view.updateProjectionMatrix();view.updateMatrixWorld(true);
    worldView.copy(view);
@@ -2418,8 +2422,8 @@ function skylineFX(T,city,p){
    group.add(beam,disc);
    const up=new T.Vector3(0,1,0),src=new T.Vector3(),target=new T.Vector3();
    update=(t,x,time)=>{
-     const u=x+31+5*Math.sin(time*.6),z=A.sweepZone(t,x,time).beam;
-     put(heli,point(u,10.9+Math.sin(time*1.9),7*Math.cos(time*.71)));
+     const u=x+38+4*Math.sin(time*.6),z=A.sweepZone(t,x,time).beam;
+     put(heli,point(u,6.3+.75*Math.sin(time*1.9),12*Math.cos(time*.71)));
      heli.rotation.z=.09*Math.sin(time);heli.rotation.x=-.2*Math.cos(time*.71);
      rotor.rotation.y=time*28;tail.rotation.z=time*39;
      src.set(1.7,-1.13,0).applyQuaternion(heli.quaternion).add(heli.position);
@@ -2675,7 +2679,9 @@ function verticalCity(T,p,first,last){
        for(const j of [-1,1]){
          const z=j*12;
          if(t.kind==='lift'||t.kind==='chalet'||t.kind==='hotel'){
-           box(x,h-12,z-1,12,18,6,0x654035,0xffead2);
+           box(x,h-12,z-1,12,18,6,0x51372f,0xb69475);
+           for(let k=-2;k<=2;k++)box(x+k*2.12,h-4.9,z+2.03,1.41,1.61,.18,0x352728,k%2?0xffbf65:0x374b58);
+           box(x,h-6.15,z+2.14,12.8,.28,.73,0x482e26,0x7b4b3a);
            for(let k=0;k<4;k++)brace(x+k*3,x+k*3+2,j<0?z+5.1:z-1.08,h+1,h+1,2.2,0xffcb6b);
            for(const k of [-1,1])q([x-1,h+5.8,z+2+4*k],[x+13,h+5.8,z+2+4*k],[x+13,h+8.5,z+2],[x-1,h+8.5,z+2],k===j?0xa4bfde:ivory)
          }else{
@@ -2908,7 +2914,7 @@ function roofRun(plan){
  let ready=false,closed=false,back,sky,frame,previous=0,dip=0,wasAir=false,wasSide=false;
  let grade=0;
  let follow=0,focus=0,tilt=0,lastX=-1e3;
- const release=o=>{if(!o)return;city.remove(o);o.traverse(n=>{n.geometry?.dispose();n.material?.dispose()})};
+ const release=o=>{if(!o)return;city.remove(o);o.traverse(n=>{if(n.isInstancedMesh)n.dispose?.();n.geometry?.dispose();n.material?.dispose()})};
  const clean=()=>{release(frame);release(sky);release(blocks);release(shade);roofViews.get(plan)?.dispose();roofViews.delete(plan)};
  const task=Promise.all([roofMaterials(T,plan),cityPackStage(T,plan,blocks)]).then(()=>{
    if(closed){clean();return}
@@ -3179,10 +3185,10 @@ function roofRun(plan){
  function render(a){
    if(!ready)return true;
    window.tcVista?.();
-   const shot=window.tcReel?.shot,side=!window.tcHelmet.enabled||!!shot;
+   const shot=window.tcReel?.shot,side=!window.tcHelmet.on()||!!shot;
    const x=bike.x/PX_PER_M,y=-bike.y/PX_PER_M,speed=bike.vx/PX_PER_M,vy=-bike.vy/PX_PER_M;
    const time=performance.now(),dt=Math.max(0,Math.min(.06,(time-previous)*.001));
-   const reset=side!==wasSide||Math.abs(x-lastX)>3||!previous||time-previous>400;
+   const reset=!!shot?.photo||side!==wasSide||Math.abs(x-lastX)>3||!previous||time-previous>400;
    previous=time;wasSide=side;
    const d=shot?.roof||plan.drive,z=d?.z||0;
    const turn=Math.tanh((d?.fork||0)*Math.max(2.6,Math.min(12,speed*.54)));
@@ -3247,6 +3253,9 @@ function roofRun(plan){
      view.rotateZ((d?.bank||0)*.32+(id===5||id===9?roll*Math.sin(u*Math.PI*2):roll))
    }
    view.fov-=(side?9.8:6.2)*(window.tcLens||0);
+   if(shot?.photo){
+    const ph=shot.photo;view.fov=360/Math.PI*Math.atan(Math.tan(view.fov*Math.PI/360)/(ph.z||1));view.rotateY(-(ph.x||0)*.063);view.rotateX((ph.y||0)*.10)
+   }
    view.updateProjectionMatrix();view.updateMatrixWorld(true);
    worldView.copy(view);
    spin.setFromAxisAngle(upAxis,-bearing);
@@ -3391,6 +3400,177 @@ for(const key of ['stars','stars100','stars140','stars220'])if(def[key])def[key]
 for(const [def,p] of byLevel)if(!p.full)extend(def,p);
 
 // Second asphalt sector reuses GPU resources, but has its own checkpoint span and traffic run.
+// Each chapter has two named sections, with authored obstacle order.
+const RIDGES=[
+ ['Лесная почта|К мельнице|0214|530','Дровосеки|Прыжок через ручей|5317|460','Пожарный дозор|Скальный порог|7412|067','Воздушный мост|Окно в скале|3068|524','Золотая жила|Выход из шахты|8625|703','Камнерез|Пилорама|1714|836','Гнездо орла|Полёт в долину|3876|239','Путь спасателей|Обход завала|9127|450','Линия связи|Последний маяк|4729|168','Обрыв троса|Чистое небо|6948|273'],
+ ['Караван|Гребень дюны|2150|834','След паводка|Глиняная плотина|5226|317','Ледокол|Полярная станция|7018|456','Заброшенный прииск|Насосная|8443|920','Маяки каравана|Дорога факелов|9731|068','Вершины плато|Прыжок веры|4486|307','Белый шквал|Уход от лавины|3957|281','Топь|На сваях|1630|594','Световая волна|Чёрная река|0792|376','Ветряная ферма|Второе дыхание|6398|702'],
+ ['Полярная ночь|Утренний поезд|7496|853','Горячий воздух|Город-призрак|3128|475','Ледяные разломы|Синий лёд|8460|197','Сломанная гать|Зелёный коридор|1017|983','Хвост скорпиона|Ядовитый зуб|5289|416','Радиомолчание|Солнечный диск|9237|860','Ледяные башни|Красная зона|4878|165','Ущелье грома|Оползневая волна|6732|940','Раскалённый карьер|Доменная печь|8591|402','Предел высоты|Последняя орбита|9786|397'],
+ ['В обход пробки|Вышки связи|024163|5742','Доставка к закату|Вдоль акведука|156820|3748','Медный рудник|Цепь конвейеров|825469|2701','Рыбацкий посёлок|Побег по льду|537298|0164','Портовый кран|Сухой док|381764|9357','Путь паломника|Колокольня|246859|4713','Смена караула|Горный радар|967421|6348','Сигналы трассы|Высокое напряжение|619705|4829','Погоня за светом|Обгон экспресса|782356|1946','Над облаками|Крыша мира|493687|2698']
+];
+// Height knots in metres. Level approaches isolate adjacent obstacle families.
+const ROCK_LINES=[
+ [0,0,1,2.5,2,0,1.2,3.6,2,0,0],
+ [0,1.8,0,2.4,0,3.1,0,2.2,0,1.6,0],
+ [0,-1,-4,-7,-8,-7,-4,-1,1.4,0,0],
+ [0,-1,-1,0,3.9,1,-2,-3,-2,0,0],
+ [0,2,5,7,7,7,7,5,2,0,0],
+ [0,-3,-5,-5,-3,0,2.9,3,1.6,0,0],
+ [0,0,2.7,0,-2,-1,2.6,.5,-1,0,0],
+ [0,3,3,5.8,5.8,8,8,5,2,0,0],
+ [0,0,1,4.5,2,-1,-4,-5,-3,-1,0],
+ [0,-2,-5,-5,-3,1,5,6,4,1,0]
+];
+function ridgeCourse(p,old,B,end,finish){
+ const rec=RIDGES[p.season-1][p.index].split('|'),long=p.season===4;
+ const legs=[[old,B],[end,finish]].map(([a,b],j)=>{
+  const order=rec[2+j],pad=long?62:31,L=(b-a-2*pad)/order.length;
+  const zones=[...order].map((id,i)=>{
+    const k=+id,start=a+pad+i*L,profile=ROCK_LINES[k];
+    const height=Math.min(L/105,long?2.02:1.39)*(.83+.16*Math.sin((p.index+1)*2.3+i*5+p.season*.6+j)**2);
+    const waves=1+Math.floor(L/(long?203:150));
+    const repeat=[0,1,6].includes(k)?waves:1;
+    const style=(p.index*3+p.season+i+j*2)%6;
+    const goal=[1,1,0,2,3,0,2,3,2,0][k];
+    return {start,stop:start+L,repeat,k,style,height:height/repeat,profile,goal,i,
+      mark:start+L*[.71,.56,.49,.52,.55,.53,.72,.62,.45,.52][k]}
+  });
+  return {title:rec[j],a,b,pad,L,zones}
+ });
+ p.ridges=legs;
+ return function(t,len,j){
+  const leg=legs[j],raw=(t-leg.pad)/leg.L;
+  const zone=leg.zones[Math.floor(raw)];
+  if(!zone)return 0;
+  const u=(raw%1*zone.repeat)%1*10,idx=Math.min(9,Math.floor(u)),q=u-idx,h=zone.profile;
+  // Rounded monotone Hermite interpolation; do not overshoot at ledge edges.
+  const slope=i=>{const l=h[i]-h[i-1],r=h[i+1]-h[i];return l*r>0?2*l*r/(l+r):0};
+  return zone.height*(h[idx]+(h[idx+1]-h[idx])*q*q*(3-2*q)+q*(1-q)*((1-q)*slope(idx)-q*slope(idx+1)))
+ }
+}
+function ridgeLandmarks(T,p,ground,helmet=false,sampleZ=null,from=-Infinity,to=Infinity){
+ if(!p?.ridges)return null;
+ const geo=new T.BoxGeometry(1,1,1),parts=[];
+ const steel=0x283745,cream=0xffebc3,red=0xc94424,ash=0x626d74;
+ for(const section of p.ridges)for(const z of section.zones){
+    if(z.mark<from-18||z.mark>to+18)continue;
+    const x=z.mark,y=ground(x),accent=[0xff7b20,0x50e4e9,0xffce39,0x8de282][z.goal];
+    function block(u,h,w,H,d,c,rot=0,depth=-5){
+      const base=helmet?sampleZ(x):x;
+      parts.push([helmet?depth:base+u,y+h,helmet?base-u:depth,w,H,d,c,rot])
+    }
+    for(const s of helmet?[-1,1]:[-1]){
+      const pos=s*2.65;
+      block(0,.97,.108,2.28,.105,steel,0,pos);
+      block(0,2.34,.165,.84,.17,accent,0,pos);
+      block(0,2.77,.195,.14,.19,cream,0,pos);
+      block(.34,2.43,.64,.44,.04,accent,0,pos);
+      block(.32,2.43,.06,.46,.06,steel,-.23,pos)
+    }
+    const at=helmet?((z.i%2?-1:1)*7.1):-7;
+    const box=(u,h,w,H,d,c,t=0)=>block(u,h,w,H,d,c,t,at);
+    const beam=(x1,y1,x2,y2,r,c)=>box((x1+x2)/2,(y1+y2)/2,Math.hypot(x2-x1,y2-y1),r,r,c,Math.atan2(y2-y1,x2-x1));
+    switch(z.style){
+      case 0: // fire lookout
+        for(let s of [-1,1]){beam(1.6*s,-4,1*s,5.6,.29,steel);beam(1.5*s,-.8,-s,3.9,.12,ash)}
+        box(0,4.28,4,.37,4,red);box(0,5.05,3,1.3,3,0x374f58);
+        for(let i=-2;i<=2;i++)block(i*.54,5.17,.455,.75,3.04,i%3?0xffc867:0x7dcddc,0,at);
+        box(0,5.91,4.4,.34,4.3,red);box(.54,6.91,.09,2.32,.09,ash);box(.54,8.1,.16,.18,.16,accent);break;
+      case 1: // wind farm
+        for(const [u,H] of [[-5,9],[2,6.8]]){
+          box(u,H/2-2,.37,H+4,.37,cream);box(u,H,.61,.61,1.3,steel);
+          for(let i=0;i<3;i++){
+            const a=i*Math.PI*2/3+z.mark*.074;
+            for(const n of [1,2])block(u+n*Math.cos(a)*1.32,H+n*Math.sin(a)*1.32,n===1?2.5:1,.23,.17,n===1?cream:red,a,at+.71)
+          }
+        }break;
+      case 2: // mining headframe
+        for(const s of [-1,1]){
+          beam(s*2.76,-4,s*.64,4,.28,ash);
+          beam(s*.84,-3,s*.64,7,.22,steel);
+          beam(s*.74,6,-s*.74,3,.13,red)
+        }
+        box(0,6.8,4,.23,2.2,red);box(0,7.55,3.7,1.35,2.2,0x6c3825);
+        box(0,7.66,2.76,.58,2.25,accent);
+        for(let i=-6;i<=6;i++)box(i*.73-4,3+i*.38,.84,.39,1.15,i%2?ash:steel,.49);break;
+      case 3: // lift pylons
+        box(0,2,.46,13,.47,ash);box(0,8,1.3,.35,5,steel);
+        for(let s of [-1,1]){
+          block(0,8.25,31,.062,.06,steel,.07,at+2*s);
+          block(4*s,7+s*.28,.085,2.48,.08,steel,0,at+2*s);
+          block(4*s,5.69+s*.28,2.36,1.64,1.62,red,0,at+2*s);
+          block(4*s,5.94+s*.28,2.44,.69,1.67,0x344d60,0,at+2*s)
+        }break;
+      case 4: // lodge
+        box(0,-1.2,6.8,8,3.7,0x704437);
+        for(let i=-3;i<=3;i++)box(i*.86,1.57,.56,1.07,3.78,i%3?0xffc166:steel);
+        for(let j of [-1,1])box(j*1.83,3.48,4.3,.33,4.8,p.theme==='snow'?cream:red,-j*.42);
+        box(2.14,3.89,.42,2.5,.54,ash);break;
+      default:
+        for(let j=-2;j<=2;j++){
+          box(j*2,.85,.19,9,.22,steel);
+          for(let i=0;i<3;i++)box(j*2,4+.38*i,1.86,.22,.3,(j+i)%2?accent:cream)
+        }
+        box(0,3.58,10.5,.28,1.32,steel);
+        beam(-5,-2,5,3.55,.13,ash);beam(5,-2,-5,3.55,.13,ash)
+    }
+ }
+ if(!parts.length){geo.dispose();return null}
+ const mesh=new T.InstancedMesh(geo,new T.MeshBasicMaterial({toneMapped:false}),parts.length),tmp=new T.Object3D();
+ mesh.userData.own=true;mesh.frustumCulled=false;
+ parts.forEach(([x,y,z,w,h,d,c,r],i)=>{
+   tmp.position.set(x,y,z);tmp.rotation.set(0,helmet?Math.PI/2:0,r,'YXZ');tmp.scale.set(w,h,d);
+   tmp.updateMatrix();mesh.setMatrixAt(i,tmp.matrix);mesh.setColorAt(i,new T.Color(c))
+ });
+ return mesh
+}
+let beaconRun=null;
+function runLeg(x,gr,dt){
+ const p=active?.plan;
+ if(!p?.ridges||currentPlan()!==p||window.tcReel?.shot)return;
+ const run=gdFeatures?._internal?.F?.run;
+ if(!run)return;
+ if(beaconRun?.run!==run||beaconRun.p!==p||raceTime<beaconRun.t){
+   beaconRun={run,p,t:raceTime,hit:new Set(),last:x,active:null}
+ }
+ const b=beaconRun;b.t=raceTime;
+ const section=p.ridges.find(r=>x>=r.a&&x<r.b);
+ const zone=section?.zones.find(z=>x>=z.start&&x<z.stop);
+ if(b.active!==zone){
+   b.active=zone;b.air=b.arc=b.clean=b.airtime=b.combo=0;b.section=section;b.last=x;
+   if(!zone)return;
+   b.speed=Math.max(0,bike.vx/PX_PER_M);
+ }
+ if(!zone)return;
+ const v=Math.max(0,bike.vx/PX_PER_M),dx=Math.max(0,x-b.last);b.last=x;
+ if(!gr){b.air+=dx;b.airtime+=dt;b.arc=Math.max(b.arc,b.air)}
+ else{if(b.airtime>.13)b.combo++;b.air=b.airtime=0;b.clean+=dx}
+ const goal=zone.goal;
+ if(x>=zone.mark&&!b.hit.has(zone)){
+    const ok=goal===0?v>=(p.season===4?14:8.25):goal===1?b.combo>=1||b.arc>3.5:goal===2?!gr&&b.airtime>.045:gr&&v>3.5;
+    if(ok){
+      b.hit.add(zone);
+      const bonus=8+p.season*2;
+      run.score=(run.score||0)+bonus;
+      gdFeatures.popup(['Разгон','Волна','В пролёте','На гребне'][goal]+'  +'+bonus,'#7df5d3','beacon');
+    }else if(x-zone.mark>3)b.hit.add(zone)
+ }
+}
+function ridgeBadge(){
+ const b=beaconRun,z=b?.active;
+ if(!z||mode!=='play'||paused||window.tcReel?.shot||b.p!==active?.plan||b.hit.has(z)||b.run!==gdFeatures._internal.F.run)return;
+ const remain=Math.ceil(z.mark-bike.x/PX_PER_M);
+ if(remain<0)return;
+ const goal=['Разгон '+(b.p.season===4?'51':'30')+' км/ч','Прыжок на волнах','Пролети створ','Пройди по земле'][z.goal];
+ ctx.save();ctx.setTransform(DPR,0,0,DPR,0,0);
+ const w=ctx.canvas.width/DPR,h=ctx.canvas.height/DPR,size=Math.max(10,Math.min(16,h*.032,w*.017)),cx=w*.5,cy=size*5.1;
+ const span=size*16.5;
+ ctx.fillStyle='#09161ce0';ctx.fillRect(cx-span*.5,cy,span,2.72*size);
+ ctx.fillStyle='#ffc459';ctx.fillRect(cx-span*.5,cy,size*.22,size*2.72);
+ ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='italic 900 '+size+'px system-ui';ctx.fillText(b.section.title,cx,cy+.72*size,span-size);
+ ctx.fillStyle='#ecf6f7';ctx.font='bold '+.92*size+'px system-ui';ctx.fillText(goal+' · '+remain+' м',cx,cy+1.94*size,span-size);
+ ctx.restore()
+}
+
 function mountainLeg(def,p){
  const old=def.finish,base=def.pts,cut=base.findIndex(v=>v[0]>=old);
  const before=base[cut-1],after=base[cut],level=after?before[1]+(after[1]-before[1])*(old-before[0])/(after[0]-before[0]):base.at(-1)[1];
@@ -3399,18 +3579,9 @@ function mountainLeg(def,p){
  const final=long?750+idx*42:420+idx*27+p.season*47;
  const B=Math.ceil(old+L),end=B+p.N,finish=end+final;
  const fade=u=>{u=Math.max(0,Math.min(1,u));return u*u*(3-2*u)};
- const sin=Math.sin;
- function hill(t,len,j){
-  const f=fade((t-12)/66)*fade((len-14-t)/64),u=t/len;
-  const phase=seed+j*2.74,scale=long?1.72:1;
-  const rise=sin(t*(.038+.004*sin(phase))/scale+phase);
-  const hills=(6.1+idx*.24)*rise+2.25*sin(t*.101/scale+phase)+.78*sin(t*.172/scale+u*5);
-  const rollers=Math.pow(.5+.5*sin(t*(.185+.032*sin(seed))/scale),2);
-  const jump=2.9*rollers*fade((u-.25)*13)*fade((.71-u)*12);
-  return f*(hills+jump+3.6*sin(u*16+phase))*.94;
- }
+ const hill=ridgeCourse(p,old,B,end,finish);
  pts.push([old,level]);
- for(let x=Math.floor(old)+1;x<B;x++)pts.push([x,level*(1-fade((x-old)/135))+hill(x-old,B-old,0)]);
+ for(let x=Math.floor(old)+1;x<B;x++)pts.push([x,level*(1-fade((x-old)/Math.max(135,Math.abs(level)*5.3)))+hill(x-old,B-old,0)]);
  for(let x=B;x<end;x+=8)pts.push([x,0]);
  for(let x=end;x<=finish+48;x++)pts.push([x,hill(x-end,final,1)]);
  const checkpoints=[...def.checkpoints,old+5,Math.round((old+B)*.5),B-8,B+Math.round(p.N*.5),end+6,end+Math.round(final*.52)].sort((a,b)=>a-b).filter((x,i,arr)=>x<finish&&(!i||x-arr[i-1]>7));
@@ -3456,7 +3627,7 @@ if(window.GDVehicles){
  const vehicles=window.GDVehicles,make=vehicles.createController;
  vehicles.createController=function(def,env){
   if(!def?.monowheel)return make(def,env);
-  const C={...def.monowheel,inputLowPass:.115,brakeUp:4.1,brakeMax:1180,damping:660,climbAssist:.86};
+  const C={...def.monowheel,inputLowPass:.074,brakeUp:5.8,brakeMax:1580,brakeDown:9,throttleUp:5.3,throttleDown:8.5,damping:825,gyroK:5400,gyroC:890,softAngle:.48,limitAngle:.83,torqueMax:1520,tcMin:.44,torqueFade:.53,airGravity:1.13,climbAssist:1.04};
   const ctrl=make({...def,monowheel:C},env),tick=ctrl.tickInput;
   ctrl.tickInput=function(sim,input,dt){
    const s=sim.state(),x=(s.x[1]+s.x[2])*.5,unit=GD_S/PX_PER_M,m=x*unit;
@@ -3464,10 +3635,18 @@ if(window.GDVehicles){
    const road=!!plan&&d>=0&&d<=plan.N,live=road&&d>55&&d<plan.N-55;
    const fly=live&&active?.jumping,nitro=live&&active?.nitro;
    const cruise=road?ease((plan.N-d)/68):0;
-   const target=road?19+cruise*13+(nitro?8:0):11.6;
-   C.speedCap=plan?.roofOnly?13.6:target;C.omegaMax=(plan?.roofOnly?13.6:target)/(unit*GD_TIME_SCALE*C.ringRadius)*1.1;
+   const target=road?19+cruise*14+(nitro?8:0):16.4;
+   C.speedCap=plan?.roofOnly?16.1:target;C.omegaMax=C.speedCap/(unit*GD_TIME_SCALE*C.ringRadius)*1.25;
    const out=tick.call(this,sim,fly?{...input,lean:0,leanAxis:0,brake:false}:input,dt);
    const contact=sim.flags().ground;
+   if(input.brake&&!fly&&(contact[1]||contact[2])){
+      const k=unit*GD_TIME_SCALE,v=(s.vx[1]+s.vx[2])*.5*k;
+      const a=sim.groundAngle(x),cx=Math.cos(a),sy=Math.sin(a);
+      const vt=v*cx+(s.vy[1]+s.vy[2])*.5*k*sy;
+      const decel=-Math.sign(vt)*Math.min(Math.abs(vt)/dt,4.15+Math.min(2,Math.abs(vt)*.12)+Math.max(0,-sy*14));
+      for(let i=0;i<6;i++){s.vx[i]+=decel*cx*dt/k;s.vy[i]+=decel*sy*dt/k}
+      if(!plan?.roofOnly)return out
+   }
    if(plan?.roofOnly){
        const t=plan.tiles.find(t=>m<(t.next||t.edge))||plan.tiles.at(-1);
        const k=unit*GD_TIME_SCALE,v=(s.vx[1]+s.vx[2])*.5*k;
@@ -3489,12 +3668,12 @@ if(window.GDVehicles){
      else if(input.gas&&!input.brake)assist=(6.6+(nitro?9:0))*clamp((target-v)/4);
      if(!fly&&d>plan.N-64&&v>21)assist=Math.min(assist,-Math.min(9,(v-21)*1.8));
      delta(assist,0)
-   }else if(input.gas&&!input.brake&&v<4){
+   }else if(input.gas&&!input.brake&&v<6){
      // Push along the tangent of the approaching shoulder only when the ring is touching it.
      const r=C.ringRadius,dy=sim.groundYAt(x+r*1.21)-sim.groundYAt(x);
      const step=Math.max(0,...[.25,.55,.85].map(t=>(sim.groundYAt(x+r*(t+.36))-sim.groundYAt(x+r*t))*unit));
-     const u=clamp((dy*unit-.1)/.33)*clamp((4-v)/1.6)*(.66+.34*clamp((step-.18)/.14));
-     if(u>0)delta(8*u,12*u)
+     const u=clamp((dy*unit-.1)/.33)*clamp((6-v)/3)*(.66+.34*clamp((step-.18)/.14));
+     if(u>0){const a=sim.groundAngle(x);delta(13*u*Math.cos(a)+Math.max(0,-v)*2*u,13*u*Math.sin(a)+3*u)}
    }
    return out
   };
@@ -3507,7 +3686,7 @@ TCPhysics.createBike=function(track,config){
  const b=assist(track,config),step=b.step,p=b.P,s=b.state;
  const vmax=p.electric?26:window.tcYellow?31:24+GD_LEAGUE*2;
  const r=p.wheelRadius,ratios=(p.ratios||TCPhysics.ratios).slice(),maxOmega=p.maxWheelOmega;
- let boosted=false;
+ let boosted=false,lastRatio=-1;
  b.step=function(input){
   const plan=currentPlan(),x=s.x/(.183*PX_PER_M/GD_S),d=plan?x-(x>plan.turnAt?plan.B:plan.A):-1;
   if(plan?.roofOnly)return stepDeck(step,track,s,p,plan,input);
@@ -3521,8 +3700,8 @@ TCPhysics.createBike=function(track,config){
   const rail=plan.loops?.find(l=>x>=l.a&&x<l.b);
   const onRoad=d>=0&&d<=N,angle=rail?(x-rail.a)/rail.r:0;
   const initial=s.vx;
-  if(!p.electric)p.ratios=ratios.map((v,i)=>i<2?v:v/(1+high*(i===2?.48:Math.max(.2,(vmax+boost*6)*v/(8.45*r)-1))));
-  p.maxWheelOmega=mix(maxOmega,(vmax+boost*6)/r,high);
+  if(!p.electric&&(!boosted||lastRatio!==boost||p.ratios===ratios))p.ratios=ratios.map((v,i)=>i<2?v:v/(1+high*(i===2?.48:Math.max(.2,(vmax+boost*6)*v/(8.45*r)-1))));
+  lastRatio=boost;p.maxWheelOmega=mix(maxOmega,(vmax+boost*6)/r,high);
   const out=step(airborne?{...input,brake:false,reverse:false,lean:0}:rail||d>=55&&d<=N-55?{...input,lean:0}:input);
   if((s.onGround[0]||s.onGround[1])&&s.vx>0){
    const limit=8+high*(vmax-8)+boost*6;
@@ -4746,7 +4925,7 @@ function raceBadge(){
 function resetFlow(){
  clearAction();flowRun=gdFeatures._internal.F.run;
  lastD=-1;chain=closeCalls=passes=hits=score=0;lastPass=-9;slowUntil=-1;
- for(const f of flow){f.decided=false;f.swerve=0;f.gap=Infinity}
+ for(const f of flow){f.decided=false;f.lastHit=0;f.contactSample=null;f.gap=Infinity}
 }
 function createFlow(){
  const palette=[0xfdad1e,0xca241e,0x1567b3,0xe9edef,0x327a80,0x88293b,0x273446,0x8e99ad,0xbfc5c4,0x262534,0xf15425],templates=[];
@@ -4794,32 +4973,76 @@ function createFlow(){
 function positionItem(car,x,z,reverse){
  if(path){
   car.position.copy(loc(z,x)).applyMatrix4(road.matrixWorld);
-  car.rotation.order='YXZ';car.rotation.y=road.rotation.y-angleAt(z+startOffset);
+  car.rotation.set(0,road.rotation.y-angleAt(z+startOffset),0,'YXZ');
   car.rotation.x=Math.atan2(point(z+startOffset+1).y-point(z+startOffset-1).y,2)
  }else{car.position.set(x,0,-z);car.rotation.set(0,0,0)}
  if(reverse)car.rotateY(Math.PI)
+}
+// Sweep the rider against moving lane rectangles, including vehicles already overtaken.
+function roadImpact(f,delta,lane,lat,limit,d){
+ const long=(f.truck?5.75:2.18)+(window.tcFour?1.33:1.05);
+ const lateral=lat-lane;
+ const old=f.contactSample;f.contactSample={delta,lateral,t:raceTime};
+ if(launch&&flightY>(f.truck?3.15:1.58)||launch&&f.payload===launch.f)return false;
+ let entry=0,exit=1;
+ const sample=old&&raceTime>old.t&&raceTime-old.t<.21&&Math.abs(delta-old.delta)<12?old:null;
+ const clip=(a,b,r)=>{
+   if(Math.abs(b-a)<1e-6)return Math.abs(b)<r;
+   const i=(-r-a)/(b-a),j=(r-a)/(b-a);
+   entry=Math.max(entry,Math.min(i,j));exit=Math.min(exit,Math.max(i,j));return entry<exit
+ };
+ const od=sample?.delta??delta,os=sample?.lateral??lateral;
+ if(!clip(od,delta,long)||!clip(os,lateral,limit))return false;
+ const sign=os>0?1:os<0?-1:lane>0?-1:1;
+ const speed=bike.vx/PX_PER_M,other=f.v+(f.race!=null?3.22*Math.cos(.35*raceTime+f.race):0);
+ const front=od>0,closing=Math.max(0,(front?1:-1)*(speed-other));
+ const touch=os+(lateral-os)*entry,glance=Math.abs(touch)>limit*.71;
+ const opposed=other<0,shock=clamp(closing/34);
+ let dx=0,dv=0;
+ if(glance||opposed||!front){
+   let side=sign;
+   if(Math.abs(lane+side*(limit+.05))>width)side=-side;
+   offset=lane+side*(limit+.04);
+   sideSpeed=side*(.83+shock*2.03);bearing=Math.atan2(sideSpeed,Math.max(8,Math.abs(speed)));
+   bank-=side*.11*shock;
+   dv=-Math.max(0,speed)*(glance?.14:opposed?.88:.03);
+   if(!front&&!glance&&other>0)dv=Math.min(4,closing*.53)
+ }else{
+   dx=Math.max(-4,Math.min(0,delta-long-.04));
+   dv=-Math.min(Math.max(0,speed),1.08*closing);
+ }
+ if(gdSim.trafficImpulse)gdSim.trafficImpulse(dv,dx);
+ else{
+   const s=gdSim.state();
+   for(let i=0;i<6;i++){s.x[i]+=dx*PX_PER_M/GD_S;s.vx[i]+=dv*PX_PER_M/(GD_S*GD_TIME_SCALE*.75)}
+ }
+ if(!f.lastHit||raceTime-f.lastHit>.72){
+   if(closing>1||glance){
+     hits++;chain=0;slowUntil=raceTime+(glance?.19:.31);f.lastHit=raceTime;
+     const hard=front&&!glance&&opposed&&closing>22;
+     if(hard)gdSim.setCrash('traffic');
+     gdFeatures.popup(hard?'Лобовой удар':glance?'Боковой контакт':front?'Удар в бампер':'Удар сзади','#ff8954','contact')
+   }
+ }
+ return true
 }
 function highwayTraffic(d,lat){
  if(full&&(d<55||d>N-55)){for(const g of gates)g.post.visible=false;for(const f of flow)f.car.visible=false;for(const f of flags)f.gate.visible=false;for(const f of fences){f.car.visible=false;for(const b of f.bits)b.visible=false}if(patrol)patrol.car.visible=false;return}if(!flow.length){if(!full&&d>N-14)return;createFlow()}
  if(!window.tcReel?.shot&&!raceTime&&lastD>0)resetFlow();
  for(const {gate,dist} of flags){gate.visible=dist-d<180&&dist-d>-10;if(gate.visible)positionItem(gate,0,dist,false)}
  for(const f of flow){
-  const z=f.z+trafficTime*f.v+(f.race!=null?13*Math.sin(.35*raceTime+f.race):0),delta=z-d,car=f.car;
+  const z=f.z+trafficTime*f.v+(f.race!=null?9.2*Math.sin(.35*raceTime+f.race):0),delta=z-d,car=f.car;
   car.visible=delta<151&&delta>-14&&(full?z<N-62&&z>55:z<N-69&&z>60&&d>54&&d<N-55);
   if(!car.visible)continue;
   if((f.ramp||f.payload)&&(f.payload||f).z+f.v*trafficTime>N-112&&!f.taken&&!f.payload?.taken){car.visible=false;continue}
   const lane=laneAt(f,raceTime,z),gap=Math.abs(lat-lane),limit=(window.tcFour?1.84:1.18)+(f.truck?.36:0);
   if(f.ramp){positionItem(car,lane,z,false);continue}
-  if(!window.tcReel?.shot&&(!full||(!launch&&flightY<=0))&&(full||d>72&&d<N-86)&&!f.decided&&delta<(f.truck?7:5)&&delta>(full?-4:-2)&&d>lastD&&started&&mode==='play'&&!paused){
-   f.gap=Math.min(f.gap,gap);
-   const hit=gap<limit&&delta<(f.truck?6.7:4.3);
-   if(hit||delta<.45){
-    f.decided=true;
-    if(hit){
-     hits++;chain=0;slowUntil=raceTime+.88;
-     f.swerve=(lat>lane?-1:1)*(limit+.55);
-     gdFeatures.popup('Контакт · −скорость','#ff6b6b','contact')
-    }else{
+  if(!window.tcReel?.shot&&started&&mode==='play'&&!paused&&d>57&&d<N-57&&Math.abs(delta)<13){
+   if(roadImpact(f,delta,lane,lat,limit,d)){f.decided=true}
+   if(!f.decided&&delta<(f.truck?7:5)&&delta>-4&&d>lastD&&!launch){
+    f.gap=Math.min(f.gap,gap);
+    if(delta<.45){
+     f.decided=true;
      const near=f.gap<limit+.95;
      if(f.v>0)passes++;
      if(near){closeCalls++;if(full)nitro(f.v<0?2:1)}
@@ -4833,7 +5056,7 @@ function highwayTraffic(d,lat){
     }
    }
   }
-  const x=lane+f.swerve*ease(((f.truck?8:5)-delta)/3);
+  const x=lane;
   positionItem(car,x,z,f.v<0)
  }
  if(!window.tcReel?.shot)lastD=d
@@ -5009,6 +5232,7 @@ function skyline(scene,view,ground,x){
  scene.add(roofBackdrop,roofLayer);
  return ()=>scene.remove(roofBackdrop,roofLayer)
 }
+let passArt=null;
 function renderStage(args,scene,view,d,shift){
  const r=args.renderer,terrain=scene.children[scene.children.length-1];
  const vx=view.position.x,cx=args.camLook.x+args.camera.position.x-args.camPos.x;
@@ -5034,7 +5258,9 @@ function renderStage(args,scene,view,d,shift){
    if(season===5)terrain.visible=false;
    const undo=plan.full?showRail(scene,terrain,view,d+A,railView(d+A)):null;
    const clear=season===5?skyline(scene,view,args.ground,d+A):null;
-   try{r.render(scene,view);window.tcWeather.camera(view)}finally{clear?.();undo?.()}return
+   const ridge=plan.ridges&&d+A>=def.tourStart;
+    if(ridge){passArt??=ridgeLandmarks(T,plan,args.ground);if(passArt)scene.add(passArt)}
+    try{r.render(scene,view);window.tcWeather.camera(view)}finally{if(passArt?.parent===scene)scene.remove(passArt);clear?.();undo?.()}return
   }
   terrain.visible=season!==5&&nearGate<25;terrain.position.x=shift;view.position.x=cx;
   positionRoad(d);
@@ -5068,7 +5294,7 @@ function renderStage(args,scene,view,d,shift){
   bikeToGame.multiplyMatrices(roadToGame,city.matrixWorld);
   riderView.copy(city);bikeToGame.decompose(riderView.position,riderView.quaternion,riderView.scale);
   riderView.updateMatrixWorld(true);
-  if(!window.tcReel?.shot)window.tcArcade?.highway(roadToGame,A,N,wheelAt,d,orbit,travel);
+  if(!window.tcReel?.shot)window.tcArcade?.highway(roadToGame,A,N,wheelAt,d,orbit,travel,positionItem);
   r.render(scene,riderView);window.tcWeather.camera(riderView,orbit,true);
  }finally{
   terrain.visible=wasVisible;terrain.position.copy(pos);view.position.x=vx;
@@ -5137,6 +5363,7 @@ function plainRoad(){
  }
 }
 function release(){
+ passArt?.dispose?.();passArt?.geometry.dispose();passArt?.material.dispose();passArt=null;
  cancelled=true;
  for(const cancel of [...cancelJobs])cancel();
  flare.style.opacity=0;
@@ -5203,7 +5430,7 @@ window.firstGasMaster=args=>{
  }
 };
 window.readInput=()=>active?active.readSteering():read();
-window.draw=function(){draw();active?.drawSteering()};
-window.tcRoads={version:'3.7',get pitch(){return active?.pitch||0},get rate(){return active?.rate||0},get hang(){return active?.hang||0},get flying(){return !!active?.flying},fmxCredit:n=>active?.fmxCredit(n),snapshot:()=>active?.snapshot(),get stats(){return active?.stats},get arcadePlan(){return currentPlan()},get route(){return currentPlan()?.label},get ready(){return !!active?.ready}};
+window.draw=function(){draw();active?.drawSteering();ridgeBadge()};
+window.tcRoads={runLeg,version:'3.7',get pitch(){return active?.pitch||0},get rate(){return active?.rate||0},get hang(){return active?.hang||0},get flying(){return !!active?.flying},fmxCredit:n=>active?.fmxCredit(n),snapshot:()=>active?.snapshot(),get stats(){return active?.stats},get arcadePlan(){return currentPlan()},get route(){return currentPlan()?.label},get ready(){return !!active?.ready}};
 if(mode==='menu'&&currentPlan()){gdSim=null;gdCur=null;gdLevelKey='';loadLevel(lvl)}
 })();

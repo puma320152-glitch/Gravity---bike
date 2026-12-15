@@ -177,19 +177,19 @@ function tcWorldPass(){
  const pass=tcWorldPass();
  if(!pass.unlocked){
    document.getElementById('hud').hidden=true;back.hidden=false;status.className='lock';
-   status.textContent='Откроется после прохождения всех сезонов. Пройдено '+pass.total+' из 40 трасс.';
+   status.textContent='Откроется после прохождения сезонов 1–4. Пройдено '+pass.total+' из 40 трасс.';
    bar.firstElementChild.style.width=pass.total*2.5+'%';
    window.addEventListener('pageshow',e=>{if(e.persisted&&tcWorldPass().unlocked)location.reload()});
    return
  }
- const garageState=()=>['gdv7:vehicle','gdv7:driver','gdv8:upg','tc:career:v1','gdf:class'].map(k=>{try{return localStorage.getItem(k)}catch{return null}}).join('|');
+ const garageState=()=>['gdv7:vehicle','gdv7:driver','gdv8:upg','tc:career:v1','gdf:class','tc:roam:edition',...['A','B','C','D'].flatMap(i=>['tc:gear:'+i,'tc:suit:'+i]),...['moto140','moto175','moto220','quad','buggy','unicycle','naked','yellow','trail','electric'].flatMap(i=>['tc:parts:1:'+i,'tilt:setup1:'+i])].map(k=>{try{return localStorage.getItem(k)}catch{return null}}).join('|');
  const entered=garageState();
  window.addEventListener('pageshow',e=>{if(e.persisted&&(!tcWorldPass().unlocked||garageState()!==entered))location.reload()});
  window.addEventListener('storage',()=>{if(!tcWorldPass().unlocked)location.reload()});
  status.textContent='Собираем 40 дорог…';
  function fail(){back.hidden=false;status.textContent='Не удалось загрузить мир. Проверь соединение и обнови страницу.'}
  window.addEventListener('error',fail,{once:true});
- for(const url of ['three149.js','profiles.js','motor.js','garage62.js?v=1082fmx','ride55.js?v=1086full']){
+ for(const url of ['three149.js','profiles.js','motor.js','garage62.js?v=1082fmx','ride55.js?v=1091live']){
    const file=document.createElement('script');file.async=false;file.src=url;file.onerror=fail;document.body.append(file)
  }
 })();</script></body></html>
