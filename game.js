@@ -51,12 +51,12 @@ window.tcFMX=(()=>{
  }
  function timeScale(dt,live,pitch){
    const film=live&&air>.04&&!four&&!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
-   const accent=pose?Math.max(0,1-Math.abs(pose.u-.49)/.31):0;
    const inv=cap((-Math.cos(pitch||0)-.15)*2.4);
-   const goal=film?Math.max(Math.min(1,accent*2.15),inv*inv):0;
+   const goal=film?(id?1:inv*inv):0;
    const old=window.tcLens||0;
    window.tcLens=live?old+(goal-old)*(1-Math.exp(-dt*(goal>.3?38:19))):0;
-   return 1-.72*window.tcLens
+   // The camera eases independently. Every active stunt gets the full rate.
+   return !film?1:id ? .28 :1-.72*window.tcLens
  }
  // Pitch controller for the two 3D modes whose airborne position is ballistic.
  function rotate(body,h,key){
@@ -6450,6 +6450,7 @@ function roofDrive(p,x,v,ground,axis,dt,time,reset=false,brake=false){
    if(d.jump.kind==='canyon')give('roofdrop',45);
    d.jump=null
  }
+ if(p.collapse)window.tcVert.hazards84(p,t,d,x,v,ground,dt,time,give);
  d.last=x;return d
 }
 function gdStep(inp) {                                // вызывается каждый DT игры
@@ -6745,7 +6746,7 @@ function crash() {
   window.tcFMX.reset();
   if (mode !== 'play') return;
   const f=gdSim?.flags?.();
-  tcImpact=({off_ramp:'Промах мимо трамплина',girder:'Съезд с балки',missed_roof:'Недолёт до крыши',back_flip:'Опрокидывание назад',stuck:'Техника застряла',bad_landing:'Неудачное приземление',hard_brake:'Резкое торможение',over_bars:'Перелёт через руль'})[f?.vehCrash]||(f?.headHit?'Удар головой о трассу':f?.broken?'Повреждение техники':'');
+  tcImpact=({off_ramp:'Промах мимо трамплина',sling:'Промах мимо платформы',split:'Съезд с развилки',train:'Промах мимо поезда',blade:'Удар лопастью',collapse:'Обвал под колёсами',girder:'Съезд с балки',missed_roof:'Недолёт до крыши',back_flip:'Опрокидывание назад',stuck:'Техника застряла',bad_landing:'Неудачное приземление',hard_brake:'Резкое торможение',over_bars:'Перелёт через руль'})[f?.vehCrash]||(f?.headHit?'Удар головой о трассу':f?.broken?'Повреждение техники':'');
   mode = 'crash'; crashTimer = 0;
   startRagdoll(); Sound.crash();
   const k = recKey('dist', lvl), s = store.get(k, 0);
@@ -15393,7 +15394,7 @@ function path5(t,x){
 function point5(t,x,y,z){
  const [X,Z,a,q]=path5(t,x),extra=wall5(t,x,z)[0];
  const f=-(y-t.y)*Math.sin(q);
- return [X+Math.cos(a)*f-Math.sin(a)*z,200+t.y+extra+(y-t.y)*Math.cos(q)+(t.loop?t.loop.radius*(1-Math.cos(q)):0),Z+Math.sin(a)*f+Math.cos(a)*z,a,q]
+ return [X+Math.cos(a)*f-Math.sin(a)*z,t.site.H+extra+(y-t.y)*Math.cos(q)+(t.loop?t.loop.radius*(1-Math.cos(q)):0),Z+Math.sin(a)*f+Math.cos(a)*z,a,q]
 }
 function verticalStage(){
  const tiles=[],checkpoints=[],pts=[[-32,0]],kickers=[],loops=[];
@@ -15431,8 +15432,98 @@ function verticalStage(){
  highway:{vertical:true,roofOnly:true,name,label:name,index:1,season:5,A:finish-1,Y:y,N:0,env:'metro',theme,full:true,loops,kickers,tiles,finish,light:0xff8136}}
 }
 window.tcMetroPoint=(t,...v)=>t.vertical?point5(t,...v):metroPoint(t,...v);
-window.tcVert={band5,bed5,surface5,wall5,path5};
+// The deck and the collision tests use the same race clock, including slow motion.
+function sling84(t,time,x){
+ return (5.45-1.18*band5((x-t.start-18)/22))*Math.sin(time*.79+.72)*band5((t.edge-x)/34)
+}
+function train84(d,time){return -34+10.5*Math.max(0,time-(d?.depart??time))}
+function rot84(time){return time*1.52}
+function split84(t,x){return band5((x-t.start-84)/38)*band5((t.edge-x-12)/38)}
+function hazards84(p,t,d,x,v,ground,dt,time,give){
+ const u=x-t.start,k=t.kind,z=d.z;
+ if(k==='dive'&&x>=t.edge+16&&d.last<t.edge+16){
+   const h=(d.bodyY??t.y-29)-t.y+29,radius=Math.hypot(z,h);
+   const angle=Math.atan2(z,h)-rot84(time);
+   const delta=angle-Math.round(angle*4/Math.PI)*Math.PI/4;
+   if(radius>9.55||radius>3.34&&Math.abs(Math.sin(delta))*radius<.96)d.hit='blade';
+   else give('roofgate',18);
+ }
+ if(k==='fork'){
+   if(u>=84&&d.last<t.start+84)d.riskLane=z>1.35;
+   if(u>=84&&u<t.edge-t.start-12){
+     const c=4.8+1.15*Math.sin(Math.max(0,Math.min(84,u-123))*Math.PI/42);
+     const m=split84(t,x);
+     const leftEdge=1.35-.2*m,rightEdge=1.35+(c-2.08-1.35)*m;
+     if(ground&&(d.riskLane?z<rightEdge-.03||z>8.56+(c+2.08-8.56)*m+.03:z>leftEdge+.03))d.hit='split';
+     const w=split84(t,x);
+     if(ground&&(d.riskLane?z<1.35-1.5*(1-w):z>1.35+1.5*(1-w)))d.hit='split';
+     if(d.riskLane&&u>123&&u<207){
+       const line=4.8+1.15*Math.sin((u-123)*Math.PI/42);
+       if(Math.abs(z-line)>2.08)d.hit='girder';
+       if(u>200)give('roofrisk',75)
+     }
+   }
+ }
+ if(k==='quake'){
+   if(u>48)d.fallAt??=time;
+   d.fracture=d.fallAt==null?t.start-5:Math.max(x-12,(d.fracture??t.start)+17*dt,t.start+15+(time-d.fallAt)*17);
+   if(x<d.fracture+.66)d.hit='collapse';
+   if(u>193)give('roofdrop',40)
+ }
+ if(k==='sling'&&ground&&u>0){
+   if(Math.abs(z-sling84(t,time,x))>4.85)d.hit='sling';
+   else if(u>10)give('roofpad',32);
+ }
+ if(k==='sign'&&x>=t.edge&&d.last<t.edge)d.depart=time;
+ if(k==='train'){
+   const tail=train84(d,time);
+   if(ground&&u>0&&(u<tail||u>tail+152||Math.abs(z)>4.15))d.hit='train';
+   if(ground&&u>8&&!d.hit)give('roofpad',65);
+ }
+}
+function collapseStage(){
+ const tiles=[],checkpoints=[],pts=[[-32,0]],kickers=[],loops=[];
+ let x=0,y=0,X=-585,Z=-290,a=0;
+ function part(kind,n,settings={}){
+   const {turn=0,lead=0,r=45,fall=0,s0=0,m=n,ease=18,w=0,h=0,gap=0,level=0,loop=0,table=0,gate=0}=settings;
+   const i=tiles.length,site={X,Z,angle:turn,heading:a,radius:r,H:y+300,length:gap,dy:level};
+   const edge=x+n,landing=y+fall+level;
+   const t={kind,vertical:true,site,start:x,i,y,edge,level:landing,next:edge+gap,turnStart:x+lead,turnLength:Math.abs(turn)*r,invR:1/r,fall,m,s0,ease,a:edge-w,h,w,half:6.86,link:!gap,side:1,center:0,to:0,from:0,gate:x+gate,feature:gate?1:6,skyJump:level>0};
+   if(loop)t.loop={a:x+loop,radius:6.75,length:TAU5*6.75};
+   if(table)t.table={x:x+table,h:1.35};
+   if(i)tiles[i-1].after=site;
+   if(i&&!['coil2','sling','quake','train'].includes(kind))checkpoints.push(x+2);
+   for(let j=0;j<n*4;j++)pts.push([x+j*.25,surface5(t,x+j*.25)]);
+   if(gap)pts.push([edge,surface5(t,edge)]);
+   tiles.push(t);kickers.push(t);
+   [X,Z,a]=path5(t,t.next);x=t.next;y=landing
+ }
+ part('crane',114,{w:10,h:1.78,gap:24,level:-5});
+ part('dive',224,{s0:54,m:127,fall:-39,ease:32,w:15,h:3.45,gap:48,level:-7});
+ part('loft',210,{gate:104,w:10,h:1.6,gap:21,level:-3});
+ part('arc',267,{lead:76,r:69,turn:1.52,w:13,h:2.79,gap:34,level:-3});
+ part('fork',262);
+ part('fall',210,{w:15,h:3.52,gap:50,level:-11});
+ part('wall',270,{lead:89,turn:-1.59,r:65,w:12,h:2.4,gap:26,level:2});
+ part('coil1',152,{loop:80});
+ part('coil2',162,{loop:42,w:10,h:1.76,gap:23,level:-6});
+ part('arc',272,{lead:82,r:66,turn:-1.53,w:10,h:1.74,gap:21,level:-4});
+ part('quake',200);
+ part('hook',160,{w:13,h:2.68,gap:32,level:-6});
+ part('sling',128);
+ part('arc',225,{lead:20,r:69,turn:-1.16,w:10,h:1.78,gap:22,level:-6});
+ part('sign',216,{gate:102,w:15,h:3.42,gap:45,level:-10});
+ part('train',122);
+ const end=tiles.at(-1);end.last=true;end.next=null;kickers.pop();
+ pts.push([x,y],[x+70,y]);
+ const start=3,finish=x-18,len=finish-start,name='На грани обрушения',theme='night';
+ const times={gold:Math.ceil(len/21)+7,silver:Math.ceil(len/16)+10};
+ return {name,start,finish,len,theme,pts,objects:[],checkpoints,stars:times,stars140:times,stars220:times,loops,kickers,
+ highway:{collapse:true,vertical:true,roofOnly:true,name,label:name,index:2,season:5,A:finish-1,Y:y,N:0,env:'metro',theme,full:true,loops,kickers,tiles,finish,light:0xff8136}}
+}
+window.tcVert={hazards84,sling84,train84,rot84,split84,band5,bed5,surface5,wall5,path5};
 roofs[1]=verticalStage();
+roofs[2]=collapseStage();
 
 CAMPAIGN_MAP.seasons.push({id:5,name:'Сезон 5 «Крыши»',unlock:{type:'always'},levels:roofs.map((h,i)=>({id:'s5_'+(i+1),name:h.name,unlock:i?{type:'finish',level:'s5_'+i}:{type:'always'}}))});
 const rooftopSet=SETS.length;SETS.push({season:5,name:'Сезон 5',levels:roofs});
