@@ -1075,9 +1075,130 @@ function ashFragments(g,o){
  }
 }
 
+const towerCaps=[[[0,0.19,0,10,0.38,10,"14212e"],[0,0.45,0,9.87,0.14,9.87,"dfa04d"],[0,1.66,0,8.76,2.28,8.76,"293e4c"],[0,2.9,0,9.08,0.2,9.08,"bd793f"],[-4.117,1.66,-4.117,0.53,2.28,0.53,"bdad9a"],[-4.117,1.66,4.117,0.53,2.28,0.53,"bdad9a"],[4.117,1.66,-4.117,0.53,2.28,0.53,"bdad9a"],[4.117,1.66,4.117,0.53,2.28,0.53,"bdad9a"],[-2.321,1.637,-4.435,1.051,1.892,0.12,"136275"],[-4.435,1.637,-2.321,0.12,1.892,1.051,"136275"],[-2.321,1.637,4.435,1.051,1.892,0.12,"136275"],[4.435,1.637,-2.321,0.12,1.892,1.051,"136275"],[-2.321,1.637,-4.525,0.136,1.892,0.106,"dfa04d"],[-4.525,1.637,-2.321,0.106,1.892,0.136,"dfa04d"],[-2.321,1.637,4.525,0.136,1.892,0.106,"dfa04d"],[4.525,1.637,-2.321,0.106,1.892,0.136,"dfa04d"],[0,1.637,-4.435,1.051,1.892,0.12,"136275"],[-4.435,1.637,0,0.12,1.892,1.051,"136275"],[0,1.637,4.435,1.051,1.892,0.12,"136275"],[4.435,1.637,0,0.12,1.892,1.051,"136275"],[0,1.637,-4.525,0.136,1.892,0.106,"ffe8ad"],[-4.525,1.637,0,0.106,1.892,0.136,"ffe8ad"],[0,1.637,4.525,0.136,1.892,0.106,"ffe8ad"],[4.525,1.637,0,0.106,1.892,0.136,"ffe8ad"],[2.321,1.637,-4.435,1.051,1.892,0.12,"136275"],[-4.435,1.637,2.321,0.12,1.892,1.051,"136275"],[2.321,1.637,4.435,1.051,1.892,0.12,"136275"],[4.435,1.637,2.321,0.12,1.892,1.051,"136275"],[2.321,1.637,-4.525,0.136,1.892,0.106,"dfa04d"],[-4.525,1.637,2.321,0.106,1.892,0.136,"dfa04d"],[2.321,1.637,4.525,0.136,1.892,0.106,"dfa04d"],[4.525,1.637,2.321,0.106,1.892,0.136,"dfa04d"],[0,2.754,-4.484,6.482,0.075,0.096,"ffba54"],[-4.484,2.754,0,0.096,0.075,6.482,"ffba54"],[0,2.754,4.484,6.482,0.075,0.096,"ffba54"],[4.484,2.754,0,0.096,0.075,6.482,"ffba54"],[0,4.025,0,6.71,2.05,6.71,"293e4c"],[0,5.15,0,7.03,0.2,7.03,"bd793f"],[-3.154,4.025,-3.154,0.53,2.05,0.53,"bdad9a"],[-3.154,4.025,3.154,0.53,2.05,0.53,"bdad9a"],[3.154,4.025,-3.154,0.53,2.05,0.53,"bdad9a"],[3.154,4.025,3.154,0.53,2.05,0.53,"bdad9a"],[-1.778,4.005,-3.41,0.805,1.701,0.12,"136275"],[-3.41,4.005,-1.778,0.12,1.701,0.805,"136275"],[-1.778,4.005,3.41,0.805,1.701,0.12,"136275"],[3.41,4.005,-1.778,0.12,1.701,0.805,"136275"],[-1.778,4.005,-3.5,0.136,1.701,0.106,"dfa04d"],[-3.5,4.005,-1.778,0.106,1.701,0.136,"dfa04d"],[-1.778,4.005,3.5,0.136,1.701,0.106,"dfa04d"],[3.5,4.005,-1.778,0.106,1.701,0.136,"dfa04d"],[0,4.005,-3.41,0.805,1.701,0.12,"136275"],[-3.41,4.005,0,0.12,1.701,0.805,"136275"],[0,4.005,3.41,0.805,1.701,0.12,"136275"],[3.41,4.005,0,0.12,1.701,0.805,"136275"],[0,4.005,-3.5,0.136,1.701,0.106,"ffe8ad"],[-3.5,4.005,0,0.106,1.701,0.136,"ffe8ad"],[0,4.005,3.5,0.136,1.701,0.106,"ffe8ad"],[3.5,4.005,0,0.106,1.701,0.136,"ffe8ad"],[1.778,4.005,-3.41,0.805,1.701,0.12,"136275"],[-3.41,4.005,1.778,0.12,1.701,0.805,"136275"],[1.778,4.005,3.41,0.805,1.701,0.12,"136275"],[3.41,4.005,1.778,0.12,1.701,0.805,"136275"],[1.778,4.005,-3.5,0.136,1.701,0.106,"dfa04d"],[-3.5,4.005,1.778,0.106,1.701,0.136,"dfa04d"],[1.778,4.005,3.5,0.136,1.701,0.106,"dfa04d"],[3.5,4.005,1.778,0.106,1.701,0.136,"dfa04d"],[0,5.004,-3.459,4.965,0.075,0.096,"ffba54"],[-3.459,5.004,0,0.096,0.075,4.965,"ffba54"],[0,5.004,3.459,4.965,0.075,0.096,"ffba54"],[3.459,5.004,0,0.096,0.075,4.965,"ffba54"],[0,6.085,0,4.87,1.67,4.87,"293e4c"],[0,7.02,0,5.19,0.2,5.19,"bd793f"],[-2.289,6.085,-2.289,0.53,1.67,0.53,"bdad9a"],[-2.289,6.085,2.289,0.53,1.67,0.53,"bdad9a"],[2.289,6.085,-2.289,0.53,1.67,0.53,"bdad9a"],[2.289,6.085,2.289,0.53,1.67,0.53,"bdad9a"],[-1.291,6.068,-2.49,0.584,1.386,0.12,"136275"],[-2.49,6.068,-1.291,0.12,1.386,0.584,"136275"],[-1.291,6.068,2.49,0.584,1.386,0.12,"136275"],[2.49,6.068,-1.291,0.12,1.386,0.584,"136275"],[-1.291,6.068,-2.58,0.136,1.386,0.106,"dfa04d"],[-2.58,6.068,-1.291,0.106,1.386,0.136,"dfa04d"],[-1.291,6.068,2.58,0.136,1.386,0.106,"dfa04d"],[2.58,6.068,-1.291,0.106,1.386,0.136,"dfa04d"],[0,6.068,-2.49,0.584,1.386,0.12,"136275"],[-2.49,6.068,0,0.12,1.386,0.584,"136275"],[0,6.068,2.49,0.584,1.386,0.12,"136275"],[2.49,6.068,0,0.12,1.386,0.584,"136275"],[0,6.068,-2.58,0.136,1.386,0.106,"ffe8ad"],[-2.58,6.068,0,0.106,1.386,0.136,"ffe8ad"],[0,6.068,2.58,0.136,1.386,0.106,"ffe8ad"],[2.58,6.068,0,0.106,1.386,0.136,"ffe8ad"],[1.291,6.068,-2.49,0.584,1.386,0.12,"136275"],[-2.49,6.068,1.291,0.12,1.386,0.584,"136275"],[1.291,6.068,2.49,0.584,1.386,0.12,"136275"],[2.49,6.068,1.291,0.12,1.386,0.584,"136275"],[1.291,6.068,-2.58,0.136,1.386,0.106,"dfa04d"],[-2.58,6.068,1.291,0.106,1.386,0.136,"dfa04d"],[1.291,6.068,2.58,0.136,1.386,0.106,"dfa04d"],[2.58,6.068,1.291,0.106,1.386,0.136,"dfa04d"],[0,6.874,-2.539,3.604,0.075,0.096,"ffba54"],[-2.539,6.874,0,0.096,0.075,3.604,"ffba54"],[0,6.874,2.539,3.604,0.075,0.096,"ffba54"],[2.539,6.874,0,0.096,0.075,3.604,"ffba54"],[0,7.855,0,3.17,1.47,3.17,"293e4c"],[0,8.69,0,3.49,0.2,3.49,"bd793f"],[-1.49,7.855,-1.49,0.53,1.47,0.53,"bdad9a"],[-1.49,7.855,1.49,0.53,1.47,0.53,"bdad9a"],[1.49,7.855,-1.49,0.53,1.47,0.53,"bdad9a"],[1.49,7.855,1.49,0.53,1.47,0.53,"bdad9a"],[-0.84,7.84,-1.64,0.38,1.22,0.12,"136275"],[-1.64,7.84,-0.84,0.12,1.22,0.38,"136275"],[-0.84,7.84,1.64,0.38,1.22,0.12,"136275"],[1.64,7.84,-0.84,0.12,1.22,0.38,"136275"],[-0.84,7.84,-1.73,0.136,1.22,0.106,"dfa04d"],[-1.73,7.84,-0.84,0.106,1.22,0.136,"dfa04d"],[-0.84,7.84,1.73,0.136,1.22,0.106,"dfa04d"],[1.73,7.84,-0.84,0.106,1.22,0.136,"dfa04d"],[0,7.84,-1.64,0.38,1.22,0.12,"136275"],[-1.64,7.84,0,0.12,1.22,0.38,"136275"],[0,7.84,1.64,0.38,1.22,0.12,"136275"],[1.64,7.84,0,0.12,1.22,0.38,"136275"],[0,7.84,-1.73,0.136,1.22,0.106,"ffe8ad"],[-1.73,7.84,0,0.106,1.22,0.136,"ffe8ad"],[0,7.84,1.73,0.136,1.22,0.106,"ffe8ad"],[1.73,7.84,0,0.106,1.22,0.136,"ffe8ad"],[0.84,7.84,-1.64,0.38,1.22,0.12,"136275"],[-1.64,7.84,0.84,0.12,1.22,0.38,"136275"],[0.84,7.84,1.64,0.38,1.22,0.12,"136275"],[1.64,7.84,0.84,0.12,1.22,0.38,"136275"],[0.84,7.84,-1.73,0.136,1.22,0.106,"dfa04d"],[-1.73,7.84,0.84,0.106,1.22,0.136,"dfa04d"],[0.84,7.84,1.73,0.136,1.22,0.106,"dfa04d"],[1.73,7.84,0.84,0.106,1.22,0.136,"dfa04d"],[0,8.544,-1.689,2.346,0.075,0.096,"ffba54"],[-1.689,8.544,0,0.096,0.075,2.346,"ffba54"],[0,8.544,1.689,2.346,0.075,0.096,"ffba54"],[1.689,8.544,0,0.096,0.075,2.346,"ffba54"],[0,9.43,0,1.86,1.28,1.86,"136275"],[0,10.37,0,1.33,0.62,1.33,"dfa04d"],[0,11.18,0,0.76,1.02,0.76,"62788a"],[0,12.65,0,0.27,1.93,0.27,"bd793f"],[0,13.77,0,0.172,0.31,0.172,"ff4b42"],[-0.874,9.54,-0.874,0.21,1.51,0.21,"dfa04d"],[-0.874,9.54,0.874,0.21,1.51,0.21,"dfa04d"],[0.874,9.54,-0.874,0.21,1.51,0.21,"dfa04d"],[0.874,9.54,0.874,0.21,1.51,0.21,"dfa04d"]],[[0,0.26,0,9.94,0.52,9.94,"bdad9a"],[0,0.65,0,9.72,0.26,9.72,"293e4c"],[0,2.09,0,4.16,2.62,4.16,"14212e"],[0,3.5,0,4.37,0.21,4.37,"afc1c9"],[0,2.41,-2.147,1.28,1.63,0.16,"ffe8ad"],[-2.147,2.41,0,0.16,1.63,1.28,"ffe8ad"],[0,2.41,2.147,1.28,1.63,0.16,"ffe8ad"],[2.147,2.41,0,0.16,1.63,1.28,"ffe8ad"],[-1.61,2.89,-4.27,0.233,4.23,0.38,"bdad9a"],[-4.27,2.89,-1.61,0.38,4.23,0.233,"bdad9a"],[-1.61,2.89,4.27,0.233,4.23,0.38,"bdad9a"],[4.27,2.89,-1.61,0.38,4.23,0.233,"bdad9a"],[-1.61,4.72,-4.27,1.48,0.58,0.54,"62788a"],[-4.27,4.72,-1.61,0.54,0.58,1.48,"62788a"],[-1.61,4.72,4.27,1.48,0.58,0.54,"62788a"],[4.27,4.72,-1.61,0.54,0.58,1.48,"62788a"],[-1.61,4.28,-4.27,1.08,0.25,0.46,"afc1c9"],[-4.27,4.28,-1.61,0.46,0.25,1.08,"afc1c9"],[-1.61,4.28,4.27,1.08,0.25,0.46,"afc1c9"],[4.27,4.28,-1.61,0.46,0.25,1.08,"afc1c9"],[0,2.89,-4.27,0.233,4.23,0.38,"bdad9a"],[-4.27,2.89,0,0.38,4.23,0.233,"bdad9a"],[0,2.89,4.27,0.233,4.23,0.38,"bdad9a"],[4.27,2.89,0,0.38,4.23,0.233,"bdad9a"],[0,4.72,-4.27,1.48,0.58,0.54,"62788a"],[-4.27,4.72,0,0.54,0.58,1.48,"62788a"],[0,4.72,4.27,1.48,0.58,0.54,"62788a"],[4.27,4.72,0,0.54,0.58,1.48,"62788a"],[0,4.28,-4.27,1.08,0.25,0.46,"afc1c9"],[-4.27,4.28,0,0.46,0.25,1.08,"afc1c9"],[0,4.28,4.27,1.08,0.25,0.46,"afc1c9"],[4.27,4.28,0,0.46,0.25,1.08,"afc1c9"],[1.61,2.89,-4.27,0.233,4.23,0.38,"bdad9a"],[-4.27,2.89,1.61,0.38,4.23,0.233,"bdad9a"],[1.61,2.89,4.27,0.233,4.23,0.38,"bdad9a"],[4.27,2.89,1.61,0.38,4.23,0.233,"bdad9a"],[1.61,4.72,-4.27,1.48,0.58,0.54,"62788a"],[-4.27,4.72,1.61,0.54,0.58,1.48,"62788a"],[1.61,4.72,4.27,1.48,0.58,0.54,"62788a"],[4.27,4.72,1.61,0.54,0.58,1.48,"62788a"],[1.61,4.28,-4.27,1.08,0.25,0.46,"afc1c9"],[-4.27,4.28,1.61,0.46,0.25,1.08,"afc1c9"],[1.61,4.28,4.27,1.08,0.25,0.46,"afc1c9"],[4.27,4.28,1.61,0.46,0.25,1.08,"afc1c9"],[0,1.14,-4.27,8.21,0.52,0.59,"62788a"],[-4.27,1.14,0,0.59,0.52,8.21,"62788a"],[0,1.14,4.27,8.21,0.52,0.59,"62788a"],[4.27,1.14,0,0.59,0.52,8.21,"62788a"],[0,5.16,-4.27,8.49,0.37,0.59,"bdad9a"],[-4.27,5.16,0,0.59,0.37,8.49,"bdad9a"],[0,5.16,4.27,8.49,0.37,0.59,"bdad9a"],[4.27,5.16,0,0.59,0.37,8.49,"bdad9a"],[0,5.39,-4.27,7.53,0.093,0.44,"ffba54"],[-4.27,5.39,0,0.44,0.093,7.53,"ffba54"],[0,5.39,4.27,7.53,0.093,0.44,"ffba54"],[4.27,5.39,0,0.44,0.093,7.53,"ffba54"],[-4.07,3.59,-4.07,1.72,5.78,1.72,"293e4c"],[-4.07,3.59,4.07,1.72,5.78,1.72,"293e4c"],[4.07,3.59,-4.07,1.72,5.78,1.72,"293e4c"],[4.07,3.59,4.07,1.72,5.78,1.72,"293e4c"],[-4.07,6.54,-4.07,1.86,0.35,1.86,"bdad9a"],[-4.07,6.54,4.07,1.86,0.35,1.86,"bdad9a"],[4.07,6.54,-4.07,1.86,0.35,1.86,"bdad9a"],[4.07,6.54,4.07,1.86,0.35,1.86,"bdad9a"],[-4.07,7.42,-4.07,1.26,1.41,1.26,"784032"],[-4.07,7.42,4.07,1.26,1.41,1.26,"784032"],[4.07,7.42,-4.07,1.26,1.41,1.26,"784032"],[4.07,7.42,4.07,1.26,1.41,1.26,"784032"],[-4.07,8.64,-4.07,0.8,1.05,0.8,"bd793f"],[-4.07,8.64,4.07,0.8,1.05,0.8,"bd793f"],[4.07,8.64,-4.07,0.8,1.05,0.8,"bd793f"],[4.07,8.64,4.07,0.8,1.05,0.8,"bd793f"],[-4.07,9.55,-4.07,0.47,0.83,0.47,"dfa04d"],[-4.07,9.55,4.07,0.47,0.83,0.47,"dfa04d"],[4.07,9.55,-4.07,0.47,0.83,0.47,"dfa04d"],[4.07,9.55,4.07,0.47,0.83,0.47,"dfa04d"],[-4.07,10.46,-4.07,0.152,1.07,0.152,"afc1c9"],[-4.07,10.46,4.07,0.152,1.07,0.152,"afc1c9"],[4.07,10.46,-4.07,0.152,1.07,0.152,"afc1c9"],[4.07,10.46,4.07,0.152,1.07,0.152,"afc1c9"],[-4.07,11.05,-4.07,0.19,0.14,0.19,"ff4b42"],[-4.07,11.05,4.07,0.19,0.14,0.19,"ff4b42"],[4.07,11.05,-4.07,0.19,0.14,0.19,"ff4b42"],[4.07,11.05,4.07,0.19,0.14,0.19,"ff4b42"],[-4.79,3.61,-4.79,0.39,5.64,0.39,"bdad9a"],[-4.79,3.61,4.79,0.39,5.64,0.39,"bdad9a"],[4.79,3.61,-4.79,0.39,5.64,0.39,"bdad9a"],[4.79,3.61,4.79,0.39,5.64,0.39,"bdad9a"],[-4.07,3.62,-4.96,0.24,4.72,0.08,"ffe8ad"],[-4.96,3.62,-4.07,0.08,4.72,0.24,"ffe8ad"],[-4.07,3.62,4.96,0.24,4.72,0.08,"ffe8ad"],[4.96,3.62,-4.07,0.08,4.72,0.24,"ffe8ad"],[-4.07,7.43,-4.75,0.24,1.17,0.112,"ffba54"],[-4.75,7.43,-4.07,0.112,1.17,0.24,"ffba54"],[-4.07,7.43,4.75,0.24,1.17,0.112,"ffba54"],[4.75,7.43,-4.07,0.112,1.17,0.24,"ffba54"],[4.07,3.62,-4.96,0.24,4.72,0.08,"ffe8ad"],[-4.96,3.62,4.07,0.08,4.72,0.24,"ffe8ad"],[4.07,3.62,4.96,0.24,4.72,0.08,"ffe8ad"],[4.96,3.62,4.07,0.08,4.72,0.24,"ffe8ad"],[4.07,7.43,-4.75,0.24,1.17,0.112,"ffba54"],[-4.75,7.43,4.07,0.112,1.17,0.24,"ffba54"],[4.07,7.43,4.75,0.24,1.17,0.112,"ffba54"],[4.75,7.43,4.07,0.112,1.17,0.24,"ffba54"],[0,4,0,3.76,0.8,3.76,"62788a"],[0,4.9,0,2.7,1,2.7,"afc1c9"],[0,5.85,0,1.51,0.91,1.51,"bd793f"],[0,6.79,0,0.7,0.99,0.7,"dfa04d"],[0,7.5,0,0.32,0.51,0.32,"ffe8ad"]],[[0,0.165,0,9.71,0.33,9.71,"14212e"],[0,0.43,0,9.52,0.21,9.52,"62788a"],[0,1.53,0,3.48,2.01,3.48,"293e4c"],[-3.67,1.46,-3.67,0.52,2,0.52,"62788a"],[-3.67,1.46,3.67,0.52,2,0.52,"62788a"],[3.67,1.46,-3.67,0.52,2,0.52,"62788a"],[3.67,1.46,3.67,0.52,2,0.52,"62788a"],[-3.67,1.95,-3.67,0.61,0.25,0.61,"ffba54"],[-3.67,1.95,3.67,0.61,0.25,0.61,"ffba54"],[3.67,1.95,-3.67,0.61,0.25,0.61,"ffba54"],[3.67,1.95,3.67,0.61,0.25,0.61,"ffba54"],[-4,2.29,0,0.31,0.37,9.69,"bd793f"],[0,2.58,-4,9.74,0.28,0.28,"62788a"],[-2,2.29,0,0.31,0.37,9.69,"bd793f"],[0,2.58,-2,9.74,0.28,0.28,"62788a"],[0,2.29,0,0.31,0.37,9.69,"bd793f"],[0,2.58,0,9.74,0.28,0.28,"62788a"],[2,2.29,0,0.31,0.37,9.69,"bd793f"],[0,2.58,2,9.74,0.28,0.28,"62788a"],[4,2.29,0,0.31,0.37,9.69,"bd793f"],[0,2.58,4,9.74,0.28,0.28,"62788a"],[0,2.82,0,10,0.28,10,"14212e"],[0,3,0,9.96,0.08,9.96,"416562"],[0,3.054,-4.65,9.44,0.027,0.103,"dae4df"],[-4.65,3.054,0,0.103,0.027,9.44,"dae4df"],[0,3.054,4.65,9.44,0.027,0.103,"dae4df"],[4.65,3.054,0,0.103,0.027,9.44,"dae4df"],[-1.03,3.06,0,0.45,0.042,3.66,"ffe8ad"],[1.03,3.06,0,0.45,0.042,3.66,"ffe8ad"],[0,3.06,0,1.8,0.042,0.47,"ffe8ad"],[-0.106,3.057,-3.273,0.212,0.034,0.37,"ffba54"],[-0.106,3.057,3.273,0.212,0.034,0.37,"ffba54"],[0.106,3.057,-3.273,0.212,0.034,0.37,"ffba54"],[0.106,3.057,3.273,0.212,0.034,0.37,"ffba54"],[-0.318,3.057,-3.259,0.212,0.034,0.372,"ffba54"],[-0.318,3.057,3.259,0.212,0.034,0.372,"ffba54"],[0.318,3.057,-3.259,0.212,0.034,0.372,"ffba54"],[0.318,3.057,3.259,0.212,0.034,0.372,"ffba54"],[-0.53,3.057,-3.232,0.212,0.034,0.375,"ffba54"],[-0.53,3.057,3.232,0.212,0.034,0.375,"ffba54"],[0.53,3.057,-3.232,0.212,0.034,0.375,"ffba54"],[0.53,3.057,3.232,0.212,0.034,0.375,"ffba54"],[-0.742,3.057,-3.19,0.212,0.034,0.38,"ffba54"],[-0.742,3.057,3.19,0.212,0.034,0.38,"ffba54"],[0.742,3.057,-3.19,0.212,0.034,0.38,"ffba54"],[0.742,3.057,3.19,0.212,0.034,0.38,"ffba54"],[-0.954,3.057,-3.132,0.212,0.034,0.387,"ffba54"],[-0.954,3.057,3.132,0.212,0.034,0.387,"ffba54"],[0.954,3.057,-3.132,0.212,0.034,0.387,"ffba54"],[0.954,3.057,3.132,0.212,0.034,0.387,"ffba54"],[-1.166,3.057,-3.06,0.212,0.034,0.396,"ffba54"],[-1.166,3.057,3.06,0.212,0.034,0.396,"ffba54"],[1.166,3.057,-3.06,0.212,0.034,0.396,"ffba54"],[1.166,3.057,3.06,0.212,0.034,0.396,"ffba54"],[-1.378,3.057,-2.97,0.212,0.034,0.408,"ffba54"],[-1.378,3.057,2.97,0.212,0.034,0.408,"ffba54"],[1.378,3.057,-2.97,0.212,0.034,0.408,"ffba54"],[1.378,3.057,2.97,0.212,0.034,0.408,"ffba54"],[-1.59,3.057,-2.861,0.212,0.034,0.423,"ffba54"],[-1.59,3.057,2.861,0.212,0.034,0.423,"ffba54"],[1.59,3.057,-2.861,0.212,0.034,0.423,"ffba54"],[1.59,3.057,2.861,0.212,0.034,0.423,"ffba54"],[-1.802,3.057,-2.732,0.212,0.034,0.444,"ffba54"],[-1.802,3.057,2.732,0.212,0.034,0.444,"ffba54"],[1.802,3.057,-2.732,0.212,0.034,0.444,"ffba54"],[1.802,3.057,2.732,0.212,0.034,0.444,"ffba54"],[-2.014,3.057,-2.578,0.212,0.034,0.47,"ffba54"],[-2.014,3.057,2.578,0.212,0.034,0.47,"ffba54"],[2.014,3.057,-2.578,0.212,0.034,0.47,"ffba54"],[2.014,3.057,2.578,0.212,0.034,0.47,"ffba54"],[-2.226,3.057,-2.396,0.212,0.034,0.506,"ffba54"],[-2.226,3.057,2.396,0.212,0.034,0.506,"ffba54"],[2.226,3.057,-2.396,0.212,0.034,0.506,"ffba54"],[2.226,3.057,2.396,0.212,0.034,0.506,"ffba54"],[-2.438,3.057,-2.177,0.212,0.034,0.557,"ffba54"],[-2.438,3.057,2.177,0.212,0.034,0.557,"ffba54"],[2.438,3.057,-2.177,0.212,0.034,0.557,"ffba54"],[2.438,3.057,2.177,0.212,0.034,0.557,"ffba54"],[-2.65,3.057,-1.907,0.212,0.034,0.635,"ffba54"],[-2.65,3.057,1.907,0.212,0.034,0.635,"ffba54"],[2.65,3.057,-1.907,0.212,0.034,0.635,"ffba54"],[2.65,3.057,1.907,0.212,0.034,0.635,"ffba54"],[-2.862,3.057,-1.555,0.212,0.034,0.779,"ffba54"],[-2.862,3.057,1.555,0.212,0.034,0.779,"ffba54"],[2.862,3.057,-1.555,0.212,0.034,0.779,"ffba54"],[2.862,3.057,1.555,0.212,0.034,0.779,"ffba54"],[-3.074,3.057,-0.951,0.212,0.034,1.274,"ffba54"],[-3.074,3.057,0.951,0.212,0.034,1.274,"ffba54"],[3.074,3.057,-0.951,0.212,0.034,1.274,"ffba54"],[3.074,3.057,0.951,0.212,0.034,1.274,"ffba54"],[-3.286,3.057,-0.542,0.212,0.034,1.083,"ffba54"],[-3.286,3.057,0.542,0.212,0.034,1.083,"ffba54"],[3.286,3.057,-0.542,0.212,0.034,1.083,"ffba54"],[3.286,3.057,0.542,0.212,0.034,1.083,"ffba54"],[-3.9,3.146,-4.878,0.204,0.21,0.19,"79edff"],[-4.878,3.146,-3.9,0.19,0.21,0.204,"79edff"],[-3.9,3.146,4.878,0.204,0.21,0.19,"79edff"],[4.878,3.146,-3.9,0.19,0.21,0.204,"79edff"],[-1.5,3.146,-4.878,0.204,0.21,0.19,"79edff"],[-4.878,3.146,-1.5,0.19,0.21,0.204,"79edff"],[-1.5,3.146,4.878,0.204,0.21,0.19,"79edff"],[4.878,3.146,-1.5,0.19,0.21,0.204,"79edff"],[1.5,3.146,-4.878,0.204,0.21,0.19,"79edff"],[-4.878,3.146,1.5,0.19,0.21,0.204,"79edff"],[1.5,3.146,4.878,0.204,0.21,0.19,"79edff"],[4.878,3.146,1.5,0.19,0.21,0.204,"79edff"],[3.9,3.146,-4.878,0.204,0.21,0.19,"79edff"],[-4.878,3.146,3.9,0.19,0.21,0.204,"79edff"],[3.9,3.146,4.878,0.204,0.21,0.19,"79edff"],[4.878,3.146,3.9,0.19,0.21,0.204,"79edff"],[-4.74,3.294,-4.74,0.18,0.51,0.18,"14212e"],[-4.74,3.294,4.74,0.18,0.51,0.18,"14212e"],[4.74,3.294,-4.74,0.18,0.51,0.18,"14212e"],[4.74,3.294,4.74,0.18,0.51,0.18,"14212e"],[-4.74,3.622,-4.74,0.21,0.16,0.21,"ff4b42"],[-4.74,3.622,4.74,0.21,0.16,0.21,"ff4b42"],[4.74,3.622,-4.74,0.21,0.16,0.21,"ff4b42"],[4.74,3.622,4.74,0.21,0.16,0.21,"ff4b42"]],[[0,0.2,0,10,0.4,10,"14212e"],[0,0.49,0,9.88,0.18,9.88,"79edff"],[-3.76,5.37,-3.63,1.29,9.6,1.15,"293e4c"],[-4.39,5.37,-3.63,0.21,9.6,1.26,"afc1c9"],[-3.76,5.39,-4.24,0.15,9.6,0.108,"79edff"],[-3.76,4.275,3.63,1.29,7.41,1.15,"293e4c"],[-4.39,4.275,3.63,0.21,7.41,1.26,"afc1c9"],[-3.76,4.295,4.24,0.15,7.41,0.108,"79edff"],[-3.76,4.31,0,0.66,7.49,4.49,"136275"],[-4.112,1.19,0,0.25,0.155,6.73,"afc1c9"],[-4.112,1.92,0,0.25,0.155,6.73,"afc1c9"],[-4.112,2.65,0,0.25,0.155,6.73,"afc1c9"],[-4.112,3.38,0,0.25,0.155,6.73,"afc1c9"],[-4.112,4.11,0,0.25,0.155,6.73,"afc1c9"],[-4.112,4.84,0,0.25,0.155,6.73,"afc1c9"],[-4.112,5.57,0,0.25,0.155,6.73,"afc1c9"],[-4.112,6.3,0,0.25,0.155,6.73,"afc1c9"],[-4.112,7.03,0,0.25,0.155,6.73,"afc1c9"],[-3.76,8.67,-1.91,0.33,2.68,3.21,"afc1c9"],[-3.76,8.69,-0.36,0.35,2.79,0.21,"79edff"],[3.76,5.37,-3.63,1.29,9.6,1.15,"293e4c"],[4.39,5.37,-3.63,0.21,9.6,1.26,"afc1c9"],[3.76,5.39,-4.24,0.15,9.6,0.108,"79edff"],[3.76,4.275,3.63,1.29,7.41,1.15,"293e4c"],[4.39,4.275,3.63,0.21,7.41,1.26,"afc1c9"],[3.76,4.295,4.24,0.15,7.41,0.108,"79edff"],[3.76,4.31,0,0.66,7.49,4.49,"136275"],[4.112,1.19,0,0.25,0.155,6.73,"afc1c9"],[4.112,1.92,0,0.25,0.155,6.73,"afc1c9"],[4.112,2.65,0,0.25,0.155,6.73,"afc1c9"],[4.112,3.38,0,0.25,0.155,6.73,"afc1c9"],[4.112,4.11,0,0.25,0.155,6.73,"afc1c9"],[4.112,4.84,0,0.25,0.155,6.73,"afc1c9"],[4.112,5.57,0,0.25,0.155,6.73,"afc1c9"],[4.112,6.3,0,0.25,0.155,6.73,"afc1c9"],[4.112,7.03,0,0.25,0.155,6.73,"afc1c9"],[3.76,8.67,-1.91,0.33,2.68,3.21,"afc1c9"],[3.76,8.69,-0.36,0.35,2.79,0.21,"79edff"],[0,9.89,-3.63,8.82,0.67,1.24,"62788a"],[0,9.5,-3.63,7.03,0.153,1.19,"79edff"],[-2.3,8.95,-3.63,0.12,1.25,0.56,"afc1c9"],[-1.15,8.95,-3.63,0.12,1.25,0.56,"afc1c9"],[0,8.95,-3.63,0.12,1.25,0.56,"afc1c9"],[1.15,8.95,-3.63,0.12,1.25,0.56,"afc1c9"],[2.3,8.95,-3.63,0.12,1.25,0.56,"afc1c9"],[0,8.28,-3.63,7.54,0.146,0.7,"62788a"],[-3.76,10.366,-3.63,0.19,0.31,0.19,"ff4b42"],[3.76,10.366,-3.63,0.19,0.31,0.19,"ff4b42"],[0,7.69,3.63,8.82,0.67,1.24,"62788a"],[0,7.3,3.63,7.03,0.153,1.19,"79edff"],[-2.3,6.75,3.63,0.12,1.25,0.56,"afc1c9"],[-1.15,6.75,3.63,0.12,1.25,0.56,"afc1c9"],[0,6.75,3.63,0.12,1.25,0.56,"afc1c9"],[1.15,6.75,3.63,0.12,1.25,0.56,"afc1c9"],[2.3,6.75,3.63,0.12,1.25,0.56,"afc1c9"],[0,6.08,3.63,7.54,0.146,0.7,"62788a"],[-3.76,8.166,3.63,0.19,0.31,0.19,"ff4b42"],[3.76,8.166,3.63,0.19,0.31,0.19,"ff4b42"],[0,1.78,0,3.49,2.41,3.49,"14212e"],[0,3.058,0,3.64,0.21,3.64,"62788a"],[-1,1.98,-1.78,0.47,1.65,0.14,"79edff"],[-1.78,1.98,-1,0.14,1.65,0.47,"79edff"],[-1,1.98,1.78,0.47,1.65,0.14,"79edff"],[1.78,1.98,-1,0.14,1.65,0.47,"79edff"],[0,1.98,-1.78,0.47,1.65,0.14,"79edff"],[-1.78,1.98,0,0.14,1.65,0.47,"79edff"],[0,1.98,1.78,0.47,1.65,0.14,"79edff"],[1.78,1.98,0,0.14,1.65,0.47,"79edff"],[1,1.98,-1.78,0.47,1.65,0.14,"79edff"],[-1.78,1.98,1,0.14,1.65,0.47,"79edff"],[1,1.98,1.78,0.47,1.65,0.14,"79edff"],[1.78,1.98,1,0.14,1.65,0.47,"79edff"]]];
+// Each level follows the width and depth of its own scanned silhouette.
+function precinctArchitecture(zone,plots,part){
+ const ash=zone===1,towers=zone===2;
+ const trim=[0x133044,0x4a3026,0x264354,0x805838,0x3d4145][zone];
+ const frame=[0x263549,0x69554b,0x436175,0xa47655,0x877058][zone];
+ const lights=[[0xff3658,0x29edff,0xcd6eff,0x70c6ff],[0xff9635,0xee5126,0xffc062,0xff8436],[0xffb75e,0xb0f7ff,0x56e3ff,0xffba52],[0xffb659,0x9ef0bf,0xff7643,0x95def1],[0xffcf76,0xffe2a1,0x91b9d9,0xffb95a]][zone];
+ for(const [index,b] of plots.entries()){
+   const {x,z,h,w,d,podium,tiers}=b;
+   const style=(index+Math.floor(index/4)*2)%4,light=lights[style];
+   const ring=(y,W,D,depth,height,color,lit=false)=>{
+    for(const side of [-1,1]){
+      part(x+side*W*.5,y,z,depth,height,D+depth,color,lit);
+      part(x,y,z+side*D*.5,W,height,depth,color,lit)
+    }
+   };
+   // Articulated base and street address. The clear route is at least 7.5 m per half-road.
+   for(const axis of [0,1])for(const s of [-1,1]){
+     const edge=(axis?w:d)*.5,dir=(axis?d:w)*.5;
+     const wall=(u,y,v,W,H,D,col,lit=false)=>axis
+       ?part(x+s*(edge+v),y,z+u,D,H,W,col,lit)
+       :part(x+u,y,z+s*(edge+v),W,H,D,col,lit);
+     const hand=(s*(axis?1:-1))*((index+axis)%2?1:-1);
+     if(ash){
+       const u=hand*(dir-2.1);
+       wall(u,4.06,1.16,.49,7.87,.52,0x352a26);
+       wall(u,6.42,1.46,2.55,.31,.49,0x784126);
+       wall(u,6.28,1.77,1.91,.134,.11,light,true)
+     }else{
+       const depth=towers?3.18:zone===3?2.72:1.98,a=(style-1.5)*1.7*hand;
+       const len=towers?15:zone===0?8.8:10+style*.75;
+       const top=4.17+style*.11;
+       wall(a,top,depth*.5+.25,len,.34,depth,trim);
+       wall(a,top-.09,depth+.27,len,.08,.09,light,true);
+       for(let j of [-1,1]){
+         const u=a+j*(len*.5-.43);
+         wall(u,top*.49+.08,depth-.22,.27,top-.08,.38,frame);
+         wall(u,.39,depth-.22,.46,.68,.61,trim);
+         wall(u,top-.5,depth-.22,.57,.38,.61,frame)
+       }
+       wall(a,top-.195,1.24,len*.83,.071,.19,0xffdda4,true);
+       if(zone===3){
+         for(let j=-5;j<=5;j++)wall(a+j*len/11,top+.21,depth*.5+.25,len/11-.02,.125,depth,j%2?0xb44631:0xb9ac8e)
+       }
+       if(towers){
+         for(let j of [-1,1]){
+          wall(j*(dir-.8),podium*.5+.1,.68,1.32,podium-.11,1.48,trim);
+          wall(j*(dir-.8),podium*.5+.44,1.46,.14,podium-.74,.11,light,true);
+          wall(j*(dir-.8),1.31,.94,1.78,2.42,1.35,frame)
+         }
+         wall(0,5.02,.71,w*.71,.44,1.43,frame)
+       }
+     }
+   }
+   // Follow each vertical interval separately so ribs do not bridge air at setbacks.
+   for(const [lo,hi,W,D] of tiers){
+     const y0=max(lo,podium-.26),height=hi-y0;
+     if(height<1.15)continue;
+     const y=.5*(hi+y0),size=ash?.44:towers?.65:.4;
+     if(!ash||height>6)ring(hi-.22,W,D,.62,.32,frame);
+     for(const a of [-1,1])for(const c of [-1,1]){
+       if(ash&&(index+a+c)%3===0)continue;
+       part(x+a*(W*.5-.21),y,z+c*(D*.5-.21),size,height,size,trim);
+       if(towers&&height>4&&a*c===(style%2?1:-1))
+         part(x+a*(W*.5+.13),y,z+c*(D*.5-.21),.107,height-.21,.19,light,true)
+     }
+     if(height<5)continue;
+     const step=towers?7.1:zone===3?3.25:zone===4?8.6:6.61;
+     for(let u=y0+step;u<hi-.71;u+=step){
+       if(ash&&((floor(u)+index)%3))continue;
+       ring(u,W+.18,D+.18,towers?1.06:.55,ash?.33:.29,frame);
+       if(towers&&style%2===1)ring(u-.182,W+.59,D+.59,.23,.08,light,true)
+     }
+     if(!ash)for(let a of [-1,1]){
+       const rib=zone===3?.4:towers?.19:.275;
+       for(let i=1;i<(towers?5:3);i++){
+         const frac=i/(towers?5:3)-.5;
+         if(W>8)part(x+frac*W,y,z+a*D*.5,rib,height,.41,trim);
+         if(D>8)part(x+a*W*.5,y,z+frac*D,.41,height,rib,trim)
+       }
+     }
+   }
+   const [,high,W,D]=tiers[0];
+   ring(high+.28,W-.11,D-.11,.39,.49,trim);
+   if(!ash)ring(high+.55,W-.06,D-.06,.31,.108,light,true);
+   if(towers){
+    const kit=towerCaps[style],s=min(W,D)*.086;
+    for(const [cx,cy,cz,cw,ch,cd,hex] of kit){
+      const lamp=['ffba54','ffe8ad','79edff','ff4b42'].includes(hex);
+      part(x+cx*s,h+.06+cy*min(s,1.84),z+cz*s,cw*s,ch*min(s,1.84),cd*s,parseInt(hex,16),lamp)
+    }
+   }
+ }
+ if(!towers)return;
+ // Paired galleries over the actual east-west and north-south entrances.
+ for(const [axis,line,y] of [[0,-99,7.72],[0,34,10.16],[1,-34,9.12],[1,99,8.23]]){
+    const end=plots.filter(p=>(axis?p.z:p.x)===line&&Math.abs(axis?p.x:p.z)===34);
+    const [a,b]=end.map(p=>34-(axis?p.w:p.d)*.5+.42);
+    const span=a+b,mid=(b-a)/2;
+    const beam=(u,h,v,w,H,d,c,lit=false)=>axis?part(u,h,line+v,w,H,d,c,lit):part(line+v,h,u,d,H,w,c,lit);
+    beam(mid,y,0,span,.51,5.16,0x162d39);
+    beam(mid,y+3.28,0,span,.34,5.27,0x182938);
+    for(const s of [-1,1]){
+      beam(mid,y-.32,s*1.96,span-.19,.12,.19,0xffcc80,true);
+      beam(mid,y+.38,s*2.59,span,.084,.09,0x7adffa,true);
+      beam(mid,y+2.75,s*2.59,span,.075,.09,0xffbf69,true);
+      beam(mid,y+1.61,s*2.43,span,2.46,.13,0x0a253c);
+      for(let j=0;j<18;j++){
+        const p=mid+span*((j+.5)/18-.5);
+        beam(p,y+1.6,s*2.55,span/18-.137,1.87,.058,j%5===1?0x1c5365:0x0c2b41);
+        beam(p,y+.95,s*2.59,span/18-.27,.063,.04,0x2d7385,true)
+      }
+      for(let side of [-1,1]){
+        beam(side*10.54,y*.5,s*1.78,.68,y,.68,0x283c4a);
+        beam(side*10.54,1.13,s*1.78,1.02,2.23,1.02,0x17252d);
+        beam(side*10.54,y-1,s*1.78,1.39,1.72,1.18,0x405465);
+        beam(side*10.54,1.94,s*1.78,1.06,.13,1.06,0xffb335,true)
+      }
+    }
+ }
+}
 function buildDistrict(o){
  const g=new T.Group();g.name=o.name;S.add(g);g.position.set(o.x,0,o.z);
- let seed=54+o.k*81; const streetSides=[];
+ let seed=54+o.k*81; const streetSides=[],plots=[];
  const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
  const items=[],signs=[],dark=0x17212b,amber=0xff813e,cyan=0x33edee;
  const trees=new Batch(),fallen=new Batch();
@@ -1198,11 +1319,14 @@ function buildDistrict(o){
  for(const x of [-99,-34,34,99])for(const z of [-99,-34,34,99]){
    const color=ash?0x5b544f:0x435665;
    part(x,.065,z,44,.108,44,ash?0x65574a:0x5d6b73);
-   const id=o.k>=3?(o.walls.length*5+floor(o.walls.length/8))%8:floor(rnd()*8),h=o.k===4?[131,115,93,72,61,58,43,36][id]:o.k===3?[36,31,39,27,32,51,29,41][id]:o.k===2?[77,62,45,34,26,23,17,25][id]:ash?[52,48,64,50,32,44,24,16][id]:23+rnd()*57;
+   const ordinal=o.walls.length,selected=o.k>=3?(ordinal*5+floor(ordinal/8))%8:floor(rnd()*8);
+   const id=o.k===2?[1,6,3,2,4,0,5,7,3,1,2,6,7,5,0,4][ordinal]:selected,h=o.k===4?[131,115,93,72,61,58,43,36][id]:o.k===3?[36,31,39,27,32,51,29,41][id]:o.k===2?[78,42,63,95,48,113,56,39,66,74,91,49,36,58,102,68][ordinal]:ash?[52,48,64,50,32,44,24,16][id]:23+rnd()*57;
    const w=33+5*rnd(),d=32+6*rnd();
    o.walls.push({x:o.x+x,z:o.z+z,w:w*.5+(ash?1.52:.61),d:d*.5+(ash?1.52:.61)});
    // Retain the source skyline silhouettes. Glass sits behind protruding relief insets.
    const podium=ash?5:o.k===0?h:o.k===4?min(18,h*.42):min(13,h*.46);
+   const tiers=o.k?[]:[[4.61,h,w,d]];
+   plots.push({x,z,w,h,d,id,podium:o.k?podium:5,tiers});
    for(let j=0;j<4;j++){
      const width=j%2?d:w,depth=j%2?w:d,yaw=j*PI/2;
      wall(x,z,width+.1,depth*.5+.15,yaw,podium,id+j)
@@ -1266,11 +1390,12 @@ function buildDistrict(o){
       let end=j+1;
       while(end<24&&tier(2*id,j)===tier(2*id,end)&&tier(2*id+1,j)===tier(2*id+1,end))end++;
       const dy=(end-j)*h/24,y=h*(1-j/24)-.06;
+      tiers.push([y-dy,y,a,b]);
       part(x,y-dy*.5,z,a*.926,dy+.06,b*.926,ash?0x4e433a:0x374653);
       part(x,y,z,a*1.003,.27,b*1.003,stone);
       j=end;
      }
-     if(!ash&&min(tw,td)<22){
+     if(!ash&&o.k!==2&&min(tw,td)<22){
        // Narrow crowns in the Blender export sit above a 2.64 m tall lift headhouse.
        part(x,top+1.29,z,tw*.67,2.48,td*.66,0x4f5a62);
        part(x,top+2.64,z,tw*.73,.27,td*.72,0x9faaaa)
@@ -1282,7 +1407,7 @@ function buildDistrict(o){
     }
     // The Blender pack already contains the lift house, parapets and signal masts.
     const tw=o.k?w*tier(id*2,0):w,td=o.k?d*tier(id*2+1,0):d;
-    terraceSites.push({x,z,tw,td,y:o.k?top+.135:h+.165,index});
+    if(o.k!==2)terraceSites.push({x,z,tw,td,y:o.k?top+.135:h+.165,index});
     const steel=0x243340,ivory=0xb9ae91;
     for(const s of [-1,1]){
       const along=(u,v,y,a,b,c,t,l=false)=>part(x+u,y,z+s*(d*.5+v),a,c,b,t,l);
@@ -1343,6 +1468,10 @@ function buildDistrict(o){
     part(x+dir*23.3,7.6,z,2.78,.18,.28,ash?amber:cyan,true)
    }
  }
+  precinctArchitecture(o.k,plots,part);
+  if(o.k===2)for(const axis of [0,1])for(const line of axis?[-34,99]:[-99,34])for(const s of [-1,1])for(const t of [-1,1]){
+    o.walls.push({x:o.x+(axis?s*10.54:line+t*1.78),z:o.z+(axis?line+t*1.78:s*10.54),w:.53,d:.53})
+  }
   cityRails(g,o);
   if(ash){ashDistrict(g,o,streetSides);ashFragments(g,o)}else {
     dressBlock(g,o,streetSides);districtMarkers(g,o);
@@ -1374,7 +1503,7 @@ function buildDistrict(o){
     part(x,1.36,z,.23,.25,.23,amber,true)
    }
   }
-  if(o.k===2||o.k===4){
+  if(o.k===4){
    for(const z of [-36,99]){
     const y=o.k===4?8.15:13.6;
     part(0,y,z,33,.61,5.5,dark);
@@ -1417,12 +1546,35 @@ function buildDistrict(o){
    }`});g.add(new T.Mesh(skin,smoked));
  if(o.k){
    const mesh=new T.BufferGeometry();mesh.setAttribute('position',new T.Float32BufferAttribute(xyz,3));mesh.setAttribute('uv',new T.Float32BufferAttribute(uv,2));mesh.setIndex(idx);
-   const paint=new T.ShaderMaterial({side:T.DoubleSide,uniforms:{...U,art:{value:texture}},vertexShader:'varying vec2 st;varying float r;varying vec3 pt;void main(){st=uv;pt=position;vec4 q=modelViewMatrix*vec4(position,1.);r=length(q.xyz);gl_Position=projectionMatrix*q;}',fragmentShader:util+`
-   varying vec2 st;varying float r;varying vec3 pt;uniform sampler2D art;
+   const paint=new T.ShaderMaterial({side:T.DoubleSide,uniforms:{...U,art:{value:texture},town:{value:o.k},origin:{value:new T.Vector2(o.x,o.z)}},vertexShader:'varying vec2 st;varying float r;varying vec3 pt;void main(){st=uv;pt=position;vec4 q=modelViewMatrix*vec4(position,1.);r=length(q.xyz);gl_Position=projectionMatrix*q;}',fragmentShader:util+`
+   varying vec2 st;varying float r;varying vec3 pt;uniform sampler2D art;uniform float town;uniform vec2 origin;
    void main(){vec3 c=texture2D(art,st).rgb;if(max(c.r,max(c.g,c.b))<.047)discard;
    float w=hash(floor(vec2((pt.x+pt.z)/3.,pt.y/3.)));
    c=c*(.81+.31*smoothstep(.0,17.,pt.y))*(1.-.54*night);
    c+=vec3(.56,.32,.12)*night*step(.87,w)*smoothstep(.12,.54,c.r);
+   vec3 N=normalize(cross(dFdx(pt),dFdy(pt)));
+   vec3 ray=normalize(cameraPosition-vec3(origin.x,0.,origin.y)-pt);
+   vec2 grid=vec2(abs(N.x)>.65?pt.z:pt.x,pt.y);
+   float seed=hash(floor(pt.xz/65.+.5));
+   if(town==1.){
+     float oxide=octave(grid*vec2(.34,.057));
+     c*=.64+.42*oxide;
+     c+=vec3(.13,.056,.01)*(1.-oxide)*smoothstep(4.,18.,pt.y);
+   }else{
+     vec2 pane=grid/vec2(2.05+seed*.42,3.19);
+     vec2 edge=abs(fract(pane)-.5);
+     float windowMask=(1.-smoothstep(.395,.46,edge.x))*(1.-smoothstep(.337,.44,edge.y));
+     float room=hash(floor(pane)+seed*12.);
+     float grazing=pow(clamp(1.-abs(dot(N,ray)),0.,1.),3.);
+     float sunset=smoothstep(-.45,.84,reflect(-ray,N).y);
+     vec3 sky=mix(vec3(.082,.146,.193),mist,.27+.48*sunset);
+     vec3 glass=sky*(.49+.35*room+.39*grazing)*(.63+.37*seed);
+     float lit=step(.72,room);
+     glass+=night*lit*mix(vec3(.28,.53,.67),vec3(.93,.637,.32),step(.78,room))*.68;
+     float influence=town==2.?.58:town==3.?.21:.32;
+     c=mix(c,glass,windowMask*influence);
+     c*=1.-.27*smoothstep(.465,.49,max(edge.x,edge.y));
+   }
    gl_FragColor=vec4(atmosphere(c,r),1.);}`});g.add(new T.Mesh(mesh,paint))
  }
  // Blender exports are grouped into the two existing instance batches.
@@ -1430,7 +1582,7 @@ function buildDistrict(o){
  const colors=atlasBlocks[0].map(c=>parseInt(c,16));
  for(let j=0;j<data.byteLength;j+=13){
    const at=k=>data.getInt16(j+k,true)*.01,i=data.getUint8(j+12);
-   if(ash&&at(4)>.14&&at(4)<5)continue;
+   if((ash&&at(4)>.14&&at(4)<5)||(o.k===2&&at(4)>5))continue;
    part(at(0),at(4),at(2),at(6),at(10),at(8),colors[i],i>=7&&i<=9)
  }
  // Reserve a free pad for each prefabricated asset, away from lift houses, masts and railings.
@@ -2172,8 +2324,9 @@ function followBike(dt,p){
  }
  let boomK=1;for(let i=1;i<=8;i++)if(cityHit(p.x+i*dx/8,p.z+i*dz/8,.32)){boomK=max(.08,(i-1)/8);break}
  cam.position.set(p.x+dx*boomK,y,p.z+dz*boomK);
- cam.fov=51-6.4*(window.tcLens||0)+7.2*c.speed+max(0,1.5-cam.aspect)*14;cam.updateProjectionMatrix();
- cam.lookAt(p.x+.83*fx,lerp(c.eye,p.y,.6)+1.035+.64*min(0,c.tilt)+.11*c.speed,p.z+.83*fz);
+ const skyline=1-soft((square(precincts[2],p.x,p.z)-125)/100);
+ cam.fov=51-6.4*(window.tcLens||0)+7.2*c.speed+max(0,1.5-cam.aspect)*14+skyline*7.5;cam.updateProjectionMatrix();
+ cam.lookAt(p.x+.83*fx,lerp(c.eye,p.y,.6)+1.035+.64*min(0,c.tilt)+.11*c.speed+.34*skyline,p.z+.83*fz);
  cam.rotateZ(-c.bank*.062);
 }
 
@@ -2217,34 +2370,78 @@ function mechanicalBatch(placements){
  geo.setAttribute('color',new T.Float32BufferAttribute(rgb,3));geo.setIndex(ix);geo.computeVertexNormals();geo.computeBoundingSphere();
  return new T.Mesh(geo,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}))
 }
+function roofSet96(list){
+   const v=[],rgb=[],ix=[];
+   function box(q,x,y,z,w,h,d,c){
+     const start=v.length/3,r=q.span;
+     for(let j=0;j<8;j++){
+       const b=j>=4?1:.54;
+       v.push(q.x+r*(x+((j===1||j===2||j===5||j===6)?.5:-.5)*w),q.y+r*(y+(j>=4?h:0)),q.z+r*(z+((j&2)?.5:-.5)*d));
+       rgb.push(c[0]*b,c[1]*b,c[2]*b)
+     }
+     for(let j=0;j<4;j++){const i=start+j,k=start+(j+1)%4;ix.push(i,i+4,k,k,i+4,k+4)}
+     ix.push(start+4,start+6,start+5,start+4,start+7,start+6)
+   }
+   let budget=8200;
+   for(const q of list){
+     const a=mechanical(q.name),count=a.ix.length/3;
+     if(q.span>.75&&count<=budget){
+       budget-=count;
+       const scale=q.span/a.radius,start=v.length/3;
+       for(let i=0;i<a.v.length;i+=3)v.push(q.x+a.v[i]*scale,q.y+a.v[i+1]*scale,q.z+a.v[i+2]*scale);
+       for(let c of a.rgb)rgb.push(c);
+       for(let j of a.ix)ix.push(j+start)
+     }else{
+       const brick=q.name==='flue'||q.name==='lantern',ruin=q.name==='ruin'||q.name==='collapse',steel=[.185,.238,.265];
+       if(brick){
+         box(q,0,0,0,.53,1.08,.55,[.52,.33,.18]);box(q,0,1.06,0,.71,.15,.72,[.68,.49,.27])
+       }else if(ruin){
+         box(q,-.31,0,.13,.14,.73,1.14,[.22,.174,.147]);box(q,.24,0,-.3,.86,.31,.14,[.29,.255,.19])
+       }else if(q.name==='array'||q.name==='solar'){
+         for(let k of [-.35,.35])box(q,0,0,k,1.23,.18,.61,[.059,.135,.246])
+       }else{
+         box(q,0,0,0,1.33,.45,.85,steel);box(q,0,.445,0,1.39,.08,.93,[.43,.465,.49])
+       }
+     }
+   }
+   const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(v,3));geo.setAttribute('color',new T.Float32BufferAttribute(rgb,3));geo.setIndex(ix);geo.computeVertexNormals();geo.computeBoundingSphere();
+   const obj=new T.Mesh(geo,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}));obj.userData.detail=true;obj.userData.sites=list.length;return obj
+ }
 function surveyRoofs(group,env){
- const kit={ny:['cistern','lift','vent','solar'],metro:['solar','array','vent','terrace'],kow:['sky','cistern','array','lift'],eclipse:['collapse','ruin'],saba:['lantern','flue']}[env];
- if(!kit)return;
- const sites=new Map();
- for(const m of group.children){
-  const a=m.geometry.attributes.position,ii=m.geometry.index.array;
-  for(let j=0;j<ii.length;j+=3){
-    const i=ii[j],k=ii[j+1],l=ii[j+2],y=a.getY(i);
-    if(y<6||abs(y-a.getY(k))>.09||abs(y-a.getY(l))>.09)continue;
-    const x=a.getX(i),z=a.getZ(i),u=a.getX(k),v=a.getZ(k),r=a.getX(l),s=a.getZ(l);
-    if(abs(x)<9||abs(u)<9||abs(r)<9||x*u<=0||x*r<=0)continue;
-    const area=abs((x-u)*(z-s)-(x-r)*(z-v));if(area<5)continue;
-    const A=hypot(u-r,v-s),B=hypot(x-r,z-s),C=hypot(x-u,z-v),L=A+B+C;
-    if(max(A,B,C)>38||area/L<.63)continue;
-    const cx=(x*A+u*B+r*C)/L,cz=(z*A+v*B+s*C)/L;
-    if(cz<2||cz>spans[env]-2)continue;
-    const id=floor(cx/8)*2048+floor(cz/8);
-    if(!sites.has(id)||sites.get(id).y<y)sites.set(id,{x:cx,y:y-.024,z:cz,span:min(area/L*.89,2.05)})
-  }
+   const kit={ny:['cistern','lift','vent','solar'],metro:['solar','array','vent','terrace'],kow:['sky','cistern','array','lift'],eclipse:['collapse','ruin'],saba:['lantern','flue'],arc:['vent','solar'],river:['flue','lift']}[env];
+   if(!kit)return;
+   const sites=new Map(),rural=env==='arc'||env==='river';
+   for(const m of group.children){
+     const a=m.geometry.attributes.position,ii=m.geometry.index.array;
+     for(let j=0;j<ii.length;j+=3){
+       const i=ii[j],k=ii[j+1],l=ii[j+2],y=a.getY(i);
+       if(y<(rural?7:4.35)||abs(y-a.getY(k))>.075||abs(y-a.getY(l))>.075)continue;
+       const x=a.getX(i),z=a.getZ(i),u=a.getX(k),v=a.getZ(k),r=a.getX(l),t=a.getZ(l);
+       if(abs(x)<9||abs(u)<9||abs(r)<9||x*u<=0||x*r<=0)continue;
+       const area=abs((x-u)*(z-t)-(x-r)*(z-v));if(area<3.4)continue;
+       const A=hypot(u-r,v-t),B=hypot(x-r,z-t),C=hypot(x-u,z-v),L=A+B+C;
+       if(max(A,B,C)>52||area/L<.53)continue;
+       // Avoid flattened mountainsides, highway decks and thin road furniture.
+       if(rural&&(y>=28.9||abs(x)<16||abs(u)<16||abs(r)<16||area/L<1.1||max(A,B,C)>22||abs(max(A*A,B*B,C*C)*2-A*A-B*B-C*C)>area*.042))continue;
+       const cx=(x*A+u*B+r*C)/L,cz=(z*A+v*B+t*C)/L;
+       if(cz<2||cz>spans[env]-2)continue;
+       const gx=floor(cx/6),gz=floor(cz/6),key=gx*2048+gz,p=sites.get(key),span=min(area/L*.86,2.04);
+       if(!p||p.y+.08<y||abs(p.y-y)<=.08&&p.span<span)sites.set(key,{x:cx,y:y-.028,z:cz,gx,gz,span})
+     }
+   }
+   const result=[],taken=new Map();
+   for(const q of [...sites.values()].sort((a,b)=>abs(a.x)-abs(b.x)||a.z-b.z||b.y-a.y)){
+     let blocked=false;
+     for(let i=-1;i<=1&&!blocked;i++)for(let j=-1;j<=1;j++){
+       const p=taken.get((q.gx+i)*2048+q.gz+j);
+       if(p&&(p.x-q.x)**2+(p.z-q.z)**2<25){blocked=true;break}
+     }
+     if(blocked)continue;
+     q.name=kit[(Math.imul(q.gx,65537)+Math.imul(q.gz,4099)>>>0)%kit.length];
+     taken.set(q.gx*2048+q.gz,q);result.push(q)
+   }
+   if(result.length)group.add(roofSet96(result))
  }
- const result=[];
- for(const q of [...sites.values()].sort((a,b)=>abs(a.x)-abs(b.x))){
-   if(result.some(e=>(e.x-q.x)**2+(e.z-q.z)**2<30))continue;
-   result.push({...q,name:kit[result.length%kit.length]});if(result.length===24)break
- }
- if(result.length){const batch=mechanicalBatch(result);batch.userData.detail=true;group.add(batch)}
-}
-
 const kits={},spans={ny:304,metro:304,river:314,saba:250,kow:221,arc:180,eclipse:220};
 const modelNames={ny:'I-95',arc:'Highway',metro:'City 5',river:'Mountain Road',saba:'Мар-Саба',kow:'Гонконг',eclipse:'Zombie Street'};
 async function packet(name,receive){
@@ -2359,24 +2556,55 @@ async function district(env){
   }
   if(!dst.length)return;
   g.setIndex(dst);
-  const level=new Float32Array(attr.count);
-  for(let j=0;j<attr.count;j++)level[j]=attr.getY(j);
-  g.setAttribute('story',new T.BufferAttribute(level,1));
+  // Local station coordinates keep facade seams coherent on curved streets.
+  const uv96=new Float32Array(attr.count*3);
+  for(let j=0;j<attr.count;j++){uv96[3*j]=attr.getX(j);uv96[3*j+1]=attr.getY(j);uv96[3*j+2]=attr.getZ(j)}
+  g.setAttribute('route96',new T.BufferAttribute(uv96,3));
   const u=o.material.uniforms;
-  const mat=new T.ShaderMaterial({side:T.DoubleSide,uniforms:{...U,paint:u.base||u.paint},
-    vertexShader:`varying vec2 st;attribute float lum,story;varying float dist,l,floorY;varying vec3 p;
-    void main(){p=position;st=uv;l=lum;floorY=story;vec4 q=modelViewMatrix*vec4(p,1.);dist=length(q.xyz);gl_Position=projectionMatrix*q;}`,
-    fragmentShader:util+`uniform sampler2D paint;uniform vec3 solar;varying vec2 st;varying float dist,l,floorY;varying vec3 p;
-    void main(){vec4 a=texture2D(paint,st);if(a.a<.47)discard;
-     vec3 n=normalize(cross(dFdx(p),dFdy(p)));
-     float wall=1.-smoothstep(.43,.85,abs(n.y));
-     float facing=max(0.,dot(n,solar)),skyline=smoothstep(.2,12.,floorY);
-     float raking=dot(texture2D(paint,st+dFdx(st)).rgb-a.rgb,vec3(.24,.59,.17));
-     vec3 c=a.rgb*l*(.87+.42*facing+.12*skyline)+clamp(raking,-.16,.16)*.47*(1.-smoothstep(23.,82.,dist));
-     c+=wall*vec3(.056,.098,.146)*skyline*pow(1.-abs(dot(n,normalize(cameraPosition-p))),3.);
-     float win=wall*step(.75,hash(floor(vec2((p.x+p.z)*.41,floorY*.32))))*step(.32,fract(floorY*.32))*step(4.,floorY);
-     c=c*(1.-.63*night)+night*win*vec3(.91,.61,.295)*smoothstep(.1,.63,c.g);
-     gl_FragColor=vec4(atmosphere(c,dist),1.);}`});
+  const mat=new T.ShaderMaterial({side:T.DoubleSide,extensions:{derivatives:true},uniforms:{...U,paint:u.base||u.paint,finish:{value:env==='river'||env==='arc'?0:env==='saba'?.24:env==='eclipse'?.43:1}},
+    vertexShader:`varying vec2 st;attribute float lum;attribute vec3 route96;varying float dist,l;varying vec3 p,localP;
+    void main(){p=position;st=uv;l=lum;localP=route96;vec4 q=modelViewMatrix*vec4(p,1.);dist=length(q.xyz);gl_Position=projectionMatrix*q;}`,
+    fragmentShader:util+`uniform sampler2D paint;uniform vec3 solar;uniform float finish;varying vec2 st;varying float dist,l;varying vec3 p,localP;
+    void main(){
+      vec4 a=texture2D(paint,st);
+      vec3 n=normalize(cross(dFdx(p),dFdy(p)));
+      vec3 ln=normalize(cross(dFdx(localP),dFdy(localP)));
+      vec2 stepU=dFdx(st);
+      float facing=max(0.,dot(n,solar)),skyline=smoothstep(.2,12.,localP.y);
+      float wall=1.-smoothstep(.075,.29,abs(ln.y));
+      float roof=smoothstep(.96,.999,ln.y)*smoothstep(3.,6.,localP.y);
+      float reach=1.-smoothstep(40.,146.,dist);
+      vec2 cell=vec2(abs(ln.x)>abs(ln.z)?localP.z:localP.x,localP.y)*vec2(.43,.313);
+      vec2 aa=clamp(fwidth(cell),.012,.32);
+      float raking=dot(texture2D(paint,st+stepU).rgb-a.rgb,vec3(.24,.59,.17));
+      if(a.a<.47)discard;
+      vec3 eye=normalize(cameraPosition-p);
+      float ndv=clamp(dot(n,eye),0.,1.),rim=(1.-ndv)*(1.-ndv);
+      vec3 c=a.rgb*l*(.83+.44*facing+.15*skyline)+clamp(raking,-.14,.14)*.46*reach;
+      c*=1.-wall*.21*(1.-smoothstep(.03,2.4,localP.y));
+      c+=wall*vec3(.044,.079,.125)*skyline*rim;
+      float lamp=0.;
+      if(finish>0.0&&reach>.001){
+        vec2 uv=fract(cell);
+        vec2 edge=min(uv,1.-uv);
+        float rng=hash(floor(cell)+floor(abs(ln.x)>abs(ln.z)?localP.x:localP.z));
+        float arch=wall*finish*smoothstep(2.8,4.,localP.y)*reach;
+        vec2 pane=smoothstep(vec2(.12,.188)-aa,vec2(.12,.188)+aa,edge);
+        float glass=arch*pane.x*pane.y;
+        float joint=1.-smoothstep(.008,.026+aa.y,edge.y);
+        c*=1.-arch*(.23*joint+.075*(1.-pane.x)+.05*(1.-rng));
+        vec3 skyTint=mix(vec3(.091,.177,.229),mist,.23+.42*rim);
+        c=mix(c,skyTint,glass*(.094+.29*rim+.063*rng));
+        vec3 sunRay=reflect(-eye,n);
+        float flare=clamp(dot(sunRay,solar),0.,1.);
+        c+=vec3(.99,.74,.44)*glass*pow(flare,48.)*.54;
+        lamp=glass*step(.716,rng)*(.59+.41*rng);
+        vec2 seam=abs(fract(localP.xz*.315)-.5);
+        c*=1.-roof*reach*(.075*(1.-smoothstep(.008,.055,min(seam.x,seam.y)))+.042*(1.-rng));
+      }
+      c=c*(1.-.65*night)+night*lamp*vec3(.88,.575,.287);
+      gl_FragColor=vec4(atmosphere(c,dist),1.);
+    }`});
   const mesh=new T.Mesh(g,mat);group.add(mesh)
  });
  if(!group.children.length)throw Error(env+' empty');surveyRoofs(group,env);kits[env]=group;
@@ -2607,7 +2835,7 @@ function hud(){
  const guide=$('guide');guide.hidden=!n;
  if(n){
   let list=n.links.map(o=>[wrap(o.angle-p.a),MAPS[o.id]]).filter(([d])=>abs(d)<2.46).sort((a,b)=>b[0]-a[0]);
-  guide.textContent=list.map(([d,m])=>(d>.64?'←':d<-.64?'→':'↑')+'  '+m.name).join('   ')+(n.id===0?'   '+(wrap(-PI/2-p.a)>0?'←':'→')+' Неоновый мост':'');guide.hidden=!list.length||(hub?.k===1&&square(hub,p.x,p.z)>72)
+  guide.textContent=list.map(([d,m])=>(d>.64?'←':d<-.64?'→':'↑')+'  '+m.name).join('   ')+(n.id===0?'   '+(wrap(-PI/2-p.a)>0?'←':'→')+' Неоновый мост':'');guide.hidden=!list.length||(hub&&square(hub,p.x,p.z)>72)
  }
 }
 let lastHUD=0;
@@ -4653,7 +4881,7 @@ const crossing=group();
 async function run(){
  const params=new URLSearchParams(location.search),route=MAPS.find(m=>m.season+'-'+(m.index+1)===params.get('track'))||MAPS[0];
  const near=params.get('spot');
- place(route,near==='ash'&&route.b===precincts[1].id?route.L-122:near==='first'?route.A+(route.env==='saba'?131:79):near==='second'?route.B+(secondTag(route)==='saba'?131:79):near==='lake'?route.lagoon.center-route.lagoon.length*.76:near==='start'?22:route.L-36);
+ place(route,near==='heights'&&route.b===precincts[2].id?route.L-137:near==='ash'&&route.b===precincts[1].id?route.L-122:near==='first'?route.A+(route.env==='saba'?131:79):near==='second'?route.B+(secondTag(route)==='saba'?131:79):near==='lake'?route.lagoon.center-route.lagoon.length*.76:near==='start'?22:route.L-36);
  const pending=[loadBike(),...Object.keys(modelNames).map(district)];
  let num=0;
  const results=await Promise.allSettled(pending.map(task=>task.finally(()=>{$('bar').firstElementChild.style.width=100*++num/pending.length+'%';$('status').textContent=garage.label+'  ·  '+num+' / '+pending.length})));
