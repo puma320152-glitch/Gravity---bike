@@ -4,7 +4,7 @@ const VERSION = 'v9_5_5-endless-20261213';
 const CACHE = 'gravity-bike-3d7-' + VERSION;
 // v7_6: models-core.bin (≈2 МБ) — в предзагрузке; полный models.bin (11 МБ) докачивается позже и кэшируется при первом запросе. v7_5: гараж с прокачкой. v7_3: игра разбита на game.js и models.bin — все файлы в списке, чтобы работали без сети.
 // Все пути относительные — работает и в подпапке GitHub Pages
-const SHELL = 'tilt-crest-shell-1108work';
+const SHELL = 'tilt-crest-shell-1109grid';
 const core = ['./','./index.html','./pit-crew107.js','./game.js','./campaign-roads-v1.js','./atv.dat','./buggy.dat'];
 const ASSETS = [
   './',
@@ -40,21 +40,21 @@ self.addEventListener('install', e=>{
    return r;
   };
   const moduleName='./campaign-roads-v1.js';
-  const [page,module,game,quad,buggy]=await Promise.all([get('./index.html?v=1108work'),get(moduleName+'?v=1108work'),get('./game.js?v=1108work'),get('./atv.dat'),get('./buggy.dat')]);
+  const [page,module,game,quad,buggy]=await Promise.all([get('./index.html?v=1109grid'),get(moduleName+'?v=1109grid'),get('./game.js?v=1109grid'),get('./atv.dat'),get('./buggy.dat')]);
   const html=await page.clone().text();
-  const crew=await get('./pit-crew107.js?v=1108work');
-  if(!html.includes('pit-crew107.js?v=1108work')||!(await crew.clone().text()).includes('a.hubs!==hubs'))throw Error('Waiting for workshop');
+  const crew=await get('./pit-crew107.js?v=1109grid');
+  if(!html.includes('pit-crew107.js?v=1109grid')||!(await crew.clone().text()).includes('a.hubs!==hubs'))throw Error('Waiting for workshop');
   await cache.put('./pit-crew107.js',crew);
   const helmetSrc=await module.clone().text();
-  if(!html.includes('src="game.js?v=1108work"')||!html.includes('src="campaign-roads-v1.js?v=1108work"')||!(await game.clone().text()).includes("root.userData.serviceAxles=")||!["function contactGrid107(","const padTone=","function shutter105(","float grainPatch103=","function lightDeck103(","function housing103(","function visorStreet103(","function wildMesh103(","function skylineHelmet103("].every(marker=>helmetSrc.includes(marker)))throw Error('Waiting for arcade contacts');
+  if(!html.includes('src="game.js?v=1109grid"')||!html.includes('src="campaign-roads-v1.js?v=1109grid"')||!(await game.clone().text()).includes("function saveGrid109(")||!["function restoreTraffic109(","function contactGrid107(","const padTone=","function shutter105(","float grainPatch103=","function lightDeck103(","function housing103(","function visorStreet103(","function wildMesh103(","function skylineHelmet103("].every(marker=>helmetSrc.includes(marker)))throw Error('Waiting for checkpoint support');
   await Promise.all([cache.put('./game.js',game),cache.put('./atv.dat',quad),cache.put('./buggy.dat',buggy)]);
   if(!/javascript/i.test(module.headers.get('Content-Type')||''))throw Error('Incomplete rollout');
   await cache.put(moduleName,module);
-  const world=await get('./world/index.html?v=1108work');
-  if(!(await world.clone().text()).includes('ride55.js?v=1108work'))throw Error('World page is not current');
-  const ride=await get('./world/ride55.js?v=1108work');
-  if(!(await ride.clone().text()).includes('b.unit.service107'))throw Error('World workshop is not current');
-  const rig=await get('./world/garage62.js?v=1108work');
+  const world=await get('./world/index.html?v=1109grid');
+  if(!(await world.clone().text()).includes('ride55.js?v=1109grid'))throw Error('World page is not current');
+  const ride=await get('./world/ride55.js?v=1109grid');
+  if(!(await ride.clone().text()).includes('function capturePad109('))throw Error('World controls are not current');
+  const rig=await get('./world/garage62.js?v=1109grid');
   if(!(await rig.clone().text()).includes('function service107('))throw Error('Waiting for FMX rig');
   await cache.put('./world/garage62.js',rig);
   await cache.put('./world/ride55.js',ride);
@@ -95,7 +95,7 @@ self.addEventListener('fetch', (e) => {
   if(path==='world/ride55.js'){
     e.respondWith(caches.open(SHELL).then(async cache=>{
       const hit=await cache.match('./world/ride55.js');if(hit)return hit;
-      const r=await fetch(new Request('./world/ride55.js?v=1108work',{cache:'reload'}));
+      const r=await fetch(new Request('./world/ride55.js?v=1109grid',{cache:'reload'}));
       if(r.ok)await cache.put('./world/ride55.js',r.clone()).catch(()=>{});
       return r;
     }));

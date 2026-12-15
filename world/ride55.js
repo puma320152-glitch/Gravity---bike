@@ -3144,10 +3144,18 @@ async function audioStart(){
 const actions={KeyL:'lift',ShiftLeft:'burst',KeyA:'left',ArrowLeft:'left',KeyD:'right',ArrowRight:'right',KeyW:'gas',ArrowUp:'gas',ArrowDown:'brake',KeyS:'brake',Space:'brake'};
 const pads=document.querySelectorAll('.pad');
 function clearPads(){keys.clear();touch.clear();for(let b of pads)b.classList.remove('down')}
-for(let b of pads){
- b.onpointerdown=e=>{e.preventDefault();if(!ready||frozen)return;audioStart().catch(()=>{});b.setPointerCapture(e.pointerId);touch.set(e.pointerId,b.dataset.key);b.classList.add('down')};
- b.onpointerup=b.onlostpointercapture=b.onpointercancel=e=>{touch.delete(e.pointerId);if(!held(b.dataset.key))b.classList.remove('down')};
+function capturePad109(b,e){try{b.setPointerCapture(e.pointerId)}catch{}}
+function releasePad109(e){
+ const k=touch.get(e.pointerId);
+ if(!k)return;
+ touch.delete(e.pointerId);
+ if(!held(k))for(const b of pads)if(b.dataset.key===k)b.classList.remove('down')
 }
+for(let b of pads){
+ b.onpointerdown=e=>{e.preventDefault();if(!ready||frozen)return;audioStart().catch(()=>{});capturePad109(b,e);touch.set(e.pointerId,b.dataset.key);b.classList.add('down')};
+ b.onpointerup=b.onlostpointercapture=b.onpointercancel=releasePad109
+}
+addEventListener('pointerup',releasePad109,true);addEventListener('pointercancel',releasePad109,true);
 window.onkeydown=e=>{if(!ready)return;if(e.code==='KeyV'&&!e.repeat){switchView();return}if(!e.repeat&&['KeyM','Escape'].includes(e.code)){toggleMap(!frozen);return}
  if(frozen||!actions[e.code])return;e.preventDefault();audioStart().catch(()=>{});if(!e.repeat&&actions[e.code]==='lift'&&!drive.mono&&!club.walking)window.tcFMX.press(0);keys.add(actions[e.code])};
 window.onkeyup=e=>keys.delete(actions[e.code]);window.onblur=clearPads;
@@ -5051,22 +5059,29 @@ const crossing=group();
       if(down)touch.set('bay','gas');else if(physical)keys.add('gas')
     }
  }
- function releaseBay(){if(station)station.push=false;touch.delete('bay')}
+ let bayPointer109=null,stepPointer109=null;
+ function releaseBay(e){
+   if(!e||e.pointerId===stepPointer109){stepPointer109=null;if(station)station.dir=0}
+   if(e&&e.pointerId!==bayPointer109)return;
+   bayPointer109=null;if(station)station.push=false;touch.delete('bay')
+ }
  for(const [id,dir] of [['west',-1],['east',1]]){
-   const b=$(id);b.onpointerdown=e=>{if(station){b.setPointerCapture(e.pointerId);station.dir=dir}};
-   b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>{if(station)station.dir=0}
+   const b=$(id);b.onpointerdown=e=>{if(station){capturePad109(b,e);stepPointer109=e.pointerId;station.dir=dir}};
+   b.onpointerup=b.onpointercancel=b.onlostpointercapture=releaseBay
  }
  $('ignite').onpointerdown=e=>{
    if(!station)return;
    if(station.phase==='idle'){ignition();return}
-   $('ignite').setPointerCapture(e.pointerId);station.push=true;audioStart().catch(()=>{})
+   capturePad109($('ignite'),e);bayPointer109=e.pointerId;station.push=true;audioStart().catch(()=>{})
  };
  $('ignite').onpointerup=$('ignite').onpointercancel=releaseBay;
  $('team').onclick=()=>{escort=!escort;$('team').textContent=escort?'Группа  ✓':'Позвать всех'};
  $('quickExit').onclick=()=>{finishBay();clearPads()};
  $('baySettings').onclick=()=>{finishBay();openPanel(0)};
- addEventListener('pointerup',releaseBay);addEventListener('pointercancel',releaseBay);
- addEventListener('blur',()=>{if(station){station.dir=0;station.push=false}releaseBay()});
+ addEventListener('pointerup',releaseBay,true);addEventListener('pointercancel',releaseBay,true);
+ const releaseBayControls109=()=>{releaseBay();clearPads()};
+ addEventListener('blur',releaseBayControls109);addEventListener('pagehide',releaseBayControls109);
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseBayControls109()});
  
 
  // Route markers and set dressing. Static fittings share their geometry and materials.

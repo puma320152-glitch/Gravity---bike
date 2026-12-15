@@ -6804,6 +6804,30 @@ function raceBadge(){
  }
  ctx.restore()
 }
+// The timer rewinds on recovery. Keep traffic and its booleans in the same time frame.
+function saveTraffic109(){
+ return {second,trafficTime,offset,banked:banked&&{...banked},totals:numbers(),alerts,charge,
+   gates:gates.map(g=>g.used),fences:fences.map(f=>f.burst),carriers:carriers.map(f=>!!f.taken),
+   cars:flow.map(f=>[f.decided,f.gap]),chase:chase&&{...chase}}
+}
+function restoreTraffic109(c){
+ if(!c)return;
+ const x=bike.x/PX_PER_M;
+ leg(x,false);resetFlow();
+ // If a rest placement has crossed a boundary, the road ahead starts empty of old effects.
+ offset=sideSpeed=bearing=turn=bank=fork=trafficTime=0;
+ previousT=prev=raceTime;lastPass=signalAt=-9;
+ banked=c.banked&&{...c.banked};
+ if(second!==c.second)return;
+ ({passes,hits,score,closeCalls,jumps,boosts,broken,escaped,gateHits}=c.totals);
+ trafficTime=c.trafficTime;alerts=c.alerts;charge=c.charge;
+ const d=x-A;offset=steering(d)?c.offset:0;
+ lastGateD=lastD=d;chase=c.chase&&{...c.chase};
+ gates.forEach((g,i)=>g.used=!!c.gates[i]);
+ fences.forEach((f,i)=>f.burst=c.fences[i]??null);
+ carriers.forEach((f,i)=>f.taken=!!c.carriers[i]);
+ flow.forEach((f,i)=>{if(c.cars[i])[f.decided,f.gap]=c.cars[i]});
+}
 function resetFlow(){
  clearAction();flowRun=gdFeatures._internal.F.run;
  lastD=-1;chain=closeCalls=passes=hits=score=0;lastPass=-9;slowUntil=-1;
@@ -7289,7 +7313,7 @@ async function prepare(){
   ready=true
 }
 const roofReady=season===5?roofMaterials(T,plan):null;const task=prepare();
-return {get pitch(){return tilt},get rate(){return launch?.turnRate||0},get hang(){const v=launch?.v||0;return launch?.air!=null?Math.max(0,(v+Math.sqrt(v*v+57.2))/10.4-(raceTime-launch.air)):0},get flying(){return launch?.air!=null&&flightY>0},fmxCredit(n){score+=n},get nitro(){return full&&raceTime<boostEnd},get jumping(){return !!launch},snapshot:()=>{const values=full?[offset,sideSpeed,trafficTime,flightY,tilt,chase?.side||0,chase?.lead||0,clamp((boostEnd-raceTime)*2),raceTime-signalAt<.15&&jumps?1:0]:[offset,sideSpeed,trafficTime];if(physicalSteer())values.push(bearing,fork,bank);return values},get stats(){if(plan.action)return roadStats();return full||(dNow()>24&&dNow()<N-24)?{passes,hits,score,closeCalls,...(full?{jumps,boosts,broken,escaped,gateHits}:{} )}:null},get slowed(){return raceTime>0&&raceTime<slowUntil},plan,render,readSteering,drawSteering,release,task,get ready(){return ready},get fallback(){return simple}}
+return {saveTraffic109,restoreTraffic109,get pitch(){return tilt},get rate(){return launch?.turnRate||0},get hang(){const v=launch?.v||0;return launch?.air!=null?Math.max(0,(v+Math.sqrt(v*v+57.2))/10.4-(raceTime-launch.air)):0},get flying(){return launch?.air!=null&&flightY>0},fmxCredit(n){score+=n},get nitro(){return full&&raceTime<boostEnd},get jumping(){return !!launch},snapshot:()=>{const values=full?[offset,sideSpeed,trafficTime,flightY,tilt,chase?.side||0,chase?.lead||0,clamp((boostEnd-raceTime)*2),raceTime-signalAt<.15&&jumps?1:0]:[offset,sideSpeed,trafficTime];if(physicalSteer())values.push(bearing,fork,bank);return values},get stats(){if(plan.action)return roadStats();return full||(dNow()>24&&dNow()<N-24)?{passes,hits,score,closeCalls,...(full?{jumps,boosts,broken,escaped,gateHits}:{} )}:null},get slowed(){return raceTime>0&&raceTime<slowUntil},plan,render,readSteering,drawSteering,release,task,get ready(){return ready},get fallback(){return simple}}
 }
 // A tag owns its payload even if the player changes stages while a request is in flight.
 window.rideZone=window.mountRoute=(...args)=>document.currentScript?.onPacket?.(...args);
@@ -7317,6 +7341,21 @@ window.firstGasMaster=args=>{
 };
 window.readInput=()=>active?active.readSteering():read();
 window.draw=function(){draw();active?.drawSteering();ridgeBadge()};
-window.tcRoads={runLeg,version:'3.7',get pitch(){return active?.pitch||0},get rate(){return active?.rate||0},get hang(){return active?.hang||0},get flying(){return !!active?.flying},fmxCredit:n=>{if(n>0&&beaconRun?.active&&beaconRun?.p===active?.plan)beaconRun.fmx++;active?.fmxCredit(n)},snapshot:()=>active?.snapshot(),get stats(){return active?.stats},get arcadePlan(){return currentPlan()},get route(){return currentPlan()?.label},get ready(){return !!active?.ready}};
+function saveRoad109(){
+ const p=currentPlan();if(!p||active?.plan!==p)return null;
+ const e=p.roofOnly&&p.event,b=beaconRun?.p===p?beaconRun:null;
+ return {p,traffic:active.saveTraffic109?.(),
+   ridge:b&&{hit:[...b.hit],won:[...b.won]},
+   roof:e&&{...e,steps:[],seen:new Set(e.seen),take:null}}
+}
+function restoreRoad109(c){
+ if(!c||active?.plan!==c.p||currentPlan()!==c.p)return;
+ if(c.roof)c.p.event={...c.roof,steps:[],seen:new Set(c.roof.seen),clean:false,chain:0};
+ const run=gdFeatures._internal.F.run;
+ beaconRun=c.ridge?{run,p:c.p,t:raceTime,last:bike.x/PX_PER_M,respawns:run.respawns,
+   hit:new Set(c.ridge.hit),won:new Set(c.ridge.won),active:null,chain:0}:null;
+ active.restoreTraffic109?.(c.traffic)
+}
+window.tcRoads={saveRoad109,restoreRoad109,runLeg,version:'3.7',get pitch(){return active?.pitch||0},get rate(){return active?.rate||0},get hang(){return active?.hang||0},get flying(){return !!active?.flying},fmxCredit:n=>{if(n>0&&beaconRun?.active&&beaconRun?.p===active?.plan)beaconRun.fmx++;active?.fmxCredit(n)},snapshot:()=>active?.snapshot(),get stats(){return active?.stats},get arcadePlan(){return currentPlan()},get route(){return currentPlan()?.label},get ready(){return !!active?.ready}};
 if(mode==='menu'&&currentPlan()){gdSim=null;gdCur=null;gdLevelKey='';loadLevel(lvl)}
 })();
