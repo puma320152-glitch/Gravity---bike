@@ -3110,7 +3110,9 @@ if (typeof module !== 'undefined') module.exports = gdDMath;
         sim.setTorque(0);
         // round 8: the drawn ring angle = distance rolled along the ground / ring radius. The GD integrator (rkQuirk) moves the body by 3/4 of v*tick, so
         // integrating ringW (= v/R) * tick made the ring spin 4/3 too fast (it looked like it was slipping). Now the angle follows the measured displacement.
-        { const A1 = axle(s); if (ringPrev) { const ga1 = sim.groundAngle(A1.x), t1x = Math.cos(ga1), t1y = Math.sin(ga1); ringAng += ((A1.x - ringPrev[0]) * t1x + (A1.y - ringPrev[1]) * t1y) / R; } ringPrev = [A1.x, A1.y]; }
+        { const A1 = axle(s); if (ringPrev) { const ga1 = sim.groundAngle(A1.x), t1x = Math.cos(ga1), t1y = Math.sin(ga1); const arc=onG?((A1.x-ringPrev[0])*t1x+(A1.y-ringPrev[1])*t1y)/R:ringW*dS*.75;
+          const u=Math.min(1,Math.max(0,(Math.abs(arc)*R*.183/dtR-2)/10));
+          ringAng+=arc*(1+.12*u*u*(3-2*u)); } ringPrev = [A1.x, A1.y]; }
         air = !onG;
         vPrevX = A.vx + dvx; vPrevY = A.vy + dvy;
         // round 6c: a held brake at low speed locks the ring (parking brake): no backward roll while braking, also on a slope
@@ -6201,14 +6203,36 @@ function gdEnsure() {
     for (const cb of gdLevelCbs.slice()) { try { cb({ set: setIdx, level: lvl }); } catch (e) { if (typeof console !== 'undefined') console.error(e); } }
   }
 }
+// Visual roll only. The solver keeps its original radii, torque, slip and angular velocities.
+// Store unwrapped distances to interpolate through 2 pi and 30 Hz replay samples.
+function rollFrame105(f,prev,r,front,rear,dt){
+  f.rawF=-front*r;f.rawR=-rear*r;
+  const df=f.rawF-(prev?.rawF||0),dr=f.rawR-(prev?.rawR||0);
+  if(!prev||Math.abs(df)>1.5||Math.abs(dr)>1.5||(!front&&!rear)){
+    f.rollF=f.rawF;f.rollR=f.rawR;return
+  }
+  f.rollF=prev.rollF+rollStep105(df,dt);
+  f.rollR=prev.rollR+rollStep105(dr,dt)
+}
+function rollStep105(d,t){
+  const u=Math.min(1,Math.max(0,(Math.abs(d)/t-2)/10));
+  return d*(1+.12*u*u*(3-2*u))
+}
+function rollPose105(a,b,u){
+  return {rollF:a.rollF+(b.rollF-a.rollF)*u,rollR:a.rollR+(b.rollR-a.rollR)*u}
+}
+function tyreAngle105(front,r){
+  return tcFrame?((front?tcFrame.rollF:tcFrame.rollR)/r+tcFrame.angle):wheelSpin*VIS_R/(PX_PER_M*r)
+}
 function gdSnap() {                        // позиции 6 точек в единицах игры
   const s = gdSim.state(), o = []; o.frame=s.frame;
+  if(o.frame)rollFrame105(o.frame,gdCur?.frame,gdSim.params.radius[1]*GD_S/PX_PER_M,s.ang[1],s.ang[2],gdSim.params.tick/GD_TIME_SCALE);
   for (let i = 0; i < 6; i++) o.push({ x: s.x[i] * GD_S, y: -s.y[i] * GD_S });
   return o;
 }
 let tcFrame=null;
 function gdApply(al) {
-  const frameA=gdPrev.frame,frameB=gdCur.frame;tcFrame=frameA&&frameB?{load:frameB.load,tyres:frameB.tyres,damage:frameB.damage,dust:frameB.dust,soil:frameB.soil,angle:frameA.angle+wrapAngle(frameB.angle-frameA.angle)*al,compression:frameA.compression.map((v,i)=>v+al*(frameB.compression[i]-v))}:null;
+  const frameA=gdPrev.frame,frameB=gdCur.frame;tcFrame=frameA&&frameB?{...rollPose105(frameA,frameB,al),load:frameB.load,tyres:frameB.tyres,damage:frameB.damage,dust:frameB.dust,soil:frameB.soil,angle:frameA.angle+wrapAngle(frameB.angle-frameA.angle)*al,compression:frameA.compression.map((v,i)=>v+al*(frameB.compression[i]-v))}:null;
   const P = [];
   for (let i = 0; i < 6; i++) P.push({ x: gdPrev[i].x + (gdCur[i].x - gdPrev[i].x) * al, y: gdPrev[i].y + (gdCur[i].y - gdPrev[i].y) * al });
   gdPose = P;
@@ -6853,9 +6877,9 @@ function drawTerrain() {
 const VIS_R = 11.5;             // видимый радиус колеса (физический — WHEEL_R): центр опускается к земле
 let wheelSpin = 0, lastBikeX = null;
 
-function drawWheel(c) {        // чёрная шина и 5 тонких спиц-«звезда»
+function drawWheel(c,front) {        // чёрная шина и 5 тонких спиц-«звезда»
   const r = VIS_R * S;
-  ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(wheelSpin);
+  ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(tcFrame?(front?tcFrame.rollF:tcFrame.rollR)*PX_PER_M/VIS_R:wheelSpin);
   ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
   ctx.strokeStyle = '#000'; ctx.lineWidth = Math.max(1.6, 2.1 * S);
   ctx.beginPath(); ctx.arc(0, 0, r - ctx.lineWidth / 2, 0, Math.PI * 2); ctx.stroke();
@@ -6909,7 +6933,7 @@ function drawBike(riderOn) {
   const pivot = L(-9, -6), head = L(21, -27);
   line(pivot, rh, '#555', 1.8); line(L(-4, -14), rh, '#777', 1);          // маятник и амортизатор
   line(head, fh, '#444', 2); line(L(19, -23), fh, '#999', 1);             // вилка
-  drawWheel(rh); drawWheel(fh);
+  drawWheel(rh,false); drawWheel(fh,true);
   poly([L(-5, -23), L(-30, -19.5), L(-33, -18), L(-30, -17), L(-5, -18)], '#e03a3a', '#a01818');   // длинное заднее крыло
   line(L(-31, -18.3), L(-34.5, -17.5), '#f4b4b4', 1.5);
   ctx.strokeStyle = '#d02020'; ctx.lineWidth = Math.max(1.5, 2 * S); ctx.lineCap = 'round';        // переднее крыло
@@ -7807,7 +7831,7 @@ const R3 = (function () {
   function setPreset(name) {
     qPreset = (name === 'high' || name === 'med' || name === 'low') ? name : 'auto';
     try { localStorage.setItem('gdv8:quality', qPreset); if (qPreset === 'auto') localStorage.setItem('gd3:qlvl', '0'); } catch (e) {}
-    qLvl = 0; slowT = 0; if (qPreset === 'auto') applyBase(); else applyPreset(qPreset); resize3(); return qPreset;
+    load105=good105=slow105=0;qLvl = 0; slowT = 0; if (qPreset === 'auto') applyBase(); else applyPreset(qPreset); resize3(); return qPreset;
   }
   // v8: диагностика (Настройки → «Показывать FPS»): реальные цифры с телефона одним скриншотом
   let diagOn = false, diagEl = null, diagBuf = [], diagLast = 0, diagWorst = 0, diagWorstT = 0;
@@ -7821,12 +7845,23 @@ const R3 = (function () {
     if (!diagEl) { diagEl = document.createElement('div'); diagEl.id = 'gdv8-diag'; diagEl.style.cssText = 'position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 6px);z-index:99999;pointer-events:none;font:11px/1.35 ui-monospace,Menlo,monospace;color:#9fffa8;background:rgba(0,0,0,.6);padding:4px 7px;border-radius:7px;white-space:pre'; document.body.appendChild(diagEl); }
     let sum = 0, bad = 0; for (const v of diagBuf) { sum += v; if (v > 50) bad++; }
     const avg = sum / diagBuf.length, inf = renderer.info.render;
-    diagEl.textContent = `FPS ${(1000 / avg).toFixed(0)}  кадр ${avg.toFixed(1)} мс  худший(10с) ${diagWorst.toFixed(0)} мс  рывков>50мс ${bad}/${diagBuf.length}\n3D ×${pr}  UI ×${Math.min(dprMax(), window.GD_UI_DPR || 2)}  качество: ${qPreset === 'auto' ? 'авто, ур.' + qLvl : qPreset}${renderer.shadowMap.enabled ? '' : ' (без теней)'}\nвызовов ${inf.calls}  треуг. ${(inf.triangles / 1000).toFixed(1)}к  ${mode}`;
+    diagEl.textContent = `FPS ${(1000 / avg).toFixed(0)}  кадр ${avg.toFixed(1)} мс  худший(10с) ${diagWorst.toFixed(0)} мс  рывков>50мс ${bad}/${diagBuf.length}\n3D ×${renderer.getPixelRatio().toFixed(2)}  UI ×${Math.min(dprMax(), window.GD_UI_DPR || 2)}  качество: ${qPreset === 'auto' ? 'авто, ур.' + qLvl : qPreset}${renderer.shadowMap.enabled ? '' : ' (без теней)'}\nвызовов ${inf.calls}  треуг. ${(inf.triangles / 1000).toFixed(1)}к  ${mode}`;
+  }
+  // Short reversible GPU relief before a persistent quality drop. Leave the HUD and fixed presets alone.
+  let load105=0,good105=0,slow105=0;
+  function pacing105(fps,live){
+    if(!adaptOn()||!live||!isCoarse){good105=slow105=0;return}
+    slow105=fps<52?slow105+1:0;good105=fps>57?good105+1:0;
+    if(slow105>=2){load105=Math.min(2,load105+1);slow105=0}
+    if(good105>=6){load105=Math.max(0,load105-1);good105=0}
+  }
+  function renderRatio105(base){
+    return adaptOn()&&isCoarse&&mode!=='menu'&&base>1?Math.max(1,base*(1-.075*load105)):base
   }
   function resize3() {
-    const target=mode!=='menu'&&LEVELS[lvl]?.highway?.season===5&&qPreset==='auto'&&pr>=1.5?Math.min(2,dprMax(),Math.sqrt(2450000/Math.max(1,W*H))):pr;
+    const target=renderRatio105(mode!=='menu'&&LEVELS[lvl]?.highway?.season===5&&qPreset==='auto'&&pr>=1.5?Math.min(2,dprMax(),Math.sqrt(2450000/Math.max(1,W*H))):pr);
     if(W===lastW&&H===lastH&&renderer.getPixelRatio()===target)return;
-    lastW = W; lastH = H; renderer.setPixelRatio(target); renderer.setSize(W, H, false); camera.aspect = W / H;
+    lastW = W; lastH = H; renderer.setDrawingBufferSize(W,H,target); camera.aspect = W / H;
     camera.fov = W > H ? 38 : 50; camera.updateProjectionMatrix();
   }
   const hubW = side => { const w = wheelDrawPos(side), n = normalAt(w.x), k = WHEEL_R - VR3; return new THREE.Vector3((w.x - n.nx * k) * M, -(w.y - n.ny * k) * M, 0); };
@@ -7839,7 +7874,8 @@ const R3 = (function () {
     if (diagOn) diagTick(rawMs);
     if (fpsT >= 1) { fps = frames / fpsT; frames = 0; fpsT = 0;
       const warm = now - bootT < 10000 || mode !== 'play' || now - playSince < 4000 || document.hidden;
-      if (adaptOn() && !warm && fps < 45) { slowT++; if (slowT >= 3) { slowT = 0; if (qDown()) { qLvl++; try { localStorage.setItem('gd3:qlvl', String(qLvl)); } catch (e) {} } } } else slowT = 0; }
+      pacing105(fps,mode==='play'&&!paused&&started&&!document.hidden&&now-playSince>1000);
+      if (adaptOn() && !warm && !paused && started && fps < 45) { slowT++; if (slowT >= 3) { slowT = 0; if (qDown()) { qLvl++; try { localStorage.setItem('gd3:qlvl', String(qLvl)); } catch (e) {} } } } else slowT = 0; }
     if (!qInit) { qInit = true; initQuality(); }
     resize3();
     if(mode==='menu'&&!closeup)return;
@@ -7851,7 +7887,7 @@ const R3 = (function () {
     if(tcFrame){const a=tcFrame.angle, sag=(tcFrame.compression[0]+tcFrame.compression[1])*.5;bikeG.rotation.z=a;bikeG.position.x+=Math.sin(a)*sag;bikeG.position.y-=Math.cos(a)*sag;}
     const rh = hubW(-1), fh = hubW(1);
     rearW.g.position.copy(rh); frontW.g.position.copy(fh); rearW.g.rotation.z = frontW.g.rotation.z = -bike.a;
-    rearW.spin.rotation.z = frontW.spin.rotation.z = -wheelSpin * VIS_R / VR3;
+    rearW.spin.rotation.z = -tyreAngle105(false,.30);frontW.spin.rotation.z=-tyreAngle105(true,.30);
     const L = (lx, ly, z = 0) => new THREE.Vector3((bike.x + lx * ca - ly * sa) * M, -(bike.y + lx * sa + ly * ca) * M, z);
     bikeG.updateMatrixWorld(); const ob = outerBot.clone().applyMatrix4(bikeG.matrixWorld), ot = FORK_TOP.clone().applyMatrix4(bikeG.matrixWorld);
     [-1, 1].forEach((s, i) => { const z = s * 0.105;
@@ -7903,7 +7939,7 @@ const R3 = (function () {
     if (closeup) { camera.position.set(bx + closeup[0], by + closeup[1], closeup[2]); camera.lookAt(bx + (closeup[3] || 0.1), by + 0.3, 0); sun.position.set(bx - 3, by + 8, 7); sun.target.position.set(bx, by, 0); }
     if (window.__rcHook) { try { window.__rcHook({ scene, camera, M, dt, bikeG, bikeParts: __rcBikeParts, riderParts: __rcRiderParts }); } catch (e) { if (!window.__rcHookErr) { window.__rcHookErr = String(e); console.error('v7_rc hook', e); } } }   // v7_rc
     if (LEVELS[lvl] != null && !closeup && window.firstGasMaster &&
-      window.firstGasMaster({ scene, renderer, camera, camLook, trackG, skyMesh, skyGroup, photoMesh, camPos,touchDeck:showTouch,bodyRate:-bike.w,contact:wheelGround[0]||wheelGround[1],fallG:GD_VEHICLE==='unicycle'?25*.183*GD_TIME_SCALE**2*1.25:window.tcFour?8.3:7.2,framePitch:bikeG.rotation.z,spin:wheelSpin*VIS_R/VR3,sag:tcFrame?.compression[1]||0,mat:MAT,spr:SPR,theme:curTheme(),ground:hY,xs:TX,ys:TYY,quality:qualityScale })) return;
+      window.firstGasMaster({ scene, renderer, camera, camLook, trackG, skyMesh, skyGroup, photoMesh, camPos,touchDeck:showTouch,bodyRate:-bike.w,contact:wheelGround[0]||wheelGround[1],fallG:GD_VEHICLE==='unicycle'?25*.183*GD_TIME_SCALE**2*1.25:window.tcFour?8.3:7.2,framePitch:bikeG.rotation.z,spin:wheelSpin*VIS_R/VR3,wheelPitch:tcFrame?.angle||0,sag:tcFrame?.compression[1]||0,mat:MAT,spr:SPR,theme:curTheme(),ground:hY,xs:TX,ys:TYY,quality:qualityScale })) return;
     renderer.render(scene, camera);
   }
   let closeup = null;
@@ -8094,7 +8130,7 @@ window.tcReel=(()=>{
      bike.a=blend(a.a,b.a);wheelSpin=f(a.spin,b.spin);leanVis=f(a.lean,b.lean);
      raceTime=f(a.time,b.time);paused=true;mode=a.fall?'crash':'play';
      gdPose=a.pose&&b.pose?a.pose.map((p,i)=>point(p,b.pose[i])):a.pose;
-     tcFrame=a.frame&&b.frame?{...a.frame,angle:blend(a.frame.angle,b.frame.angle),compression:a.frame.compression.map((v,i)=>f(v,b.frame.compression[i]))}:a.frame;
+     tcFrame=a.frame&&b.frame?{...a.frame,...rollPose105(a.frame,b.frame,u),angle:blend(a.frame.angle,b.frame.angle),compression:a.frame.compression.map((v,i)=>f(v,b.frame.compression[i]))}:a.frame;
      rag=a.pts?{pts:Object.fromEntries(Object.entries(a.pts).map(([k,p])=>[k,b.pts?.[k]?point(p,b.pts[k]):p]))}:null;
      if(a.fmx&&b.fmx&&a.fmx.id===b.fmx.id)shot.fmx={id:a.fmx.id,u:f(a.fmx.u,b.fmx.u),v:f(a.fmx.v,b.fmx.v)};
      if(a.roof&&b.roof)shot.roof=Object.fromEntries(Object.keys(a.roof).map(k=>[k,f(a.roof[k],b.roof[k])]));
@@ -8140,7 +8176,8 @@ function loop(now) {
     let steps = 0;
     { let n = Math.floor(acc / DT + 0.5); if (n > 40) n = 40; while (n-- > 0 && steps < 40) { physicsStep(inp); acc -= DT; steps++; } if (acc > DT) acc = DT; if (acc < -DT) acc = -DT; }   // v8.2: ровное число шагов на кадр — без микрорывков
     leanVis += (inp.lean - leanVis) * (1 - Math.exp(-dt * 8));
-    if (lastBikeX !== null) wheelSpin += (bike.x - lastBikeX) / VIS_R;
+    if(tcFrame)wheelSpin=tcFrame.rollF*PX_PER_M/VIS_R;
+    else if (lastBikeX !== null) wheelSpin += (bike.x - lastBikeX) / VIS_R;
   }
   lastBikeX = bike.x;
   gasVis = inp.gas;
@@ -15016,11 +15053,11 @@ function createBike140Driver(THREE, root, opt = {}) {
   return {
     swingAngle,
     // spin — угол качения колёс, рад (вперёд > 0); travelF/travelR — ход 0…0.30 м; steer — рад (влево > 0)
-    set({ spin = 0, travelF = 0, travelR = 0, steer = 0 } = {}) {
+    set({ spin = 0, spinR = spin, travelF = 0, travelR = 0, steer = 0 } = {}) {
       travelF = Math.max(0, Math.min(TRAVEL, travelF)); travelR = Math.max(0, Math.min(TRAVEL, travelR));
       B.wheel_F.o.quaternion.copy(B.wheel_F.q).multiply(qa.setFromAxisAngle(Y, -spin));
-      B.wheel_R.o.quaternion.copy(B.wheel_R.q).multiply(qa.setFromAxisAngle(Y, -spin));
-      B.sprocket_F.o.quaternion.copy(B.sprocket_F.q).multiply(qa.setFromAxisAngle(Y, -spin * TEETH[1] / TEETH[0]));
+      B.wheel_R.o.quaternion.copy(B.wheel_R.q).multiply(qa.setFromAxisAngle(Y, -spinR));
+      B.sprocket_F.o.quaternion.copy(B.sprocket_F.q).multiply(qa.setFromAxisAngle(Y, -spinR * TEETH[1] / TEETH[0]));
       B.steer.o.quaternion.copy(B.steer.q).multiply(qa.setFromAxisAngle(Y, steer));
       B.fork_slide.o.position.copy(B.fork_slide.p).addScaledVector(Y, travelF);        // вдоль оси колонки (локальная Y руля)
       B.swingarm.o.quaternion.copy(B.swingarm.q).multiply(qa.setFromAxisAngle(Y, swingAngle(travelR)));
@@ -15128,11 +15165,11 @@ function createBike175Driver(THREE, root, opt = {}) {
   return {
     swingAngle,
     // spin — угол качения колёс, рад (вперёд > 0); travelF/travelR — ход 0…0.30 м; steer — рад (влево > 0)
-    set({ spin = 0, travelF = 0, travelR = 0, steer = 0 } = {}) {
+    set({ spin = 0, spinR = spin, travelF = 0, travelR = 0, steer = 0 } = {}) {
       travelF = Math.max(0, Math.min(TRAVEL, travelF)); travelR = Math.max(0, Math.min(TRAVEL, travelR));
       B.wheel_F.o.quaternion.copy(B.wheel_F.q).multiply(qa.setFromAxisAngle(Y, -spin));
-      B.wheel_R.o.quaternion.copy(B.wheel_R.q).multiply(qa.setFromAxisAngle(Y, -spin));
-      B.sprocket_F.o.quaternion.copy(B.sprocket_F.q).multiply(qa.setFromAxisAngle(Y, -spin * TEETH[1] / TEETH[0]));
+      B.wheel_R.o.quaternion.copy(B.wheel_R.q).multiply(qa.setFromAxisAngle(Y, -spinR));
+      B.sprocket_F.o.quaternion.copy(B.sprocket_F.q).multiply(qa.setFromAxisAngle(Y, -spinR * TEETH[1] / TEETH[0]));
       B.steer.o.quaternion.copy(B.steer.q).multiply(qa.setFromAxisAngle(Y, steer));
       B.fork_slide.o.position.copy(B.fork_slide.p).addScaledVector(Y, travelF);        // вдоль оси колонки (локальная Y руля)
       B.swingarm.o.quaternion.copy(B.swingarm.q).multiply(qa.setFromAxisAngle(Y, swingAngle(travelR)));
@@ -17894,9 +17931,9 @@ const TCWheelFX=(()=>{
       o.root.visible = true; g140.visible = true; g140.position.copy(c.bikeG.position); g140.rotation.copy(c.bikeG.rotation);
       const M = c.M, k = WHEEL_R - BIKE140.VR_UNITS, hub = side => { const w = wheelDrawPos(side), n = normalAt(w.x); return new THREE.Vector3((w.x - n.nx * k) * M, -(w.y - n.ny * k) * M, 0); };
       g140.updateMatrixWorld(true); const hubF = o.root.worldToLocal(hub(1)), hubR = o.root.worldToLocal(hub(-1));
-      const spin = wheelSpin * VIS_R / BIKE140.VR_UNITS;
-      drv140.set({ spin, travelF: tcFrame ? tcFrame.compression[1]/AX140.y : hubF.clone().sub(new THREE.Vector3(0.64, 0, 0)).dot(AX140), travelR: tcFrame ? tcFrame.compression[0] : hubR.y, steer: 0 });
-      if (chainMat) chainMat.map.offset.x = drv140.chainOffset(spin);
+      const radius=BIKE140.VR_UNITS/PX_PER_M,spin=tyreAngle105(true,radius),spinR=tyreAngle105(false,radius);
+      drv140.set({ spin, spinR, travelF: tcFrame ? tcFrame.compression[1]/AX140.y : hubF.clone().sub(new THREE.Vector3(0.64, 0, 0)).dot(AX140), travelR: tcFrame ? tcFrame.compression[0] : hubR.y, steer: 0 });
+      if (chainMat) chainMat.map.offset.x = drv140.chainOffset(spinR);
       return true;
     }
     const AX140 = new THREE.Vector3(-0.4772, 0.8788, 0);
@@ -17910,7 +17947,7 @@ const TCWheelFX=(()=>{
       o.root.visible = true; g220.visible = true; g220.position.copy(c.bikeG.position); g220.rotation.copy(c.bikeG.rotation);
       const M = c.M, hub = (side, k) => { const w = wheelDrawPos(side), n = normalAt(w.x); return new THREE.Vector3((w.x - n.nx * k) * M, -(w.y - n.ny * k) * M, 0); };
       g220.updateMatrixWorld(true); const hubF = o.root.worldToLocal(hub(1, WHEEL_R - BIKE220.VR_UNITS_F)), hubR = o.root.worldToLocal(hub(-1, WHEEL_R - BIKE220.VR_UNITS_R));
-      const spinF = wheelSpin * VIS_R / BIKE220.VR_UNITS_F, spinR = wheelSpin * VIS_R / BIKE220.VR_UNITS_R;
+      const spinF=tyreAngle105(true,.275),spinR=tyreAngle105(false,.264);
       drv220.set({ spin: spinF, spinR, travelF: tcFrame ? tcFrame.compression[1]/AX220.y : hubF.clone().sub(new THREE.Vector3(0.64, 0, 0)).dot(AX220), travelR: tcFrame ? tcFrame.compression[0]-.011 : hubR.y, steer: 0 });
       if (chain220) chain220.map.offset.x = drv220.chainOffset(spinR);
       return true;
@@ -17925,9 +17962,9 @@ const TCWheelFX=(()=>{
       o.root.visible = true; g175.visible = true; g175.position.copy(c.bikeG.position); g175.rotation.copy(c.bikeG.rotation);
       const M = c.M, k = WHEEL_R - BIKE175.VR_UNITS, hub = side => { const w = wheelDrawPos(side), n = normalAt(w.x); return new THREE.Vector3((w.x - n.nx * k) * M, -(w.y - n.ny * k) * M, 0); };
       g175.updateMatrixWorld(true); const hubF = o.root.worldToLocal(hub(1)), hubR = o.root.worldToLocal(hub(-1));
-      const spin = wheelSpin * VIS_R / BIKE175.VR_UNITS;
-      drv175.set({ spin, travelF: tcFrame ? tcFrame.compression[1]/AX175.y : hubF.clone().sub(new THREE.Vector3(0.64, 0, 0)).dot(AX175), travelR: tcFrame ? tcFrame.compression[0] : hubR.y, steer: 0 });
-      if (chain175) chain175.map.offset.x = drv175.chainOffset(spin);
+      const radius=BIKE175.VR_UNITS/PX_PER_M,spin=tyreAngle105(true,radius),spinR=tyreAngle105(false,radius);
+      drv175.set({ spin, spinR, travelF: tcFrame ? tcFrame.compression[1]/AX175.y : hubF.clone().sub(new THREE.Vector3(0.64, 0, 0)).dot(AX175), travelR: tcFrame ? tcFrame.compression[0] : hubR.y, steer: 0 });
+      if (chain175) chain175.map.offset.x = drv175.chainOffset(spinR);
       return true;
     }
     const AX175 = new THREE.Vector3(-0.4633, 0.8862, 0);
@@ -17940,7 +17977,7 @@ function drawFour(c){
   const w=wheelDrawPos(side),v=root.worldToLocal(new THREE.Vector3(w.x*c.M,-w.y*c.M,0));
   const a=side>0?n.fourFront:n.fourRear;
   a.position.copy(v);
-  for(const child of a.children)if(child.isGroup)child.rotation.z=-wheelSpin*VIS_R/(PX_PER_M*(cur==='quad'?.444:.421));
+  for(const child of a.children)if(child.isGroup)child.rotation.z=-tyreAngle105(side>0,cur==='quad'?.444:.421);
   for(const e of [-1,1]){
    const strut=n['strut'+side+'_'+e],base=new THREE.Vector3(...strut.userData.p),dir=new THREE.Vector3(v.x,v.y,e*.66).sub(base);
    strut.position.copy(base).addScaledVector(dir,.5);strut.scale.y=dir.length();
@@ -17958,7 +17995,7 @@ function drawFour(c){
         const w=wheelDrawPos(side), normal=normalAt(w.x), offset=WHEEL_R-14.45;
         const v=root.worldToLocal(new THREE.Vector3((w.x-normal.nx*offset)*c.M,-(w.y-normal.ny*offset)*c.M,0));
         const wheel=side>0?n.evFront:n.evRear,support=side>0?n.evFork:n.evArm;
-        wheel.position.copy(v);wheel.rotation.z=-wheelSpin*VIS_R/14.45;
+        wheel.position.copy(v);wheel.rotation.z=-tyreAngle105(side>0,.289);
         support.position.set(v.x-side*.64,v.y,0);
       }
       return true;

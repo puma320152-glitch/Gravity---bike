@@ -304,11 +304,11 @@ function createBike140Driver(THREE, root, opt = {}) {
   return {
     swingAngle,
     // spin — угол качения колёс, рад (вперёд > 0); travelF/travelR — ход 0…0.30 м; steer — рад (влево > 0)
-    set({ spin = 0, travelF = 0, travelR = 0, steer = 0 } = {}) {
+    set({ spin = 0, spinR = spin, travelF = 0, travelR = 0, steer = 0 } = {}) {
       travelF = Math.max(0, Math.min(TRAVEL, travelF)); travelR = Math.max(0, Math.min(TRAVEL, travelR));
       B.wheel_F.o.quaternion.copy(B.wheel_F.q).multiply(qa.setFromAxisAngle(Y, -spin));
-      B.wheel_R.o.quaternion.copy(B.wheel_R.q).multiply(qa.setFromAxisAngle(Y, -spin));
-      B.sprocket_F.o.quaternion.copy(B.sprocket_F.q).multiply(qa.setFromAxisAngle(Y, -spin * TEETH[1] / TEETH[0]));
+      B.wheel_R.o.quaternion.copy(B.wheel_R.q).multiply(qa.setFromAxisAngle(Y, -spinR));
+      B.sprocket_F.o.quaternion.copy(B.sprocket_F.q).multiply(qa.setFromAxisAngle(Y, -spinR * TEETH[1] / TEETH[0]));
       B.steer.o.quaternion.copy(B.steer.q).multiply(qa.setFromAxisAngle(Y, steer));
       B.fork_slide.o.position.copy(B.fork_slide.p).addScaledVector(Y, travelF);        // вдоль оси колонки (локальная Y руля)
       B.swingarm.o.quaternion.copy(B.swingarm.q).multiply(qa.setFromAxisAngle(Y, swingAngle(travelR)));
@@ -416,11 +416,11 @@ function createBike175Driver(THREE, root, opt = {}) {
   return {
     swingAngle,
     // spin — угол качения колёс, рад (вперёд > 0); travelF/travelR — ход 0…0.30 м; steer — рад (влево > 0)
-    set({ spin = 0, travelF = 0, travelR = 0, steer = 0 } = {}) {
+    set({ spin = 0, spinR = spin, travelF = 0, travelR = 0, steer = 0 } = {}) {
       travelF = Math.max(0, Math.min(TRAVEL, travelF)); travelR = Math.max(0, Math.min(TRAVEL, travelR));
       B.wheel_F.o.quaternion.copy(B.wheel_F.q).multiply(qa.setFromAxisAngle(Y, -spin));
-      B.wheel_R.o.quaternion.copy(B.wheel_R.q).multiply(qa.setFromAxisAngle(Y, -spin));
-      B.sprocket_F.o.quaternion.copy(B.sprocket_F.q).multiply(qa.setFromAxisAngle(Y, -spin * TEETH[1] / TEETH[0]));
+      B.wheel_R.o.quaternion.copy(B.wheel_R.q).multiply(qa.setFromAxisAngle(Y, -spinR));
+      B.sprocket_F.o.quaternion.copy(B.sprocket_F.q).multiply(qa.setFromAxisAngle(Y, -spinR * TEETH[1] / TEETH[0]));
       B.steer.o.quaternion.copy(B.steer.q).multiply(qa.setFromAxisAngle(Y, steer));
       B.fork_slide.o.position.copy(B.fork_slide.p).addScaledVector(Y, travelF);        // вдоль оси колонки (локальная Y руля)
       B.swingarm.o.quaternion.copy(B.swingarm.q).multiply(qa.setFromAxisAngle(Y, swingAngle(travelR)));
@@ -1242,17 +1242,18 @@ async function load(id=window.worldGarage.id,pilot=DRV_ID,guest=false){
  const handles=[n.hand_L,n.hand_R].map(h=>h&&h.position.clone());
  const axis=new T.Vector3(0,1,0);
  function animate(p,sag){
-   const steer=-p.fork,spin=p.spin*.30/radius;
+   const steer=-p.fork,spin=(p.front105??p.spin)*.30/radius;
+   const spinR=p.spin*.30/(id==='moto220'?.264:radius),diff105=(p.diff105||0)*.30/radius;
    turnInput=p.fork;rcLean=Math.min(.24,Math.abs(p.v)*.005)+.05*gasVis;
    tcFrame.compression.fill(sag);tcFrame.load=gasVis;
    if(cast){
-     cast.set({spin,travelF:sag/.88,travelR:sag,steer});
-     if(chain)chain.offset.x=cast.chainOffset(spin)
+     cast.set({spin,spinR,travelF:sag/.88,travelR:sag,steer});
+     if(chain)chain.offset.x=cast.chainOffset(spinR)
    }else if(four){
      for(const side of [-1,1]){
        const axle=side>0?n.fourFront:n.fourRear;
        axle.position.y=sag;
-       for(const wheel of axle.children)if(wheel.isGroup&&wheel.position.z!==0)wheel.rotation.set(0,side>0?steer:0,-spin,'YXZ');
+       for(const wheel of axle.children)if(wheel.isGroup&&wheel.position.z!==0)wheel.rotation.set(0,side>0?steer:0,-(side>0?spin:spinR)-Math.sign(wheel.position.z)*diff105,'YXZ');
        for(const e of [-1,1]){
          const strut=n['strut'+side+'_'+e],base=new T.Vector3(...strut.userData.p);
          const dir=new T.Vector3(axle.position.x,sag,e*.66).sub(base);
@@ -1264,7 +1265,7 @@ async function load(id=window.worldGarage.id,pilot=DRV_ID,guest=false){
      swing=-p.pitch*.45-.055*gasVis;
      n.ring.rotation.z=-spin;n.cockpit.rotation.z=swing
    }else{
-     n.evFront.rotation.set(0,steer,-spin,'YXZ');n.evRear.rotation.z=-spin;
+     n.evFront.rotation.set(0,steer,-spin,'YXZ');n.evRear.rotation.z=-spinR;
      n.evFront.position.y=n.evRear.position.y=n.evFork.position.y=n.evArm.position.y=sag;
      n.evFork.rotation.y=steer;
      n.evFork.position.x=.64*(1-Math.cos(steer));n.evFork.position.z=.64*Math.sin(steer);
