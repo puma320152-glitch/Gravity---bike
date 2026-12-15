@@ -4,7 +4,7 @@ const VERSION = 'v9_5_5-endless-20261213';
 const CACHE = 'gravity-bike-3d7-' + VERSION;
 // v7_6: models-core.bin (≈2 МБ) — в предзагрузке; полный models.bin (11 МБ) докачивается позже и кэшируется при первом запросе. v7_5: гараж с прокачкой. v7_3: игра разбита на game.js и models.bin — все файлы в списке, чтобы работали без сети.
 // Все пути относительные — работает и в подпапке GitHub Pages
-const SHELL = 'tilt-crest-shell-1099route';
+const SHELL = 'tilt-crest-shell-1100air';
 const core = ['./','./index.html','./game.js','./campaign-roads-v1.js','./atv.dat','./buggy.dat'];
 const ASSETS = [
   './',
@@ -40,8 +40,8 @@ self.addEventListener('install', e=>{
    return r;
   };
   const moduleName='./campaign-roads-v1.js';
-  const [page,module,game,quad,buggy]=await Promise.all([get('./index.html'),get(moduleName+'?v=1099route'),get('./game.js?v=1099route'),get('./atv.dat'),get('./buggy.dat')]);
-  if(!(await page.clone().text()).includes('1099route')||!(await game.clone().text()).includes("generated!==custom")||!(await module.clone().text()).includes("function storyArt98("))throw Error('Waiting for rooftop routes');
+  const [page,module,game,quad,buggy]=await Promise.all([get('./index.html'),get(moduleName+'?v=1100air'),get('./game.js?v=1100air'),get('./atv.dat'),get('./buggy.dat')]);
+  if(!(await page.clone().text()).includes('1100air')||!(await game.clone().text()).includes("generated!==custom")||!(await module.clone().text()).includes("fmxTilt*clamp((Math.abs(fmxTilt)-.64)/1.24,0,1)"))throw Error('Waiting for rooftop routes');
   await Promise.all([cache.put('./game.js',game),cache.put('./atv.dat',quad),cache.put('./buggy.dat',buggy)]);
   if(!(await page.clone().text()).includes('campaign-roads-v1.js')||!/javascript/i.test(module.headers.get('Content-Type')||''))throw Error('Incomplete rollout');
   await cache.put(moduleName,module);

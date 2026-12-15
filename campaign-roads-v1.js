@@ -893,7 +893,7 @@ window.tcHelmet=(()=>{
   view.aspect=a.camera.aspect;view.fov=eye.fov-5.4*(window.tcLens||0);view.updateProjectionMatrix();
   view.position.set(0,p.y+h*Math.cos(p.angle),p.z+h*Math.sin(p.angle)-(p.loop?0:eye.reach));
   const fmxTilt=Math.atan2(Math.sin(body),Math.cos(body));
-  view.rotation.set(p.loop?p.angle+.34:slope+(contact?0:fmxTilt*clamp((Math.abs(fmxTilt)-.64)/1.24)),0,0);
+  view.rotation.set(p.loop?p.angle+.34:slope+(contact?0:fmxTilt*clamp((Math.abs(fmxTilt)-.64)/1.24,0,1)),0,0);
   const link=a.cityPass?.(view);
   terrain.fog.color.setHex(a.theme==='night'?0x142038:0xbcd3de);
   if(link?.haze)terrain.fog.color.lerp(link.haze,1-link.mix);
