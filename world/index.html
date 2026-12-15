@@ -152,7 +152,7 @@ em{color:#ff773a}#controls p{margin:0;color:#b6cfdb;font-weight:500;font-size:.9
 <div class="picker"><button id="prevPoint" aria-label="Предыдущая точка">‹</button><select id="sector" aria-label="Участок"></select><button id="nextPoint" aria-label="Следующая точка">›</button></div>
 <div class="cities"><button id="district0">Неон-Сити</button><button id="district1">Зона пепла</button><button id="district2">Высотки</button><button id="district3">Сити-Блок</button><button id="district4">Нью-Йорк</button></div><p id="target" aria-live="polite"></p>
 <div class="actions"><button id="jump" class="hot">К точке</button><button id="ride">Назад в мир</button></div>
-<p>Выбери улицу или район и нажми «К точке».</p>
+<p>Парки FMX — в списке «Участок» и на севере карты.</p>
 <div><a href="map.png" target="_blank">Обзор</a>　<a href="models.html" target="_blank">3D-макеты</a>　<a href="districts.html" target="_blank">Авторы</a>　<a href="../">Главное меню</a></div>
 </div></div>
 <div id="wait" class="full"><h1>TILT <em>CREST</em></h1><b>ОТКРЫТЫЙ МИР</b><div id="bar"><i></i></div><a hidden id="menu" href="../">В главное меню</a><div id="status">Проверяем кубки…</div></div><div id="portrait">Поверни телефон горизонтально</div>
@@ -189,7 +189,7 @@ function tcWorldPass(){
  status.textContent='Собираем 40 дорог…';
  function fail(){back.hidden=false;status.textContent='Не удалось загрузить мир. Проверь соединение и обнови страницу.'}
  window.addEventListener('error',fail,{once:true});
- for(const url of ['three149.js','profiles.js','motor.js','garage62.js?v=1082fmx','ride55.js?v=1097walk']){
+ for(const url of ['three149.js','profiles.js','motor.js','garage62.js?v=1082fmx','ride55.js?v=1098rock']){
    const file=document.createElement('script');file.async=false;file.src=url;file.onerror=fail;document.body.append(file)
  }
 })();</script></body></html>
