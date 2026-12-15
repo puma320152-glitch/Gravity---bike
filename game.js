@@ -1,4 +1,10 @@
-window.tcMix=(()=>{let silent=false;const gates=[];return {output(ctx,to){const node=ctx.createGain();node.gain.value=silent?0:1;node.connect(to);gates.push(node);return node},loading(on){if(silent===on)return;silent=on;for(const node of gates){let p=node.gain,t=node.context.currentTime;p.cancelScheduledValues(t);if(on){p.value=0;p.setValueAtTime(0,t);}else p.setTargetAtTime(1,t,.07)}}}})();
+window.tcMix=(()=>{
+ let silent=false,loading=false,paused=false;const gates=[];
+ function update(){const on=loading||paused;if(silent===on)return;silent=on;
+  for(const node of gates){let p=node.gain,t=node.context.currentTime;p.cancelScheduledValues(t);if(on){p.value=0;p.setValueAtTime(0,t)}else p.setTargetAtTime(1,t,.07)}
+ }
+ return {output(ctx,to){const node=ctx.createGain();node.gain.value=silent?0:1;node.connect(to);gates.push(node);return node},loading(on){loading=on;update()},interrupt(on){paused=on;update()}}
+})();
 window.__gdModelBuf=(function(){var singles={},CORE={bike140_mobile:1,driver_A_rigged:1},packs={},warmed=false;function load(url){if(!packs[url])packs[url]=fetch(url).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.arrayBuffer();}).then(function(buf){var n=new DataView(buf).getUint32(0,true);var idx=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,4,n)));return{buf:buf,base:4+n,idx:idx};}).catch(function(e){delete packs[url];throw e;});return packs[url];}function cut(m,name){var e=m.idx[name];if(!e)throw new Error('нет модели '+name);return m.buf.slice(m.base+e[0],m.base+e[0]+e[1]);}function warm(){if(warmed)return;warmed=true;setTimeout(function(){try{if(!(navigator.connection&&navigator.connection.saveData))load('./models.bin?v=954ride').catch(function(){});}catch(e){}},20000);}return function(name){if(name==='driver_C_rigged'){
  if(!singles[name])singles[name]=fetch('./race-models/Zoe.glb?v=954ride').then(r=>{if(!r.ok)throw Error(r.status);return r.arrayBuffer()}).catch(()=>{delete singles[name];return window.__gdModelBuf('driver_B_rigged')});return singles[name].then(b=>b.slice(0))}
 if(name==='driver_A_rigged'){if(!singles[name])singles[name]=fetch('./race-models/Alice.glb').then(r=>{if(!r.ok)throw Error(r.status);return r.arrayBuffer()}).catch(()=>{delete singles[name];return load('./models-core.bin').then(m=>cut(m,name))});return singles[name].then(b=>b.slice(0))}if(['driver_B_rigged','bike175_mobile','bike220_mobile'].includes(name)&&!packs['./models.bin?v=954ride']){if(!singles[name])singles[name]=fetch('./race-models/'+name+'.glb').then(function(r){if(!r.ok)throw Error(r.status);return r.arrayBuffer()}).then(function(b){var h=new DataView(b);if(h.getUint32(0,true)!==0x46546c67||h.getUint32(8,true)!==b.byteLength)throw Error(name);return b}).catch(function(){delete singles[name];return load('./models.bin?v=954ride').then(function(m){return cut(m,name)})});return singles[name].then(function(b){return b.slice(0)})}if(CORE[name])return load('./models-core.bin').then(function(m){return cut(m,name);}).catch(function(){return load('./models.bin?v=954ride').then(function(m){return cut(m,name);});});return load('./models.bin?v=954ride').then(function(m){return cut(m,name);});};})();
@@ -177,8 +183,8 @@ window.__GD_SFX7={"meta":{"bike_brake_squeal":{"gain":0.5,"loop":false,"loopEnd"
       if (!ctx && !buildGraph()) return;
       inited = true;
       resumeAndUnlock();
-      if (gestureRetry) { selectedSong = 0; gestureRetry = false; }
-      if (musicOn) startMusic();
+      if (gestureRetry && selectedSong<=0) { selectedSong = 0; gestureRetry = false; }
+      if (musicOn) {startMusic();restoreMedia112()}
       if (engineWanted && !engine) { startEngine(); updateEngine(true); }
     } catch (e) { /* ignore */ }
   }
@@ -192,8 +198,9 @@ window.__GD_SFX7={"meta":{"bike_brake_squeal":{"gain":0.5,"loop":false,"loopEnd"
     }
     document.addEventListener('visibilitychange', onVisibility);
     if (typeof window !== 'undefined') {
-      window.addEventListener('pagehide', function () { suspendCtx(); });
-      window.addEventListener('pageshow', function () { if (!document.hidden) resumeCtx(); });
+      window.addEventListener('pagehide', hideAudio112);
+      window.addEventListener('pageshow', showAudio112);
+      window.addEventListener('focus', showAudio112);
     }
   }
 
@@ -205,11 +212,34 @@ window.__GD_SFX7={"meta":{"bike_brake_squeal":{"gain":0.5,"loop":false,"loopEnd"
     if (!ctx) return;
     try { if (ctx.state !== 'running' && ctx.resume) { var p = ctx.resume(); if (p && p.catch) p.catch(function () {}); } } catch (e) {}
   }
-  function onVisibility() {
-    if (typeof document === 'undefined') return;
-    if (document.hidden) { hiddenByUs = true; suspendCtx(); }
-    else if (hiddenByUs) { hiddenByUs = false; resumeCtx(); }
+  var playID112=0, playing112=false, retry112=null;
+  function hideAudio112(){
+    if(hiddenByUs)return;
+    hiddenByUs=true;++playID112;playing112=false;
+    if(soundtrack)soundtrack.pause();
+    suspendCtx();
   }
+  function showAudio112(){
+    if(document.hidden)return;
+    const wasHidden=hiddenByUs;hiddenByUs=false;
+    if(wasHidden&&ctx?.state==='running'){try{ctx.resume()?.catch(()=>{})}catch{}}else resumeCtx();
+    if(!musicOn||!music.playing)return;
+    music.nextTime=now()+.05;syncSong();restoreMedia112();
+  }
+  function restoreMedia112(){
+    if(!musicOn||!music.playing||hiddenByUs||document.hidden||selectedSong<=0||!soundtrack||playing112||playlistRetry||!retry112)return;
+    if(soundtrack.ended&&playlistMode){advanceQueue(selectedSong);return}
+    if(!soundtrack.paused||soundtrack.error||blockedSong===selectedSong&&!gestureRetry)return;
+    const id=++playID112;playing112=true;
+    function complete(e){
+      if(id!==playID112)return;
+      playing112=false;
+      if(e){if(e.name==='AbortError'||e.name==='NotAllowedError'){gestureRetry=true;return}retry112(e);return}
+      gestureRetry=false;blockedSong=0;playlistFailures=0;
+    }
+    try{const attempt=soundtrack.play();if(attempt)attempt.then(()=>complete(),complete);else complete()}catch(e){complete(e)}
+  }
+  function onVisibility(){if(document.hidden)hideAudio112();else showAudio112()}
 
   // Слушатели вешаем сразу при загрузке скрипта, чтобы самое первое касание уже разблокировало звук
   addGlobalListeners();
@@ -574,10 +604,11 @@ window.__GD_SFX7={"meta":{"bike_brake_squeal":{"gain":0.5,"loop":false,"loopEnd"
     playlistMode=queue;
     selectedSong = target; blockedSong = 0; gestureRetry = false;
     fadeRiff();
-    if (soundtrack) soundtrack.pause();
+    ++playID112;playing112=false;retry112=null;
+    if (soundtrack) {soundtrack.onerror=soundtrack.onended=null;soundtrack.pause()}
     if (!target) { music.nextTime = now()+.05; return false; }
     function fallback(error) {
-      if (target !== selectedSong) return;
+      if (target !== selectedSong||hiddenByUs||document.hidden) return;
       gestureRetry = !!error && error.name === 'NotAllowedError';
       if(queue&&!gestureRetry){
         if(playlistRetry)return;
@@ -603,15 +634,14 @@ window.__GD_SFX7={"meta":{"bike_brake_squeal":{"gain":0.5,"loop":false,"loopEnd"
       soundtrack.onended=queue?function(){
         advanceQueue(target)
       }:null;
-      soundtrack.onerror = fallback;
+      retry112=soundtrack.onerror = fallback;
       soundtrack.src = './music/' + String(target).padStart(2,'0') + '.mp3?v='+(target<=30?'cuts30':'crest40');
-      var play = soundtrack.play();
-      if (play) play.catch(fallback);
+      restoreMedia112();
       return true;
     } catch (_) { fallback(); return false; }
   }
   function musicTick() {
-    if (!music.playing || !ready() || syncSong() || playlistMode) return;
+    if (hiddenByUs || document.hidden || !music.playing || !ready() || syncSong() || playlistMode) return;
     // планируем всё, что попадает в ближайшие 150 мс
     while (music.nextTime < now() + 0.15) {
       scheduleStep(music.step, music.nextTime);
@@ -1090,6 +1120,41 @@ function headPos() {                                    // физическая 
 }
 
 // ===================== Сохранения =====================
+function tcLedger112(delta,records){
+    const done=[],wallet='gdq:coins';
+    let restored=true;
+    try{
+      const raw=localStorage.getItem(wallet),cash=raw===null?0:Number(JSON.parse(raw));
+      if(!Number.isSafeInteger(cash)||cash<0||!Number.isSafeInteger(delta)||!delta||cash+delta<0||!Number.isSafeInteger(cash+delta))throw Error('wallet');
+      const plan=records.map(([k,v])=>{
+        const prev=localStorage.getItem(k);
+        if(prev!==null){
+          const p=JSON.parse(prev);
+          if(p!=null&&(typeof p!=='object'||Array.isArray(p)))throw Error('record');
+        }
+        return [k,prev,JSON.stringify(v)]
+      });
+      plan.push([wallet,raw,String(cash+delta)]);
+      for(const [k,prev,next] of plan){
+        if(localStorage.getItem(k)!==prev)throw Error('changed');
+        if(prev===next)continue;
+        localStorage.setItem(k,next);
+        done.push([k,prev,next]);
+        if(localStorage.getItem(k)!==next)throw Error('not saved')
+      }
+      return true
+    }catch{
+      for(const [k,prev,next] of done.reverse())try{
+        const now=localStorage.getItem(k);
+        if(now===prev)continue;
+        if(now!==next){restored=false;continue}
+        if(prev===null)localStorage.removeItem(k);else localStorage.setItem(k,prev);
+        if(localStorage.getItem(k)!==prev)restored=false
+      }catch{restored=false}
+      try{window.gdFeatures?.popup(restored?'Не удалось сохранить. Проверь место и доступ к хранилищу.':'Ошибка сохранения. Проверь баланс и гараж.','#ff856b')}catch{}
+      return false
+    }
+  }
 const store = {
   get(k, def) { try { const v = localStorage.getItem(k); return v === null || !Number.isFinite(Number(v)) ? def : Number(v); } catch (e) { return def; } },
   set(k, v) { try { localStorage.setItem(k, String(v)); } catch (e) {} }
@@ -1252,7 +1317,7 @@ function releaseDrive109(){
 }
 function pauseDrive109(){
   releaseDrive109();
-  if(mode==='play'){paused=true;if(LEVELS[lvl]?.infinite)saveDist()}
+  if(mode==='play'){paused=true;Sound.stopEngine();window.tcMix.interrupt(true);if(LEVELS[lvl]?.infinite)saveDist()}
 }
 window.addEventListener('blur',pauseDrive109);
 window.addEventListener('pagehide',pauseDrive109);
@@ -7968,6 +8033,8 @@ window.tcReel=(()=>{
 function loop(now) {
   let dt = (now - last) / 1000; last = now;
   if (dt > 0.1) dt = 0.1;                                 // защита от скачков после сворачивания вкладки
+  if(document.hidden){requestAnimationFrame(loop);return}
+  window.tcMix.interrupt(mode==='play'&&paused);
   if(window.tcReel.active){
     window.tcFMX.show(false,window.gdRC?.current());
     try{window.tcReel.play(dt)}catch(e){window.tcReel.stop();console.warn('Replay',e)}
@@ -10242,22 +10309,22 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
     return r; }
   const saveDay = r => LSs('gdq:day:' + today(), r);
   const coins = () => +LSg('gdq:coins', 0) || 0;
-  const addCoins = n => LSs('gdq:coins', coins() + n);
+  
   function progressQuest(type, fn) { if(LEVELS[lvl]?.training)return;   // fn(q) -> новое значение прогресса (или true = выполнено)
-    const r = dayRec(); let changed = false;
+    const r = dayRec(); let changed = false, settled=false;
     r.quests.forEach(q => { if (q.type !== type || q.done) return; const v = fn(q); if (v === undefined || v === null || v === false) return;
       const tgt = TARGET(q), nv = v === true ? tgt : Math.max(q.progress || 0, v); if (nv !== q.progress) { q.progress = nv; changed = true; }
-      if (nv >= tgt) { q.done = true; completeQuest(r, q); } });
-    if (changed) saveDay(r);
+      if (nv >= tgt) { q.done = true; settled=true; completeQuest(r, q); } });
+    if (changed && !settled) saveDay(r);
   }
   function completeQuest(r, q) {
-    const t = CAT.types.find(x => x.id === q.type), rw = (t && t.rewards[q.tier]) || 20; addCoins(rw);
+    const t = CAT.types.find(x => x.id === q.type), rw = (t && t.rewards[q.tier]) || 20;
     const st = LSg('gdq:streak', { current: 0, best: 0, perfect: 0, perfectBest: 0, lastAnyDoneDate: '', lastAllDoneDate: '' }), d = today(), yest = n2d(d2n(d) - 1);
     let bonus = 0;
     if (st.lastAnyDoneDate !== d) { st.current = st.lastAnyDoneDate === yest ? st.current + 1 : 1; st.best = Math.max(st.best, st.current); st.lastAnyDoneDate = d;
       if (st.current >= 2 && !r.streakBonusClaimed) { bonus += 10 * Math.min(st.current, 7); r.streakBonusClaimed = true; } }
     if (r.quests.every(x => x.done) && !r.all3Claimed) { r.all3Claimed = true; bonus += 50; st.perfect = st.lastAllDoneDate === yest ? st.perfect + 1 : 1; st.perfectBest = Math.max(st.perfectBest, st.perfect); st.lastAllDoneDate = d; }
-    if (bonus) addCoins(bonus); LSs('gdq:streak', st);
+    if(!tcLedger112(rw+bonus,[['gdq:day:'+d,r],['gdq:streak',st]]))return;
     sfx('quest_complete', 0.9); pop(`Задание выполнено! +${rw + bonus}`, '#7dff7d'); emit('quest', q);
   }
   // ---------- заезд: счётчики для заданий ----------
@@ -10385,7 +10452,7 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
   function buyBike(cc) {
     const r = BIKE_RULES[cc]; if (!r || bikeUnlocked(cc)) return false;
     if (coins() < r.price) { pop(`Не хватает монет: нужно ${r.price}, есть ${coins()}`, '#ff6b6b'); return false; }
-    addCoins(-r.price); grantBike(cc, 'bought'); sfx('season_unlocked', 0.9); pop(`Куплен мотоцикл ${cc} cc!`, '#7dff7d');
+    if(!tcLedger112(-r.price,[['gdv6:bikes',{...bikeSaved(),[cc]:'bought'}]]))return false; sfx('season_unlocked', 0.9); pop(`Куплен мотоцикл ${cc} cc!`, '#7dff7d');
     setCC(cc); return true;
   }
   function decorateGarage() {
@@ -10429,7 +10496,7 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
     const d = UPG_DEF[k], L = upgLv(); if (!d || L[k] >= UPG_MAX) return false;
     const price = UPG_PRICES[L[k]];
     if (coins() < price) { pop(`Не хватает монет: нужно ${price}, есть ${coins()}`, '#ff6b6b'); return false; }
-    addCoins(-price); L[k]++; LSs(UPG_KEY, L); upgReset();
+    L[k]++; if(!tcLedger112(-price,[[UPG_KEY,L]]))return false; upgReset();
     sfx('season_unlocked', 0.9); pop(`${d.name}: уровень ${L[k]} из ${UPG_MAX}!`, '#7dff7d');
     return true;
   }
@@ -15771,7 +15838,7 @@ if(store.get('gravity-set',0)===rooftopSet&&mode==='menu')setSet(rooftopSet);
   if(LSg('gdv7:vehicle',null)==='segway')LSs('gdv7:vehicle','naked');
   if(LSg('gdv7:vehicle',null)==='bicycle')LSs('gdv7:vehicle','trail');
   if(LSg('gdv7:vehicle',null)==='bmx')LSs('gdv7:vehicle','yellow');
-  const bought = () => LSg('gdv7:vehicles', {});
+  const bought = () => LSg('gdv7:vehicles', {}) || {};
   function unlocked(id) {
     if (DEBUG && Q.get('unlockall') === '1') return true; try { if (JSON.parse(localStorage.getItem('gdv6:unlockAll'))) return true; } catch (e) {}
     const r = RULES[id]; if (!r) return false;
@@ -15791,11 +15858,11 @@ if(store.get('gravity-set',0)===rooftopSet&&mode==='menu')setSet(rooftopSet);
   }
   const price = id => { const r = RULES[id]; return r && r.type === 'v6moto' ? safe(() => gdV6.bikePrice(byId(id).cc), 0) : r && r.price ? r.price : 0; };
   function buy(id) {
-    const r = RULES[id]; if (unlocked(id)) return true;
+    const r = RULES[id]; if (!r) return false; if (unlocked(id)) return true;
     if (r.type === 'v6moto') return safe(() => gdV6.buyBike(byId(id).cc), false);
     if (!r.price) return false;
     if (coins() < r.price) { pop(`Не хватает монет: нужно ${r.price}, есть ${coins()}`, '#ff6b6b'); return false; }
-    LSs('gdq:coins', coins() - r.price); const b = bought(); b[id] = 'bought'; LSs('gdv7:vehicles', b); pop(`Открыто: ${byId(id).name}!`, '#7dff7d'); return true;
+    if(!tcLedger112(-r.price,[['gdv7:vehicles',{...bought(),[id]:'bought'}]]))return false; pop(`Открыто: ${byId(id).name}!`, '#7dff7d'); return true;
   }
   let seen = LSg('gdv7:seen', {});
   function checkUnlocks() { for (const v of CAT) if (!isMoto(v.id) && RULES[v.id].type !== 'start' && !seen[v.id] && unlocked(v.id)) { seen[v.id] = 1; LSs('gdv7:seen', seen); if (RULES[v.id].type === 'allLevelsAnyBike') setTimeout(() => pop(`Открыто: ${v.name}!`, '#7dff7d'), 3400); } }
@@ -19072,7 +19139,11 @@ window.tcClub=(()=>{
  function read(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}}
  function write(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch{return false}}
  const data=Object.assign({results:{},stats:{},paint:0},read(key,{}));
- const save=()=>write(key,data),pilot=()=>Math.max(0,'ABCD'.indexOf(read('gdv7:driver','A')));
+ function syncDay112(){
+   const prior=read(key,null)?.day;
+   if(prior?.stamp===day()&&(prior.paid||(!data.day?.paid&&prior.n>(data.day?.n||0))))data.day=prior
+ }
+ const save=()=>{syncDay112();return write(key,data)},pilot=()=>Math.max(0,'ABCD'.indexOf(read('gdv7:driver','A')));
  const day=()=>{const d=new Date();return d.getFullYear()*10000+100*(d.getMonth()+1)+d.getDate()};
  const trials=[['Финишируй в аркаде','arcade',1],['Выполни три трюка','trick',3],['Заверши заезд без падений','clean',1],['Доедь до двух чекпоинтов','cp',2],['Заработай 5 очков за заезд','score',5]];
  function daily(){
@@ -19081,12 +19152,12 @@ window.tcClub=(()=>{
  }
  function advance(type,n=1){
   if(LEVELS[lvl]?.training||window.tcReel?.active)return;
-  const {trial,paid}=daily();if(paid||type!==trial[1])return;
+  syncDay112();const {trial,paid}=daily();if(paid||type!==trial[1])return;
   const q=data.day;q.n=Math.min(trial[2],type==='score'?Math.max(q.n,n):q.n+n);
   if(q.n>=trial[2]){
     q.paid=true;
-    if(save()&&write('gdq:coins',(+read('gdq:coins',0)||0)+35))window.gdFeatures?.popup('Испытание дня · +35 монет','#ffe395');
-    else q.paid=false
+    if(tcLedger112(35,[[key,data]]))window.gdFeatures?.popup('Испытание дня · +35 монет','#ffe395');
+    else q.paid=false;return
   }
   save()
  }

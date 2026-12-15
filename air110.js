@@ -26,7 +26,27 @@ window.tcFMX=(()=>{
  }
  function resolve110(q){return q&&variant[q.id]?{...q,...variant[q.id],source:q.id}:q}
  const cap=x=>Math.max(0,Math.min(1,x)),soft=x=>(x=cap(x),x*x*(3-2*x));
- let upside=false,series=0,flight=0,stamp='',flash=0;
+ // A flip pose must pass through to the next upright orientation. Merely
+ // rocking past vertical and reversing back to the take-off side is not a turn.
+ let angle112=0,turn112=0,flip112=null;
+ function track112(v){
+   const tau=2*Math.PI;
+   if(v.air){
+     const delta=(v.pitch||0)-angle112;
+     angle112+=Math.atan2(Math.sin(delta),Math.cos(delta))
+   }else if(world&&v.landed)angle112=v.landed;
+   const n=Math.round(angle112/tau);
+   // Match the physical detector's 0.7 rad tolerance, or the world's
+   // explicit touchdown signal (whose angle has already been validated).
+   if(Math.abs(angle112-n*tau)<=.7||world&&!v.air&&v.landed){
+     if(flip112&&n!==turn112){
+       flip112.passed=true;
+       if(flip112.finished)pending.add(flip112.id)
+     }
+     turn112=n;spent=false
+   }
+ }
+ let series=0,flight=0,stamp='',flash=0;
  const compact=[...compactSeed,...compact110];
  let release=0,lift=0,arm=0,up=0,time=0,score=0,air=0,ground=0,queue=0,life=0,id=0,age=0,pose=null,favorite=0;
  const mask=new Set(),pending=new Set(),valid=new Set();
@@ -36,6 +56,7 @@ window.tcFMX=(()=>{
  // Shuffle once per flight. A disappearing option leaves a gap until the next deal.
  let pool=[],slots=[],phase='ground',remaining=0,scan=0,inverted=false,spent=false;
  function clearFlight(){
+   angle112=turn112=0;flip112=null;
    pool=[];slots=[];valid.clear();phase='ground';remaining=scan=0;inverted=spent=false
  }
  function deal(){
@@ -55,12 +76,12 @@ window.tcFMX=(()=>{
    if(scan<=0){scan=.045;remaining=Math.min(6,Math.max(0,v.hang?.()||0))}
    const c=Math.cos(v.pitch||0),outgoing=Math.sin(v.pitch||0)*(v.spin||0)<0;
    inverted=inverted?c<-.24:c<-.37;
-   if(!inverted)spent=false;
+
    const branch=inverted&&!((outgoing&&c>-.83)||Math.abs(v.spin||0)<.08&&c>-.9)?'flip':c>.28?'up':'edge';
    const busy=id?Math.max(0,length(id)-age):0;
    const budget=remaining-busy-.15;
    const fits=i=>!mask.has(i)&&length(i)<=budget;
-   if(phase!==branch||!slots.length&&branch==='up'&&budget>.25){
+   if(phase!==branch||!slots.length&&(branch==='up'&&budget>=.285||branch==='flip'&&!spent&&budget>=.34)){
      phase=branch;
      if(branch==='flip'){
         const list=types.map((_,i)=>i).filter(i=>flipOnly(i)&&fits(i));
@@ -175,7 +196,8 @@ window.tcFMX=(()=>{
  }
  function tick(dt,v,award){
    if(v.crash||!v.air&&v.safe===false&&flight>0){reset();return}
-   if(world&&v.landed&&!v.air&&v.safe!==false){
+   if(v.air||air>0)track112(v);
+   if(world&&air>0&&v.landed&&!v.air&&v.safe!==false){
      const count=Math.round(Math.abs(v.landed)/(2*Math.PI)),bonus=65*count;
      if(count){score+=bonus;award('flip',bonus,(v.landed>0?'Сальто назад':'Сальто вперёд')+(count>1?' ×'+count:''),0)}
    }
@@ -199,18 +221,21 @@ window.tcFMX=(()=>{
    flash=Math.max(0,flash-dt);
    if(v.air)flight+=dt;options(dt,v);
    const flip=flipOnly(queue);
-   const angle=Math.atan2(Math.sin(v.pitch||0),Math.cos(v.pitch||0));
-   const readyFlip=flip?inverted:phase==='up';
+
+   const readyFlip=flip?phase==='flip'&&!spent:phase==='up';
    if(!v.air||queue&&(!readyFlip||(life-=dt)<=0))queue=0;
    if(air>.055&&queue&&!id&&readyFlip&&!mask.has(queue)){
-     if(flip)spent=true;
-     upside=false;release=0;id=queue;mask.add(id);queue=age=0;life=1.25
+     if(flip){spent=true;flip112={id:queue,passed:false,finished:false}}
+     release=0;id=queue;mask.add(id);queue=age=0;life=1.25
    }
    if(id){
-     age+=dt;if(Math.cos(angle)<-.87)upside=true;
+     age+=dt;
      const u=age/length(id);
      if(!v.air||u>=1){
-       if(u>=1&&v.air&&(!flipOnly(id)||upside))pending.add(id);
+       if(u>=1&&v.air){
+         if(!flipOnly(id))pending.add(id);
+         else if(flip112){flip112.finished=true;if(flip112.passed)pending.add(id)}
+       }
        id=0;release=pose?.v||0
      }else pose={id,u,v:soft(u/.37)*soft((1-u)/.42)}
    }

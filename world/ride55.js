@@ -3348,6 +3348,7 @@ function updateModels(x,z){
 }
 
 const seasonInk=['#ff7738','#ffcc58','#41ead7','#bf95ff'],p=driver,H=$('hud'),screenMap=$('sheet'),sel=$('track'),sec=$('sector');
+let away112=false;
 let frozen=false,audioReady=false,sound=true,ac,loops=[],prevTime=0,ready=false,shouldDraw=true;
 // Crest FM. One player across all districts, activities and garage transitions.
 function createCrestRadio(count){
@@ -3439,7 +3440,7 @@ const crestRadio=createCrestRadio(40);
 const timeStamp=()=>performance.now()/1000;
 function soundUpdate(){
  if(!audioReady)return;
- const power=clamp(abs(p.v)/drive.max),vol=(!club.silent&&!frozen&&sound&&ready&&gasVis!==-1&&!document.hidden)?1:0;
+ const power=clamp(abs(p.v)/drive.max),vol=(!club.silent&&!frozen&&!away112&&sound&&ready&&gasVis!==-1&&!document.hidden)?1:0;
  loops.forEach(({src,g},i)=>{
    const f=drive.pitch*(drive.four?.69+power*.95+gasVis*.21:drive.mono||drive.ev?.64+power*1.49:i?.62+power*.8+gasVis*.10:.87+power*.6);
    const gain=drive.four?.29+gasVis*.43:drive.ev||drive.mono?min(.65,power*2+gasVis*.21):(i?min(1,power*1.5+gasVis*.46):1-power*.92)*.67;
@@ -3467,14 +3468,29 @@ function releasePad109(e){
  if(!held(k))for(const b of pads)if(b.dataset.key===k)b.classList.remove('down')
 }
 for(let b of pads){
- b.onpointerdown=e=>{e.preventDefault();if(!ready||frozen)return;audioStart().catch(()=>{});capturePad109(b,e);touch.set(e.pointerId,b.dataset.key);b.classList.add('down')};
+ b.onpointerdown=e=>{e.preventDefault();if(!ready||frozen||away112)return;audioStart().catch(()=>{});capturePad109(b,e);touch.set(e.pointerId,b.dataset.key);b.classList.add('down')};
  b.onpointerup=b.onlostpointercapture=b.onpointercancel=releasePad109
 }
 addEventListener('pointerup',releasePad109,true);addEventListener('pointercancel',releasePad109,true);
 window.onkeydown=e=>{if(!ready)return;if(e.code==='KeyV'&&!e.repeat){switchView();return}if(!e.repeat&&['KeyM','Escape'].includes(e.code)){toggleMap(!frozen);return}
  if(frozen||!actions[e.code])return;e.preventDefault();audioStart().catch(()=>{});if(!e.repeat&&actions[e.code]==='lift'&&!drive.mono&&!club.walking)window.tcFMX.press(0);keys.add(actions[e.code])};
-window.onkeyup=e=>keys.delete(actions[e.code]);window.onblur=clearPads;
-document.onvisibilitychange=()=>{clearPads();prevTime=0;soundUpdate()};
+window.onkeyup=e=>keys.delete(actions[e.code]);window.onblur=holdRide112;
+function holdRide112(){
+ clearPads();prevTime=0;
+ if(!ready||frozen||club.inBay||club.still)return;
+ away112=true;gasVis=0;
+ $('back112').hidden=false;
+ soundUpdate();
+ for(const {g} of loops){const t=ac.currentTime;g.gain.cancelScheduledValues(t);g.gain.setValueAtTime(0,t)}
+}
+function resumeRide112(){
+ if(!away112||document.hidden)return;
+ clearPads();prevTime=0;away112=false;$('back112').hidden=true;
+ if(sound)audioStart().catch(()=>{});soundUpdate()
+}
+$('carry112').onclick=resumeRide112;
+addEventListener('pagehide',holdRide112);
+document.onvisibilitychange=()=>{if(document.hidden)holdRide112();else{clearPads();prevTime=0;soundUpdate()}};
 $('audio').onclick=()=>{sound=!sound;$('audio').textContent=sound?'Мотор':'Мотор ×';if(sound)audioStart().catch(()=>{});soundUpdate()};
 $('recover').onclick=()=>{clearPads();place(MAPS[lastSafe[0]],lastSafe[1],lastSafe[2])};
 $('open').onclick=()=>toggleMap(true);$('ride').onclick=()=>toggleMap(false);
@@ -3596,7 +3612,7 @@ function atmosphereStep(dt){
 let previousView110=null,gymActive110=false;
 function tick(ms){
  const t=ms*.001;let dt=prevTime?min(.09,t-prevTime):.016;prevTime=t;
- if(frozen||document.hidden){requestAnimationFrame(tick);return}
+ if(frozen||away112||document.hidden){requestAnimationFrame(tick);return}
  club.adapt(dt);if(club.inBay){club.stage(dt);requestAnimationFrame(tick);return}
  const arena=!!fmxSite(p.x,p.z)||gymActive110;
  if(arena&&previousView110===null){previousView110=chase.on;chase.on=true;chase.reset=true}
@@ -4732,7 +4748,7 @@ const crossing=group();
  }
 
  let yard110=null,selection110=0,arena110=null,candidates110=[],request110=false;
- let showMode110=true;
+ let showMode110=true,return112=null;
  const dialog110=$('yardDialog'),pick110=$('yardPick'),board110=$('yardBoard');
  pick110.add(new Option('Трюки  /  случайный набор',0));
  for(let i=1;i<window.tcFMX.names.length;i++)pick110.add(new Option((window.tcFMX.flipOnly(i)?'↻  ':'')+window.tcFMX.names[i],i));
@@ -4762,10 +4778,10 @@ const crossing=group();
    window.tcFMX.focus(+pick110.value);dialog110.hidden=true;H.hidden=false;frozen=false;prevTime=0;clearPads();soundUpdate()
  }
  function reset110(){
-   yard110=null;offStreet110();board110.hidden=true;$('streetPad').hidden=$('yardOpen').hidden=true
+   return112=null;request110=false;yard110=null;offStreet110();board110.hidden=true;$('streetPad').hidden=$('yardOpen').hidden=true
  }
  function start110(site,bot){
-   end();reset();fmxPlace(site);chase.reset=true;
+   end();reset();fmxPlace(site);delete p.placed;chase.reset=true;
    if(site.stunt)Object.assign(p,{x:site.x-(showMode110?10:46),z:showMode110?-118:-100,y:.027});
    else p.x-=2;
    yard110={bot,tags:[],show:!!site.stunt&&showMode110,used:{},held:0,now:0,air:!site.stunt,site,time:0,started:false,done:false,score:0,front:0,back:0,gates:0,seen:0,d:-p.z,lip:-1,best:0};
@@ -4773,11 +4789,20 @@ const crossing=group();
  }
  $('yardFormat').onclick=()=>{showMode110=!showMode110;dialog110.hidden=true;open110(arena110)};
  $('yardGo').onclick=()=>{close110();start110(arena110,candidates110[selection110])};
- $('yardBack').onclick=$('yardFree').onclick=()=>{
+ $('yardBack').onclick=()=>{
+   if(!return112||!yard110||yard110.done){$('yardFree').onclick();return}
+   showMode110=return112.show;selection110=return112.slot;pick110.value=return112.pick;
+   return112=null;close110()
+ };
+ $('yardFree').onclick=()=>{
    close110();if(yard110){reset();fmxPlace(arena110)}
  };
  $('yardOpen').onclick=()=>{
-   if(yard110){const s=yard110.site;reset();fmxPlace(s);open110(s)}
+   if(yard110){
+     if(!dialog110.hidden)return;
+     return112={show:showMode110,slot:selection110,pick:pick110.value};
+     open110(yard110.site)
+   }
    else open110(fmxSite(p.x,p.z))
  };
  for(let i=1;i<=4;i++)$('parkLink'+i).onclick=()=>{sec.value=String(-i);$('jump').click()};
@@ -4797,7 +4822,7 @@ const crossing=group();
    }
    const d=-p.z,x=p.x-a.site.x;
    if(a.time>150||abs(x)>54||d<9||!a.air&&(abs(x+46)>6||d<93)){
-     flash('Вне зачётной зоны · новый старт',1.6);start110(a.site,a.bot);return
+     clearPads();start110(a.site,a.bot);flash('Вне зачётной зоны · новый старт',1.6);return true
    }
    if(a.air){
      if(!p.grounded&&a.lip<0&&abs(x)<=9){
@@ -4851,14 +4876,14 @@ const crossing=group();
  let hangar110=null,trainingTime=0,lesson110=0,earned110=0,savedState110=null;
  const lessons110=['Газ + «Поднять» · держи вилли 2 с','Скорость от 10 км/ч · тормоз до стоппи','На ходу выбери «Сёрфер» · держи 2 с','Газ + тормоз · пробуксовка','Добавь поворот в скольжении','Свободная тренировка'];
  function resetGym110(){
-   clearPads();offStreet110();window.tcFMX.reset();earned110=0;
+   clearPads();offStreet110();window.tcFMX.reset();earned110=0;trainingTime=1;
    Object.assign(p,{x:-850,y:.027,z:-460,a:PI,v:0,vy:0,spin:0,bank:0,fork:0,grounded:true,front105:0,pitch:0,flipAngle:0,turnRate:0,spinKey:0,airF:0,airR:0,lift:0,fmx:null});
    chase.reset=true
  }
  $('practice110').onclick=()=>{
    if(!wheelOK||!station||station.phase!=='idle')return;
    finishBay();reset();if(!hangar110)hangar110=buildGym110();
-   savedState110={rider:stamp(),old:chase.on,metres:distance,pts:streetPoints110};
+   savedState110={rider:stamp(),old:previousView110??chase.on,metres:distance,pts:streetPoints110,boost,heat};
    gymActive110=true;trainingTime=0;lesson110=0;streetPoints110=0;hangar110.visible=true;
    previousView110=chase.on;chase.on=true;resetGym110();
    for(const id of ['open','club','view','burst','challenge','race','guide','mini','yardOpen','flash','fmToggle'])$(id).hidden=true;
@@ -4867,14 +4892,14 @@ const crossing=group();
    $('lift').hidden=false;$('yardBoard').hidden=false;
    $('lesson110').hidden=false;window.tcFMX.show(false,garage.id,true)
  };
- $('lesson110').onclick=()=>{lesson110=(lesson110+1)%lessons110.length;earned110=0};
+ $('lesson110').onclick=()=>{lesson110=(lesson110+1)%lessons110.length;earned110=0;trainingTime=1};
  function exitGym110(){
    if(!gymActive110)return;
    clearPads();gymActive110=false;hangar110.visible=false;
    for(const id of ['open','club','view','mini','fmToggle'])$(id).hidden=false;
    $('club').innerHTML='Клуб　<span id="watch"></span>';
    $('lesson110').hidden=true;$('recover').textContent='На дорогу';
-   distance=savedState110.metres;streetPoints110=savedState110.pts;Object.assign(p,savedState110.rider);
+   distance=savedState110.metres;streetPoints110=savedState110.pts;boost=savedState110.boost;heat=savedState110.heat;Object.assign(p,savedState110.rider);
    chase.on=savedState110.old;previousView110=null;reset();park()
  }
  function trainingFrame110(dt){
@@ -4953,13 +4978,14 @@ const crossing=group();
  function driveFrame(dt,gas,brake,dir){
    if(p.placed){offStreet110();window.tcFMX.reset();p.fmx=null;p.lift=0;street.clearImpact();delete p.placed}
    if(step(dt,gas,brake,dir)||dt<=0)return;
+   if(yard110&&!yard110.started&&!gas)return;
    const n=Math.ceil(dt*120),h=dt/n;
    if(!mode)street.prepare(sim);
    for(let i=0;i<n;i++){
      const bx=p.x,bz=p.z,now=sim+(i+1)*h;
      if(yard110?.done)break;
      physics(h,gas,brake,dir);
-     yardStep110(h,gas);
+     if(yardStep110(h,gas))return;
      if(!mode)street.advance(now,h);
      if(bx!==p.x||bz!==p.z){
        const contact=holdRoad(p,bx,bz,drive.four?1.18:drive.mono?.43:.57);
@@ -6291,6 +6317,7 @@ if(walk)dock(true);end();reset();place(m,d);
    hud();toggleMap(false);flash('Перемещение  ·  '+m.name+'  ·  '+Math.round(d)+' м',2.1)
  };
  const keydown=window.onkeydown;window.onkeydown=e=>{
+   if(away112){if(!e.repeat&&(e.code==='Enter'||e.code==='Space')){e.preventDefault();resumeRide112()}return}
    if(!dialog110.hidden){if(e.code==='Escape')$('yardBack').onclick();return}
    if(gymActive110&&['KeyM','KeyV','KeyC','Escape'].includes(e.code)){if(e.code==='Escape')exitGym110();return}
    if(station){if(e.code==='Escape')finishBay();else if(e.code==='Enter'||e.code==='KeyW'||e.code==='ArrowUp'){ignition();keys.add('gas')}else if(actions[e.code])keys.add(actions[e.code]);return}

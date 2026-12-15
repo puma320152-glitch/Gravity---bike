@@ -145,6 +145,11 @@ em{color:#ff773a}#controls p{margin:0;color:#b6cfdb;font-weight:500;font-size:.9
 #lesson110{position:absolute;bottom:0;left:48%;transform:translateX(-50%);background:#b83912;font-size:3vh}
 #streetPad button{min-width:9.5vh}
 #yardFormat{border-color:#ff833e;color:#ffe6bf!important;height:10vh!important}#yardDialog footer button{font-size:min(3.4vh,2.5vw)}#yardCrew button{padding:0 .4em;font-size:min(3.35vh,2.38vw)}#yardPick{font-size:3.24vh}#yardDialog>div{gap:2vh}#yardDialog header{font-size:min(4.75vh,3.9vw)}
+#back112{position:fixed;inset:0;z-index:500;display:grid;place-content:center;justify-items:center;gap:4vh;background:radial-gradient(ellipse at 50% 38%,#0a131dab,#060609eb)}
+#back112 strong{font-size:clamp(24px,7.2vh,48px);font-style:italic;font-weight:1000;text-transform:uppercase;letter-spacing:-.04em;text-shadow:0 .13em #1b0805}
+#back112 strong:before{content:"Ⅱ";margin-right:.55em;color:#ff652b}
+#carry112{font-weight:900;font-style:italic;text-transform:uppercase;background:linear-gradient(115deg,#ff781d,#de2a0a);border:1px solid #ffbb81;border-radius:.3em;box-shadow:0 4px 0 #771c09;padding:.95em 2.7em;font-size:clamp(15px,4vh,24px)}
+#back112 a{font-weight:700;padding:.8em 1.6em;color:#ffe4ce}
 </style></head>
 <body><canvas id="gl"></canvas>
 
@@ -184,6 +189,7 @@ em{color:#ff773a}#controls p{margin:0;color:#b6cfdb;font-weight:500;font-size:.9
 <div class="cities" id="parkLinks"><button id="parkLink4">RIOT YARD</button><button id="parkLink1">Kickstart</button><button id="parkLink2">Hell’s Gap</button><button id="parkLink3">Skybreaker</button></div>
 <div><a href="map.png" target="_blank">Обзор</a>　<a href="models.html" target="_blank">3D-макеты</a>　<a href="districts.html" target="_blank">Авторы</a>　<a href="../">Главное меню</a></div>
 </div></div>
+<section id="back112" hidden role="dialog" aria-modal="true" aria-labelledby="leave112"><strong id="leave112">Пауза</strong><button id="carry112">Продолжить ›</button><a href="../">В главное меню</a></section>
 <div id="wait" class="full"><h1>TILT <em>CREST</em></h1><b>ОТКРЫТЫЙ МИР</b><div id="bar"><i></i></div><a hidden id="menu" href="../">В главное меню</a><div id="status">Проверяем кубки…</div></div><div id="portrait">Поверни телефон горизонтально</div>
 <script>
 function tcWorldPass(){
@@ -218,7 +224,7 @@ function tcWorldPass(){
  status.textContent='Собираем 40 дорог…';
  function fail(){back.hidden=false;status.textContent='Не удалось загрузить мир. Проверь соединение и обнови страницу.'}
  window.addEventListener('error',fail,{once:true});
- for(const url of ['three149.js','profiles.js','motor.js','../pit-crew107.js?v=1110riot','../air110.js?v=1110riot','garage62.js?v=1110riot','ride55.js?v=1110riot']){
+ for(const url of ['three149.js','profiles.js','motor.js','../pit-crew107.js?v=1110riot','../air110.js?v=1112resume','garage62.js?v=1110riot','ride55.js?v=1112resume']){
    const file=document.createElement('script');file.async=false;file.src=url;file.onerror=fail;document.body.append(file)
  }
 })();</script></body></html>
