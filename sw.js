@@ -4,7 +4,7 @@ const VERSION = 'v9_5_5-endless-20261213';
 const CACHE = 'gravity-bike-3d7-' + VERSION;
 // v7_6: models-core.bin (≈2 МБ) — в предзагрузке; полный models.bin (11 МБ) докачивается позже и кэшируется при первом запросе. v7_5: гараж с прокачкой. v7_3: игра разбита на game.js и models.bin — все файлы в списке, чтобы работали без сети.
 // Все пути относительные — работает и в подпапке GitHub Pages
-const SHELL = 'tilt-crest-shell-1081fmx';
+const SHELL = 'tilt-crest-shell-1082fmx';
 const core = ['./','./index.html','./game.js','./campaign-roads-v1.js','./atv.dat','./buggy.dat'];
 const ASSETS = [
   './',
@@ -40,16 +40,16 @@ self.addEventListener('install', e=>{
    return r;
   };
   const moduleName='./campaign-roads-v1.js';
-  const [page,module,game,quad,buggy]=await Promise.all([get('./index.html'),get(moduleName+'?v=1081fmx'),get('./game.js?v=1081fmx'),get('./atv.dat'),get('./buggy.dat')]);
-  if(!(await page.clone().text()).includes('1081fmx')||!(await game.clone().text()).includes("function fmxHorizon(")||!(await module.clone().text()).includes("version:'3.7'"))throw Error('Waiting for highway tour');
+  const [page,module,game,quad,buggy]=await Promise.all([get('./index.html'),get(moduleName+'?v=1082fmx'),get('./game.js?v=1082fmx'),get('./atv.dat'),get('./buggy.dat')]);
+  if(!(await page.clone().text()).includes('1082fmx')||!(await game.clone().text()).includes("return 1-.72*window.tcLens")||!(await module.clone().text()).includes("version:'3.7'"))throw Error('Waiting for highway tour');
   await Promise.all([cache.put('./game.js',game),cache.put('./atv.dat',quad),cache.put('./buggy.dat',buggy)]);
   if(!(await page.clone().text()).includes('campaign-roads-v1.js')||!/javascript/i.test(module.headers.get('Content-Type')||''))throw Error('Incomplete rollout');
   await cache.put(moduleName,module);
-  const world=await get('./world/index.html?v=1081fmx');
-  if(!(await world.clone().text()).includes('ride55.js?v=1081fmx'))throw Error('World page is not current');
-  const ride=await get('./world/ride55.js?v=1081fmx');
-  if(!(await ride.clone().text()).includes('function worldHang'))throw Error('World traffic is not current');
-  const rig=await get('./world/garage62.js?v=1081fmx');
+  const world=await get('./world/index.html?v=1082fmx');
+  if(!(await world.clone().text()).includes('ride55.js?v=1082fmx'))throw Error('World page is not current');
+  const ride=await get('./world/ride55.js?v=1082fmx');
+  if(!(await ride.clone().text()).includes('return 1-.72*window.tcLens'))throw Error('World traffic is not current');
+  const rig=await get('./world/garage62.js?v=1082fmx');
   if(!(await rig.clone().text()).includes('const splitV=action===16'))throw Error('Waiting for FMX rig');
   await cache.put('./world/garage62.js',rig);
   await cache.put('./world/ride55.js',ride);
@@ -90,7 +90,7 @@ self.addEventListener('fetch', (e) => {
   if(path==='world/ride55.js'){
     e.respondWith(caches.open(SHELL).then(async cache=>{
       const hit=await cache.match('./world/ride55.js');if(hit)return hit;
-      const r=await fetch(new Request('./world/ride55.js?v=1081fmx',{cache:'reload'}));
+      const r=await fetch(new Request('./world/ride55.js?v=1082fmx',{cache:'reload'}));
       if(r.ok)await cache.put('./world/ride55.js',r.clone()).catch(()=>{});
       return r;
     }));

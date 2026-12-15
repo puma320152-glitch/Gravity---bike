@@ -51,12 +51,12 @@ window.tcFMX=(()=>{
  }
  function timeScale(dt,live,pitch){
    const film=live&&air>.04&&!four&&!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
-   const accent=pose?Math.max(0,1-Math.abs(pose.u-.49)/.205):0;
+   const accent=pose?Math.max(0,1-Math.abs(pose.u-.49)/.31):0;
    const inv=cap((-Math.cos(pitch||0)-.15)*2.4);
-   const goal=film?Math.max(Math.min(1,accent*1.9),inv*inv):0;
+   const goal=film?Math.max(Math.min(1,accent*2.15),inv*inv):0;
    const old=window.tcLens||0;
    window.tcLens=live?old+(goal-old)*(1-Math.exp(-dt*(goal>.3?38:19))):0;
-   return 1-(inverted?.72:.57)*window.tcLens
+   return 1-.72*window.tcLens
  }
  // Pitch controller for the two 3D modes whose airborne position is ballistic.
  function rotate(body,h,key){
