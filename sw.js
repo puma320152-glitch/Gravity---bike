@@ -4,7 +4,7 @@ const VERSION = 'v9_5_5-endless-20261213';
 const CACHE = 'gravity-bike-3d7-' + VERSION;
 // v7_6: models-core.bin (≈2 МБ) — в предзагрузке; полный models.bin (11 МБ) докачивается позже и кэшируется при первом запросе. v7_5: гараж с прокачкой. v7_3: игра разбита на game.js и models.bin — все файлы в списке, чтобы работали без сети.
 // Все пути относительные — работает и в подпапке GitHub Pages
-const SHELL = 'tilt-crest-shell-1118chain';
+const SHELL = 'tilt-crest-shell-1119stance';
 const core = ['./','./index.html','./pit-crew107.js','./air110.js','./game.js','./campaign-roads-v1.js','./atv.dat','./buggy.dat'];
 const ASSETS = [
   './',
@@ -40,7 +40,7 @@ self.addEventListener('install', e=>{
    return r;
   };
   const moduleName='./campaign-roads-v1.js';
-  const [page,module,game,quad,buggy]=await Promise.all([get('./index.html?v=1117club'),get(moduleName+'?v=1114wheels'),get('./game.js?v=1117club'),get('./atv.dat'),get('./buggy.dat')]);
+  const [page,module,game,quad,buggy]=await Promise.all([get('./index.html?v=1119stance'),get(moduleName+'?v=1114wheels'),get('./game.js?v=1119stance'),get('./atv.dat'),get('./buggy.dat')]);
   const html=await page.clone().text();
   const air=await get('./air110.js?v=1112resume');
   if(!html.includes('air110.js?v=1112resume')||!(await air.clone().text()).includes('function track112('))throw Error('Missing air show');
@@ -49,16 +49,17 @@ self.addEventListener('install', e=>{
   if(!html.includes('pit-crew107.js?v=1110riot')||!(await crew.clone().text()).includes('a.hubs!==hubs'))throw Error('Waiting for workshop');
   await cache.put('./pit-crew107.js',crew);
   const helmetSrc=await module.clone().text();if(!helmetSrc.includes('!n.evFront.geometry.userData.section114'))throw Error('Waiting for tyres');
-  if(!html.includes('src="game.js?v=1117club"')||!html.includes('src="campaign-roads-v1.js?v=1114wheels"')||!(await game.clone().text()).includes("const move=window.tcFMX.style110(")||!(await game.clone().text()).includes("if(st)releaseStand();")||!["const raw110=shot?.fmx","function contactGrid107(","const padTone=","function shutter105(","float grainPatch103=","function lightDeck103(","function housing103(","function visorStreet103(","function wildMesh103(","function skylineHelmet103("].every(marker=>helmetSrc.includes(marker)))throw Error('Waiting for checkpoint support');
+  if(!html.includes('src="game.js?v=1119stance"')||!html.includes('src="campaign-roads-v1.js?v=1114wheels"')||!(await game.clone().text()).includes("const move=window.tcFMX.style110(")||!(await game.clone().text()).includes("if(st)releaseStand();")||!["const raw110=shot?.fmx","function contactGrid107(","const padTone=","function shutter105(","float grainPatch103=","function lightDeck103(","function housing103(","function visorStreet103(","function wildMesh103(","function skylineHelmet103("].every(marker=>helmetSrc.includes(marker)))throw Error('Waiting for checkpoint support');
   await Promise.all([cache.put('./game.js',game),cache.put('./atv.dat',quad),cache.put('./buggy.dat',buggy)]);
   if(!/javascript/i.test(module.headers.get('Content-Type')||''))throw Error('Incomplete rollout');
   await cache.put(moduleName,module);
-  const world=await get('./world/index.html?v=1118chain');
+  const world=await get('./world/index.html?v=1119stance');
   if(!(await world.clone().text()).includes('ride55.js?v=1118chain'))throw Error('World page is not current');
   const ride=await get('./world/ride55.js?v=1118chain');
   const worldSource116=await ride.clone().text();if(!['ink[0]??ink.tank','function sampleClock116(','function parkFans116(','function floor116('].every(part=>worldSource116.includes(part)))throw Error('World controls are not current');
-  const rig=await get('./world/garage62.js?v=1118chain');
-  if(!(await rig.clone().text()).includes('chainMaterial118?.map?.clone()'))throw Error('Waiting for independent chain UVs');
+  const rig=await get('./world/garage62.js?v=1119stance');
+  const rigSource119=await rig.clone().text();
+  if(!rigSource119.includes('chainMaterial118?.map?.clone()')||!rigSource119.includes('function stopStep119(')||!(await game.clone().text()).includes('function stopStep119('))throw Error('Waiting for support leg update');
   await cache.put('./world/garage62.js',rig);
   await cache.put('./world/ride55.js',ride);
   await cache.put('./world/index.html',world);

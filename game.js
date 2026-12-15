@@ -16590,6 +16590,28 @@ async function makeFour(model){
     s.t=Math.max(0,Math.min(1,s.t+(s.down?dt/.36:-dt/.21)));
     return s.t*s.t*(3-2*s.t)
   }
+  // Position the boot on the road at full leg reach, in the leaned frame.
+  // A lower saddle needs a longer step, not a deeper knee bend.
+  function stopStep119(park,P,f,a,m,length){
+    const pivot=new THREE.Vector3(a.cx||0,a.cy,0);
+    const q=new THREE.Quaternion().setFromAxisAngle(f,a.roll);
+    const hip=P.clone().sub(pivot).applyQuaternion(q).add(pivot);
+    const ankle=park.foot;
+    let road=a.floor(hip.x);
+    for(let j=0;j<3;j++){
+      const c=Math.cos(road.angle),s=Math.sin(road.angle);
+      const height=(hip.y-road.y)*c-.093*m;
+      const span=Math.sqrt(Math.max(0,length*length-height*height));
+      const out=Math.min(span,Math.max(.105,.57*span));
+      const along=Math.sqrt(Math.max(0,span*span-out*out));
+      ankle.set(hip.x+s*height+c*along,hip.y-c*height+s*along,hip.z+out);
+      const next=a.floor(ankle.x),gap=next.y+.093*m/Math.max(.65,Math.cos(next.angle))-ankle.y;
+      park.angle=next.angle;
+      if(Math.abs(gap)<.0003)break;
+      road={y:next.y+(hip.x-ankle.x)*Math.tan(next.angle),angle:next.angle};
+    }
+    ankle.sub(pivot).applyQuaternion(q.invert()).add(pivot)
+  }
   function plantLegs116(D,seat,tg,m,f,u,mono){
     const a=tg.plant116,w=a.w,roll=a.roll,V=THREE.Vector3;
     const feet=[null,null],offset=mono?0:tg.vid==='trail'?.109:.04;
@@ -17000,6 +17022,8 @@ async function makeFour(model){
         T.z+=out*.12*m*arc;pole.z+=out*1.44*arc
       }
       const parked116=stance116?.feet[i];
+      const support119=parked116&&!mono;
+      if(support119)stopStep119(parked116,P,f,tg.plant116,m,(D.len[leg]+D.len[shin])*m*.99982);
       if(parked116){
         const w=stance116.w,arc=Math.sin(w*Math.PI);
         const fromZ=T.z;
@@ -17008,7 +17032,7 @@ async function makeFour(model){
         T.addScaledVector(u,arc*(mono?.036:.064));
         pole.lerp(new V(.84,.09,out*(mono?.92:.52)),w)
       }
-      const [K,end]=twoBone(P,T,D.len[leg]*m,D.len[shin]*m,pole);
+      const [K,end]=twoBone(P,T,D.len[leg]*m,D.len[shin]*m,pole,support119?.995+.00492*stance116.w:.995);
       daim(D,leg,K.clone().sub(P));daim(D,shin,end.clone().sub(K));
       if(parked116){
         const w=stance116.w;
@@ -17073,7 +17097,7 @@ async function makeFour(model){
   function daim(D, n, dir) { const b = D.b[n]; b.updateWorldMatrix(true, false); b.getWorldQuaternion(_q1); _c.copy(D.ax[n]).applyQuaternion(_q1);
     _q2.setFromUnitVectors(_c, _d.copy(dir).normalize()); _q1.premultiply(_q2); b.parent.getWorldQuaternion(_q2); b.quaternion.copy(_q2.invert().multiply(_q1)); b.updateMatrixWorld(true); }
   function dpos(D, n) { return D.b[n].getWorldPosition(new THREE.Vector3()); }
-  function twoBone(P, T, l1, l2, pole) { const u = T.clone().sub(P), D = Math.max(1e-3, Math.min(u.length(), (l1 + l2) * 0.995)); if (u.lengthSq() < 1e-8) u.set(0, -1, 0); u.normalize();
+  function twoBone(P, T, l1, l2, pole, extension=.995) { const u = T.clone().sub(P), D = Math.max(1e-3, Math.min(u.length(), (l1 + l2) * extension)); if (u.lengthSq() < 1e-8) u.set(0, -1, 0); u.normalize();
     const a = (l1 * l1 - l2 * l2 + D * D) / (2 * D), h = Math.sqrt(Math.max(l1 * l1 - a * a, 0)); const pv = pole.clone().addScaledVector(u, -pole.dot(u)).normalize();
     return [P.clone().addScaledVector(u, a).addScaledVector(pv, h), P.clone().addScaledVector(u, D)]; }
   // hip, head — Vector3 (мир или локальное пространство родителя wrap); hands/feet — [левая(z−), правая(z+)]; knees — необязательные подсказки
@@ -18620,7 +18644,7 @@ function drawFour(c){
       const roll=mono?0:w*(id==='trail'?.218:.148),p=base.position;
       const floor=x=>({y:-terrainY(x*PX_PER_M)/PX_PER_M,angle:-Math.atan(slope(x*PX_PER_M))});
       const pivot=new THREE.Vector3(p.x,floor(p.x).y,0);
-      tg.plant116={w,roll,cy:pivot.y,floor};
+      tg.plant116={w,roll,cx:pivot.x,cy:pivot.y,floor};
       if(mono)return;
       const q=new THREE.Quaternion().setFromAxisAngle(tg.fwd,roll);
       return ()=>{
