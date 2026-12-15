@@ -1165,15 +1165,21 @@ const DEFAULT_CLASSIC = 1;
 let CLASSIC = store.get('gravity-ctrl', DEFAULT_CLASSIC) === 1;
 setIdx = Math.max(0,Math.min(SETS.length - 1,Math.trunc(store.get('gravity-set', 0)))); LEVELS = SETS[setIdx].levels;
 const recKey = (kind, i) => SETS[setIdx]?.gdfHidden==='daily' ? 'tc-day-'+SETS[setIdx].dayStamp+'-'+kind+'-'+Number(CLASSIC) : SETS[setIdx]?.gdfHidden==='endless' ? 'tc-infinite-'+kind+'-'+Number(CLASSIC) : LEVELS[i]?.passes&&['top','dist','time','best'].includes(kind)?'tc-tour3-'+setIdx+'-'+i+'-'+kind+'-'+Number(CLASSIC):LEVELS[i]?.loops?(LEVELS[i]?.highway?.season===5?'tc-roofdeck-':'tc-loop1-')+i+'-'+kind+'-'+Number(CLASSIC):LEVELS[i]?.tcExtra?'tc-extra-'+LEVELS[i].tcExtra+'-'+kind+'-'+Number(CLASSIC):`gravity-${kind}-${setIdx}-${CLASSIC ? 'c' : 'e'}-${i}` + (kind==='top' && SETS[setIdx]?.season===4?'-long1':'');   // рекорды отдельно для набора и режима
-const topTimes = i => String(store.getS(recKey('top', i), '')).split(',').filter(Boolean).map(Number).slice(0, 5);   // v6: топ-5, мс
+const topTimes = i => String(store.getS(recKey('top', i), '')).split(',').map(Number).filter(t=>Number.isSafeInteger(t)&&t>0).sort((a,b)=>a-b).slice(0,5);   // топ-5, мс
 const bestTime = i => topTimes(i)[0] || 0;                  // мс, 0 — нет рекорда
 const bestDist = i => store.get(recKey('dist', i), 0);      // м
-function addTime(i, ms) {                                    // вносит время в топ-3, возвращает место (1..3) или 0
-  const t = topTimes(i).concat(ms).sort((a, b) => a - b).slice(0, 5);
-  try { localStorage.setItem(recKey('top', i), t.join(',')); } catch (e) {}
-  const r = t.indexOf(ms) + 1;
-  return r;
-}
+function addTime(i,ms){
+   if(!Number.isSafeInteger(ms)||ms<=0)return 0;
+   const prior=topTimes(i);
+   const rank=1+prior.filter(t=>t<=ms).length;
+   if(rank>5)return 0;
+   prior.splice(rank-1,0,ms);
+   const key=recKey('top',i),value=prior.slice(0,5).join(',');
+   try{
+     localStorage.setItem(key,value);
+     return localStorage.getItem(key)===value?rank:null
+   }catch{return null}
+ }
 
 // ===================== Райдер: поза и «тряпичная кукла» =====================
 // Двухзвенная обратная кинематика: сустав между a и b, dir = ±1 — в какую сторону согнуто
@@ -6685,9 +6691,8 @@ function crash() {
 }
 function finish() {
   mode = 'finish'; finishTimer = 0; window.tcArcade?.finishGrid109?.();
-  const ms = Math.round(raceTime * 1000), b = bestTime(lvl);
-  newBest = !b || ms < b;
-  newRank = addTime(lvl, ms);
+  newRank = addTime(lvl, Math.round(raceTime * 1000));
+  newBest = newRank === 1;
   store.set(recKey('dist', lvl), Math.max(bestDist(lvl), LEVELS[lvl].len));
   const plan=LEVELS[lvl]?.highway;if(plan?.show)window.tcVert.closeShow(plan,raceTime);
   Sound.finish(plan?.show===10);
@@ -6991,8 +6996,8 @@ function drawOverlays() {
     if (lvl + 1 < LEVELS.length) btns.push(['Следующий уровень', () => startLevel(lvl + 1), '#008000', '#006a00']);
     btns.push(['Заново (R)', restart], ['В меню', toMenu]);
     const tops = topTimes(lvl).map(t => formatTime(t / 1000));
-    const rk = newRank === 1 ? '1 место — новый рекорд!' : newRank ? `${newRank} место в топ-3` : `Рекорд уровня: ${formatTime(bt / 1000)}`;
-    panel('Финиш!', '#006a00', [[`Время: ${formatTime(raceTime)}`, 22], [rk, 15, newRank ? '#c01818' : '#444'], [`Топ-3: ${tops.join(' · ')}`, 13, '#444']], btns);
+    const rk = newRank===null?'Время не сохранено':newRank === 1 ? '1 место — новый рекорд!' : newRank ? `${newRank} место в топ-5` : `Рекорд уровня: ${formatTime(bt / 1000)}`;
+    panel('Финиш!', '#006a00', [[`Время: ${formatTime(raceTime)}`, 22], [rk, 15, newRank ? '#c01818' : '#444'], [`Топ-5: ${tops.join(' · ')}`, 13, '#444']], btns);
   }
 }
 
@@ -8325,7 +8330,7 @@ window.__game = {
       const cp = H < 460, hasTricks = fin.score > 0;
       // v6.1 (V6-4): топ-5 с местом игрока — чипы переносятся на 2-ю строку, ничего не отбрасывается; своё место подсвечено
       const chipItems = tops.slice(0, 5).map((t, i) => ({ s: (i + 1) + '. ' + formatTime(t / 1000), ic: 'medal', col: ['#ffd23a', '#d4dcef', '#e0975a', '#9fb4e8', '#9fb4e8'][i], mine: newRank === i + 1 }));
-const trafficStats=window.tcRoads?.stats;const results=window.tcArcade?.order;if(results){chipItems.length=0;results.forEach((b,j)=>chipItems.push({s:(j+1)+'. '+(b.me?'Ты':b.name),ic:'medal',col:b.color,mine:b.me}))}else       if (hasTricks) chipItems.push({ s: String(fin.score), ic: 'zap', col: C.yel, fill: true });
+const trafficStats=fin.training?null:window.tcRoads?.stats;const results=fin.training?null:window.tcArcade?.order;if(results){chipItems.length=0;results.forEach((b,j)=>chipItems.push({s:(j+1)+'. '+(b.me?'Ты':b.name),ic:'medal',col:b.color,mine:b.me}))}else       if (hasTricks) chipItems.push({ s: String(fin.score), ic: 'zap', col: C.yel, fill: true });
       if(trafficStats&&!results){chipItems.length=0;for(const [key,label] of (trafficStats.jumps!=null?[['passes','Обгоны'],['jumps','Прыжки'],['boosts','Нитро'],...(trafficStats.escaped?[['escaped','Отрывы']]:[])]:[['passes','Обгоны'],['closeCalls','Рядом'],['hits','Контакты']]))chipItems.push({s:label+' '+trafficStats[key],ic:'zap',col:'#87e6ff'})} const chipW = chipItems.map(it => tw(it.s, 12, false, 700) + 34 * U), chipPw = Math.min(W - dMetrics().pl - dMetrics().pr, 400 * U) - 24 * U, chipRows = [];
       { let cur = [], cw = -6 * U; chipItems.forEach((it, i) => { const w = chipW[i]; if (cur.length && cw + 6 * U + w > chipPw) { chipRows.push(cur); cur = []; cw = -6 * U; } cur.push(i); cw += w + 6 * U; }); if (cur.length) chipRows.push(cur); }
       const bodyH = ((cp ? 156 : 182) + Math.max(0, chipRows.length - 1) * 32) * U;
@@ -8333,11 +8338,12 @@ const trafficStats=window.tcRoads?.stats;const results=window.tcArcade?.order;if
       const title=!results&&rec&&({5:'В СТВОРЕ  '+rec.count+' / '+show.jumps,6:'СЕРИЯ  ×'+rec.count,7:rec.count?'ОТРЫВ  ·  ЗАСЕЧЕК '+rec.count:'УШЛИ БЕЗ СЛЕДА',8:rec.record?'НОВАЯ ТЕНЬ!':rec.echo&&raceTime<rec.echo.t?'ОТРЫВ ОТ ТЕНИ':'ФИНИШ!',9:'В ЦЕНТРЕ  '+rec.count+' / '+show.jumps,10:'СНЯТО  '+rec.shots+' / '+show.jumps})[show.show];
       modal(title||(!results&&LEVELS[lvl]?.highway?.express?(LEVELS[lvl].highway.drive?.lead>=0?'ТЫ ОБОГНАЛ ЭКСПРЕСС':'ЭКСПРЕСС БЫСТРЕЕ'):results?('АРКАДА · '+window.tcArcade.rank+' / 4'):'ФИНИШ!'), 'green', bodyH, (y, cx, pw) => {
         const R = Math.min((cp ? 24 : 30) * U, pw / 8), sy0 = y + (cp ? 28 : 36) * U;
-        for (let i = 0; i < 3; i++) { const sc = ease((t0 - 0.12 - i * 0.2) / 0.4), sx = cx + (i - 1) * R * 2.35, sy = sy0 - (i === 1 ? 6 * U : 0);
+        if(fin.training)txt('ТРЕНИРОВКА',cx,sy0,{d:1,size:17,align:'center',color:C.or2,shadow:1});
+        else for (let i = 0; i < 3; i++) { const sc = ease((t0 - 0.12 - i * 0.2) / 0.4), sx = cx + (i - 1) * R * 2.35, sy = sy0 - (i === 1 ? 6 * U : 0);
           ctx.save(); ctx.translate(sx, sy); ctx.scale(Math.max(0.001, sc), Math.max(0.001, sc)); star(0, 0, R * (i === 1 ? 1.2 : 1), i < nStars); ctx.restore(); }
         const tsz = cp ? 30 : 34, ts = formatTime(raceTime), ty = y + (cp ? 70 : 88) * U, tww = tw(ts, tsz, true);
         icon('timer', cx - tww / 2 - 20 * U, ty, 24 * U, { color: C.or2, lw: 2.6 }); txt(ts, cx + 8 * U, ty + 1, { d: 1, size: tsz, align: 'center', color: '#fff', shadow: 2.5 });
-        const rk = trafficStats?((results?('Победа — '+results[0].name+' · '):'')+trafficStats.score+' очк. за трафик'):results?(window.tcArcade.rank===1?'ПОБЕДА!':'Победа — '+results[0].name):newRank === 1 ? 'НОВЫЙ РЕКОРД!' : newRank ? `${newRank} место в топ-5` : `рекорд уровня ${formatTime(bt / 1000)}`;
+        const rk = trafficStats?((results?('Победа — '+results[0].name+' · '):'')+trafficStats.score+' очк. за трафик'):results?(window.tcArcade.rank===1?'ПОБЕДА!':'Победа — '+results[0].name):newRank===null?'Время не сохранено':fin.unsaved?'Сохранено частично':newRank === 1 ? 'НОВЫЙ РЕКОРД!' : newRank ? `${newRank} место в топ-5` : `рекорд уровня ${formatTime(bt / 1000)}`;
         const rw = tw(rk, 13, true) + 40 * U, ry = y + (cp ? 92 : 112) * U; ctx.fillStyle = newRank === 1 ? 'rgba(255,170,30,.95)' : 'rgba(255,255,255,.12)'; rr(cx - rw / 2, ry, rw, 26 * U, 13 * U); ctx.fill();
         icon(newRank === 1 ? 'trophy' : 'medal', cx - rw / 2 + 16 * U, ry + 13 * U, 15 * U, { color: newRank === 1 ? '#fff' : C.yel, fill: newRank === 1, lw: 2.4 }); txt(rk, cx + 10 * U, ry + 14 * U, { d: 1, size: 13, align: 'center', color: newRank === 1 ? '#fff' : '#dbe6ff', shadow: newRank === 1 ? 1.2 : 0 });
         chipRows.forEach((row, ri) => { const tot = row.reduce((a, i) => a + chipW[i] + 6 * U, -6 * U), py = y + (cp ? 124 : 150) * U + ri * 32 * U; let px = cx - tot / 2;
@@ -8525,7 +8531,7 @@ const trafficStats=window.tcRoads?.stats;const results=window.tcArcade?.order;if
     if (F.kind === 'endless') return 'endless';
     return g.setIdx() + '-' + g.lvl();
   }
-  function newRun() { window.tcArcade?.reset();
+  function newRun() { F.lastFinish=null; window.tcArcade?.reset();
     F.run = { rec: [], next: 0, score: 0, combo: 0, comboT: -9, cpIdx: -1, cpSaved: false, respawns: 0,
       air: false, airA: 0, airT: 0, lastA: 0, tricksSeen: 0, finished: false };
     try { clearPops(); } catch (e) {}
@@ -8868,17 +8874,25 @@ html.gd-pt .gdf-crashbar{top:calc(112px + var(--sat,0px))}
     return { gold: +(len / 12).toFixed(1), silver: +(len / 9).toFixed(1), est: true };
   }
   function calcStars(t, st) { let s = 1; if (!st) return s; if (t <= st.silver) s++; if (t <= st.gold) s++; return s; }
-  function getStars(key) { return LS.get('stars:' + (key == null ? levelKey() : key), 0); }
-  function totalStars() { return starSum111 ??= LS.keys('stars:').reduce((a, k) => a + (+LS.get(k, 0) || 0), 0); }
+  function validStars116(n){return Number.isInteger(n)&&n>=1&&n<=3?n:0}
+  function getStars(key) { return validStars116(LS.get('stars:' + (key == null ? levelKey() : key), 0)); }
+  function totalStars() { return starSum111 ??= LS.keys('stars:').reduce((a, k) => a + validStars116(LS.get(k,0)),0); }
   const starsHTML = n => '<b>★</b>'.repeat(n) + '<i>★</i>'.repeat(3 - n);
   const starsTxt = n => '★'.repeat(n) + '☆'.repeat(3 - n);
 
   function onFinish() {
     const r = F.run; if (r.finished) return; r.finished = true;
     const t = g.raceTime(), key = levelKey(), st = starTimes(), s = calcStars(t, st), prev = getStars(key);
-    if(LEVELS[lvl]?.training)return;
-    if (s > prev) LS.set('stars:' + key, s);
-    const bestTricks = LS.get('tricks:' + key, 0); if (r.score > bestTricks) LS.set('tricks:' + key, r.score);
+    if(LEVELS[lvl]?.training){
+      F.lastFinish={t,stars:0,prev:0,key,score:r.score,ghostSaved:false,respawns:r.respawns,kind:F.kind,training:true};
+      finCard.textContent='Тренировка · '+g.fmt(t)+' · '+r.score+' очк.';
+      return;
+    }
+    const savedStars=s<=prev||(LS.set('stars:'+key,s)&&getStars(key)===s);
+    const bestTricks=LS.get('tricks:'+key,0);
+    const savedTricks=r.score<=bestTricks||(LS.set('tricks:'+key,r.score)&&LS.get('tricks:'+key,0)===r.score);
+    const unsaved=!savedStars||!savedTricks||newRank===null;
+    if(unsaved)popup('Не сохранено · '+[!savedStars&&'звёзды',!savedTricks&&'трюки',newRank===null&&'время'].filter(Boolean).join(', '),'#ff856b','finish-save');
     // призрак: сохраняем, если время лучше сохранённого
     pushSample(true);
     const gh = r.rec.length>1 ? LS.get('ghost:' + key, null) : null;
@@ -8887,11 +8901,11 @@ html.gd-pt .gdf-crashbar{top:calc(112px + var(--sat,0px))}
     const lines = [];
     lines.push(`Время ${g.fmt(t)}` + (st ? ` · золото ${g.fmt(st.gold)} · серебро ${g.fmt(st.silver)}${st.est ? ' (оценка)' : ''}` : ''));
     if (F.kind === 'timeattack' && st) lines.push(t <= st.gold ? '<span style="color:#006a00">Золото побито!</span>' : `<span style="color:#c01818">До золота не хватило ${(t - st.gold).toFixed(2)} с</span>`);
-    if (r.score > 0) lines.push(`Трюки: ${r.score}` + (r.score > bestTricks ? ' — рекорд!' : ` (рекорд ${bestTricks})`));
+    if (r.score > 0) lines.push(`Трюки: ${r.score}` + (r.score > bestTricks ? (savedTricks?' — рекорд!':' — не сохранено') : ` (рекорд ${bestTricks})`));
     if (ghostSaved) lines.push('Призрак лучшего заезда сохранён');
     if (r.respawns) lines.push(`Возвратов на чекпоинт: ${r.respawns}`);
     finCard.innerHTML = `<div class="gdf-stars">${starsHTML(s)}</div>` + lines.map(l => `<div class="l">${l}</div>`).join('');
-    F.lastFinish = { t, stars: s, prev, key, score: r.score, ghostSaved, gold: st ? st.gold : 0, silver: st ? st.silver : 0, est: st ? !!st.est : false, bestTricks, respawns: r.respawns, kind: F.kind };
+    F.lastFinish = { t, stars: s, unsaved, prev, key, score: r.score, ghostSaved, gold: st ? st.gold : 0, silver: st ? st.silver : 0, est: st ? !!st.est : false, bestTricks, respawns: r.respawns, kind: F.kind };
     emit('finish', F.lastFinish);
   }
 
@@ -10399,12 +10413,12 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
     const L = safe(() => LEVELS[lvl], {}), s = safe(() => SETS[setIdx].season, 0), k = safe(() => gdFeatures.state.kind, ''), fin = safe(() => gdFeatures.state.lastFinish, {}) || {};
     const where = k === 'daily' ? 'трасса дня' : s ? `сезон ${s}, трасса ${lvl + 1} «${L.name}»` : `«${L.name}»`;
     const stars = fin.stars ? ' ' + '★'.repeat(fin.stars) + '☆'.repeat(3 - fin.stars) : '';
-    return `Gravity Bike 3D — ${where}: ${formatTime(raceTime)}${stars}. Побьёшь?`;
+    return `Tilt Crest — ${where}: ${formatTime(raceTime)}${stars}. Побьёшь?`;
   }
   const shareUrl = () => /^https?:/.test(location.protocol) ? location.origin + location.pathname : '';
   async function share() {
     const text = shareText(), url = shareUrl(), full = url ? text + ' ' + url : text;
-    try { if (navigator.share) { await navigator.share(url ? { title: 'Gravity Bike 3D', text, url } : { title: 'Gravity Bike 3D', text }); return 'shared'; } } catch (e) { if (e && e.name === 'AbortError') return 'aborted'; }
+    try { if (navigator.share) { await navigator.share(url ? { title: 'Tilt Crest', text, url } : { title: 'Tilt Crest', text }); return 'shared'; } } catch (e) { if (e && e.name === 'AbortError') return 'aborted'; }
     try { if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(full); pop('Скопировано: результат и ссылка', '#7dff7d'); return 'copied'; } } catch (e) {}
     try { const ta = document.createElement('textarea'); ta.value = full; ta.style.cssText = 'position:fixed;left:-9999px'; document.body.append(ta); ta.select(); const ok = document.execCommand('copy'); ta.remove(); if (ok) { pop('Скопировано: результат и ссылка', '#7dff7d'); return 'copied'; } } catch (e) {}
     pop(full, '#7dff7d'); return 'shown';
@@ -16564,6 +16578,40 @@ async function makeFour(model){
     }
     D.wrap.visible=true;D.wrap.updateMatrixWorld(true)
   }
+  // Visual support only. Separate thresholds prevent foot chatter at crawling speed.
+  function support116(rider,id,speed,allowed){
+    if(!rider?.modern)return 0;
+    const now=performance.now(),v=Math.abs(speed),s=rider.plant116??={time:now,id,t:0,down:false};
+    const dt=Math.max(0,Math.min(.08,(now-s.time)/1000));s.time=now;
+    if(id!==s.id||!allowed||!(v<2.35)){
+      s.id=id;s.t=0;s.down=false;return 0
+    }
+    s.down=v<(s.down?.76:.32);
+    s.t=Math.max(0,Math.min(1,s.t+(s.down?dt/.36:-dt/.21)));
+    return s.t*s.t*(3-2*s.t)
+  }
+  function plantLegs116(D,seat,tg,m,f,u,mono){
+    const a=tg.plant116,w=a.w,roll=a.roll,V=THREE.Vector3;
+    const feet=[null,null],offset=mono?0:tg.vid==='trail'?.109:.04;
+    const side=mono?.299:tg.vid==='trail'?.291:.269;
+    const co=Math.cos(roll),si=Math.sin(roll);
+    seat.z+=w*offset;
+    let drop=0;
+    for(let i=mono?0:1;i<2;i++){
+      const out=i?1:-1,z=side*out,sideKey=DSIDE[i];
+      const x=seat.x+(mono?.074+out*.037:.047)*f.x;
+      const ground=a.floor(x),ankle=ground.y+.093*m/Math.max(.65,Math.cos(ground.angle));
+      // Invert the visual lean so that the sole ends up on the road after the rig rolls.
+      const foot=new V(x,a.cy+(ankle-a.cy+z*si)/co,z);
+      feet[i]={foot,angle:ground.angle};
+      const reach=(D.len['thigh_'+sideKey]+D.len['shin_'+sideKey])*m*.982;
+      const dz=z-(seat.z+out*.084*m),dx=x-seat.x;
+      const span=Math.sqrt(Math.max(.01,reach*reach-dz*dz-dx*dx));
+      drop=Math.max(drop,seat.y-.012*m-foot.y-span+.013);
+    }
+    seat.y-=w*Math.min(.245,Math.max(mono?.046:.008,drop));
+    return {feet,roll,w}
+  }
   function clubSeat(D,hip,k,tg,th){
     const V=THREE.Vector3,mono=tg.vid==='unicycle',bug=tg.vid==='buggy';
     const az=mono?th:tg.fwd?Math.atan2(tg.fwd.y,tg.fwd.x):th;
@@ -16771,6 +16819,7 @@ async function makeFour(model){
       above.addScaledVector(u,m*(.42*hart+.1*indian)).addScaledVector(f,.32*hart*m);
       seat.lerp(above,fly)
     }
+    const stance116=tg.plant116&&!boarding&&!amp&&!tg.four?plantLegs116(D,seat,tg,m,f,u,mono):null;
     D.wrap.scale.setScalar(m);D.wrap.rotation.set(0,0,az);
     D.wrap.position.copy(seat).sub(_rot.copy(D.H0).multiplyScalar(m).applyAxisAngle(_Z,az));
     D.wrap.updateMatrixWorld(true);
@@ -16950,9 +16999,25 @@ async function makeFour(model){
         T.addScaledVector(f,-.43*m*arc);
         T.z+=out*.12*m*arc;pole.z+=out*1.44*arc
       }
+      const parked116=stance116?.feet[i];
+      if(parked116){
+        const w=stance116.w,arc=Math.sin(w*Math.PI);
+        const fromZ=T.z;
+        T.lerp(parked116.foot,w);
+        T.z=fromZ+(parked116.foot.z-fromZ)*Math.min(1,w*1.65)+out*arc*(mono?.079:.049);
+        T.addScaledVector(u,arc*(mono?.036:.064));
+        pole.lerp(new V(.84,.09,out*(mono?.92:.52)),w)
+      }
       const [K,end]=twoBone(P,T,D.len[leg]*m,D.len[shin]*m,pole);
       daim(D,leg,K.clone().sub(P));daim(D,shin,end.clone().sub(K));
-      clubBoot(D,side,az+boot110+(bug||mono?.339:-.046)*down-.31*liftBoot-1.31*fly+reachOut*([.93,-1.37,1.13,-.82,-.65,-1.05,.55][action-16]||0),-out*(.064+.22*liftBoot));
+      if(parked116){
+        const w=stance116.w;
+        clubBoot(D,side,(az+(mono?.339:-.046))*(1-w)+parked116.angle*w,-out*(.064+.125*w));
+        const ankle=D.b[foot],localQ=ankle.getWorldQuaternion(new THREE.Quaternion());
+        const counter=new THREE.Quaternion().setFromAxisAngle(f,-stance116.roll*w);
+        ankle.quaternion.copy(ankle.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(counter).multiply(localQ));
+        ankle.updateMatrixWorld(true)
+      }else clubBoot(D,side,az+boot110+(bug||mono?.339:-.046)*down-.31*liftBoot-1.31*fly+reachOut*([.93,-1.37,1.13,-.82,-.65,-1.05,.55][action-16]||0),-out*(.064+.22*liftBoot));
     }
     if(tg.hands?.every(Boolean))alignGrips(D,tg,m,az);
     D.wrap.visible=true;D.wrap.updateMatrixWorld(true);
@@ -18542,6 +18607,28 @@ function drawFour(c){
       }
       return true;
     }
+    function restPose116(P,id,tg,base){
+      const mono=!!P.monowheel,ground=P.wheels.some(w=>w.ground);
+      const contact=mono?(!P.monowheel.air||gdVeh?.stats?.().parked):ground;
+      const allow=contact&&!P.crashed&&!window.tcRoads?.flying&&!window.tcReel?.shot&&
+        !window.tcArrival&&!window.tcFMX.pose&&Math.abs(window.tcFMX.lift||0)<.014&&
+        (mode==='play'||mode==='finish')&&(mono||Math.abs(P.body.angle)<.82);
+      const w=support116(gameDrv,id,bike.vx/PX_PER_M,allow);
+      if(!w)return;
+      const roll=mono?0:w*(id==='trail'?.218:.148),p=base.position;
+      const floor=x=>({y:-terrainY(x*PX_PER_M)/PX_PER_M,angle:-Math.atan(slope(x*PX_PER_M))});
+      const pivot=new THREE.Vector3(p.x,floor(p.x).y,0);
+      tg.plant116={w,roll,cy:pivot.y,floor};
+      if(mono)return;
+      const q=new THREE.Quaternion().setFromAxisAngle(tg.fwd,roll);
+      return ()=>{
+        for(const node of [base,gameDrv.wrap]){
+          node.position.sub(pivot).applyQuaternion(q).add(pivot);
+          node.quaternion.premultiply(q);
+          node.updateMatrixWorld(true)
+        }
+      }
+    }
     function hook(c) {
       const id = curId(); if (id !== cur) switchTo(id);
       const four=id==='quad'||id==='buggy', moto = four|| isMoto(id)||id==="yellow"||id==="electric"||id==="naked"||id==="trail";
@@ -18562,7 +18649,10 @@ function drawFour(c){
           const RH = P.rider ? P.rider.hips : P.masses[4], RHd = P.rider ? P.rider.head : P.masses[5]; let hip = V(RH, M), head = V(RHd, M); const ph = hip.clone();
           if (n.hips && (useEV || use140 || use175 || use220)) { hip = wpos(n.hips); head = hip.clone().add(V(RHd, M).sub(ph)); }
           const tg = rideTargets(n, id); tg.sit = true;tg.live=true;tg.balance110=window.tcFMX.lift;if(window.tcArrival)tg.axle=wpos(o.root);tg.four=four;tg.noLean=id==='buggy'; tg.sport=id==='yellow';tg.f=1; tg.fwd = new THREE.Vector3(1, 0, 0).applyQuaternion(o.root.getWorldQuaternion(new THREE.Quaternion())); tg.fwd.z = 0; tg.fwd.normalize(); window.__gdDrv = gameDrv;
-          try { placeRider(gameDrv, hip, four?o.root.rotation.z:leanOf(gameDrv, hip, head), SEAT[id].k, tg); 
+          try {
+            const park116=!four&&restPose116(P,id,tg,use140?g140:use175?g175:use220?g220:o.root);
+            placeRider(gameDrv, hip, four?o.root.rotation.z:leanOf(gameDrv, hip, head), SEAT[id].k, tg); 
+            if(park116)park116();
             const move=window.tcFMX.style110(window.tcReel?.active?window.tcReel.shot?.fmx:window.tcFMX.pose);
             if(move&&!four){
               // Rotate both solved meshes around the same bike-local pivot, never around the world origin.
@@ -18589,7 +18679,7 @@ function drawFour(c){
         const r = P.rider, zz = [-0.12, 0.12];
         stick.g.visible = !heroFactory;
         if (gameDrv && !heroFactory) { stick.g.visible = false; if (o && o.root) o.root.updateMatrixWorld(true); const n = (o && o.nodes) || {};
-          safe(() => { const hp = V(r.hips, M), tg = rideTargets(n, 'unicycle'); tg.noLean = true; placeRider(gameDrv, o && n.seat ? wpos(n.seat).add(new THREE.Vector3(0, SEAT.unicycle.up * SEAT.unicycle.k, 0)) : hp, q.cockpit.swing || 0, SEAT.unicycle.k, tg); }); }   // моноколесо: водитель жёстко в позе, без наклона корпуса, едет вместе с кабиной
+          safe(() => { const hp = V(r.hips, M), tg = rideTargets(n, 'unicycle'); tg.noLean = true; restPose116(P,id,tg,MW.root); placeRider(gameDrv, o && n.seat ? wpos(n.seat).add(new THREE.Vector3(0, SEAT.unicycle.up * SEAT.unicycle.k, 0)) : hp, q.cockpit.swing || 0, SEAT.unicycle.k, tg); }); }   // моноколесо: водитель жёстко в позе, без наклона корпуса, едет вместе с кабиной
         else stick.draw(V(r.hips, M), V(r.head, M), [V(r.hands[0], M, -0.22), V(r.hands[1], M, 0.22)], [V(r.feet[0], M, zz[0]), V(r.feet[1], M, zz[1])], [V(r.knees[0], M, zz[0]), V(r.knees[1], M, zz[1])]);
 
         lastMount = { x: r.hips.x * M, y: -r.hips.y * M, z: 0, angle: q.cockpit.swing };

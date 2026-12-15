@@ -639,6 +639,7 @@ function fmxStream(x,z){
   for(const park of fmxSites){
     const range=hypot(park.x-x,max(0,z+6,-846-z));
     if(range<380&&!park.mesh)park.mesh=fmxBuild(park);
+    if(range<=500&&park.mesh)park.mesh.updateFans116(x-park.x,-z);
     if(range>500&&park.mesh){
       for(const obj of park.mesh.children){obj.material.map?.dispose();obj.material.dispose()}
       discard(park.mesh);park.mesh=null
@@ -799,7 +800,7 @@ function fmxBuild(site){
       c+=dye*night*(.85*band(a-38.,.24)+.86*band(side-lane,.28)+.3*band(a-51.,.38));
       gl_FragColor=vec4(atmosphere(c,dist),1.);
     }`,{dye:{value:color}}));
-  fmxPaint(site,g);S.add(g);return g
+  fmxPaint(site,g);g.updateFans116=parkFans116(site,g);S.add(g);return g
 }
 // A single local lettering atlas and a single batch of structural members per site.
 // Both occupied and empty spaces use the same two flat aprons.
@@ -808,6 +809,203 @@ function bikeBay110(site,finish){
   const x=site.stunt?-35.25:-22;
   const d=site.stunt?(finish?249:165):(finish?750:site.lips[1]-12);
   return {x,d,side}
+}
+function parkFans116(site,g){
+  let seed=11171*site.id;
+  const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+  const team=parseInt(site.color.slice(1),16);
+  const palette=[team,team,0xeef1e4,0x3654a1,0x293248,0xeb4438,0x09b3a8,0xa1d835,0xff9c21,0xa65be5,0xe74781];
+  const fans=[];
+  function fan(x,d,dir,rider=false){
+    const a=(dir<0?PI:0)+(rnd()-.5)*(rider?1.48:.88);
+    const rgb=palette[floor(rnd()*palette.length)],style=rider?3:floor(rnd()*3);
+    const action=rider?(rnd()<.55?4:1):floor(rnd()*5);
+    fans.push([x,fmxDeck(site,x,d)+.004,-d,.88+.2*rnd(),
+      cos(a),sin(a),rnd()*48,style+action*4,
+      (rgb>>16)/255,(rgb>>8&255)/255,(rgb&255)/255,rnd()])
+  }
+  // Irregular clusters, open gaps and a staggered second row.
+  function group(x,d,n,dir,rows=2){
+    for(let row=0;row<rows;row++)for(let j=0;j<n;j++){
+      if((j&&j%6===0)||rnd()<(row?.33:.1))continue;
+      fan(x-dir*(row*1.13+.24*rnd()),d+(j-(n-1)*.5)*1.38+.52*row+.23*rnd(),dir,rnd()<.115)
+    }
+  }
+  for(const s of [-1,1]){
+    group(s*10.9,40,10,-s);
+    group(s*15.6,58,7,-s,1)
+  }
+  for(const finish of [false,true]){
+    const {x,d,side}=bikeBay110(site,finish);
+    for(const j of [-2,-1,1,2])fan(x-side*2.05,d+2.3*j,side,true);
+    for(const sign of [-1,1])for(let j=-1;j<=1;j++)fan(x+j*1.13,d+sign*(7.1+.39*rnd()),side,true)
+  }
+  if(site.stunt){
+    for(const d of [85,112,140,189,217,233])group(-38.45,d,10,-1);
+    for(const d of site.rings){
+      group(41,d+8,15,-1);
+      group(-32.9,d+(d===135?-11:13),13,1);
+      group(40.9,d-25,9,-1,1)
+    }
+    for(const s of [-1,1])group(s*37.75,786,15,-s)
+  }else{
+    for(const d of site.lips){
+      group(-20.35,d+9,16,1);
+      group(-34.1,d+39,12,1);
+      group(-20.6,d+64,10,1,1)
+    }
+    for(const d of [215,425,635]){
+      group(-20.5,d-10,11,1);
+      group(-34.1,d+15,9,1,1)
+    }
+    for(const s of [-1,1]){
+      group(s*12,726,17,-s);
+      group(s*14,753,11,-s)
+    }
+  }
+  const mat=shader(`void main(){
+    vec3 n=normalize(cross(dFdx(p),dFdy(p)));
+    float a=.67+.41*abs(dot(n,vec3(.54,.7,.44)));
+    vec3 c=v.rgb*(a*(1.-night*.53)+v.w*(.19+.88*night));
+    gl_FragColor=vec4(atmosphere(c,dist),1.);
+  }`);
+  mat.vertexShader=`
+    uniform float phase;
+    attribute vec4 info,seat116,pose116,kit116;
+    varying vec4 v;
+    varying vec3 p;
+    varying float dist;
+    vec2 turn116(vec2 q,float a){
+      float c=cos(a),s=sin(a);
+      return vec2(c*q.x-s*q.y,s*q.x+c*q.y);
+    }
+    void main(){
+      float id=pose116.z,style=mod(pose116.w,4.),action=floor(pose116.w*.25);
+      float speed=fract(id*.361),t=phase*(3.2+speed*2.4)+id;
+      float bounce=sin(t),swing=cos(t*.63),side=info.y;
+      bool pilot=style>2.5;
+      vec3 dye=kit116.rgb,skin=mix(vec3(.4,.215,.14),vec3(1.,.797,.613),kit116.w);
+      vec3 ink=vec3(.055,.065,.096),white=vec3(.965,.96,.9);
+      vec3 jeans=pilot?ink:mix(ink,vec3(.28,.396,.52),fract(id));
+      vec3 hair=mix(ink,vec3(.86,.54,.22),pow(fract(id*.76),2.));
+      float k=info.x;
+      vec3 col=k<.5?ink:k<1.5?jeans:k<2.5?dye:k<3.5?white:
+        k<4.5?(pilot?ink:skin):k<5.5?(style<1.5?hair:dye):
+        k<6.5?(pilot?vec3(.118,.765,.91):ink):k<7.5?(pilot?dye:jeans):
+        k<8.5?vec3(.64,.94,1.):k<9.5?(pilot?dye:skin):hair;
+      vec3 q=position;
+      if(info.w==1.&&style!=2.&&!pilot)q=vec3(0.,1.69,0.);
+      if(info.w==2.&&style!=1.)q=vec3(0.,1.65,0.);
+      if(info.w==3.&&action!=2.)q=vec3(0.,.774,side*.257);
+      if(info.w==4.&&!pilot)q=vec3(0.,1.59,0.);
+      if(side!=0.){
+        // Local elbow and shoulder rotations. Filming, clapping, a raised
+        // fist, a double wave and folded-in relaxed elbows at the bike bays.
+        float shoulder=.13,elbow=.36,spread=.035;
+        if(action==0.||(action==1.&&side>0.)){
+          shoulder=2.27+.26*bounce;elbow=.51+.14*swing;spread=.17+.085*swing;
+        }else if(action==2.){
+          shoulder=1.34+.052*swing;elbow=1.02;spread=-.171;
+        }else if(action==3.){
+          shoulder=.81+.14*bounce;elbow=1.54;spread=-.199+.049*sin(t*2.);
+        }else if(action==4.){
+          shoulder=-.36;elbow=1.84;spread=-.066;
+        }
+        if(info.z>.5){
+          q.xy=turn116(q.xy-vec2(0.,1.087),elbow)+vec2(0.,1.087);
+          q.z+=side*spread*info.z;
+        }
+        q.xy=turn116(q.xy-vec2(0.,1.401),shoulder)+vec2(0.,1.401);
+      }
+      if(side==0.&&q.y>1.495){
+        q.xz=turn116(q.xz,.21*swing);
+        if(pilot)q=vec3(.01,1.625,0.)+(q-vec3(.01,1.625,0.))*1.14;
+      }
+      float move=smoothstep(.22,1.44,q.y);
+      q.z=q.z*(.89+.23*speed)+move*.056*swing;
+      q.y+=move*(action<2.?.047:.012)*bounce;
+      q.x+=move*(.027*bounce+.065*speed);
+      q.xz=vec2(pose116.x*q.x-pose116.y*q.z,pose116.x*q.z+pose116.y*q.x);
+      p=seat116.xyz+q*seat116.w;
+      v=vec4(col,k==8.?1.:k==6.&&pilot?.32:0.);
+      vec4 eye=modelViewMatrix*vec4(p,1.);
+      dist=length(eye.xyz);
+      gl_Position=projectionMatrix*eye;
+    }`;
+  function layer(close){
+    const geo=new T.InstancedBufferGeometry(),pos=[],info=[],idx=[];
+    // Ring lofts: height, fore/aft offset, lateral offset, radii, finish,
+    // forearm weight. Each set is built only once per LOD.
+    function form(n,rows,arm=0,feature=0){
+      for(let i=0;i<rows.length;i++){
+        const [y,x,z,r,w,color,weight=0]=rows[i],base=pos.length/3;
+        for(let j=0;j<n;j++){
+          const a=TAU*(j+.5)/n,k=base+j,b=base+(j+1)%n;
+          pos.push(x+cos(a)*r,y,z+sin(a)*w);info.push(color,arm,weight,feature);
+          if(i)idx.push(k-n,k,b-n,b-n,k,b)
+        }
+      }
+    }
+    for(const s of [-1,1]){
+      const z=.168*s,x=.073*s;
+      form(close?6:4,close?[
+        [0,x+.043,z,.192,.089,0],[.049,x+.05,z,.19,.086,3],[.117,x,z,.103,.081,0],
+        [.27,x,z,.092,.077,7],[.46,.049,.13*s,.104,.09,1],[.54,.062,.13*s,.103,.095,7],
+        [.882,0,.104*s,.138,.111,1]]:[[0,x,z,.166,.101,0],[.89,0,.103*s,.142,.14,1]]);
+      const a=.247*s;
+      form(close?6:4,close?[
+        [1.46,0,a,.058,.054,2],[1.39,0,a,.101,.084,2],[1.23,0,a,.084,.07,2],
+        [1.209,0,a,.085,.072,3],[1.087,0,a,.065,.064,9],
+        [.855,0,a,.052,.044,9,.77],[.826,0,a,.053,.046,0,.87],
+        [.758,0,a,.061,.042,4,1],[.716,0,a,.014,.018,4,1]]:
+        [[1.415,0,a,.113,.11,2],[1.087,0,a,.083,.078,2],[.726,0,a,.062,.056,4,1]],s);
+      if(close&&s===1)form(4,[[.691,0,.171,.074,.145,0,1],[.711,0,.171,.076,.146,8,1],
+        [.815,0,.171,.074,.14,0,1]],s,3)
+    }
+    form(close?8:5,close?[
+      [.765,0,0,.139,.204,1],[.826,0,0,.15,.223,0],[.855,0,0,.164,.225,2],
+      [1.06,0,0,.134,.193,2],[1.22,.019,0,.16,.233,2],[1.246,.023,0,.159,.242,3],
+      [1.294,.024,0,.162,.248,3],[1.319,.024,0,.164,.252,0],
+      [1.389,.021,0,.149,.269,2],[1.458,.011,0,.106,.147,2],[1.501,.012,0,.076,.078,4]]:
+      [[.78,0,0,.17,.213,2],[1.374,.023,0,.17,.296,2],[1.51,.017,0,.087,.115,4]]);
+    form(close?9:5,close?[
+      [1.464,.022,0,.071,.073,4],[1.536,.052,0,.092,.09,9],[1.58,.044,0,.119,.111,9],
+      [1.632,.035,0,.135,.119,9],[1.689,.021,0,.134,.12,9],[1.711,.016,0,.141,.129,5],
+      [1.771,.009,0,.111,.106,5],[1.801,.008,0,.028,.032,5]]:
+      [[1.47,.03,0,.093,.09,9],[1.675,.031,0,.151,.145,9],[1.805,.013,0,.055,.058,5]]);
+    if(close){
+      form(8,[[1.601,.102,0,.085,.122,0],[1.663,.096,0,.092,.128,6],[1.675,.09,0,.084,.126,0]]);
+      form(7,[[1.69,.144,0,.119,.131,0],[1.71,.136,0,.119,.136,5]],0,1);
+      form(6,[[1.233,-.211,0,.029,.025,10],[1.484,-.156,0,.07,.084,10],[1.722,-.071,0,.064,.092,10]],0,2);
+      form(8,[[1.519,.111,0,.096,.103,0],[1.572,.124,0,.108,.119,2],[1.59,.112,0,.089,.112,3]],0,4);
+      form(9,[[.001,0,0,.348,.39,0],[.001,0,0,.002,.002,0]])
+    }
+    geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+    geo.setAttribute('info',new T.Float32BufferAttribute(info,4));geo.setIndex(idx);
+    const keys=['seat116','pose116','kit116'];
+    const buf=new T.InstancedInterleavedBuffer(new Float32Array(fans.length*12),12,1);
+    buf.setUsage(T.DynamicDrawUsage);
+    keys.forEach((key,i)=>geo.setAttribute(key,new T.InterleavedBufferAttribute(buf,4,i*4)));
+    const mesh=new T.Mesh(geo,mat);
+    mesh.frustumCulled=false;mesh.visible=false;g.add(mesh);
+    return {buf,mesh,geo,count:0}
+  }
+  const near=layer(true),far=layer(false);
+  let px=Infinity,pd=Infinity;
+  return (x,d)=>{
+    if(abs(px-x)<3&&abs(pd-d)<3)return;
+    px=x;pd=d;near.count=far.count=0;
+    for(const f of fans){
+      const r=(f[0]-x)**2+(f[2]+d)**2;
+      if(r>155**2)continue;
+      const l=r<24**2?near:far;
+      l.buf.array.set(f,l.count++*12)
+    }
+    for(const l of [near,far]){
+      l.mesh.visible=!!l.count;l.geo.instanceCount=l.count;
+      if(l.count){l.buf.updateRange.count=l.count*12;l.buf.needsUpdate=true}
+    }
+  }
 }
 function fmxPaint(site,g){
   const canvas=document.createElement('canvas');canvas.width=1024;canvas.height=site.stunt?1024:512;
@@ -2208,7 +2406,9 @@ streamDistricts(x,z);
 }
 
 const garage=window.worldGarage,drive=garage.drive.mono?{...garage.drive,force:garage.drive.force*1.18,max:garage.drive.max*1.08,brake:garage.drive.brake*1.2}:garage.drive;
-$('garageLabel').textContent=garage.label;
+const cityName116='Crest City';
+document.title='Tilt Crest • '+cityName116;
+$('garageLabel').textContent=cityName116+' · '+garage.label;
 const driver={x:0,z:0,y:0,v:0,vy:0,a:0,fork:0,bank:0,pitch:0,spin:0,front105:0,diff105:0,airR:0,airF:0,grounded:true};
 $('lift').addEventListener?.('pointerdown',()=>window.tcFMX.press(0));
 const keys=new Set(),touch=new Map(),held=k=>{if(keys.has(k))return true;for(const v of touch.values())if(v===k)return true;return false};
@@ -3001,22 +3201,36 @@ function attachRider(unit,drive=garage.drive,guest=false){
   armature.position.set(0,0,0);armature.quaternion.identity();yaw.rotation.y=0;chassis.rotation.set(0,0,0);chassis.position.set(0,0,0);
   armature.updateMatrixWorld(true);
   if(drive.mono)sag=0;
-  if(solve)unit.animate(p,sag);if(!guest)club.metal(p,sag);
+  const w116=unit.support116(p,solve&&!drive.four&&p.grounded&&hover<.065&&!window.tcArrival&&
+    !p.fmx&&!p.street110&&abs(p.lift||0)<.014&&abs(p.bank)<.11&&abs(p.pitch||0)<.72);
+  const roll116=lerp(p.bank,drive.mono?0:unit.id==='trail'?.218:.148,w116);
+  const deck116=(drive.radius-sag)*cos(roll116)+.054*abs(sin(roll116));
+  const y114=deck116,half113=drive.base*.5;
+  let rest116,level116;
+  function levelAxles116(){
+    const d=(clearance114(1,0,roll116,y114)-clearance114(0,0,roll116,y114))/drive.base;
+    const residual=clearance114(1,d,roll116,y114)-clearance114(0,d,roll116,y114);
+    return clamp(d+residual/drive.base,-.09,.09)
+  }
+  function floor116(x){
+    if(!contact114)return {y:-deck116-.008,angle:0};
+    rest116??=levelAxles116();
+    level116??=max(clearance114(0,rest116,roll116,y114),clearance114(1,rest116,roll116,y114))+.0007;
+    return {y:-deck116-(level116+x*sin(rest116))/cos(rest116),angle:-rest116}
+  }
+  if(solve)unit.animate(p,sag,w116?{w:w116,roll:roll116,cy:0,floor:floor116}:null);
+  if(!guest)club.metal(p,sag);
   armature.position.set(p.x,p.y+.008,p.z);
   // Work in the road plane. Rotate around the axle supporting the bike.
   let lift113=p.lift||0;
-  const y114=(drive.radius-sag)*cos(p.bank)+.054*abs(sin(p.bank)),half113=drive.base*.5;
-  if(contact114&&p.grounded){
-    const rest=(clearance114(1,0,p.bank,y114)-clearance114(0,0,p.bank,y114))/drive.base;
-    const residual=clearance114(1,rest,p.bank,y114)-clearance114(0,rest,p.bank,y114);lift113+=clamp(rest+residual/drive.base,-.09,.09)
-  }
+  if(contact114&&p.grounded)lift113+=(rest116??levelAxles116());
   const st113=sin(lift113),ct113=cos(lift113);
-  const radius113=drive.radius*cos(p.bank)+.054*abs(sin(p.bank));
+  const radius113=drive.radius*cos(roll116)+.054*abs(sin(roll116));
   const along113=radius113*st113-Math.sign(st113)*half113*(1-ct113);
   let rise113=half113*abs(st113)+radius113*(1-ct113);
   if(contact114&&p.grounded){
     armature.position.y=p.y;
-    rise113=max(clearance114(0,lift113,p.bank,y114),clearance114(1,lift113,p.bank,y114))+.0007
+    rise113=max(clearance114(0,lift113,roll116,y114),clearance114(1,lift113,roll116,y114))+.0007
   }
   const horizontal113=along113*cos(grade)-rise113*sin(grade);
   armature.position.x+=horizontal113*sin(p.a);armature.position.z+=horizontal113*cos(p.a);
@@ -3027,7 +3241,7 @@ function attachRider(unit,drive=garage.drive,guest=false){
   armature.position.x+=pivot*sin(rot)*sin(p.a);armature.position.z+=pivot*sin(rot)*cos(p.a);
   armature.rotation.set(-grade-lift113-rot,p.a,0,'YXZ');yaw.rotation.y=-PI/2;
   const style=window.tcFMX.style110(p.fmx);
-  chassis.rotation.set(p.bank+(style?.roll||0),style?.yaw||0,style?.pitch||0,'ZYX');chassis.position.y=(drive.radius-sag)*cos(p.bank)+.054*abs(sin(p.bank));
+  chassis.rotation.set(roll116+(style?.roll||0),style?.yaw||0,style?.pitch||0,'ZYX');chassis.position.y =deck116;
   floorRig.position.set(p.x,road+.025,p.z);floorRig.rotation.set(-grade,p.a,0,'YXZ');
   shadow.rotation.order='YXZ';shadow.rotation.y=-PI/2;shadow.material.uniforms.strength.value=1-soft(hover/3);
   setVisible(true)
@@ -3611,9 +3825,9 @@ function hud(){
  $('nav').style.borderColor=seasonInk[m.season-1];if(!club.special)$('subtitle').textContent=!close?'Вне дороги':sector?modelNames[sector]:'Горный участок';
  $('trip').textContent=(distance/1000).toFixed(2)+' км  ·  '+Math.round(abs(p.v)*3.6)+' км/ч';
  const hub=cityAt(p.x,p.z);
- if(!club.special&&p.x< -10&&neonRoad(p.x,p.z))$('subtitle').textContent='Неоновый мост';if(hub){$('title').textContent=hub.name;$('subtitle').textContent=cityRoad(p.x,p.z)?(hub.k===1?'Пепельный проспект':'Городской проспект'):'Квартал'}
+ if(!club.special&&p.x< -10&&neonRoad(p.x,p.z))$('subtitle').textContent='Неоновый мост';if(hub){$('title').textContent=cityName116;$('subtitle').textContent=hub.name}
  const n=nodes.find(n=>(n.x-p.x)**2+(n.z-p.z)**2<110**2);
- if(!club.special&&close&&abs(r.d-m.lagoon.center)<m.lagoon.length+28)$('subtitle').textContent=m.lagoon.name;
+ if(!hub&&!club.special&&close&&abs(r.d-m.lagoon.center)<m.lagoon.length+28)$('subtitle').textContent=m.lagoon.name;
  const site=fmxSite(p.x,p.z);
   const restart=$('recover'),label=site&&!club.walking?'К разгону':'На дорогу';
   if(restart.textContent!==label)restart.textContent=label;
@@ -4619,6 +4833,18 @@ const crossing=group();
 
 
  let approach=0,rotors=[],blast,chainLink,crank,footRig=group(),phase=0,coast=0,fuel=1,tea=0,skyHour=mem('time','auto');
+ // The previous device-clock option is now the default automatic mode. Do not
+ // rewrite saves at startup. Explicit time-of-day and free-running presets stay available.
+ if(!['cycle',7,13,19,0].includes(skyHour))skyHour='auto';
+ let skyStamp116=-Infinity;
+ function sampleClock116(now,setting,connected){
+   const device=setting==='auto'&&connected;
+   // Local calendar fields account for the device zone and DST. Offline the
+   // original 45 seconds per game hour keeps running even with the tab asleep.
+   const mins=device?now.getHours()*60+now.getMinutes()+(now.getSeconds()+now.getMilliseconds()/1000)/60:
+     setting==='cycle'||setting==='auto'?((now.getTime()%1080000)+1080000)%1080000/750:setting*60;
+   return {h:mins/60,minutes:Math.floor(mins),device}
+ }
  const brakeMat=new T.MeshStandardMaterial({color:0x817e75,metalness:.68,roughness:.38,emissive:0xff3004});
  function setup(a){
    unit=a;
@@ -5064,12 +5290,22 @@ const crossing=group();
    cam.lookAt(p.x,p.y+.97,p.z)
  }
  function lightTime(dt){
-   const now=new Date(),seconds=now.getTime()/1000;
-   const h=skyHour==='clock'?now.getHours()+now.getMinutes()/60:skyHour==='auto'?(seconds/45)%24:+skyHour;
+   const now=new Date();
+   const {h,minutes,device}=sampleClock116(now,skyHour,navigator.onLine!==false);
+
    const a=(h-6)*PI/12,u=sin(a),dark=1-soft((u+.22)/.57),amber=1-soft(abs(u)*2.5);
    sun.position.set(130*cos(a),max(12,130*abs(u)),-63);sun.color.setRGB(1,.9-.41*amber,.75-.52*amber);
    U.solar.value.set(cos(a),u,-.47).normalize();
-   $('watch').textContent=String(floor(h)).padStart(2,'0')+'∶'+String(floor(h%1*60)).padStart(2,'0');
+   const watch=$('watch');
+   if(watch){
+     const label=String(floor(minutes/60)).padStart(2,'0')+'∶'+String(minutes%60).padStart(2,'0');
+     if(watch.textContent!==label)watch.textContent=label;
+     const description=device?'Местное время устройства':skyHour==='cycle'||skyHour==='auto'?'Игровые сутки за 18 минут':'Выбранное время суток';
+     if(watch.title!==description)watch.title=description
+   }
+   // First frame or a return from a long pause: no flash of stale daylight.
+   if(Math.abs(now.getTime()-skyStamp116)>5000)U.night.value=dark;
+   skyStamp116=now.getTime();
    return dark
  }
  // Street life is sampled from the same road splines and clock as the replay.
@@ -6282,16 +6518,16 @@ const crossing=group();
    const toggle=(label,f,on)=>option(label,()=>{f();openPanel(i)},on);
    const pct=v=>Math.round(100*v)+'%';
    $('who').textContent=garage.label;
-   const weather=['auto','clock',7,13,19,0],lightNames=['Сутки за 18 мин','Время телефона','Рассвет','Полдень','Закат','Ночь'];
+   const weather=['auto','cycle',7,13,19,0],lightNames=['Время · авто','Сутки за 18 мин','Рассвет','Полдень','Закат','Ночь'];
    if(i===0){
-     option('Карта дорог',()=>{closePanel();toggleMap(true)});
+     option('Карта · '+cityName116,()=>{closePanel();toggleMap(true)});
      option('В мотоклуб',park);
      toggle(lightNames[weather.indexOf(skyHour)]||'Часы',()=>{skyHour=weather[(weather.indexOf(skyHour)+1)%weather.length];save('time',skyHour)});
      for(let j=0;j<3;j++)option(places[j],()=>travel(j));
      option(escort?'Ехать одному':'Позвать гонщиц',()=>{escort=!escort;closePanel();reset();flash(escort?'Группа собирается позади':'Свободная поездка')},escort);
      option('Неоновый мост',()=>{begin(0);end();p.z=180;p.x=-520;p.a=0;flash('Cyberpunk Bridge  ·  carlcapu9')});
      option('Редкая серия',()=>openPanel(5),garage.edition>=0);
-     descr.textContent='Съезжай на обочину у зданий. Встречная гонщица может принять вызов на 402 м.'
+     descr.textContent='Автоматический режим берёт местное время устройства. Без сети сутки идут 18 минут. Встречную гонщицу можно вызвать на 402 м.'
    }else if(i===1){
      types.forEach((s,j)=>{const best=mem('best:'+j+':'+garage.id+':'+garage.edition,0);option(s+(best?' · '+best+(j===3?' очк.':' с'):''),()=>begin(j),mode?.i===j)});
      if(mode)option('Закончить заезд',()=>{home();closePanel()});

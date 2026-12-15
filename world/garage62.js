@@ -1017,6 +1017,40 @@ async function makeFour(model){
     }
     D.wrap.visible=true;D.wrap.updateMatrixWorld(true)
   }
+  // Visual support only. Separate thresholds prevent foot chatter at crawling speed.
+  function support116(rider,id,speed,allowed){
+    if(!rider?.modern)return 0;
+    const now=performance.now(),v=Math.abs(speed),s=rider.plant116??={time:now,id,t:0,down:false};
+    const dt=Math.max(0,Math.min(.08,(now-s.time)/1000));s.time=now;
+    if(id!==s.id||!allowed||!(v<2.35)){
+      s.id=id;s.t=0;s.down=false;return 0
+    }
+    s.down=v<(s.down?.76:.32);
+    s.t=Math.max(0,Math.min(1,s.t+(s.down?dt/.36:-dt/.21)));
+    return s.t*s.t*(3-2*s.t)
+  }
+  function plantLegs116(D,seat,tg,m,f,u,mono){
+    const a=tg.plant116,w=a.w,roll=a.roll,V=THREE.Vector3;
+    const feet=[null,null],offset=mono?0:tg.vid==='trail'?.109:.04;
+    const side=mono?.299:tg.vid==='trail'?.291:.269;
+    const co=Math.cos(roll),si=Math.sin(roll);
+    seat.z+=w*offset;
+    let drop=0;
+    for(let i=mono?0:1;i<2;i++){
+      const out=i?1:-1,z=side*out,sideKey=DSIDE[i];
+      const x=seat.x+(mono?.074+out*.037:.047)*f.x;
+      const ground=a.floor(x),ankle=ground.y+.093*m/Math.max(.65,Math.cos(ground.angle));
+      // Invert the visual lean so that the sole ends up on the road after the rig rolls.
+      const foot=new V(x,a.cy+(ankle-a.cy+z*si)/co,z);
+      feet[i]={foot,angle:ground.angle};
+      const reach=(D.len['thigh_'+sideKey]+D.len['shin_'+sideKey])*m*.982;
+      const dz=z-(seat.z+out*.084*m),dx=x-seat.x;
+      const span=Math.sqrt(Math.max(.01,reach*reach-dz*dz-dx*dx));
+      drop=Math.max(drop,seat.y-.012*m-foot.y-span+.013);
+    }
+    seat.y-=w*Math.min(.245,Math.max(mono?.046:.008,drop));
+    return {feet,roll,w}
+  }
   function clubSeat(D,hip,k,tg,th){
     const V=THREE.Vector3,mono=tg.vid==='unicycle',bug=tg.vid==='buggy';
     const az=mono?th:tg.fwd?Math.atan2(tg.fwd.y,tg.fwd.x):th;
@@ -1348,6 +1382,7 @@ async function makeFour(model){
       above.addScaledVector(u,m*(.42*hart+.1*indian)).addScaledVector(f,.32*hart*m);
       seat.lerp(above,fly)
     }
+    const stance116=tg.plant116&&!boarding&&!amp&&!tg.four?plantLegs116(D,seat,tg,m,f,u,mono):null;
     D.wrap.scale.setScalar(m);D.wrap.rotation.set(0,0,az);
     D.wrap.position.copy(seat).sub(_rot.copy(D.H0).multiplyScalar(m).applyAxisAngle(_Z,az));
     D.wrap.updateMatrixWorld(true);
@@ -1535,9 +1570,25 @@ async function makeFour(model){
         T.addScaledVector(f,-.43*m*arc);
         T.z+=out*.12*m*arc;pole.z+=out*1.44*arc
       }
+      const parked116=stance116?.feet[i];
+      if(parked116){
+        const w=stance116.w,arc=Math.sin(w*Math.PI);
+        const fromZ=T.z;
+        T.lerp(parked116.foot,w);
+        T.z=fromZ+(parked116.foot.z-fromZ)*Math.min(1,w*1.65)+out*arc*(mono?.079:.049);
+        T.addScaledVector(u,arc*(mono?.036:.064));
+        pole.lerp(new V(.84,.09,out*(mono?.92:.52)),w)
+      }
       const [K,end]=twoBone(P,T,D.len[leg]*m,D.len[shin]*m,pole);
       daim(D,leg,K.clone().sub(P));daim(D,shin,end.clone().sub(K));
-      clubBoot(D,side,az+boot110+streetBoot110+(bug||mono?.339:-.046)*down-.31*liftBoot-1.31*fly+reachOut*([.93,-1.37,1.13,-.82,-.65,-1.05,.55][action-16]||0),-out*(.064+.22*liftBoot));
+      if(parked116){
+        const w=stance116.w;
+        clubBoot(D,side,(az+(mono?.339:-.046))*(1-w)+parked116.angle*w,-out*(.064+.125*w));
+        const ankle=D.b[foot],localQ=ankle.getWorldQuaternion(new THREE.Quaternion());
+        const counter=new THREE.Quaternion().setFromAxisAngle(f,-stance116.roll*w);
+        ankle.quaternion.copy(ankle.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(counter).multiply(localQ));
+        ankle.updateMatrixWorld(true)
+      }else clubBoot(D,side,az+boot110+streetBoot110+(bug||mono?.339:-.046)*down-.31*liftBoot-1.31*fly+reachOut*([.93,-1.37,1.13,-.82,-.65,-1.05,.55][action-16]||0),-out*(.064+.22*liftBoot));
     }
     if(tg.hands?.every(Boolean))alignGrips(D,tg,m,az);
     if(streetPose110)streetPose110.hands();
@@ -1823,7 +1874,7 @@ async function load(id=window.worldGarage.id,pilot=DRV_ID,guest=false){
  if(!anchor)throw Error('Missing seat '+id);
  const handles=[n.hand_L,n.hand_R].map(h=>h&&h.position.clone());
  const axis=new T.Vector3(0,1,0);
- function animate(p,sag){
+ function animate(p,sag,plant116){
    const steer=-p.fork,spin=(p.front105??p.spin)*.30/radius;
    const spinR=p.spin*.30/(id==='moto220'?.264:radius),diff105=(p.diff105||0)*.30/radius;
    turnInput=p.fork;rcLean=Math.min(.24,Math.abs(p.v)*.005)+.05*gasVis;
@@ -1859,7 +1910,7 @@ async function load(id=window.worldGarage.id,pilot=DRV_ID,guest=false){
    frame.updateMatrixWorld(true);
    const hip=wpos(anchor);if(mono)hip.y+=.06;
    const goals=Object.assign(rideTargets(n,id),{sit:!mono,live:true,four,noLean:id==='buggy'||mono,sport:id==='yellow',f:1,fwd:new T.Vector3(1,0,0)});
-   goals.guest=guest&&!p.fmx&&!p.street110&&!p.lift;goals.street110=p.street110;goals.balance110=p.lift;goals.trick=p.fmx;goals.deck=sag-radius;
+   goals.guest=guest&&!p.fmx&&!p.street110&&!p.lift;goals.street110=p.street110;goals.balance110=p.lift;goals.trick=p.fmx;goals.deck=sag-radius;goals.plant116=plant116;
    placeRider(D,hip,mono?swing:0,SEAT[id].k,goals)
  }
  
@@ -1962,7 +2013,7 @@ function service107(actor,hip,face,hands,feet,task,pitch){
  else{restDriver(actor);poseDriver(actor,hip,face,hands,feet,null,1.12)}
  bendWorldZ(actor,'head',pitch)
 }
-return {frame,animate,model:o,crew:D,walk,style,service107}
+return {frame,animate,model:o,crew:D,walk,style,service107,id,support116:(p,enabled)=>support116(D,id,p.v,enabled)}
 }
 return {id,drive,load,edition:rare?edition:-1,titles,pilot:DRV_ID,crew,cockpitMotion:p=>{swing=-p.pitch*.45-.055*gasVis},label:(rare?titles[edition]:car.name)+' · '+crew['ABCD'.indexOf(DRV_ID)]}
 })();
