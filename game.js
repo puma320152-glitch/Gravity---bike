@@ -18477,7 +18477,7 @@ window.firstGasMaster = (() => {
     if (!active) { failed=false; unavailable.clear(); entering = true; reveal(); return false; }
     const custom = !!LEVELS[lvl]?.loops || !SETS[setIdx].season || lvl>=10;
     const courseIndex = SETS[setIdx].season>=4 ? [0,1,10,4,2,11,20,21,22,23][lvl] : custom ? 30 : (setIdx-1)*10+lvl;
-    if (current !== courseIndex || (custom && route!==LEVELS[lvl])) {
+    if (current !== courseIndex || route!==LEVELS[lvl] || generated!==custom) {
       release(); reveal(); unavailable.clear();
       current = courseIndex; generated=custom; route=LEVELS[lvl];
       const kind=SETS[setIdx].gdfHidden;
