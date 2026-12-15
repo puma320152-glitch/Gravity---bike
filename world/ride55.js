@@ -655,12 +655,22 @@ function cityRails(g,o){
  rails.mesh(g,reflect)
 }
 
+function urbanPavement(batch,m,d,s,n){
+ const a=sample(m,d,s*7.68),b=sample(m,d+m.step,s*7.68),c=sample(m,d,s*9.37),e=sample(m,d+m.step,s*9.37);
+ const i=batch.p.length/3,shade=n%2?.32:.34;
+ for(const p of [a,b,c,e])batch.vertex(p,.122,shade,shade+.04,shade+.065);
+ batch.join(i);
+ batch.quad(a,b,.122,-.24,[.18,.196,.22]);batch.quad(c,e,.122,-1.01,[.22,.237,.25]);
+}
+function isStreet(m,d){
+ const second=d>=m.B+61,tag=second?secondTag(m):m.env,start=(second?m.B:m.A)+70;
+ return d>=start-9&&d<start+spans[tag]+9&&['metro','kow','ny','eclipse'].includes(tag)
+}
 function roadSegment(m,i,j){
  const g=new T.Group(),b=new Batch(),posts=new Batch();
- const streets=[[m.env,m.A+70],[secondTag(m),m.B+70]].filter(([tag])=>['metro','kow','ny','eclipse'].includes(tag));
  for(let n=i;n<=j;n++){
   const d=n*m.step,pave=asphalt(m,d),edge=min(d,m.L-d),fade=soft((edge-11)/8),k=b.p.length/3;
-  const urban=streets.some(([tag,start])=>d>=start-9&&d<start+spans[tag]+9);
+  const urban=isStreet(m,d);
   for(let r of [-10,-7.52,7.52,10]){
    const v=sample(m,d,r);
    b.vertex(v,abs(r)>8?-1.35:(m.id%2)*.006,r,d,pave,fade+(urban?1:0))
@@ -671,6 +681,7 @@ function roadSegment(m,i,j){
     if(s>0&&m.services?.some(q=>abs(q.d-d-m.step*.5)<14))continue;
     const a=sample(m,d,s*7.57),c=sample(m,d+m.step,s*7.57);
     const wood=pave<.43;
+    if(urban)urbanPavement(posts,m,d,s,n);
     guardBand(posts,g,a,c,wood?1:0,n%4===0);
     if(n%2===0){
       const z=sample(m,d+.17,s*7.57),e=sample(m,d,s*7.78),h=n%4? .78:.99;
@@ -736,6 +747,10 @@ function rawFloor(x,z,r=nearest(x,z)){
  if(x< -232&&z>=-97&&z<=1605)return club.trackY(x,z,r);
  const y=meshFloor(x,z);
  if(r.dist>=10)return y;
+ if(r.dist>=7.68&&r.dist<=9.37&&isStreet(r.m,r.d)&&!cityAt(x,z,139)&&!(r.m.id===6&&abs(z-1480)<10)){
+   const p=sample(r.m,r.d);
+   if((x-p.x)*cos(p.a)<(z-p.z)*sin(p.a)||!r.m.services?.some(q=>abs(q.d-r.d)<14))return max(y,r.y+.122)
+ }
  return max(y,r.y+(r.m.id%2)*.006-1.35*clamp((r.dist-7.52)/2.48))
 }
 function wildStone94(batch,x,y,z,w,h,a){
@@ -4161,7 +4176,9 @@ const crossing=group();
      for(let i=Math.ceil((b.d+70)/34);i*34<b.d+70+spans[b.tag];i++){
        const d=i*34;
        for(let s=-1;s<=1;s+=2){
-         const q=sample(m,d,s*7.47);
+         const q=sample(m,d,s*9.08);
+         if(cityAt(q.x,q.z,142)||s>0&&m.services?.some(o=>abs(o.d-d)<16)||m.id===6&&abs(q.z-1480)<13)continue;
+         q.y+=.116;
          if(hypot(q.x-who.x,q.z-who.z)>204)continue;
          origin(q,q.a);
          draw(limb,0x384048,0,2.68,0,.148,5.43,.148);
@@ -4174,13 +4191,14 @@ const crossing=group();
      for(let j=0;j<16;j++){
        const n=b.key+j*5,side=j%2?1:-1;
        const middle=b.d+75+(spans[b.tag]-10)*((floor(j/2)+.5)/8)+(side<0?3:0);
-       if(m.services.some(o=>side>0&&abs(o.d-middle)<19))continue;
+       if(m.services.some(o=>side>0&&abs(o.d-middle)<26))continue;
        const phase=t*(.14+.007*(n%6))+n*1.49;
        const dx=sin(phase),walk=cos(phase);
        const pos=middle+dx*min(10,spans[b.tag]/20);
-       const q=sample(m,pos,side*(6.74+.13*sin(n*23)));
+       const q=sample(m,pos,side*(8.37+.08*sin(n*23)));
+       if(cityAt(q.x,q.z,142)||side>0&&m.services?.some(o=>abs(o.d-pos)<16)||m.id===6&&abs(q.z-1480)<13)continue;
        const dist=hypot(q.x-who.x,q.z-who.z);if(dist>85)continue;
-       q.y+=.019;
+       q.y+=.139;
        const attention=soft((18-dist)/9)*(n%3===0?1:.14);
        const bearing=q.a-side*(1-clamp(walk*4,-1,1))*PI*.5;
        const gaze=atan2(who.x-q.x,who.z-q.z);
