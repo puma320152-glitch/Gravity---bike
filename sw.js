@@ -41,9 +41,10 @@ self.addEventListener('install', e=>{
   };
   const moduleName='./campaign-roads-v1.js';
   const [page,module,game,quad,buggy]=await Promise.all([get('./index.html'),get(moduleName+'?v=1100air'),get('./game.js?v=1100air'),get('./atv.dat'),get('./buggy.dat')]);
-  if(!(await page.clone().text()).includes('1100air')||!(await game.clone().text()).includes("generated!==custom")||!(await module.clone().text()).includes("fmxTilt*clamp((Math.abs(fmxTilt)-.64)/1.24,0,1)"))throw Error('Waiting for rooftop routes');
+  const html=await page.clone().text();
+  if(!html.includes('src="game.js?v=1100air"')||!html.includes('src="campaign-roads-v1.js?v=1100air"')||!(await game.clone().text()).includes("generated!==custom")||!(await module.clone().text()).includes("fmxTilt*clamp((Math.abs(fmxTilt)-.64)/1.24,0,1)"))throw Error('Waiting for the airborne camera update');
   await Promise.all([cache.put('./game.js',game),cache.put('./atv.dat',quad),cache.put('./buggy.dat',buggy)]);
-  if(!(await page.clone().text()).includes('campaign-roads-v1.js')||!/javascript/i.test(module.headers.get('Content-Type')||''))throw Error('Incomplete rollout');
+  if(!/javascript/i.test(module.headers.get('Content-Type')||''))throw Error('Incomplete rollout');
   await cache.put(moduleName,module);
   const world=await get('./world/index.html?v=1098rock');
   if(!(await world.clone().text()).includes('ride55.js?v=1098rock'))throw Error('World page is not current');
