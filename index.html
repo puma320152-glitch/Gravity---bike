@@ -123,10 +123,29 @@
 <canvas id="gl"></canvas>
 <canvas id="game"></canvas>
 <!-- PWA: регистрация service worker (офлайн-режим) -->
-<script src="pit-crew107.js?v=1121ride"></script>
+<script>
+(()=>{
+ const btn=document.createElement('button');
+ btn.style.cssText='position:fixed;z-index:2147483647;left:50%;bottom:max(12px,env(safe-area-inset-bottom));transform:translateX(-50%);max-width:88vw;min-height:48px;padding:14px 22px;color:#fff;background:#9a3114;border:1px solid #ff9961;border-radius:12px;font:700 15px system-ui;touch-action:manipulation';
+ btn.onclick=()=>location.reload();
+ let failed=false;
+ function show(message){btn.textContent=message;if(!btn.isConnected)document.body.appendChild(btn)}
+ function broken(e){
+  if(e.target?.tagName!=='SCRIPT'||!/(?:^|\/)(?:pit-crew107|air110|game|campaign-roads-v1)\.js(?:\?|$)/.test(e.target.src))return;
+  failed=true;show('Не удалось загрузить игру. Повторить')
+ }
+ window.addEventListener('error',broken,true);
+ const timer=setTimeout(()=>{if(!failed)show('Загрузка затянулась. Перезагрузить игру')},18000);
+ document.addEventListener('DOMContentLoaded',()=>{
+   clearTimeout(timer);window.removeEventListener('error',broken,true);
+   if(!failed)btn.remove()
+ },{once:true})
+})();
+</script>
+<script src="pit-crew107.js?v=1122city"></script>
 <script src="air110.js?v=1112resume"></script>
-<script src="game.js?v=1121ride"></script>
-<script src="campaign-roads-v1.js?v=1121ride"></script>
+<script src="game.js?v=1122city"></script>
+<script src="campaign-roads-v1.js?v=1122city"></script>
 <script>
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
   window.addEventListener('load', function () {
@@ -139,7 +158,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
           if(document.hidden||window.__GAR?.isOpen?.()||window.tcReel?.active)return;
           window.tcApplyUpdate109=null;
           try{
-            const key='gd_sw_reload_1121ride';
+            const key='gd_sw_reload_1122city';
             if(sessionStorage.getItem(key))return;
             sessionStorage.setItem(key,'1');location.reload()
           }catch{}

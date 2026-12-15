@@ -655,10 +655,8 @@ window.tcHelmet=(()=>{
        if(slot!=='relief')t.encoding=T.sRGBEncoding;
        t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=slot==='gravel'?4:2;
        t.name='Visor/'+name;p[slot]=t;
-       if(p.watched&&!p.refresh){
-         // Combine simultaneous decode notifications into a single geometry pass.
-         p.refresh=setTimeout(()=>{if(pool103===p)ref=null;p.refresh=0},65)
-       }
+       // A late texture belongs to this material pool, not to the previous terrain.
+       terrain?.userData.refreshTrail122?.(p)
      },undefined,()=>{});
    };
    request(key,'gravel');request(key+'N','relief');request('rock_face','rock');request('mud_forest','floor');
@@ -998,8 +996,11 @@ window.tcHelmet=(()=>{
       const m=fauna[used++],frame=Math.floor(t*(bird?17:12)+i*3+flee*14)%12;
       const scale=[0,.82/51,.68/68,1.12/68,.52/68,.58/68][id];
       const uv=m.geometry.attributes.uv,flip=(i%2===1)!==(flee>.1);
-      for(let q=0;q<4;q++)uv.setXY(q,(frame+((q%2)^Number(flip)))/12,1-(id+(q>>1))/9);
-      uv.needsUpdate=true;
+      const cell122=(id*12+frame)*2+Number(flip);
+      if(m.userData.cell122!==cell122){
+        for(let q=0;q<4;q++)uv.setXY(q,(frame+((q%2)^Number(flip)))/12,1-(id+(q>>1))/9);
+        uv.needsUpdate=true;m.userData.cell122=cell122
+      }
       const side=i%3===1?-1:1,r=2.13+flee*1.75;
       const h=bird?2.21+.42*Math.sin(t*3)+flee:side>0?groundOffset(side,u)*(r-lane)*.25:-(r-lane)*1.65;
       m.position.set(side*r,p.y+h+45*scale+.045+.22*Math.abs(Math.sin(flee*9)),p.z);
@@ -1020,7 +1021,7 @@ window.tcHelmet=(()=>{
   lastPlan103=a.plan;low103=a.quality<.6;
   const enhanced103=!!(a.plan?.season&&a.plan.season<=4);
   const trail103=(enhanced103&&prepTrail103(a.plan))||{};
-  if(enhanced103){trail103.watched=true;stepSun103(a.plan,sun,s.children[0])}
+  if(enhanced103){stepSun103(a.plan,sun,s.children[0])}
   const cliffMap103=trail103.rock||a.mat.bank.map;
   const start=anchor-(enhanced103?37:56),end=anchor+(enhanced103?(low103?201:220):245);
   if(a.plan?.season===5){
@@ -1113,12 +1114,6 @@ window.tcHelmet=(()=>{
   road.flatShading=!enhanced103;
   if(enhanced103){
    road.side=T.DoubleSide;
-   if(trail103.gravel){
-     road.map=trail103.gravel;road.color.setHex(0xffffff);
-     road.normalMap=low103?null:trail103.relief||null;
-     road.normalScale.setScalar(snow?.39:theme==='mud'?.88:.69);
-     road.roughness=theme==='mud'?.46:snow?.74:.91;
-   }
    road.name='Raked earth / '+theme
   }
   if(link)road.onBeforeCompile=sh=>{
@@ -1134,7 +1129,6 @@ window.tcHelmet=(()=>{
   };
   ribbon(0,road);
   const shoulder103=enhanced103?new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true,map:(sand?trail103.rock:snow?trail103.gravel:trail103.floor)||a.mat.bank.map}):a.mat.bank;
-  if(snow&&enhanced103&&trail103.gravel)shoulder103.color.setScalar(.42);
   ribbon(1,shoulder103);
   const marks=[],tints=[];
   for(let i=1;i<rows.length;i++){
@@ -1289,12 +1283,32 @@ window.tcHelmet=(()=>{
     let i=0,end=b.positions.length;
     while(i<end&&b.positions[i]<next*5-12)i++;
     while(end>i&&b.positions[end-1]>next*5+b.range+5)end--;
+    if(i===b.start122&&end===b.end122)continue;
+    b.start122=i;b.end122=end;
     m.visible=!!(m.count=end-i);if(!m.visible)continue;
     m.instanceMatrix.array.set(b.matrices.subarray(i*16,end*16));m.instanceMatrix.needsUpdate=true;
     m.instanceColor.array.set(b.colors.subarray(i*3,end*3));m.instanceColor.needsUpdate=true
    }
    wildStep103=next
   }
+  function refreshTrail122(pool){
+    if(pool!==trail103)return;
+    function apply(mat,map){
+      if(map&&mat.map!==map){mat.map=map;mat.needsUpdate=true}
+    }
+    if(pool.gravel){
+      apply(road,pool.gravel);road.color.setHex(0xffffff);
+      const relief=low103?null:pool.relief||null;
+      if(road.normalMap!==relief){road.normalMap=relief;road.needsUpdate=true}
+      road.normalScale.setScalar(snow?.39:theme==='mud'?.88:.69);
+      road.roughness=theme==='mud'?.46:snow?.74:.91;
+      if(snow)shoulder103.color.setScalar(.42)
+    }
+    apply(shoulder103,sand?pool.rock:snow?pool.gravel:pool.floor);
+    if(pool.rock)for(const b of wildBatches103)if(b.rock)apply(b.m.material,pool.rock)
+  }
+  s.userData.refreshTrail122=refreshTrail122;
+  refreshTrail122(trail103);
   wildFrame103(x);
 
   for(let j=0;j<2;j++){
@@ -1368,8 +1382,11 @@ window.tcHelmet=(()=>{
       const m=fauna[used++],frame=Math.floor(t*(bird?17:12)+i*3+flee*14)%12;
       const scale=[0,.82/51,.68/68,1.12/68,.52/68,.58/68][id];
       const uv=m.geometry.attributes.uv,flip=(i%2===1)!==(flee>.1);
-      for(let q=0;q<4;q++)uv.setXY(q,(frame+((q%2)^Number(flip)))/12,1-(id+(q>>1))/9);
-      uv.needsUpdate=true;
+      const cell122=(id*12+frame)*2+Number(flip);
+      if(m.userData.cell122!==cell122){
+        for(let q=0;q<4;q++)uv.setXY(q,(frame+((q%2)^Number(flip)))/12,1-(id+(q>>1))/9);
+        uv.needsUpdate=true;m.userData.cell122=cell122
+      }
       const side=i%3===1?-1:1,r=2.13+flee*1.75;
       const h=bird?2.21+.42*Math.sin(t*3)+flee:side>0?groundOffset(side,u)*(r-lane)*.25:-(r-lane)*1.65;
       m.position.set(side*r,p.y+h+45*scale+.045+.22*Math.abs(Math.sin(flee*9)),p.z);
@@ -1631,17 +1648,18 @@ function lightDeck103(mat,p){
 let facadeTexture,trimPending,roofPaving;
 const roofViews=new WeakMap();
 function roofTexture(T){return facadeTexture}
-function roofMaterials(T,p){
+function roofMaterials(T,p,live){
  const [name,row]=[['bay',1],['bay',1],['volt',1],['bay',0],['ice',0],['bay',1],['volt',2],['volt',0],['bay',0],['show',1]][p.index];
  const fetchMap=id=>new Promise(resolve=>{
-   const limit=setTimeout(()=>resolve(null),11000);
+   let expired=false;const limit=setTimeout(()=>{expired=true;resolve(null)},11000);
    new T.TextureLoader().load('./roofs/'+id+'.jpg',tex=>{
-     clearTimeout(limit);tex.encoding=T.sRGBEncoding;tex.anisotropy=4;resolve(tex)
+     clearTimeout(limit);if(expired){tex.dispose();return}tex.encoding=T.sRGBEncoding;tex.anisotropy=4;resolve(tex)
    },undefined,()=>{clearTimeout(limit);resolve(null)})
  });
  if(!trimPending)trimPending=Promise.all([fetchMap('trim'),fetchMap('pads')]).then(([t,p])=>{facadeTexture=t;roofPaving=p;if(!t||!p)trimPending=null});
  return Promise.all([trimPending,fetchMap(name).then(map=>{
     if(!map)return;
+    if(!live()){map.dispose();return}
     map.wrapS=T.MirroredRepeatWrapping;map.repeat.set(1,.316);
     map.offset.y=(2-row)/3+.008;
     roofViews.set(p,map)
@@ -2388,8 +2406,8 @@ function standardRun(plan){
  let follow=0,focus=0,tilt=0,lastX=-1e3;
  const release=o=>{if(!o)return;city.remove(o);o.traverse(n=>{if(n.isInstancedMesh)n.dispose?.();n.geometry?.dispose();n.material?.dispose()})};
  const clean=()=>{release(frame);release(sky);release(blocks);release(shade);roofViews.get(plan)?.dispose();roofViews.delete(plan)};
- const task=Promise.all([roofMaterials(T,plan),cityPackStage(T,plan,blocks)]).then(()=>{
-   if(closed){clean();return}
+ const task=Promise.all([roofMaterials(T,plan,()=>!closed),cityPackStage(T,plan,blocks)]).then(()=>{
+   if(closed){release(blocks);return}
    sky=roofSky(T,plan);sky.renderOrder=-3200;
    city.add(sky);ready=true
  }).catch(err=>{console.error('Roof materials',err);ready=true});
@@ -3676,8 +3694,8 @@ function roofRun(plan){
  let follow=0,focus=0,tilt=0,lastX=-1e3;
  const release=o=>{if(!o)return;city.remove(o);o.traverse(n=>{if(n.isInstancedMesh)n.dispose?.();n.geometry?.dispose();n.material?.dispose()})};
  const clean=()=>{release(frame);release(sky);release(blocks);release(shade);roofViews.get(plan)?.dispose();roofViews.delete(plan)};
- const task=Promise.all([roofMaterials(T,plan),cityPackStage(T,plan,blocks)]).then(()=>{
-   if(closed){clean();return}
+ const task=Promise.all([roofMaterials(T,plan,()=>!closed),cityPackStage(T,plan,blocks)]).then(()=>{
+   if(closed){release(blocks);return}
    sky=roofSky(T,plan);sky.renderOrder=-3200;
    city.add(sky);ready=true
  }).catch(err=>{console.error('Roof materials',err);ready=true});
@@ -7420,7 +7438,7 @@ async function prepare(){
    await Promise.race([env==='ny'?installRoute():routes(),new Promise((_,fail)=>{asphaltTimer=setTimeout(()=>fail(Error('3D timeout')),14500)})])
   }catch(e){imported=false;for(const stop of [...cancelJobs])stop();console.warn('Road scenery',e.message)}
   finally{clearTimeout(asphaltTimer)}
-  let [atlas]=await Promise.all([plants,roofReady]);clearTimeout(atlasTimer);if(cancelled){atlas?.dispose();roofViews.get(plan)?.dispose();roofViews.delete(plan);return}
+  let [atlas]=await Promise.all([plants,roofReady]);clearTimeout(atlasTimer);if(cancelled){atlas?.dispose();return}
   try{await xlReady(atlas,imported)}
   catch(e){if(cancelled)return;console.error('Highway scenery',e);plainRoad()}
   if(cancelled)return;
@@ -7433,7 +7451,7 @@ async function prepare(){
   finally{warmRenderer=null}
   ready=true
 }
-const roofReady=season===5?roofMaterials(T,plan):null;const task=prepare();
+const roofReady=season===5?roofMaterials(T,plan,()=>!cancelled):null;const task=prepare();
 return {saveTraffic109,restoreTraffic109,get pitch(){return tilt},get rate(){return launch?.turnRate||0},get hang(){const v=launch?.v||0;return launch?.air!=null?Math.max(0,(v+Math.sqrt(v*v+57.2))/10.4-(raceTime-launch.air)):0},get flying(){return launch?.air!=null&&flightY>0},fmxCredit(n){score+=n},get nitro(){return full&&raceTime<boostEnd},get jumping(){return !!launch},snapshot:()=>{const values=full?[offset,sideSpeed,trafficTime,flightY,tilt,chase?.side||0,chase?.lead||0,clamp((boostEnd-raceTime)*2),raceTime-signalAt<.15&&jumps?1:0]:[offset,sideSpeed,trafficTime];if(physicalSteer())values.push(bearing,fork,bank);return values},get stats(){if(plan.action)return roadStats();return full||(dNow()>24&&dNow()<N-24)?{passes,hits,score,closeCalls,...(full?{jumps,boosts,broken,escaped,gateHits}:{} )}:null},get slowed(){return raceTime>0&&raceTime<slowUntil},plan,render,readSteering,drawSteering,release,task,get ready(){return ready},get fallback(){return simple}}
 }
 // A tag owns its payload even if the player changes stages while a request is in flight.

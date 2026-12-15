@@ -6141,7 +6141,12 @@ function gdApply(al) {
   bike.w = wrapAngle(a1 - a0) / realTick;
   const g = gdSim.flags().ground; wheelGround = [g[2], g[1]];
 }
+function resetLanding122(){
+  wasAir=false;airT=groundT=maxFall=0;
+  gdHAir=gdHFall=0
+}
 function gdReset() {
+  resetLanding122();
   if(LEVELS[lvl]?.highway?.roofOnly){LEVELS[lvl].highway.drive=null;LEVELS[lvl].highway.claimed=null;}
   window.tcFMX.reset();
   gdEnsure();
@@ -6478,7 +6483,7 @@ function restoreCheckpoint(opts) {
   gdAcc = 0; gdCur = gdSnap(); gdPrev = gdCur; gdApply(1);
   mode = 'play'; rag = null; crashTimer = 0; stuckT = 0; maxX = bike.x; leanVis = 0; cam.x = null; paused = false;
   gdV7ClearEdges();                                   // round 5: same on checkpoint restore
-  wasAir = false; airT = 0; groundT = 0; maxFall = 0;
+  resetLanding122();
   GDTricks.detector.reset(); syncHeld();
   try { gdTilt.recalibrate(); } catch (e) {}   // v6.1: респаун — нейтраль руля заново
   return true;
@@ -10368,7 +10373,7 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
   if (typeof _gdStep === 'function') window.gdStep = function (inp) { const r = _gdStep.apply(this, arguments); safe(() => sample(inp)); return r; };
   function sample(inp) {
     if (mode !== 'play' || paused) return;
-    if (inp && inp.brake && started && bike.x < finishX) run.brake++;
+    if (inp?.brake && (started || inp.gas || bike.x>startX+6)) run.brake++;
     const rear = wheelGround[0], front = wheelGround[1], ym = -bike.y / 50, dx = (bike.x - run.lastX) / 50; run.lastX = bike.x;
     if (!rear && !front) { if (!run.air) { run.air = true; run.airT = 0; run.y0 = ym; run.apex = 0; run.fromTr = raceTime >= trampFireT && raceTime - trampFireT <= 0.3; } run.airT += DT; run.apex = Math.max(run.apex, ym - run.y0); }
     else if (run.air) { run.air = false; if (run.airT >= 0.25) { const a = run.airT, ap = run.apex, ft = run.fromTr, serial=window.tcRaceSerial; setTimeout(() => { if(serial!==window.tcRaceSerial)return; if (mode === 'play' || mode === 'finish') { run.maxAir = Math.max(run.maxAir, a); progressQuest('air_time', () => +a.toFixed(2)); if (ft) { run.trApex = Math.max(run.trApex, ap); progressQuest('trampoline_height', () => +ap.toFixed(2)); } } }, 400); } }
@@ -10394,6 +10399,7 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
     gf.on('finish', e => {
       if (run.brPending) { run.brPending = false; progressQuest('bridge_cross', () => true); }
       const clean = run.crashes === 0 && run.respawns === 0, t = raceTime, code = curLevelCode(), L = safe(() => LEVELS[lvl], {}), cc = safe(() => getBikeClass().cc, 175);
+      if(run.wT>=1)progressQuest('wheelie_distance',()=>+(run.wheelD+run.wD).toFixed(1));
       progressQuest('finish_no_crash', q => levelMatch(q) && clean ? true : null);
       progressQuest('daily_finish', q => code === 'daily' && (q.tier === 'easy' || (q.tier === 'medium' ? clean : t < e?.silver)) ? true : null);
       progressQuest('gold_on_level', q => levelMatch(q) && e && e.stars >= 3 ? true : null);
@@ -10401,7 +10407,10 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
       progressQuest('finish_bike_class', q => levelMatch(q) && window.gdRC?.current() === 'moto'+cc && cc === +q.params.cc && run.cc === cc ? true : null);
       progressQuest('no_brake', q => levelMatch(q) && run.brake === 0 ? true : null);
       progressQuest('theme_finish', q => L.theme === q.params.theme && (q.tier !== 'hard' || clean) ? true : null);
-      setTimeout(() => { if (newRank === 1 && safe(() => topTimes(lvl).length, 0) > 1) sfx('record_jingle', 0.9); }, 1700);   // новый рекорд уровня
+      const finishRun122=window.tcRaceSerial;
+      if(newRank===1&&safe(()=>topTimes(lvl).length,0)>1)setTimeout(()=>{
+        if(mode==='finish'&&finishRun122===window.tcRaceSerial&&!document.hidden)sfx('record_jingle',.9)
+      },1700);   // новый рекорд уровня
       checkSeasonUnlocks(); checkBikeUnlocks();
     });
   }
@@ -10482,11 +10491,11 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
     [175, 220].forEach(cc => { const r = BIKE_RULES[cc]; if (!bikeSaved()[cc] && finished(r.season, 9) && starsIn(r.season) >= r.stars) { grantBike(cc, 'progress');
       setTimeout(() => { sfx('season_unlocked', 0.9); pop(`Открыт мотоцикл ${cc} cc!`, '#7dff7d'); }, 3200); } });
   }
-  function buyBike(cc) {
+  function buyBike(cc,activate=true) {
     const r = BIKE_RULES[cc]; if (!r || bikeUnlocked(cc)) return false;
     if (coins() < r.price) { pop(`Не хватает монет: нужно ${r.price}, есть ${coins()}`, '#ff6b6b'); return false; }
     if(!tcLedger112(-r.price,[['gdv6:bikes',{...bikeSaved(),[cc]:'bought'}]]))return false; sfx('season_unlocked', 0.9); pop(`Куплен мотоцикл ${cc} cc!`, '#7dff7d');
-    setCC(cc); return true;
+    if(activate)setCC(cc); return true;
   }
   function decorateGarage() {
     const m = document.getElementById('gdf-garage'); if (!m) return;
@@ -15892,7 +15901,7 @@ if(store.get('gravity-set',0)===rooftopSet&&mode==='menu')setSet(rooftopSet);
   const price = id => { const r = RULES[id]; return r && r.type === 'v6moto' ? safe(() => gdV6.bikePrice(byId(id).cc), 0) : r && r.price ? r.price : 0; };
   function buy(id) {
     const r = RULES[id]; if (!r) return false; if (unlocked(id)) return true;
-    if (r.type === 'v6moto') return safe(() => gdV6.buyBike(byId(id).cc), false);
+    if (r.type === 'v6moto') return safe(() => gdV6.buyBike(byId(id).cc,false), false);
     if (!r.price) return false;
     if (coins() < r.price) { pop(`Не хватает монет: нужно ${r.price}, есть ${coins()}`, '#ff6b6b'); return false; }
     if(!tcLedger112(-r.price,[['gdv7:vehicles',{...bought(),[id]:'bought'}]]))return false; pop(`Открыто: ${byId(id).name}!`, '#7dff7d'); return true;
@@ -15911,7 +15920,7 @@ if(store.get('gravity-set',0)===rooftopSet&&mode==='menu')setSet(rooftopSet);
     if(id==='quad'||id==='buggy'||id==='yellow'||id==='electric'||id==='naked'||id==='trail'){
       window.tcFour=(id==="quad"||id==="buggy")?id:null;window.tcYellow=id==='yellow';window.tcElectric=window.tcFour||window.tcYellow?false:id;GD_LEAGUE=window.tcYellow?2:window.tcFour?1:0;GD_VEHICLE='moto';gdDMathSync();gdSim=null;gdCur=null;gdVeh=null;gdCheckpoint=null;GDTricks.detector.reset();
       if(mode!=='menu')restart();
-    } else if (isMoto(id)) { const cc = byId(id).cc; if (wasElectric || gdV7.getVehicle() !== 'moto') gdV7.setVehicle('moto'); if (wasElectric || getBikeClass().cc !== cc) safe(() => gdFeatures.setBikeClass(cc)); if (getBikeClass().cc !== cc) { safe(() => setBikeClass(cc)); safe(() => localStorage.setItem('gdf:class', JSON.stringify(cc))); } }   // ?unlockall (отладка): мимо замка v6
+    } else if (isMoto(id)) { const cc = byId(id).cc; if (wasElectric || gdV7.getVehicle() !== 'moto') gdV7.setVehicle('moto'); if(opts.temp){if(getBikeClass().cc!==cc)setBikeClass(cc)}else if (wasElectric || getBikeClass().cc !== cc || LSg('gdf:class',null)!==cc) safe(() => gdFeatures.setBikeClass(cc)); if (!opts.temp && getBikeClass().cc !== cc) { safe(() => setBikeClass(cc)); safe(() => localStorage.setItem('gdf:class', JSON.stringify(cc))); } }   // ?unlockall (отладка): мимо замка v6
     else gdV7.setVehicle(id);
     if(!opts.temp){
       if(beforeRide!==id&&curId()===id&&byId(beforeRide)){
@@ -17844,14 +17853,37 @@ function pitPanel(id,page='setup'){
       r.render(scene, camera); window.__garFrames = (window.__garFrames || 0) + 1;
     }
     function bind() {
-      const $ = id => document.getElementById(id); let down = null, moved = false; const cv = el.querySelector('canvas');
-      cv.addEventListener('pointerdown', e => { down = { x: e.offsetX, y: e.offsetY, t: performance.now() }; moved = false; });
-      cv.addEventListener('pointerdown', e => { down.x0 = e.offsetX; down.y0 = e.offsetY; });
-      cv.addEventListener('pointermove', e => { if (!down||!st) return; const dy = e.offsetY - down.y; if (Math.abs(e.offsetX - down.x) + Math.abs(dy) > 6) moved = true; st.orbit.phi = Math.min(1.51, Math.max(1.04, st.orbit.phi - dy * 0.006)); down.x = e.offsetX; down.y = e.offsetY; });   // v7.1: по горизонтали — смена техники (свайп), не вращение
-      const endDrag = e => { if (down) { const dx = e.offsetX - down.x0, dy = e.offsetY - down.y0; if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.3) pick(dx < 0 ? sel + 1 : sel - 1); } down = null; };
-      cv.addEventListener('pointerup', endDrag); cv.addEventListener('pointercancel', () => { down = null; });
-      // стрелки: срабатывают по pointerdown (touch/mouse), click/touchend — запасные; защита от двойного срабатывания 350 мс
-      const arrow = (id, d) => { let last = -500; const h = e => { e.preventDefault(); e.stopPropagation(); const t = performance.now(); if (e.type!=='pointerdown' && t - last < 350) return; last = t; pick(sel + d); }; const b = $(id); ['pointerdown', 'touchend', 'click'].forEach(ev => b.addEventListener(ev, h)); };
+      const $=id=>document.getElementById(id),cv=el.querySelector('canvas');
+      let down=null;
+      cv.addEventListener('pointerdown',e=>{
+        if(e.isPrimary===false||e.button>0)return;
+        down={id:e.pointerId,x0:e.offsetX,y0:e.offsetY,y:e.offsetY};
+        try{cv.setPointerCapture(e.pointerId)}catch{}
+      });
+      cv.addEventListener('pointermove',e=>{
+        if(!down||e.pointerId!==down.id||!st)return;
+        st.orbit.phi=Math.min(1.51,Math.max(1.04,st.orbit.phi-(e.offsetY-down.y)*.006));
+        down.y=e.offsetY
+      });
+      cv.addEventListener('pointerup',e=>{
+        if(!down||e.pointerId!==down.id)return;
+        const dx=e.offsetX-down.x0,dy=e.offsetY-down.y0;down=null;
+        if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)*1.3)pick(dx<0?sel+1:sel-1)
+      });
+      for(const type of ['pointercancel','lostpointercapture'])cv.addEventListener(type,e=>{if(down?.id===e.pointerId)down=null});
+      $('v7gx').setAttribute('aria-label','Закрыть гараж');
+      const arrow=(id,d)=>{
+        const b=$(id);
+        b.setAttribute('aria-label',d<0?'Предыдущая техника':'Следующая техника');
+        b.addEventListener('pointerdown',e=>{
+          if(e.isPrimary===false||e.button>0)return;
+          e.preventDefault();e.stopPropagation();pick(sel+d)
+        });
+        b.addEventListener('click',e=>{
+          e.preventDefault();e.stopPropagation();
+          if(!window.PointerEvent||!e.detail)pick(sel+d)
+        })
+      };
       arrow('v7gp', -1); arrow('v7gn', 1); $('v7gx').onclick = () => api.close();
  $('pitMode').onclick=()=>pitPanel(GAR_FLEET[sel].gid);
       const names=['Alice','Riley','Zoe','Suzanne'];
@@ -19671,7 +19703,7 @@ window.tcClub=(()=>{
    const prior=read(key,null)?.day;
    if(prior?.stamp===day()&&(prior.paid||(!data.day?.paid&&prior.n>(data.day?.n||0))))data.day=prior
  }
- const save=()=>{syncDay112();const ok=write(key,data);if(ok)snapshot121=careerRaw121();return ok},pilot=()=>Math.max(0,'ABCD'.indexOf(read('gdv7:driver','A')));
+ const save=()=>{syncDay112();const ok=write(key,data);if(ok)snapshot121=careerRaw121();return ok},pilot=()=>Math.max(0,'ABCD'.indexOf(window.gdRC?.pilot??read('gdv7:driver','A')));
  const day=()=>{const d=new Date();return d.getFullYear()*10000+100*(d.getMonth()+1)+d.getDate()};
  const trials=[['Финишируй в аркаде','arcade',1],['Выполни три трюка','trick',3],['Заверши заезд без падений','clean',1],['Доедь до двух чекпоинтов','cp',2],['Заработай 5 очков за заезд','score',5]];
  function daily(){

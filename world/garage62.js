@@ -513,7 +513,10 @@ async function makeFour(model){
   for(let i=0;i<8;i++)bar(root,.45,1.357,(i-3.5)*.095,.031,.045,.077,0xffeab0,true);
   bar(root,-.29,.52,.158,.12,.6,.36,coal).rotation.z=.17;
   bar(root,-.16,.318,.158,.42,.116,.4,coal);
-  add(root,new T.TorusGeometry(.168,.021,6,18),mat(coal),.207,.677,.158).rotation.y=Math.PI/2;
+  const rim=new T.Group();rim.name='steering122';rim.position.set(.207,.677,.158);root.add(rim);
+  add(rim,new T.TorusGeometry(.168,.021,6,18),mat(coal)).rotation.y=Math.PI/2;
+  bar(rim,0,0,0,.04,.03,.336,steel);
+  bar(rim,0,-.084,0,.038,.168,.027,coal);
  }
  pin('hips',B?-.14:-.108,B?.442:.925,B?.16:0);
  for(const [n,s] of [['L',-1],['R',1]]){
@@ -1988,10 +1991,22 @@ async function load(id=window.worldGarage.id,pilot=DRV_ID,guest=false){
      cast.set({spin,spinR,travelF:sag/.88,travelR:sag,steer});
      if(chain)chain.offset.x=cast.chainOffset(spinR)
    }else if(four){
+     if(n.steering122){
+       const rim=n.steering122;
+       rim.rotation.x=Math.tanh(p.fork*3)*.92;
+       for(let i=0;i<2;i++){
+         const h=i?n.hand_R:n.hand_L;
+         h.position.copy(handles[i]).sub(rim.position).applyQuaternion(rim.quaternion).add(rim.position)
+       }
+     }
      for(const side of [-1,1]){
        const axle=side>0?n.fourFront:n.fourRear;
        axle.position.y=sag;
-       for(const wheel of axle.children)if(wheel.isGroup&&wheel.position.z!==0)wheel.rotation.set(0,side>0?steer:0,-(side>0?spin:spinR)-Math.sign(wheel.position.z)*diff105,'YXZ');
+       for(const wheel of axle.children)if(wheel.isGroup&&wheel.position.z!==0){
+         // The inside tyre follows a smaller radius. Keep the common rear axle centre.
+         const yaw=side>0?Math.atan2(Math.sin(steer),Math.cos(steer)+wheel.position.z*Math.sin(steer)/(2*Math.abs(axle.position.x))):0;
+         wheel.rotation.set(0,yaw,-(side>0?spin:spinR)-Math.sign(wheel.position.z)*diff105,'YXZ')
+       }
        for(const e of [-1,1]){
          const strut=n['strut'+side+'_'+e],base=new T.Vector3(...strut.userData.p);
          const dir=new T.Vector3(axle.position.x,sag,e*.66).sub(base);
@@ -2009,7 +2024,7 @@ async function load(id=window.worldGarage.id,pilot=DRV_ID,guest=false){
      n.evFork.position.x=.64*(1-Math.cos(steer));n.evFork.position.z=.64*Math.sin(steer);
      for(let i=0;i<2;i++){
        const h=i?n.hand_R:n.hand_L,start=handles[i];
-       h.position.set(start.x+start.z*Math.sin(steer),start.y+sag,start.z*Math.cos(steer))
+       h.position.copy(start).applyQuaternion(n.evFork.quaternion).add(n.evFork.position)
      }
    }
    frame.updateMatrixWorld(true);
