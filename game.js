@@ -18023,18 +18023,20 @@ $('v7gg').onclick = () => { const f = GAR_FLEET[sel]; if (!unlocked(f.gid)) { if
         const cur=GAR_FLEET.findIndex(f=>f.gid===curId());
         sel=cur<0?5:cur;label();
         el.style.display='block';opened=true;stillKey='';
+        // The live menu may still own the only WebGL canvas.
+        if(st)releaseStand();
         const loading=document.getElementById('v7gl'),canvas=el.querySelector('canvas');
-        loading.textContent='Загрузка…';loading.style.display='block';canvas.style.opacity='0';
+        loading.textContent='Загрузка…';loading.style.display='block';if(canvas)canvas.style.opacity='0';
         try{await initStudio()}catch(e){loading.style.display='block';loading.textContent='Не удалось открыть гараж. Закрой и открой его ещё раз';return}
         if(!st||!opened)return;
         if (window.__garDrv !== DRV_ID) await seatDrivers();
         if(!opened)return;
         releaseStand();clearShowroom115();st.camera.clearViewOffset();st.r.shadowMap.autoUpdate=true;
         st.goal.set(0,.61,0);st.target.copy(st.goal);fit();pick(sel,true);
-        canvas.style.opacity='';
+        st.r.domElement.style.opacity='';
         if (!raf) loop();
       },
-      close() { opened=false;pickSerial109++;if(el)el.querySelector('canvas').style.opacity='';stillKey='';window.tcHome?.updateLineup?.();st?.camera.clearViewOffset();el?.querySelector('.tc-pit')?.remove();document.getElementById('crewClose').hidden=true; if (el) el.style.display = 'none'; cancelAnimationFrame(raf); raf = 0; },
+      close() { opened=false;pickSerial109++;if(st)st.r.domElement.style.opacity='';stillKey='';window.tcHome?.updateLineup?.();st?.camera.clearViewOffset();el?.querySelector('.tc-pit')?.remove();document.getElementById('crewClose').hidden=true; if (el) el.style.display = 'none'; cancelAnimationFrame(raf); raf = 0; },
       get skipOld() { return skipOld; }, isOpen: () => opened, pick: i => pick(i, true), state: () => st,
     };
     return api;
