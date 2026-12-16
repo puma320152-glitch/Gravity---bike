@@ -5692,14 +5692,13 @@ const crossing=group();
    
    const finishes=[0xffffff,0xf2eeff,0xffeacf,0xd3deec,0xe6f5f5];
    function auto(q,grade,seed,dist,turn,slow,t){
-     const light128=renderScale<.93&&dist>82;
      const {mesh,spec}=vehicle(seed),[w,l,h,x,r,n,front,rear]=spec,moto=n===1;
      const spin=q.roll/r,steer=Math.atan(q.curve*2*x),axleWidth=moto?0:w-.054,k=r/.336;
      origin(q,q.a,grade);
      draw(mesh,finishes[floor(seed/3)%finishes.length]);
-     if(!light128)draw(shadow,0x000000,0,.031,0,w*2.31,l*2.24,1,-PI/2);
+     draw(shadow,0x000000,0,.031,0,w*2.31,l*2.24,1,-PI/2);
      for(let s=-1;s<=1;s+=2){
-       if(!light128&&(!moto||s===1)){
+       if(!moto||s===1){
          const lateral=moto?0:s;
          draw(lamp,0xfff7df,lateral*.614,front,moto?.729:l+.058,moto?.171:.296,.059,.028);
          draw(lamp,slow?0xff603a:0xeb1422,lateral*.627,rear,moto?-x-.167:-l-.052,moto?.142:.351,slow?.102:.063,.024)
@@ -5710,7 +5709,7 @@ const crossing=group();
          }
        for(let j=0;j<n;j++){
          const side=j?-1:1;
-         if(dist<(renderScale<.93?43:67))draw(rims[2-n],0xffffff,axleWidth*side,r,x*s,1,k,k,spin,s>0?steer:0);
+         if(dist<67)draw(rims[2-n],0xffffff,axleWidth*side,r,x*s,1,k,k,spin,s>0?steer:0);
          else draw(limb,0x181b20,axleWidth*side,r,x*s,2*r,moto?.168:.213,2*r,0,0,PI*.5)
        }
      }
@@ -6079,7 +6078,7 @@ const crossing=group();
      for(let b of bursts){
        const age=t-b.t;if(age<0||age>.62)continue;
        const {x,y,z,k}=b;
-       for(let i=0;i<(renderScale<.93?4+12*k:8+26*k);i++){
+       for(let i=0;i<8+26*k;i++){
          const u=age/(.22+.36*((i*17)%29)/29);if(u>=1)continue;
          const a=i*2.4,sp=(1.9+i%8)*(.4+.72*k),vy=1+i%6;
          const pos={x:x+age*sp*sin(a),y:y+age*(vy-10*age),z:z+age*sp*cos(a)};
@@ -7182,4 +7181,4 @@ async function run(){
  scenery128(route).catch(e=>console.warn('Districts',e));
 }
 run().catch(e=>{console.error(e);window.worldLoadError121('Не удалось запустить мир. Повтори попытку.')});
-/* tc-release-1128ride */
+/* tc-release-1129detail */
