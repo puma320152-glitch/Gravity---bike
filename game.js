@@ -5534,7 +5534,7 @@ let gdWorld = GDObjects.createWorld(), gdLevelKey = null, gdLevelCbs = [], gdLea
       const r=b.shaft*ratios[g-1];
       if(road<1.5) g=1;
       else if(g>1 && (r<4.02 || (climbing && r<6.12 && b.shaft*ratios[g-2]<7.88))) g--;
-      else if(g<4 && !(g===3 && b.hill>.62) && gas && !brake && r>(climbing?7.78:7.05)) g++;
+      else if(g<ratios.length && !(g===ratios.length-1 && b.hill>.62) && gas && !brake && r>(climbing?7.78:7.05)) g++;
     }
     if(g!==b.gear){
       const forward=g>0 && b.gear>0;
@@ -5852,7 +5852,7 @@ const tcKit=(()=>{
  const T=THREE,live=new Map(),memory=new Map();
  const key=id=>'tc:parts:1:'+id,mono=id=>id==='unicycle',wide=id=>id==='quad'||id==='buggy';
  function options(id){
-   let bug=id==='buggy',quad=id==='quad',e=['trail','naked','electric'].includes(id);
+   let bug=id==='buggy',quad=id==='quad',e=['trail','naked','electric','pulse'].includes(id);
    return mono(id)?[['Обод','Сталь','Лазурь'],['Щиток','Ралли','Спорт'],['Кожух','Графит','Медь'],['Подножки','Сталь','Золото']]:
    [['Диски','Пять лучей','Турбина'],['Шины','Шоссе','Грунт'],[bug?'Арки':'Крылья','Спорт','Ралли'],[bug?'Крыша':quad?'Багажник':e?'Батарея':'Бак','Компакт','Туринг'],[bug?'Бампер':quad?'Дуги':'Вилка','Титан','Золото']]
  }
@@ -5919,7 +5919,10 @@ const tcKit=(()=>{
     if(a[0]||a[1])for(const side of [-1,1]){
      const rotor=four?pivot.children.find(o=>o.isGroup&&o.position.z*side>0):pivot;
      if(!rotor)continue;
-     const p=attach(rotor,mx),z=four?.177:side*.068,R=rad*(four?.445:.68),s=four?1:side;
+     // The stock wheel covers sit proud of the tyre wall on the turbine and hubless rims.
+     const width131=window.tcMoto131?.has(id)?pivot.geometry?.userData.section114?.[2]?.[1]:0;
+     const face131=width131?width131+(id==='solstice'?.015:id==='pulse'?.011:0):.068;
+     const p=attach(rotor,mx),z=four?.177:side*face131,R=rad*(four?.445:.68),s=four?1:side;
      if(a[0]){
       const color=a[0]===1?steel:gold,N=a[0]===1?5:10;
       ring(p,color,R,.012,z);
@@ -5929,7 +5932,7 @@ const tcKit=(()=>{
       }
       ring(p,black,R*.21,.015,z+.009*s)
      }
-     if(a[1]){if(a[1]===2)for(let t=0;t<32;t++){const angle=t*Math.PI/16;box(p,0x1a1b20,rad*.959*Math.cos(angle),rad*.959*Math.sin(angle),s*(four?.109:.037),rad*.082,rad*.126,four?.123:.057,angle+.19*s)}ring(p,a[1]===1?0xfff6dd:gold,rad*(four?.68:.825),.007,four?.183:side*.076)}
+     if(a[1]){if(a[1]===2)for(let t=0;t<32;t++){const angle=t*Math.PI/16;box(p,0x1a1b20,rad*.959*Math.cos(angle),rad*.959*Math.sin(angle),s*(four?.109:.037),rad*.082,rad*.126,four?.123:.057,angle+.19*s)}ring(p,a[1]===1?0xfff6dd:gold,rad*(four?.68:.825),.007,four?.183:side*(width131?width131+.002:.076))}
     }
     if(a[2]&&!mx){
      const r=rad+(four?.105:.095),arc=a[2]===1?1.39:2.04;
@@ -5942,7 +5945,7 @@ const tcKit=(()=>{
      }
     }
    }
-   const tall=id==='trail',h=tall?.74:id==='yellow'?.48:mx?.495:.55;
+   const tall=id==='trail',h=tall?.74:id==='yellow'||id==='solstice'||id==='helios'?.48:id==='pulse'?.43:mx?.495:.55;
    if(a[3]){
     const touring=a[3]===2,accent=touring?gold:steel;
     if(bug||quad){const y=bug?1.47:.83,x=bug?-.12:-.73,w=bug?1.43:.58;
@@ -5969,7 +5972,7 @@ const tcKit=(()=>{
        pipe(body,accent,[.065,h-.037,z*.95],[.178,h-.012,z*1.023],.008);
        pipe(body,steel,[.18,h-.012,z*1.023],[.214,h-.016,z*.97],.006)
      }
-     if(!['electric','trail','naked'].includes(id)){
+     if(!['electric','trail','naked','pulse'].includes(id)){
        const y=h+(touring?.126:.096);
        pipe(body,steel,[.149,y-.033,0],[.149,y,0],.037);
        pipe(body,black,[.149,y,0],[.149,y+.004,0],.025)
@@ -6017,7 +6020,7 @@ function tcSurfaceSetup(P,setup){
  function compound(row){
    const custom=+level.grip;
    const mu=row.id!=='asphalt'&&custom>0&&custom<=2?(row.id==='mud'?custom:row.mu*custom):row.mu;
-   return {...row,mu:mu*(1+.02*(window.gdUpg?.levels?.().tires||0))}
+   return {...row,mu:mu*(P.looseGrip131&&row.soil>0?P.looseGrip131:1)*(1+.02*(window.gdUpg?.levels?.().tires||0))}
  }
  P.dirtTrack=compound(base);P.tarmac=compound(TC_SURFACES.asphalt);
  const unit=.183*PX_PER_M/GD_S;
@@ -6049,7 +6052,17 @@ const TCCompat = (function () {
       maxWheelOmega:window.tcFour==='quad'?22:26,ratios:window.tcFour==='quad'?[.89,.58,.4,.287]:[.83,.55,.355,.239],
       tireK:132000,tireC:3400,restLen:.39,travel:.31,springK:window.tcFour==='quad'?26000:33000,springC:window.tcFour==='quad'?2050:2850,
       headX:0,headY:window.tcFour==='quad'?1.13:.98}: {},opts?.tc || {});
-    // Apply owned garage upgrades to the AT4 base for this bike.
+    // All four use the two-wheel solver. Keep the contact radius and axle spacing of Yellow.
+    if(window.tcRide131){
+      const spec={
+        solstice:{automatic:true,electric:false,engineTorque:1205,maxWheelOmega:25.7,brakeTorque:676,wheelieTorque:1150,ratios:[.96,.727,.546,.414,.328],engineRamp:5.45,springK:24200,springC:1860,wheelInertia:.96,reactK:.84,expressSpeed:30.5},
+        pulse:{automatic:false,electric:true,engineTorque:982,maxWheelOmega:23.6,brakeTorque:650,wheelieTorque:830,engineRamp:7.3,springK:24800,springC:1820,wheelInertia:.86,reactK:.84,expressSpeed:28.5},
+        jackal:{automatic:true,electric:false,engineTorque:1040,maxWheelOmega:21.7,brakeTorque:633,wheelieTorque:1390,ratios:[.99,.706,.521,.383],engineRamp:5.8,springK:22100,springC:1870,travel:.295,wheelInertia:1.03,reactK:.81,looseGrip131:1.12,expressSpeed:26.5},
+        helios:{automatic:true,electric:false,engineTorque:1240,maxWheelOmega:27.2,brakeTorque:712,wheelieTorque:1090,ratios:[.913,.727,.573,.448,.36,.297],engineRamp:6.45,springK:25700,springC:1810,travel:.24,reactK:.82,expressSpeed:32.5}
+      }[window.tcRide131];
+      if(spec)Object.assign(BIKE,spec,opts?.tc||{});
+    }
+    // Apply owned garage upgrades to the selected bike.
     const upgrades=window.gdUpg?.levels?.() || {engine:0,susp:0};
     if(upgrades.engine){
       BIKE.engineTorque*=1+.03*upgrades.engine;
@@ -6060,11 +6073,11 @@ const TCCompat = (function () {
       BIKE.springC=(BIKE.springC||TCPhysics.DEFAULTS.springC)*(1+.1*upgrades.susp);
     }
 
-const machine=window.tcFour||(window.tcYellow?'yellow':window.tcElectric)||['moto140','moto175','moto220'][opts?.league||0];
+const machine=window.tcRide131||window.tcFour||(window.tcYellow?'yellow':window.tcElectric)||['moto140','moto175','moto220'][opts?.league||0];
 const setup=tcPit.get(machine);
 BIKE.friction=window.tcFour?1.78:TCPhysics.DEFAULTS.friction;
 BIKE.brakeBias=.4*setup.bias;
-BIKE.engineRamp=6+setup.engine*(setup.engine<0?2.35:2.75);BIKE.brakeTorque*=1+.22*setup.brake;BIKE.brakeTorque*=1+.04*(upgrades.brakes||0);
+BIKE.engineRamp=(BIKE.engineRamp||6)+setup.engine*(setup.engine<0?2.35:2.75);BIKE.brakeTorque*=1+.22*setup.brake;BIKE.brakeTorque*=1+.04*(upgrades.brakes||0);
 BIKE.engineTorque*=1+.055*setup.engine;
 BIKE.wheelieTorque*=1+.06*setup.engine;
 BIKE.springK=(BIKE.springK||TCPhysics.DEFAULTS.springK)*(1+.145*setup.spring);
@@ -6660,7 +6673,7 @@ function setVehicle(name) {                           // 'moto' | 'bicycle' | ''
   if (mc) { const i = GDPhysics.resolveClass(mc[1]); if (i >= 0 && i !== GD_LEAGUE) { GD_LEAGUE = i; } name = 'moto'; }
   const id = name === 'moto' || name === 'bike' || name === 'motorbike' ? 'moto' : GDVehicles.resolve(name);
   if (!id) return null;
-  window.tcFour=null;window.tcElectric = false;window.tcYellow=false; GD_VEHICLE = id; gdDMathSync(); gdSim = null; gdCur = null; gdVeh = null; gdCheckpoint = null; GDTricks.detector.reset();
+  window.tcRide131=null;window.tcFour=null;window.tcElectric = false;window.tcYellow=false; GD_VEHICLE = id; gdDMathSync(); gdSim = null; gdCur = null; gdVeh = null; gdCheckpoint = null; GDTricks.detector.reset();
   if (mode !== 'menu') restart();
   return id;
 }
@@ -10242,7 +10255,7 @@ function tcWorldPass(){
     if (!g.ok()) { if ((init.n = (init.n || 0) + 1) < 200) return setTimeout(init, 50); LOG('глобалы игры не найдены — модуль выключен'); return; }
     buildDOM(); installWraps(); attachTricks(); setInterval(attachTricks, 1000);
     hookedRender = hookRender(); requestAnimationFrame(rafLoop);
-    const cc = LS.get('class', null); if (cc) setBikeClassSafe(cc);   // v6.1 (V6-2): сохранённый класс восстанавливается всегда (раньше 175 считался «по умолчанию» и пропускался)
+    const cc = LS.get('class', null); if (cc&&!window.tcRide131&&!window.tcFour&&!window.tcElectric&&!window.tcYellow) setBikeClassSafe(cc);   // v6.1 (V6-2): сохранённый класс восстанавливается всегда (раньше 175 считался «по умолчанию» и пропускался)
     let tries = 0; const ac = () => { if (!applyColors() && tries++ < 50) setTimeout(ac, 100); }; ac();
     LOG('готов', VERSION, hookedRender ? '(через R3.render)' : '(через rAF)');
   }
@@ -10866,7 +10879,7 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
       releaseDrive109();layoutControls();openSettings()
     });
     // v8: качество графики и диагностика
-    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · Студия Ворон · 1130resume</small></div>`);
+    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · Студия Ворон · 1131fleet</small></div>`);
     let vtm = null; const vOn = () => { vtm = setTimeout(() => { vtm = null; const on = !LSg('gdv6:unlockAll', false); LSs('gdv6:unlockAll', on); pop(on ? 'Режим тестера: всё открыто' : 'Режим тестера выключен', on ? '#7dff7d' : '#ffd166'); setTimeout(() => location.reload(), 900); }, 10000); }, vOff = () => { if (vtm) { clearTimeout(vtm); vtm = null; } };
     vr.addEventListener('pointerdown', vOn); ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => vr.addEventListener(ev, vOff)); c.append(vr); }
     { const cur = safe(() => R3.preset, 'auto'), names = [['auto', 'Авто'], ['high', 'Высокое'], ['med', 'Среднее'], ['low', 'Низкое']];
@@ -15776,14 +15789,18 @@ function createBike175Driver(THREE, root, opt = {}) {
 window.GD_RC_VEHICLES = [
   { id: 'moto140', cc: 140, name: 'Мотокросс 140', plus: 'лёгкий и вёрткий', minus: 'самый слабый мотор из мотоциклов', model: 'bike140_mobile', approved: true },
   { id: 'moto175', cc: 175, name: 'Мотокросс 175', plus: 'мощнее и устойчивее', minus: 'на спусках надо раньше тормозить', model: 'bike175_mobile', approved: true },
-  { id: 'moto220', cc: 220, name: 'Мотокросс 220', plus: 'самый быстрый на прямых', minus: 'требует точного газа на трамплинах', model: 'bike220_mobile', approved: true },
+  { id: 'moto220', cc: 220, name: 'Мотокросс 220', plus: 'самый быстрый из кроссовых', minus: 'требует точного газа на трамплинах', model: 'bike220_mobile', approved: true },
   { id:'quad',name:'Lifted ATV',plus:'полный привод и высокий клиренс',minus:'короткая база на прыжках',model:'lift4',approved:true },
   { id: 'trail', name: 'E-Trail', plus: 'лёгкий и тихий', minus: 'скромная скорость на прямой', model: 'evTrail', approved: true },
-  { id:'yellow', name:'Yellow Lightning', plus:'самый мощный бензиновый байк', minus:'тормози заранее', model:'yellowSport', approved:true },
+  { id:'yellow', name:'Yellow Lightning', plus:'сильный разгон на прямых', minus:'тормози заранее', model:'yellowSport', approved:true },
   { id:'buggy',name:'Rock Bouncer V8',plus:'мощный V8 и длинноходная подвеска',minus:'длинная база на гребнях',model:'rockV8',approved:true },
   { id: 'naked', name: 'NakedEV', plus: 'сильная тяга на подъёме', minus: 'резче реагирует на газ', model: 'evNaked', approved: true },
   { id: 'electric', name: 'Электробайк', plus: 'тихий ход и бодрый старт', minus: 'уступает 220 на прямой', model: 'evConcept', approved: true },
   { id: 'unicycle', name: 'Моноколесо', plus: 'гиростабилизация и тяга в гору', minus: 'без сальто', model: 'monowheel_v2', approved: true },
+  { id:'solstice', name:'Solstice', plus:'тяга на затяжных подъёмах', minus:'тяжелее в прыжке', model:'solstice', approved:true, concept131:true },
+  { id:'pulse', name:'Pulse', plus:'ровная электротяга', minus:'уступает Helios на прямой', model:'pulse', approved:true, concept131:true },
+  { id:'jackal', name:'Jackal', plus:'цепко идёт по грунту', minus:'ниже максимальная скорость', model:'jackal', approved:true, concept131:true },
+  { id:'helios', name:'Helios', plus:'высокая скорость на шоссе', minus:'сбавляй газ перед кочками', model:'helios', approved:true, concept131:true },
 ];
 // GD_RC_UNLOCKS строится из levels/v7/unlocks.json v2 («Дизайн уровней», встраивается сборкой как window.__V7_UNLOCKS_JSON).
 // Соответствие id: bike140→moto140, bike175→moto175, bike220→moto220, trial→bicycle,  atv→quad, unicycle/monowheel→unicycle.
@@ -15801,6 +15818,7 @@ window.GD_RC_VEHICLES = [
     else if (/^allLevels/.test(u.type)) U[id] = { type: 'allLevelsAnyBike', classes: [140, 175, 220], seasons: [1, 2, 3], price: null };
     U[id].order = v.order; }
   U.unicycle = Object.assign({}, U.unicycle || {}, { type: 'allLevelsAnyBike', classes: [140, 175, 220], seasons: [1, 2, 3], price: null });   // решение пользователя
+  for(const v of window.GD_RC_VEHICLES)if(v.concept131)U[v.id]={type:'start',order:100};
   window.GD_RC_UNLOCKS = U;
   window.GD_RC_VEHICLES.sort((a, b) => ((U[a.id] || {}).order ?? 99) - ((U[b.id] || {}).order ?? 99));
 })();
@@ -16479,7 +16497,7 @@ if(store.get('gravity-set',0)===rooftopSet&&mode==='menu')setSet(rooftopSet);
   }, false);
 
   // ---------- текущая техника ----------
-  const curId = () => { const v = gdV7.getVehicle(); return v === 'moto' ? (window.tcFour|| (window.tcYellow?'yellow':window.tcElectric?window.tcElectric:'moto' + getBikeClass().cc)) : v; };
+  const curId = () => { const v = gdV7.getVehicle(); return v === 'moto' ? (window.tcRide131||window.tcFour|| (window.tcYellow?'yellow':window.tcElectric?window.tcElectric:'moto' + getBikeClass().cc)) : v; };
   const isMoto = id => /^moto/.test(id);
 
   // ---------- открытия ----------
@@ -16545,9 +16563,14 @@ if(store.get('gravity-set',0)===rooftopSet&&mode==='menu')setSet(rooftopSet);
     if (!byId(id)) return false;
     if (!opts.force && !unlocked(id)) { pop(lockText(id), '#ff6b6b'); return false; }
     const beforeRide=curId();
-    const wasElectric=!!(window.tcFour||window.tcElectric||window.tcYellow);
-    if(id==='quad'||id==='buggy'||id==='yellow'||id==='electric'||id==='naked'||id==='trail'){
-      window.tcFour=(id==="quad"||id==="buggy")?id:null;window.tcYellow=id==='yellow';window.tcElectric=window.tcFour||window.tcYellow?false:id;GD_LEAGUE=window.tcYellow?2:window.tcFour?1:0;GD_VEHICLE='moto';gdDMathSync();gdSim=null;gdCur=null;gdVeh=null;gdCheckpoint=null;GDTricks.detector.reset();
+    const wasElectric=!!(window.tcRide131||window.tcFour||window.tcElectric||window.tcYellow);
+    const concept131=!!byId(id).concept131;
+    if(concept131||id==='quad'||id==='buggy'||id==='yellow'||id==='electric'||id==='naked'||id==='trail'){
+      window.tcRide131=concept131?id:null;
+      window.tcFour=(id==="quad"||id==="buggy")?id:null;window.tcYellow=id==='yellow';
+      const petrol=window.tcYellow||(concept131&&id!=='pulse');
+      window.tcElectric=window.tcFour||petrol?false:id;
+      GD_LEAGUE=petrol?2:window.tcFour?1:0;GD_VEHICLE='moto';gdDMathSync();gdSim=null;gdCur=null;gdVeh=null;gdCheckpoint=null;GDTricks.detector.reset();
       if(mode!=='menu')restart();
     } else if (isMoto(id)) { const cc = byId(id).cc; if (wasElectric || gdV7.getVehicle() !== 'moto') gdV7.setVehicle('moto'); if(opts.temp){if(getBikeClass().cc!==cc)setBikeClass(cc)}else if (wasElectric || getBikeClass().cc !== cc || LSg('gdf:class',null)!==cc) safe(() => gdFeatures.setBikeClass(cc)); if (!opts.temp && getBikeClass().cc !== cc) { safe(() => setBikeClass(cc)); safe(() => localStorage.setItem('gdf:class', JSON.stringify(cc))); } }   // ?unlockall (отладка): мимо замка v6
     else gdV7.setVehicle(id);
@@ -16555,7 +16578,9 @@ if(store.get('gravity-set',0)===rooftopSet&&mode==='menu')setSet(rooftopSet);
       if(beforeRide!==id&&curId()===id&&byId(beforeRide)){
         previousRide=beforeRide;LSs('tc:previousRide',beforeRide)
       }
-      LSs('gdv7:vehicle',id)
+      LSs('gdv7:vehicle',id);
+      // A previously active rare variant would otherwise override the confirmed bike in free ride.
+      if(concept131&&LSg('gdv7:vehicle',null)===id&&LSg('tc:roam:edition',-1)>=0)LSs('tc:roam:edition',-1)
     }
     view.switchTo(curId()); return true;
   }
@@ -16977,6 +17002,10 @@ async function makeFour(model){
   function loadGLB(name) {
     if(name==='yellowSport'||name==='evConcept'||name==='evNaked'||name==='evTrail')return Promise.resolve(M3[name]||(M3[name]=prep(buildElectric(name),name)));
     if (M3[name]) return Promise.resolve(M3[name]); if (loading[name]) return loading[name];
+    if(window.tcMoto131?.has(name))return loading[name]=window.tcMoto131.load(name).then(g=>M3[name]=prep(g,name)).catch(e=>{
+      console.warn('Workshop model',name,e);
+      setTimeout(()=>delete loading[name],1800);return null
+    });
     if(name==='lift4'||name==='rockV8')return loading[name]=makeFour(name).then(g=>M3[name]=prep(g,name)).catch(e=>{console.warn('4x4',e);delete loading[name];return null});
     return loading[name] = new Promise(res => {
       window.__gdModelBuf(name)
@@ -17376,7 +17405,7 @@ async function makeFour(model){
     const tilt=a=>u.clone().multiplyScalar(Math.cos(a)).addScaledVector(f,Math.sin(a));
     const lean=tg.noLean||!tg.live?0:leanStep(D);
     const rideScale=k*(mono?.69:bug?.86:.845);
-    const back=({moto140:-.118,moto175:-.097,moto220:-.077,trail:.066,yellow:-.042,naked:-.022,electric:-.035})[tg.vid]||0;
+    const back=({solstice:-.025,pulse:-.035,jackal:-.01,helios:-.039,moto140:-.118,moto175:-.097,moto220:-.077,trail:.066,yellow:-.042,naked:-.022,electric:-.035})[tg.vid]||0;
     const seat=hip.clone().addScaledVector(f,(back+.047*lean)*k).addScaledVector(u,(mono?0:bug?-.051:.024)*rideScale);
     // Board from the left. Reach the bars, load the near foot, clear the tail and settle.
     const b=tg.board,boarding=b!==undefined;
@@ -18005,7 +18034,7 @@ async function makeFour(model){
   // v7.1 корзина: PK — пассажир сидит в корзине (ноги согнуты, не ниже пола); RUN_K — бегун: короткий шаг, частота по скорости
   const PK = { k: 1.0, lift: 0.06, back: -0.08, footX: 0.26, footUp: 0.07, shinX: -0.55, shinY: -0.83 };
   const RUN_K = { amp: 0.16, lift: 0.07, vRef: 3.5, fMin: 0.6, fMax: 1.7, handX: 0.36, handY: 0.02 }, RUN_LEAN = -0.12;
-  const SEAT = { moto140: { k: 1.2, f: 0.85 }, moto175: { k: 1.2, f: 0.85 }, moto220: { k: 1.2, f: 0.85 }, quad:{k:1.04,f:1},buggy:{k:.79,f:1}, trail: { k: 1.12, f: .92 }, yellow: { k: 1.14, f:.94 },
+  const SEAT = { solstice:{k:1.14,f:.94},pulse:{k:1.14,f:.94},jackal:{k:1.14,f:.94},helios:{k:1.14,f:.94},moto140: { k: 1.2, f: 0.85 }, moto175: { k: 1.2, f: 0.85 }, moto220: { k: 1.2, f: 0.85 }, quad:{k:1.04,f:1},buggy:{k:.79,f:1}, trail: { k: 1.12, f: .92 }, yellow: { k: 1.14, f:.94 },
     escooter: { k: 1.2, stand: 1, f: 1 }, naked: { k: 1.15, f: .92 }, unicycle: { k: 1.2, up: 0.06, f: 0.6 }, electric: { k: 1.16, f: .9 } };
   const SQ = z => z * 0.6;   // руки/ноги к оси: техника уже, чем плечи водителя
   function rideTargets(n, vid, up) { const sp = SEAT[vid] || {}; const sq = o => { const v = wpos(o); return v; };
@@ -18024,11 +18053,11 @@ async function makeFour(model){
 
 
   // масштаб водителя в игре: по длине корпуса из физики (бёдра→голова) к длине корпуса модели, сглаженно, × поправка техники
-  const GAME_KM = { moto140: 1.12, moto175: 1.12, moto220: 1.12, quad: 1.1, trail: 1.05, yellow: 1.0, escooter: 1.0, naked: 1.05, electric: 1.12, unicycle: 1.0 };
+  const GAME_KM = { solstice:1,pulse:1,jackal:1,helios:1,moto140: 1.12, moto175: 1.12, moto220: 1.12, quad: 1.1, trail: 1.05, yellow: 1.0, escooter: 1.0, naked: 1.05, electric: 1.12, unicycle: 1.0 };
   function gameK(D, hip, head, vid) { const t = Math.min(1.35, Math.max(0.85, hip.distanceTo(head) / (D.torso || 0.6))) * (GAME_KM[vid] || 1);
     if (D.kv !== vid) { D.kv = vid; D.ks = t; } else D.ks += (t - D.ks) * 0.05; return D.ks; }
   // масштаб водителя в гараже (на маленькой технике водитель меньше)
-  const GAR_K = { yellow: 0.85, escooter: 0.85, naked: 0.9, trail: 0.9, electric: 1, unicycle: 0.9, quad: 1.0, moto140: 1.0, moto175: 1.0, moto220: 1.0 };
+  const GAR_K = { solstice:.85,pulse:.85,jackal:.85,helios:.85,yellow: 0.85, escooter: 0.85, naked: 0.9, trail: 0.9, electric: 1, unicycle: 0.9, quad: 1.0, moto140: 1.0, moto175: 1.0, moto220: 1.0 };
   // точки посадки по узлам модели техники (гараж и мото): [бёдра, голова, руки, ноги]
   function nodePoints(n, root) {
     const P = o => o ? root.worldToLocal(o.getWorldPosition(new THREE.Vector3())) : null; const sd = z => new THREE.Vector3(0, 0, z);
@@ -18041,7 +18070,7 @@ async function makeFour(model){
     return [hip, hip.clone().add(stand ? new THREE.Vector3(0.05, 0.6, 0) : new THREE.Vector3(0.2, 0.52, 0)), [hL, hR], [fL, fR]];
   }
   // ---------- 3D-гараж («заброшенный склад»): кольцо всей техники, выбранная выезжает вперёд, орбитальная камера ----------
-  const GAR_FLEET=['electric','naked','yellow','trail','buggy','moto140','moto175','quad','unicycle','moto220'].map(gid=>({gid}));
+  const GAR_FLEET=['electric','naked','yellow','trail','buggy','moto140',...CAT.filter(v=>v.concept131).map(v=>v.id),'moto175','quad','unicycle','moto220'].map(gid=>({gid}));
 
 
 
@@ -18386,7 +18415,7 @@ function pitPanel(id,page='setup'){
 
 
 
-      st.veh=GAR_FLEET.map(()=>new THREE.Group());st.ensure=async f=>{const root=st.veh[GAR_FLEET.indexOf(f)];if(root.children.length)return; const v = byId(f.gid), g = v && ((v.model==='yellowSport'||v.model==='evConcept'||v.model==='evNaked'||v.model==='evTrail')?buildElectric(v.model):(v.model==='lift4'||v.model==='rockV8')?await makeFour(v.model):await parseGLB(v.model)); if(!g)throw Error('Missing vehicle '+f.gid);
+      st.veh=GAR_FLEET.map(()=>new THREE.Group());st.ensure=async f=>{const root=st.veh[GAR_FLEET.indexOf(f)];if(root.children.length)return; const v = byId(f.gid), g = v && (v.concept131?await window.tcMoto131.load(v.model):(v.model==='yellowSport'||v.model==='evConcept'||v.model==='evNaked'||v.model==='evTrail')?buildElectric(v.model):(v.model==='lift4'||v.model==='rockV8')?await makeFour(v.model):await parseGLB(v.model)); if(!g)throw Error('Missing vehicle '+f.gid);
         const rm = []; g.scene.traverse(o => { if (!o.isBone && /rider/i.test(o.name)) rm.push(o); }); rm.forEach(o => o.parent && o.parent.remove(o));
         g.scene.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; } });
         const enamel=new T.MeshStandardMaterial({vertexColors:true,roughness:.44,metalness:.26,side:T.DoubleSide});
@@ -18867,8 +18896,8 @@ const gridRace=(()=>{
   pack=[0,1,2,3].filter(i=>i!==pilot).map((i,j)=>{
    load(i);const x=startX/PX_PER_M+[-2.3,2.3,4.6][j];
    const roll=random109(Math.random()*4294967296),key=typeof curId==='function'?curId():'moto140';
-   const factor=({moto140:.81,moto175:.95,moto220:1.12,quad:1.28,buggy:1.4,yellow:1.49,trail:1.27,naked:1.43,electric:1.35})[key]||.85;
-   const high=key==='moto140'?-1.95:key==='yellow'?5:key==='moto220'?2:0;
+   const factor=({solstice:1.47,pulse:1.38,jackal:1.32,helios:1.53,moto140:.81,moto175:.95,moto220:1.12,quad:1.28,buggy:1.4,yellow:1.49,trail:1.27,naked:1.43,electric:1.35})[key]||.85;
+   const high=key==='moto140'?-1.95:key==='helios'?6:key==='solstice'?4.5:key==='pulse'?3:key==='jackal'?1:key==='yellow'?5:key==='moto220'?2:0;
    return {i,j,x,line:(j-1)*1.34,avoidUntil:0,hitUntil:0,kick107:0,rollRandom:roll(),roadHit:{arcade:true,name:names[i]},v:0,factor,high,roll,next:x+10+roll()*10,stylePace:(roll()-.5)*.66,y:height(x)+.29,vy:0,done:0,seed:roll()*6+i*1.8+lvl*.61+setIdx*.3}
   })
  }
@@ -19438,12 +19467,12 @@ function drawFour(c){
     }
     function hook(c) {
       const id = curId(); if (id !== cur) switchTo(id);
-      const four=id==='quad'||id==='buggy', moto = four|| isMoto(id)||id==="yellow"||id==="electric"||id==="naked"||id==="trail";
+      const four=id==='quad'||id==='buggy', moto = four|| isMoto(id)||window.tcMoto131?.has(id)||id==="yellow"||id==="electric"||id==="naked"||id==="trail";
       const model=want(id);if(model&&!M3[model])loadGLB(model);ensureGameDriver(c.scene);if(modelId!==id){modelId=id;modelWait=performance.now()}const loaded=!!heroFactory||!!(gameDrv&&(!model||M3[model]));if(loaded)modelWait=0;else if(!modelWait)modelWait=performance.now();window.tcReady=loaded||performance.now()-modelWait>8000; if (gameDrv) gameDrv.wrap.visible = false;
       if(window.tcReel?.shot)gridRace.replay(window.tcReel.shot.pack);else{if(window.tcReel)window.tcReel.plant120=0;gridRace.update(c)}
       for (const o of c.riderParts) o.visible = moto && !heroFactory && !gameDrv;
       if (moto) {
-        const useEV=four?drawFour(c):(id==="yellow"||id==="electric"||id==="naked"||id==="trail")&&drawElectric(c);
+        const useEV=four?drawFour(c):(window.tcMoto131?.has(id)||id==="yellow"||id==="electric"||id==="naked"||id==="trail")&&drawElectric(c);
         const use140 = id === 'moto140' && Q.get('model140') !== 'proc' && draw140(c);
         const use220 = id === 'moto220' && Q.get('model220') !== 'proc' && draw220(c);
         const use175 = id === 'moto175' && Q.get('model175') !== 'proc' && draw175(c);
@@ -19455,7 +19484,7 @@ function drawFour(c){
         if (P && (P.rider || P.masses) && gameDrv && !heroFactory) { const o = M3[want(id)], M = c.M; if (o && o.root.visible !== false) { o.root.updateMatrixWorld(true); const n = o.nodes;
           const RH = P.rider ? P.rider.hips : P.masses[4], RHd = P.rider ? P.rider.head : P.masses[5]; let hip = V(RH, M), head = V(RHd, M); const ph = hip.clone();
           if (n.hips && (useEV || use140 || use175 || use220)) { hip = wpos(n.hips); head = hip.clone().add(V(RHd, M).sub(ph)); }
-          const tg = rideTargets(n, id); tg.sit = true;tg.live=true;tg.balance110=window.tcFMX.lift;if(window.tcArrival)tg.axle=wpos(o.root);tg.four=four;tg.noLean=id==='buggy'; tg.sport=id==='yellow';tg.f=1; tg.fwd = new THREE.Vector3(1, 0, 0).applyQuaternion(o.root.getWorldQuaternion(new THREE.Quaternion())); tg.fwd.z = 0; tg.fwd.normalize(); window.__gdDrv = gameDrv;
+          const tg = rideTargets(n, id); tg.sit = true;tg.live=true;tg.balance110=window.tcFMX.lift;if(window.tcArrival)tg.axle=wpos(o.root);tg.four=four;tg.noLean=id==='buggy'; tg.sport=id==='yellow'||id==='helios'||id==='pulse'||id==='solstice';tg.f=1; tg.fwd = new THREE.Vector3(1, 0, 0).applyQuaternion(o.root.getWorldQuaternion(new THREE.Quaternion())); tg.fwd.z = 0; tg.fwd.normalize(); window.__gdDrv = gameDrv;
           try {
             const park116=!four&&restPose116(P,id,tg,use140?g140:use175?g175:use220?g220:o.root);
             placeRider(gameDrv, hip, four?o.root.rotation.z:leanOf(gameDrv, hip, head), SEAT[id].k, tg); 
@@ -19607,7 +19636,7 @@ function drawFour(c){
   loadGLB('bike140_mobile');
   setTimeout(checkUnlocks, 1800);
   // ---------- параметры URL для проверки: ?vehicle=trial|quad|140…&track=scooter_1|1-3&auto=1 (ничего не покупает и не сохраняет) ----------
-  { const AL = { trial: 'trail', bike: 'trail', trail: 'trail', bicycle: 'trail', monowheel: 'unicycle', mono: 'unicycle', unicycle: 'unicycle', atv: 'quad', quad: 'quad', buggy:'buggy',rock:'buggy',scooter:'buggy',escooter:'buggy', ev: 'electric', electric: 'electric', naked: 'naked', yellow: 'yellow', '140': 'moto140', '175': 'moto175', '220': 'moto220' };
+  { const AL = { trial: 'trail', bike: 'trail', trail: 'trail', bicycle: 'trail', monowheel: 'unicycle', mono: 'unicycle', unicycle: 'unicycle', atv: 'quad', quad: 'quad', buggy:'buggy',rock:'buggy',scooter:'buggy',escooter:'buggy', ev: 'electric', electric: 'electric', naked: 'naked', yellow: 'yellow', solstice:'solstice', pulse:'pulse', jackal:'jackal', helios:'helios', '140': 'moto140', '175': 'moto175', '220': 'moto220' };
     const qv = Q.get('vehicle'), qt = Q.get('track'), qa = Q.get('auto') === '1';
     if (qv || qt) setTimeout(() => safe(() => {
       const vid = qv ? (AL[qv.toLowerCase()] || qv) : null; if (vid && byId(vid)) select(vid, { force: true, temp: true });
@@ -19660,7 +19689,7 @@ SFX7.meta.mxIdle={gain:4.15,loop:true};SFX7.meta.mxRev={gain:6,loop:true};SFX7.m
   const o = { engine: Sound.engine, stopEngine: Sound.stopEngine };
   Sound.engine = function (sp, th) {
     if (gdV7.getVehicle() !== 'moto') { safe(() => o.stopEngine.call(Sound)); return; }   // у техники v7 свои петли
-    engSp=sp; engThr=th; engOn=ready && !!buf.mxIdle && !!buf.mxRev && !muted(); };
+    engSp=sp; engThr=th; engOn=ready && (window.tcElectric?!!buf.scooter_motor_loop:!!buf.mxIdle && !!buf.mxRev) && !muted(); };
   Sound.stopEngine = function () { engOn = false; return o.stopEngine.apply(Sound, arguments); };
   const muted = () => safe(() => !!Sound.getState().muted, false);
   // ---- события ----
@@ -19688,14 +19717,24 @@ SFX7.meta.mxIdle={gain:4.15,loop:true};SFX7.meta.mxRev={gain:6,loop:true};SFX7.m
     }else if(window.tcElectric && v==='moto'){
       if(active && engOn && (kmh>.6 || engThr>.05)){
         want.scooter_motor_loop=1;
-        loopTo('scooter_motor_loop',true,.63+Math.min(1.52,kmh/25),2+engThr*2.4);
+        if(window.tcRide131==='pulse'){
+          const k=Math.min(1,kmh/49);
+          loopTo('scooter_motor_loop',true,.64+k*1.21,1.8+engThr*2);
+          want.unicycle_ring_loop=1;
+          loopTo('unicycle_ring_loop',true,.72+k*.9,.18+k*.54);
+        }else loopTo('scooter_motor_loop',true,.63+Math.min(1.52,kmh/25),2+engThr*2.4);
       }
     } else if(active && v==='moto' && engOn && gdSim?.transmission) {
       const box=gdSim.transmission, k=Math.max(0,Math.min(1,(box.rpm-1450)/8300));
       const r=Math.min(1,k*2.1), drive=(.54+.46*engThr)*(.64+.36*box.clutch);
       want.mxIdle=want.mxRev=1;
-      loopTo('mxIdle',true,.96+.85*k,Math.sqrt(1-r));
-      loopTo('mxRev',true,.71+.81*k,Math.sqrt(r)*drive);
+      const pitch=window.tcRide131==='jackal'?.81:window.tcRide131==='helios'?1.115:window.tcRide131==='solstice'?.935:1;
+      if(window.tcRide131==='solstice'){
+        want.scooter_motor_loop=1;
+        loopTo('scooter_motor_loop',true,.57+Math.min(1.4,kmh/47),.24+.58*drive);
+      }
+      loopTo('mxIdle',true,pitch*(.96+.85*k),Math.sqrt(1-r));
+      loopTo('mxRev',true,pitch*(.71+.81*k),Math.sqrt(r)*drive);
     } else if (active && v === 'moto' && engOn) { want.mxIdle=want.mxRev=1; const k=Math.min(1,.72*engSp+.28*engThr), r=Math.min(1,k*1.55), pitch=[1.08,1,.93,.9][GD_LEAGUE]||1; loopTo('mxIdle',true,pitch*(.95+.62*k),Math.sqrt(1-r));loopTo('mxRev',true,pitch*(.76+.54*k),Math.sqrt(r)*(.55+.45*engThr)); }
     if (active && v !== 'moto') {
       const mv = kmh > 1.5;
@@ -20339,12 +20378,13 @@ window.firstGasMaster = (() => {
   hud.hidden=mode!=='play'||paused||!box;
   if(hud.hidden || t-last<45)return;
   last=t;
-  hud.querySelector('.values span').textContent=mono?'MONO':window.tcFour?(window.tcFour==='quad'?'ATV 4×4':'V8 4×4'):box.electric?(window.tcElectric==='naked'?'NAKED EV':window.tcElectric==='trail'?'E-TRAIL':'E-MOTO'):window.tcYellow?'YL • AT4':[140,175,220][GD_LEAGUE]+' • AT4';
+  hud.querySelector('.values span').textContent=window.tcRide131?({solstice:'SOL • AT5',jackal:'JKL • AT4',helios:'HEL • AT6',pulse:'PULSE EV'})[window.tcRide131]:mono?'MONO':window.tcFour?(window.tcFour==='quad'?'ATV 4×4':'V8 4×4'):box.electric?(window.tcElectric==='naked'?'NAKED EV':window.tcElectric==='trail'?'E-TRAIL':'E-MOTO'):window.tcYellow?'YL • AT4':[140,175,220][GD_LEAGUE]+' • AT4';
   gear.textContent=box.electric?(box.reverse?'R':'⚡'):box.gear===-1?'R':String(box.gear);
   hud.classList.toggle('shift',box.shift>0);
   const id=window.gdRC?.current()||'moto140';
   if(hud.dataset.skin!==id){
     const [ink,tint,round,lean]=({
+     solstice:['#ff7754','#543733',9,-22],pulse:['#65edff','#153762',25,8],jackal:['#ffaf45','#533319',5,-11],helios:['#ffdb77','#671525',11,-28],
      moto140:['#ffae69','#472327',12,-14],moto175:['#89bdff','#1b3460',16,-18],moto220:['#ff776e','#602133',6,-26],
      yellow:['#ffdc45','#3b3317',8,-31],quad:['#bcf275','#27432e',4,0],buggy:['#ff9443','#563129',5,-10],
      unicycle:['#65ffc4','#173d37',14,0],naked:['#b6ff3a','#304822',20,13],trail:['#5ae9ff','#124762',18,0],electric:['#a598ff','#312369',25,17]
@@ -20534,7 +20574,7 @@ window.tcClub=(()=>{
          vec4 a=tcA0;vec3 b=tcB0;
          if(x>.35||y>.67){a=tcA1;b=tcB1;}else if(x<-.265){a=tcA2;b=tcB2;}
          ${seat?'a=tcA3;b=tcB3;':''}
-         float maskInk=${mx?'1.0':id==='unicycle'?'smoothstep(.015,.25,peak)':'max(smoothstep(.025,.13,sat)*smoothstep(.045,.20,peak),smoothstep(.075,.26,peak)*smoothstep(.21,.37,y))'};
+         float maskInk=${mx?'1.0':id==='pulse'?'max(smoothstep(.015,.083,sat)*smoothstep(.024,.08,peak),smoothstep(.16,.31,peak)*.6)':id==='unicycle'?'smoothstep(.015,.25,peak)':'max(smoothstep(.025,.13,sat)*smoothstep(.045,.20,peak),smoothstep(.075,.26,peak)*smoothstep(.21,.37,y))'};
          float band=fract(dot(tcPanel,vec3(1.9,-1.14,.08)));
          if(a.w>.5){
             vec3 enamel=mix(a.rgb,b,a.w<1.5?smoothstep(.6,.96,band):a.w<2.5?.5+.5*sin(x*5.+y*3.):step(.71,band));
@@ -20724,4 +20764,4 @@ body #atFree:not([hidden]){border-left:4px solid #ff4e30!important}
 `;document.head.append(steelStyle)})();
 
 ;(()=>{const style=document.createElement('style');style.textContent="#gdf-modes .gdf-card .gdf-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:1.4vh}#gdf-modes .gdf-card button.gdf-mode{padding:1vh 5px;gap:1vh;align-items:center;min-height:25vh;font-size:clamp(11px,1.85vw,18px)}#gdf-modes .gdf-card button .mic{width:7vh;height:7vh;font-size:5vh}#gdf-modes .gdf-card button .mt{line-height:1.1;text-align:center}\n#tcWorks{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;background:#101016;color:white;touch-action:none;user-select:none;font:700 clamp(11px,1.8vw,20px) Arial;padding:0 4vw;pointer-events:auto}\n#tcWorks header,#tcWorks footer{position:relative;display:flex;align-items:center;justify-content:space-between;height:16vh;gap:1vw;z-index:1}\n#tcWorks b{font-size:1.2em;text-transform:uppercase;font-style:italic;border-left:.45em solid #ff4c1b;padding-left:.5em}\n#tcWorks span{color:#ffcf7e}#tcWorks canvas{position:relative;inset:auto;display:block;width:100%;flex:1;min-height:0;height:0;touch-action:none}\n#tcWorks button{border:none;background:linear-gradient(115deg,#393c45,#242630);border-bottom:2px solid #585c67;min-width:11vh;height:11vh;flex:1;color:white;font:inherit;touch-action:none;cursor:pointer;border-radius:5px;padding:0 .5em}\n#tcWorks button:disabled{opacity:.5}#tcWorks header button{flex:0;font-size:1.5em}#tcWorks #labRun{background:linear-gradient(115deg,#fb7514,#d62912);border-color:#ff9c33}#tcWorks button:active{filter:brightness(1.7)}\n#v7gar .tc-pit.paint .tcParts{grid-template-columns:repeat(4,1fr)}#v7gar .tc-pit.paint .tcParts button{font-size:clamp(9px,1.25vw,14px)}\n#v7gar .tc-pit.paint .touchTip{position:absolute;bottom:4%;right:4%;width:49%;font:700 clamp(10px,1.6vw,16px) Arial;pointer-events:none;text-align:center;background:#14141be6;padding:7px 0;border-left:4px solid #ff6320;color:white}\n\n#gdf-modes .gdf-card .gdf-grid{grid-template-columns:repeat(12,minmax(0,1fr))}\n#gdf-modes .gdf-card button.gdf-mode{grid-column:span 3;min-height:30vh}\n#gdf-modes .gdf-card button.gdf-mode:nth-child(n+5){grid-column:span 4}\n@media(max-height:345px){#gdf-modes .gdf-card button.gdf-mode{min-height:26vh}}\n";document.head.append(style)})();
-/* tc-release-1130resume */
+/* tc-release-1131fleet */

@@ -579,14 +579,14 @@ window.tcHelmet=(()=>{
    if(steerTrial){bars.rotation.y=-steer*.245;wheel.rotation.z=-steer*.74}
    if(actual!==id){
      id=actual;bars.visible=!wide;wheel.visible=wide;
-     const deep={electric:.276,trail:.185,yellow:.174,naked:.106}[id]||0;
+     const deep={solstice:.19,pulse:.254,jackal:.135,helios:.184,electric:.276,trail:.185,yellow:.174,naked:.106}[id]||0;
      pod.scale.setScalar(1-deep);pod.position.set(0,.026*deep,deep);
    }
    const ink=window.tcClub.job(id).spec;
    const paint=ink.tank||ink.all;
    cabinView(id,args,speed,steer,air,paint&&window.tcClub.paints[paint]?.[1]);
-   accent.color.set(paint&&window.tcClub.paints[paint]?.[1]||({moto140:'#ec4824',moto175:'#d33813',moto220:'#ed2839',trail:'#1f72ed',electric:'#eb4141',naked:'#b7e621',yellow:'#ffd032'})[id]||'#e74621');
-   crown.scale.x=id==='trail'?.74:id==='naked'||id==='yellow'?1.25:1;
+   accent.color.set(paint&&window.tcClub.paints[paint]?.[1]||({solstice:'#f45b39',pulse:'#63e9fa',jackal:'#ff8426',helios:'#da232b',moto140:'#ec4824',moto175:'#d33813',moto220:'#ed2839',trail:'#1f72ed',electric:'#eb4141',naked:'#b7e621',yellow:'#ffd032'})[id]||'#e74621');
+   crown.scale.x=id==='trail'?.74:id==='naked'||id==='yellow'||id==='solstice'||id==='helios'?1.25:1;
    const hint=args.flying&&Math.abs(args.balance)>.29?(args.balance>0?"ВПЕРЁД":"НАЗАД"):"";
    const label=Math.round(speed*3.6),val=hint+label+'/'+id+'/'+gasVis;
    if(val!==prev){
@@ -594,7 +594,7 @@ window.tcHelmet=(()=>{
     for(let i=0;i<22;i++){c.fillStyle=i>speed*.55?'#223340':i>16?'#ff5221':'#50ffcd';c.fillRect(8+i*11,8,8,12)}
     c.font='italic 900 68px Arial';c.fillStyle='white';c.textAlign='right';c.fillText(label,148,86);
     c.font='bold 20px Arial';c.fillStyle='#ff9f49';c.fillText('KM/H',232,85);
-    c.fillStyle='#98d7fa';c.fillText(({moto140:'MX140',moto175:'MX175',moto220:'MX220',yellow:'YL',naked:'N-EV',electric:'EVO',trail:'TRAIL',buggy:'V8',quad:'4×4',unicycle:'MONO'})[id]||'TC',232,51);if(hint){c.fillStyle='#ffb44d';c.fillRect(0,0,256,108);c.fillStyle='#151224';c.font='900 47px Arial';c.textAlign='center';c.fillText(hint,128,72)}dial.needsUpdate=true
+    c.fillStyle='#98d7fa';c.fillText(({solstice:'SOL',pulse:'PULSE',jackal:'JKL',helios:'HEL',moto140:'MX140',moto175:'MX175',moto220:'MX220',yellow:'YL',naked:'N-EV',electric:'EVO',trail:'TRAIL',buggy:'V8',quad:'4×4',unicycle:'MONO'})[id]||'TC',232,51);if(hint){c.fillStyle='#ffb44d';c.fillRect(0,0,256,108);c.fillStyle='#151224';c.font='900 47px Arial';c.textAlign='center';c.fillText(hint,128,72)}dial.needsUpdate=true
    }
   }
   return {scene,cam,deck,draw}
@@ -2719,6 +2719,15 @@ function standardRun(plan){
  }
  return {plan,render,readSteering:read,drawSteering:routeHint,snapshot:()=>null,fmxCredit(){},get ready(){return ready},release(){closed=true;clean();fragments.dispose();pillar.dispose();paneGeo.dispose();paneMat.dispose();electric.dispose();amber.dispose()}}
 }
+// Spread each authored four-speed roof reduction across the actual transmission.
+function roofRatios131(p,steps){
+ const stock=p.ratios||[1,.715,.555,.449];
+ return stock.map((r,i)=>{
+   if(stock.length===steps.length)return r/steps[i];
+   const u=i*(steps.length-1)/(stock.length-1),lo=Math.floor(u),hi=Math.ceil(u);
+   return r/(steps[lo]+(steps[hi]-steps[lo])*(u-lo))
+ })
+}
 function tuneStandard(p,flow){
  if(flow&&p.axle4){tuneRoof(p);return}
  if(p.axle4||p.roofGearing)return;
@@ -2728,11 +2737,11 @@ function tuneStandard(p,flow){
  p.wheelieTorque*=.68;
  // Taller final reduction on the long roof run-ups. Leave torque curves and shift points alone.
  if(p.electric){p.maxWheelOmega*=2.24;p.wheelieTorque*=.33;}
- else p.ratios=(p.ratios||[1,.715,.555,.449]).map((r,i)=>r/[1.12,1.58,2.06,2.85][i]);
+ else p.ratios=roofRatios131(p,[1.12,1.58,2.06,2.85]);
  }else{
  // Taller final reduction on the long roof run-ups. Leave torque curves and shift points alone.
  if(p.electric){p.maxWheelOmega*=2.12;p.wheelieTorque*=.33;}
- else p.ratios=(p.ratios||[1,.715,.555,.449]).map((r,i)=>r/[1.12,1.41,1.72,2.01][i]);
+ else p.ratios=roofRatios131(p,[1.12,1.41,1.72,2.01]);
  }
 
 
@@ -4182,7 +4191,7 @@ function tuneRoof(p,express=false){
  p.wheelieTorque*=.68;
  // Taller final reduction on the long roof run-ups. Leave torque curves and shift points alone.
  if(p.electric){p.maxWheelOmega*=express?4.25:3.02;p.wheelieTorque*=.33;}
- else p.ratios=(p.ratios||[1,.715,.555,.449]).map((r,i)=>r/[1.18,1.76,2.62,3.93][i]);
+ else p.ratios=roofRatios131(p,[1.18,1.76,2.62,3.93]);
 }
 function stepDeck(step,track,s,p,plan,input){
  if(!plan.vertical)return standardStep(step,track,s,p,plan,input);
@@ -5455,7 +5464,7 @@ TCPhysics.createBike=function(track,config){
    track.segs=track.segs.filter(seg=>!gaps.some(g=>seg.x0>=g.a*unit-.001&&seg.x1<=g.b*unit+.001))
  }
  const b=assist(track,config),step=b.step,p=b.P,s=b.state;
- const vmax=p.electric?26:window.tcYellow?31:24+GD_LEAGUE*2;
+ const vmax=p.expressSpeed||(p.electric?26:window.tcYellow?31:24+GD_LEAGUE*2);
  const r=p.wheelRadius,ratios=(p.ratios||TCPhysics.ratios).slice(),maxOmega=p.maxWheelOmega;
  let boosted=false,lastRatio=-1;
  b.step=function(input){
@@ -5484,7 +5493,7 @@ TCPhysics.createBike=function(track,config){
   const rail=plan.loops?.find(l=>x>=l.a&&x<l.b);
   const onRoad=d>=0&&d<=N,angle=rail?(x-rail.a)/rail.r:0;
   const initial=s.vx;
-  if(!p.electric&&(!boosted||lastRatio!==boost||p.ratios===ratios))p.ratios=ratios.map((v,i)=>i<2?v:v/(1+high*(i===2?.48:Math.max(.2,(vmax+boost*6)*v/(8.45*r)-1))));
+  if(!p.electric&&(!boosted||lastRatio!==boost||p.ratios===ratios))p.ratios=p.expressSpeed?ratios.map((v,i)=>v*Math.pow(8.45*r/((vmax+boost*6)*ratios[ratios.length-1]),i/(ratios.length-1))):ratios.map((v,i)=>i<2?v:v/(1+high*(i===2?.48:Math.max(.2,(vmax+boost*6)*v/(8.45*r)-1))));
   lastRatio=boost;p.maxWheelOmega=mix(maxOmega,(vmax+boost*6)/r,high);
   const out=step(airborne?{...input,brake:false,reverse:false,lean:0}:rail||d>=55&&d<=N-55?{...input,lean:0}:input);
   if((s.onGround[0]||s.onGround[1])&&s.vx>0){
