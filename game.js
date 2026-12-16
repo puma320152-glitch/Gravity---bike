@@ -68,9 +68,9 @@ window.tcNeed=function(src){
   const cache=window.tcNeed.cache||(window.tcNeed.cache={});
   if(!cache[src])cache[src]=new Promise((ok,bad)=>{
     const s=document.createElement('script');
-    s.src=src+'?v=1131fleet-stable2';
+    s.src=src+'?v=1132garage';
     s.onload=()=>ok();
-    s.onerror=()=>{s.remove();bad(new Error(src))};
+    s.onerror=()=>{delete cache[src];s.remove();bad(new Error(src))};
     document.head.appendChild(s);
   });
   return cache[src];
@@ -78,7 +78,7 @@ window.tcNeed=function(src){
 window.tcLiteWait=function(on){let el=document.getElementById('tcLiteWait');if(!on){el&&el.remove();return}if(el)return;el=document.createElement('div');el.id='tcLiteWait';el.textContent='Загрузка…';el.style.cssText='position:fixed;left:50%;bottom:18%;transform:translateX(-50%);z-index:40;padding:10px 16px;border-radius:12px;background:#1b120fd9;color:#ffe7c4;font:700 16px system-ui;pointer-events:none';document.body.appendChild(el)};
 window.tcText=function(src){
   const cache=window.tcText.cache||(window.tcText.cache={});
-  if(!cache[src])cache[src]=fetch(src+'?v=1131fleet-stable2').then(r=>{if(!r.ok)throw Error(src);return r.text()}).then(t=>t.trim());
+  if(!cache[src])cache[src]=fetch(src+'?v=1132garage').then(r=>{if(!r.ok)throw Error(src);return r.text()}).then(t=>t.trim()).catch(e=>{delete cache[src];throw e});
   return cache[src];
 };
 window.tcBytes=function(src, opts){
@@ -86,16 +86,8 @@ window.tcBytes=function(src, opts){
   const cache=window.tcBytes.cache||(window.tcBytes.cache={});
   if(reload)delete cache[src];
   if(!cache[src])cache[src]=(async()=>{
-    if(reload&&globalThis.caches){
-      try{
-        const names=await caches.keys();
-        for(const name of names){
-          const box=await caches.open(name);
-          for(const req of await box.keys())if(req.url.includes('/'+src)||req.url.endsWith(src))await box.delete(req);
-        }
-      }catch(e){}
-    }
-    const r=await fetch(src+'?v=1131fleet-stable2',{cache:reload?'reload':'default'});
+    // A reload bypasses the cached response. Keep the last verified copy until replacement succeeds.
+    const r=await fetch(src+'?v=1132garage',{cache:reload?'reload':'default'});
     if(!r.ok)throw Error(src+' '+r.status);
     const buf=await r.arrayBuffer();
     if(buf.byteLength<32)throw Error(src+' short');
@@ -5648,12 +5640,14 @@ let gdWorld = GDObjects.createWorld(), gdLevelKey = null, gdLevelCbs = [], gdLea
     const ratio=g<0?1:ratios[g-1];
     const free=gas&&!brake?3300:1450;
     const target=Math.min(9900,Math.max(free,(g<0?Math.abs(wheel):b.shaft)*ratio*1160));
-    b.rpm+=((b.shift>.060?target*.84:target)-b.rpm)*Math.min(1,dt*(b.shift?42:32));
+    const oldRPM132=b.inputRPM132??b.rpm;
+    const rpm132=oldRPM132+((b.shift>.060?target*.84:target)-oldRPM132)*Math.min(1,dt*(b.shift?42:32));
+    if(P.rpmScale132){b.inputRPM132=rpm132;b.rpm=rpm132*P.rpmScale132}else b.rpm=rpm132;
     const dir=g<0?-1:1;
     const w=dir*wheel;
     if(w*ratio>8.65)b.limit=true;
     if(w*ratio<8.22)b.limit=false;
-    const curve=.91+.09*Math.max(0,1-Math.abs(b.rpm-6700)/4800);
+    const curve=.91+.09*Math.max(0,1-Math.abs(rpm132-6700)/4800);
     const engaged=!brake && (g<0?rev&&!gas:gas&&!rev);
     const pull=engaged && !b.limit ? dir*Math.max(0,dir*st.motor)*P.engineTorque*ratio*curve : 0;
     const drag=!engaged && !brake ? Math.sign(wheel)*Math.min(65*ratio,Math.abs(wheel)*8) : 0;
@@ -5664,7 +5658,7 @@ let gdWorld = GDObjects.createWorld(), gdLevelKey = null, gdLevelCbs = [], gdLea
 
   function createBike(track, opts) {
     const agile=!!(opts?.automatic||opts?.electric), soft=agile, mx=agile&&!opts.axle4;
-    if(agile&&!opts.axle4)opts={...opts,gravity:7.2,bodyMass:118,bodyInertia:32,leanTorque:390,airDamp:82};
+    if(agile&&!opts.axle4)opts={...opts,gravity:7.2,bodyMass:opts.riderMass132??118,bodyInertia:opts.inertia132??32,leanTorque:390,airDamp:82};
     const P = Object.assign({}, DEFAULTS, opts || {});
     const st = {
       x: 0, y: 0, a: 0, vx: 0, vy: 0, w: 0,                 // корпус
@@ -5695,6 +5689,10 @@ let gdWorld = GDObjects.createWorld(), gdLevelKey = null, gdLevelCbs = [], gdLea
     function place(x, groundY, angle) {
       angle = angle || 0;
       st.x = x; st.a = angle; st.vx = st.vy = st.w = 0; st.load=0;st.prevV=0;st.touchUntil=-1;st.cause=null;st.crashed = false; st.motor = 0; st.t = 0; st.box=P.electric ? {electric:true,road:0,torque:0,load:0,reverse:false} : P.automatic ? resetBox() : null;
+      if(st.box&&P.rpmScale132){
+        st.box.inputRPM132=st.box.rpm;
+        st.box.rpm*=P.rpmScale132
+      }
       const c = Math.cos(angle), s = Math.sin(angle);
   st.dust=0;st.damage=0;st.lastHit=-2;for(const w of st.tyres)Object.assign(w,{flat:0,nx:0,ny:1,air:0});
       for (let i = 0; i < 2; i++) {
@@ -6018,12 +6016,16 @@ const tcKit=(()=>{
    for(const sign of [-1,1]){
     const pivot=anchor(mx?(sign>0?'wheel_F':'wheel_R'):four?(sign>0?'fourFront':'fourRear'):(sign>0?'evFront':'evRear'));
     if(!pivot)continue;
+    // Separate profiles for the front and rear shoulders and the taller chopper rotor.
+    const width131=window.tcMoto131?.has(id)?pivot.geometry?.userData.section114?.[2]?.[1]:0;
+    const wide132=width131&&['onyx','ronin','mantis','vesper'].includes(id);
+    const wall132=wide132&&id==='vesper'&&sign<0?width131-.005:width131;
     if(a[0]||a[1])for(const side of [-1,1]){
      const rotor=four?pivot.children.find(o=>o.isGroup&&o.position.z*side>0):pivot;
      if(!rotor)continue;
      // The stock wheel covers sit proud of the tyre wall on the turbine and hubless rims.
-     const width131=window.tcMoto131?.has(id)?pivot.geometry?.userData.section114?.[2]?.[1]:0;
-     const face131=width131?width131+(id==='solstice'?.015:id==='pulse'?.011:0):.068;
+     const offset132=id==='vesper'?.018:id==='onyx'?.004:id==='mantis'&&sign>0?.009:wide132?.002:0;
+     const face131=width131?width131+(id==='solstice'?.015:id==='pulse'?.011:offset132):.068;
      const p=attach(rotor,mx),z=four?.177:side*face131,R=rad*(four?.445:.68),s=four?1:side;
      if(a[0]){
       const color=a[0]===1?steel:gold,N=a[0]===1?5:10;
@@ -6034,20 +6036,20 @@ const tcKit=(()=>{
       }
       ring(p,black,R*.21,.015,z+.009*s)
      }
-     if(a[1]){if(a[1]===2)for(let t=0;t<32;t++){const angle=t*Math.PI/16;box(p,0x1a1b20,rad*.959*Math.cos(angle),rad*.959*Math.sin(angle),s*(four?.109:.037),rad*.082,rad*.126,four?.123:.057,angle+.19*s)}ring(p,a[1]===1?0xfff6dd:gold,rad*(four?.68:.825),.007,four?.183:side*(width131?width131+.002:.076))}
+     if(a[1]){if(a[1]===2)for(let t=0;t<32;t++){const angle=t*Math.PI/16;box(p,0x1a1b20,rad*.959*Math.cos(angle),rad*.959*Math.sin(angle),s*(four?.109:wide132?width131*.39:.037),rad*.082,rad*.126,four?.123:wide132?width131*.68:.057,angle+.19*s)}ring(p,a[1]===1?0xfff6dd:gold,rad*(four?.68:.825),.007,four?.183:side*(wall132?wall132+.002:.076))}
     }
     if(a[2]&&!mx){
-     const r=rad+(four?.105:.095),arc=a[2]===1?1.39:2.04;
+     const r=rad+(four?.105:.095),arc=a[2]===1?1.39:2.04,half132=four?.205:wide132?width131+.011:.0825;
      for(let z of four?[-.81,.81]:[0]){
       const c=a[2]===1?black:0xff4924;
-      let m=add(body,geo('f'+arc,()=>new T.CylinderGeometry(r,r,four?.41:.165,28,1,true,-arc/2,arc)),c,sign*L,0,z);m.rotation.x=-Math.PI/2;
-      for(const edge of [-1,1]){const strip=add(body,geo('s'+arc,()=>new T.TorusGeometry(r,.008,5,24,arc)),a[2]===1?steel:black,sign*L,0,z+edge*(four?.205:.0825));strip.rotation.z=(Math.PI-arc)/2}
+      let m=add(body,geo('f'+arc+'/'+half132,()=>new T.CylinderGeometry(r,r,half132*2,28,1,true,-arc/2,arc)),c,sign*L,0,z);m.rotation.x=-Math.PI/2;
+      for(const edge of [-1,1]){const strip=add(body,geo('s'+arc,()=>new T.TorusGeometry(r,.008,5,24,arc)),a[2]===1?steel:black,sign*L,0,z+edge*half132);strip.rotation.z=(Math.PI-arc)/2}
       if(four)pipe(body,black,[sign*L,.36,z*.6],[sign*L,r,z],.035);
       else pipe(body,black,[sign*.39,.29,0],[sign*.53,r-.018,0],.019)
      }
     }
    }
-   const tall=id==='trail',h=tall?.74:id==='yellow'||id==='solstice'||id==='helios'?.48:id==='pulse'?.43:mx?.495:.55;
+   const tall=id==='trail',h=tall?.74:id==='yellow'||id==='solstice'||id==='helios'?.48:id==='pulse'||id==='vesper'?.43:id==='onyx'?.46:id==='ronin'?.57:id==='mantis'?.54:mx?.495:.55;
    if(a[3]){
     const touring=a[3]===2,accent=touring?gold:steel;
     if(bug||quad){const y=bug?1.47:.83,x=bug?-.12:-.73,w=bug?1.43:.58;
@@ -6154,9 +6156,13 @@ const TCCompat = (function () {
       maxWheelOmega:window.tcFour==='quad'?22:26,ratios:window.tcFour==='quad'?[.89,.58,.4,.287]:[.83,.55,.355,.239],
       tireK:132000,tireC:3400,restLen:.39,travel:.31,springK:window.tcFour==='quad'?26000:33000,springC:window.tcFour==='quad'?2050:2850,
       headX:0,headY:window.tcFour==='quad'?1.13:.98}: {},opts?.tc || {});
-    // All four use the two-wheel solver. Keep the contact radius and axle spacing of Yellow.
+    // The concept fleet uses the two-wheel solver. Keep the contact radius and axle spacing of Yellow.
     if(window.tcRide131){
       const spec={
+        onyx:{automatic:true,electric:false,engineTorque:1290,maxWheelOmega:23.6,brakeTorque:710,wheelieTorque:1200,ratios:[.981,.748,.568,.437,.347],engineRamp:5.25,springK:25200,springC:1940,wheelInertia:1.08,riderMass132:128,inertia132:35.4,reactK:.86,looseGrip131:1.055,expressSpeed:29.1},
+        ronin:{automatic:true,electric:false,engineTorque:1075,maxWheelOmega:24.8,brakeTorque:654,wheelieTorque:1220,ratios:[.954,.723,.544,.418,.334],engineRamp:6.65,springK:23100,springC:1710,wheelInertia:.855,riderMass132:113,inertia132:30.4,reactK:.82,expressSpeed:30},
+        mantis:{automatic:true,electric:false,engineTorque:1255,maxWheelOmega:27.7,brakeTorque:718,wheelieTorque:1050,ratios:[.915,.724,.56,.447,.355,.291],engineRamp:6.9,springK:25400,springC:1820,travel:.243,wheelInertia:.905,inertia132:31.8,reactK:.84,expressSpeed:33},
+        vesper:{automatic:true,electric:false,rpmScale132:.68,engineTorque:1150,maxWheelOmega:22.4,brakeTorque:670,wheelieTorque:1190,ratios:[.976,.692,.491,.359],engineRamp:4.95,springK:23400,springC:1890,wheelInertia:1.06,riderMass132:122,inertia132:34,reactK:.82,expressSpeed:27.7},
         solstice:{automatic:true,electric:false,engineTorque:1205,maxWheelOmega:25.7,brakeTorque:676,wheelieTorque:1150,ratios:[.96,.727,.546,.414,.328],engineRamp:5.45,springK:24200,springC:1860,wheelInertia:.96,reactK:.84,expressSpeed:30.5},
         pulse:{automatic:false,electric:true,engineTorque:982,maxWheelOmega:23.6,brakeTorque:650,wheelieTorque:830,engineRamp:7.3,springK:24800,springC:1820,wheelInertia:.86,reactK:.84,expressSpeed:28.5},
         jackal:{automatic:true,electric:false,engineTorque:1040,maxWheelOmega:21.7,brakeTorque:633,wheelieTorque:1390,ratios:[.99,.706,.521,.383],engineRamp:5.8,springK:22100,springC:1870,travel:.295,wheelInertia:1.03,reactK:.81,looseGrip131:1.12,expressSpeed:26.5},
@@ -7406,7 +7412,7 @@ const R3 = (function () {
     event.preventDefault();
     if(window.tcContextLost126)return;
     window.tcContextLost126=true;
-    pauseDrive109();
+    tcHold('webgl');
     notice126=document.createElement('dialog');
     notice126.style.cssText='background:#131a25;color:white;border:1px solid #667080;border-radius:16px;padding:24px;max-width:78vw;text-align:center;font:600 17px/1.5 system-ui;position:fixed;inset:0;margin:auto;z-index:2147483647';
     notice126.innerHTML='<strong>Восстанавливаем изображение…</strong><br><a style="display:inline-block;color:#ffb784;padding:14px" href="./">Выйти в главное меню</a>';
@@ -7417,6 +7423,7 @@ const R3 = (function () {
   glCanvas.addEventListener('webglcontextrestored',()=>{
     window.tcContextLost126=false;
     notice126?.remove();notice126=null;
+    tcRelease('webgl');
   });
  }
   if (THREE.ColorManagement) THREE.ColorManagement.legacyMode = false;
@@ -10991,7 +10998,7 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
       releaseDrive109();layoutControls();openSettings()
     });
     // v8: качество графики и диагностика
-    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · VOREN studio · 1131fleet-stable2</small></div>`);
+    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · VOREN studio · 1132garage</small></div>`);
     let vtm = null, dtm=null; const vOn = () => { dtm=setTimeout(()=>{dtm=null;window.tcDiag?.show()},900); vtm = setTimeout(() => { vtm = null; const on = !LSg('gdv6:unlockAll', false); LSs('gdv6:unlockAll', on); pop(on ? 'Режим тестера: всё открыто' : 'Режим тестера выключен', on ? '#7dff7d' : '#ffd166'); setTimeout(() => location.reload(), 900); }, 10000); }, vOff = () => { if(dtm){clearTimeout(dtm);dtm=null} if (vtm) { clearTimeout(vtm); vtm = null; } };
     vr.addEventListener('pointerdown', vOn); ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => vr.addEventListener(ev, vOff)); c.append(vr); }
     { const cur = safe(() => R3.preset, 'auto'), names = [['auto', 'Авто'], ['high', 'Высокое'], ['med', 'Среднее'], ['low', 'Низкое']];
@@ -15913,6 +15920,10 @@ window.GD_RC_VEHICLES = [
   { id:'pulse', name:'Pulse', plus:'ровная электротяга', minus:'уступает Helios на прямой', model:'pulse', approved:true, concept131:true },
   { id:'jackal', name:'Jackal', plus:'цепко идёт по грунту', minus:'ниже максимальная скорость', model:'jackal', approved:true, concept131:true },
   { id:'helios', name:'Helios', plus:'высокая скорость на шоссе', minus:'сбавляй газ перед кочками', model:'helios', approved:true, concept131:true },
+  { id:'onyx', name:'Onyx', plus:'бронебайк держит прямую', minus:'тяжело менять наклон', model:'onyx', approved:true, concept131:true },
+  { id:'ronin', name:'Ronin', plus:'кафе-рейсер легко наклонять', minus:'требует точной посадки', model:'ronin', approved:true, concept131:true },
+  { id:'mantis', name:'Mantis', plus:'резкий разгон на шоссе', minus:'короткий ход подвески', model:'mantis', approved:true, concept131:true },
+  { id:'vesper', name:'Vesper', plus:'чоппер с плавной тягой', minus:'ниже скорость на прямой', model:'vesper', approved:true, concept131:true },
 ];
 // GD_RC_UNLOCKS строится из levels/v7/unlocks.json v2 («Дизайн уровней», встраивается сборкой как window.__V7_UNLOCKS_JSON).
 // Соответствие id: bike140→moto140, bike175→moto175, bike220→moto220, trial→bicycle,  atv→quad, unicycle/monowheel→unicycle.
@@ -17037,6 +17048,7 @@ async function makeFour(model){
       electricParts=[];
       for(let i=0;i<5;i++){
         const n=data.getUint32(cursor,true),count=data.getUint32(cursor+4,true);cursor+=8;
+        if(!n||n>65535||!count||count%3||cursor+9*n+2*count>data.byteLength)throw Error("invalid mesh "+file);
         if(gold&&(i===1||i===2)){cursor+=9*n+2*count;electricParts.push(lightningRear113(T,i===1));continue}
         const pos=new Float32Array(3*n),col=new Float32Array(3*n),idx=new Uint16Array(count);
         for(let j=0;j<n;j++){
@@ -17059,7 +17071,7 @@ async function makeFour(model){
           cursor+=9;
         }
         const vertexStart114=cursor-n*9;
-        for(let j=0;j<count;j++,cursor+=2)idx[j]=data.getUint16(cursor,true);
+        for(let j=0;j<count;j++,cursor+=2){idx[j]=data.getUint16(cursor,true);if(idx[j]>=n)throw Error("mesh index "+file)}
         const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pos,3));g.setAttribute('color',new T.BufferAttribute(col,3));g.setIndex(new T.BufferAttribute(idx,1));
         if(i===1||i===2)g.translate(i===1?-.64:.64,0,0);
         g.computeVertexNormals();
@@ -17522,7 +17534,7 @@ async function makeFour(model){
     const tilt=a=>u.clone().multiplyScalar(Math.cos(a)).addScaledVector(f,Math.sin(a));
     const lean=tg.noLean||!tg.live?0:leanStep(D);
     const rideScale=k*(mono?.69:bug?.86:.845);
-    const back=({solstice:-.025,pulse:-.035,jackal:-.01,helios:-.039,moto140:-.118,moto175:-.097,moto220:-.077,trail:.066,yellow:-.042,naked:-.022,electric:-.035})[tg.vid]||0;
+    const back=({onyx:-.018,ronin:-.019,mantis:-.024,vesper:-.01,solstice:-.025,pulse:-.035,jackal:-.01,helios:-.039,moto140:-.118,moto175:-.097,moto220:-.077,trail:.066,yellow:-.042,naked:-.022,electric:-.035})[tg.vid]||0;
     const seat=hip.clone().addScaledVector(f,(back+.047*lean)*k).addScaledVector(u,(mono?0:bug?-.051:.024)*rideScale);
     // Board from the left. Reach the bars, load the near foot, clear the tail and settle.
     const b=tg.board,boarding=b!==undefined;
@@ -18151,7 +18163,7 @@ async function makeFour(model){
   // v7.1 корзина: PK — пассажир сидит в корзине (ноги согнуты, не ниже пола); RUN_K — бегун: короткий шаг, частота по скорости
   const PK = { k: 1.0, lift: 0.06, back: -0.08, footX: 0.26, footUp: 0.07, shinX: -0.55, shinY: -0.83 };
   const RUN_K = { amp: 0.16, lift: 0.07, vRef: 3.5, fMin: 0.6, fMax: 1.7, handX: 0.36, handY: 0.02 }, RUN_LEAN = -0.12;
-  const SEAT = { solstice:{k:1.14,f:.94},pulse:{k:1.14,f:.94},jackal:{k:1.14,f:.94},helios:{k:1.14,f:.94},moto140: { k: 1.2, f: 0.85 }, moto175: { k: 1.2, f: 0.85 }, moto220: { k: 1.2, f: 0.85 }, quad:{k:1.04,f:1},buggy:{k:.79,f:1}, trail: { k: 1.12, f: .92 }, yellow: { k: 1.14, f:.94 },
+  const SEAT = { solstice:{k:1.14,f:.94},pulse:{k:1.14,f:.94},jackal:{k:1.14,f:.94},helios:{k:1.14,f:.94},onyx:{k:1.14,f:.94},ronin:{k:1.14,f:.94},mantis:{k:1.14,f:.94},vesper:{k:1.14,f:.94},moto140: { k: 1.2, f: 0.85 }, moto175: { k: 1.2, f: 0.85 }, moto220: { k: 1.2, f: 0.85 }, quad:{k:1.04,f:1},buggy:{k:.79,f:1}, trail: { k: 1.12, f: .92 }, yellow: { k: 1.14, f:.94 },
     escooter: { k: 1.2, stand: 1, f: 1 }, naked: { k: 1.15, f: .92 }, unicycle: { k: 1.2, up: 0.06, f: 0.6 }, electric: { k: 1.16, f: .9 } };
   const SQ = z => z * 0.6;   // руки/ноги к оси: техника уже, чем плечи водителя
   function rideTargets(n, vid, up) { const sp = SEAT[vid] || {}; const sq = o => { const v = wpos(o); return v; };
@@ -18170,11 +18182,11 @@ async function makeFour(model){
 
 
   // масштаб водителя в игре: по длине корпуса из физики (бёдра→голова) к длине корпуса модели, сглаженно, × поправка техники
-  const GAME_KM = { solstice:1,pulse:1,jackal:1,helios:1,moto140: 1.12, moto175: 1.12, moto220: 1.12, quad: 1.1, trail: 1.05, yellow: 1.0, escooter: 1.0, naked: 1.05, electric: 1.12, unicycle: 1.0 };
+  const GAME_KM = { solstice:1,pulse:1,jackal:1,helios:1,onyx:1,ronin:1,mantis:1,vesper:1,moto140: 1.12, moto175: 1.12, moto220: 1.12, quad: 1.1, trail: 1.05, yellow: 1.0, escooter: 1.0, naked: 1.05, electric: 1.12, unicycle: 1.0 };
   function gameK(D, hip, head, vid) { const t = Math.min(1.35, Math.max(0.85, hip.distanceTo(head) / (D.torso || 0.6))) * (GAME_KM[vid] || 1);
     if (D.kv !== vid) { D.kv = vid; D.ks = t; } else D.ks += (t - D.ks) * 0.05; return D.ks; }
   // масштаб водителя в гараже (на маленькой технике водитель меньше)
-  const GAR_K = { solstice:.85,pulse:.85,jackal:.85,helios:.85,yellow: 0.85, escooter: 0.85, naked: 0.9, trail: 0.9, electric: 1, unicycle: 0.9, quad: 1.0, moto140: 1.0, moto175: 1.0, moto220: 1.0 };
+  const GAR_K = { solstice:.85,pulse:.85,jackal:.85,helios:.85,onyx:.85,ronin:.85,mantis:.85,vesper:.85,yellow: 0.85, escooter: 0.85, naked: 0.9, trail: 0.9, electric: 1, unicycle: 0.9, quad: 1.0, moto140: 1.0, moto175: 1.0, moto220: 1.0 };
   // точки посадки по узлам модели техники (гараж и мото): [бёдра, голова, руки, ноги]
   function nodePoints(n, root) {
     const P = o => o ? root.worldToLocal(o.getWorldPosition(new THREE.Vector3())) : null; const sd = z => new THREE.Vector3(0, 0, z);
@@ -18582,9 +18594,16 @@ function pitPanel(id,page='setup'){
  const tuning=el.querySelector('#pitMode');tuning.hidden=f.gid==='unicycle';tuning.style.display=tuning.hidden?'none':'flex';tuning.classList.toggle('active',Object.values(tcPit.get(f.gid)).some(Boolean));
     }
     let pickSerial109=0;
+    const wrap132=i=>(i%GAR_FLEET.length+GAR_FLEET.length)%GAR_FLEET.length;
+    const neighbors132=[];
+    function cancelNeighbors132(){
+      while(neighbors132.length)clearTimeout(neighbors132.pop())
+    }
     function pick(i,snap,retry){
       if(!st||!window.__garReady||!opened)return;
-      const ticket=++pickSerial109,index=sel=(i+GAR_FLEET.length)%GAR_FLEET.length;
+      if(!Number.isSafeInteger(i))return;
+      cancelNeighbors132();
+      const ticket=++pickSerial109,index=sel=wrap132(i);
       const hint=document.getElementById('v7gl'),item=GAR_FLEET[index];
       const current=()=>opened&&ticket===pickSerial109&&index===sel;
       const busy=loading=>{
@@ -18599,8 +18618,8 @@ function pitPanel(id,page='setup'){
         // Only the two adjacent previews are likely to be needed by the next swipe.
         if(navigator.connection?.saveData)return;
         for(const [dir,delay] of [[1,180],[-1,480]]){
-          const j=(index+dir+GAR_FLEET.length)%GAR_FLEET.length;
-          setTimeout(()=>{if(current()&&!document.hidden&&!st.veh[j].children.length)st.ensure(GAR_FLEET[j]).catch(()=>{})},delay)
+          const j=wrap132(index+dir);if(st.veh[j].children.length)continue;
+          neighbors132.push(setTimeout(()=>{if(current()&&!document.hidden&&!st.veh[j].children.length)st.ensure(GAR_FLEET[j]).catch(()=>{})},delay))
         }
       };
       label();hint.onclick=null;hint.style.pointerEvents='none';
@@ -18965,7 +18984,7 @@ $('v7gg').onclick = () => { const f = GAR_FLEET[sel]; if (!unlocked(f.gid)) { if
         st.r.domElement.style.opacity='';
         if (!raf) loop();
       },
-      close() { opened=false;pickSerial109++;if(st)st.r.domElement.style.opacity='';stillKey='';window.tcHome?.updateLineup?.();st?.camera.clearViewOffset();el?.querySelector('.tc-pit')?.remove();document.getElementById('crewClose').hidden=true; if (el){el.style.display='none';el.return128?.focus?.({preventScroll:true})} cancelAnimationFrame(raf); raf = 0; },
+      close() { opened=false;pickSerial109++;cancelNeighbors132();if(st)st.r.domElement.style.opacity='';stillKey='';window.tcHome?.updateLineup?.();st?.camera.clearViewOffset();el?.querySelector('.tc-pit')?.remove();document.getElementById('crewClose').hidden=true; if (el){el.style.display='none';el.return128?.focus?.({preventScroll:true})} cancelAnimationFrame(raf); raf = 0; },
       get skipOld() { return skipOld; }, isOpen: () => opened, pick: i => pick(i, true), state: () => st,
     };
     return api;
@@ -19014,8 +19033,8 @@ const gridRace=(()=>{
   pack=[0,1,2,3].filter(i=>i!==pilot).map((i,j)=>{
    load(i);const x=startX/PX_PER_M+[-2.3,2.3,4.6][j];
    const roll=random109(Math.random()*4294967296),key=typeof curId==='function'?curId():'moto140';
-   const factor=({solstice:1.47,pulse:1.38,jackal:1.32,helios:1.53,moto140:.81,moto175:.95,moto220:1.12,quad:1.28,buggy:1.4,yellow:1.49,trail:1.27,naked:1.43,electric:1.35})[key]||.85;
-   const high=key==='moto140'?-1.95:key==='helios'?6:key==='solstice'?4.5:key==='pulse'?3:key==='jackal'?1:key==='yellow'?5:key==='moto220'?2:0;
+   const factor=({onyx:1.39,ronin:1.43,mantis:1.55,vesper:1.33,solstice:1.47,pulse:1.38,jackal:1.32,helios:1.53,moto140:.81,moto175:.95,moto220:1.12,quad:1.28,buggy:1.4,yellow:1.49,trail:1.27,naked:1.43,electric:1.35})[key]||.85;
+   const high=key==='moto140'?-1.95:key==='onyx'?3:key==='ronin'?3.5:key==='mantis'?6.2:key==='vesper'?1.4:key==='helios'?6:key==='solstice'?4.5:key==='pulse'?3:key==='jackal'?1:key==='yellow'?5:key==='moto220'?2:0;
    return {i,j,x,line:(j-1)*1.34,avoidUntil:0,hitUntil:0,kick107:0,rollRandom:roll(),roadHit:{arcade:true,name:names[i]},v:0,factor,high,roll,next:x+10+roll()*10,stylePace:(roll()-.5)*.66,y:height(x)+.29,vy:0,done:0,seed:roll()*6+i*1.8+lvl*.61+setIdx*.3}
   })
  }
@@ -19602,7 +19621,7 @@ function drawFour(c){
         if (P && (P.rider || P.masses) && gameDrv && !heroFactory) { const o = M3[want(id)], M = c.M; if (o && o.root.visible !== false) { o.root.updateMatrixWorld(true); const n = o.nodes;
           const RH = P.rider ? P.rider.hips : P.masses[4], RHd = P.rider ? P.rider.head : P.masses[5]; let hip = V(RH, M), head = V(RHd, M); const ph = hip.clone();
           if (n.hips && (useEV || use140 || use175 || use220)) { hip = wpos(n.hips); head = hip.clone().add(V(RHd, M).sub(ph)); }
-          const tg = rideTargets(n, id); tg.sit = true;tg.live=true;tg.balance110=window.tcFMX.lift;if(window.tcArrival)tg.axle=wpos(o.root);tg.four=four;tg.noLean=id==='buggy'; tg.sport=id==='yellow'||id==='helios'||id==='pulse'||id==='solstice';tg.f=1; tg.fwd = new THREE.Vector3(1, 0, 0).applyQuaternion(o.root.getWorldQuaternion(new THREE.Quaternion())); tg.fwd.z = 0; tg.fwd.normalize(); window.__gdDrv = gameDrv;
+          const tg = rideTargets(n, id); tg.sit = true;tg.live=true;tg.balance110=window.tcFMX.lift;if(window.tcArrival)tg.axle=wpos(o.root);tg.four=four;tg.noLean=id==='buggy'; tg.sport=id==='ronin'||id==='mantis'||id==='yellow'||id==='helios'||id==='pulse'||id==='solstice';tg.f=1; tg.fwd = new THREE.Vector3(1, 0, 0).applyQuaternion(o.root.getWorldQuaternion(new THREE.Quaternion())); tg.fwd.z = 0; tg.fwd.normalize(); window.__gdDrv = gameDrv;
           try {
             const park116=!four&&restPose116(P,id,tg,use140?g140:use175?g175:use220?g220:o.root);
             placeRider(gameDrv, hip, four?o.root.rotation.z:leanOf(gameDrv, hip, head), SEAT[id].k, tg); 
@@ -19754,7 +19773,7 @@ function drawFour(c){
   loadGLB('bike140_mobile');
   setTimeout(checkUnlocks, 1800);
   // ---------- параметры URL для проверки: ?vehicle=trial|quad|140…&track=scooter_1|1-3&auto=1 (ничего не покупает и не сохраняет) ----------
-  { const AL = { trial: 'trail', bike: 'trail', trail: 'trail', bicycle: 'trail', monowheel: 'unicycle', mono: 'unicycle', unicycle: 'unicycle', atv: 'quad', quad: 'quad', buggy:'buggy',rock:'buggy',scooter:'buggy',escooter:'buggy', ev: 'electric', electric: 'electric', naked: 'naked', yellow: 'yellow', solstice:'solstice', pulse:'pulse', jackal:'jackal', helios:'helios', '140': 'moto140', '175': 'moto175', '220': 'moto220' };
+  { const AL = { trial: 'trail', bike: 'trail', trail: 'trail', bicycle: 'trail', monowheel: 'unicycle', mono: 'unicycle', unicycle: 'unicycle', atv: 'quad', quad: 'quad', buggy:'buggy',rock:'buggy',scooter:'buggy',escooter:'buggy', ev: 'electric', electric: 'electric', naked: 'naked', yellow: 'yellow', solstice:'solstice', pulse:'pulse', jackal:'jackal', helios:'helios', onyx:'onyx', ronin:'ronin', mantis:'mantis', vesper:'vesper', '140': 'moto140', '175': 'moto175', '220': 'moto220' };
     const qv = Q.get('vehicle'), qt = Q.get('track'), qa = Q.get('auto') === '1';
     if (qv || qt) setTimeout(() => safe(() => {
       const vid = qv ? (AL[qv.toLowerCase()] || qv) : null; if (vid && byId(vid)) select(vid, { force: true, temp: true });
@@ -19843,10 +19862,15 @@ let SFX7 = window.__GD_SFX7;
         }else loopTo('scooter_motor_loop',true,.63+Math.min(1.52,kmh/25),2+engThr*2.4);
       }
     } else if(active && v==='moto' && engOn && gdSim?.transmission) {
-      const box=gdSim.transmission, k=Math.max(0,Math.min(1,(box.rpm-1450)/8300));
+      const box=gdSim.transmission, k=Math.max(0,Math.min(1,((box.inputRPM132??box.rpm)-1450)/8300));
       const r=Math.min(1,k*2.1), drive=(.54+.46*engThr)*(.64+.36*box.clutch);
       want.mxIdle=want.mxRev=1;
-      const pitch=window.tcRide131==='jackal'?.81:window.tcRide131==='helios'?1.115:window.tcRide131==='solstice'?.935:1;
+      const ride132=window.tcRide131;
+      if(ride132==='onyx'||ride132==='vesper'){
+        want.atv_engine_loop=1;
+        loopTo('atv_engine_loop',true,(ride132==='onyx'?.66:.54)+k*.53,(.38+.52*drive)*(ride132==='onyx'?1.1:1.45));
+      }
+      const pitch=ride132==='onyx'?.86:ride132==='ronin'?1.045:ride132==='mantis'?1.17:ride132==='vesper'?.735:window.tcRide131==='jackal'?.81:window.tcRide131==='helios'?1.115:window.tcRide131==='solstice'?.935:1;
       if(window.tcRide131==='solstice'){
         want.scooter_motor_loop=1;
         loopTo('scooter_motor_loop',true,.57+Math.min(1.4,kmh/47),.24+.58*drive);
@@ -20496,12 +20520,13 @@ window.firstGasMaster = (() => {
   hud.hidden=mode!=='play'||paused||!box;
   if(hud.hidden || t-last<45)return;
   last=t;
-  hud.querySelector('.values span').textContent=window.tcRide131?({solstice:'SOL • AT5',jackal:'JKL • AT4',helios:'HEL • AT6',pulse:'PULSE EV'})[window.tcRide131]:mono?'MONO':window.tcFour?(window.tcFour==='quad'?'ATV 4×4':'V8 4×4'):box.electric?(window.tcElectric==='naked'?'NAKED EV':window.tcElectric==='trail'?'E-TRAIL':'E-MOTO'):window.tcYellow?'YL • AT4':[140,175,220][GD_LEAGUE]+' • AT4';
+  hud.querySelector('.values span').textContent=window.tcRide131?({onyx:'ONX • AT5',ronin:'RON • AT5',mantis:'MNT • AT6',vesper:'VSP • AT4',solstice:'SOL • AT5',jackal:'JKL • AT4',helios:'HEL • AT6',pulse:'PULSE EV'})[window.tcRide131]:mono?'MONO':window.tcFour?(window.tcFour==='quad'?'ATV 4×4':'V8 4×4'):box.electric?(window.tcElectric==='naked'?'NAKED EV':window.tcElectric==='trail'?'E-TRAIL':'E-MOTO'):window.tcYellow?'YL • AT4':[140,175,220][GD_LEAGUE]+' • AT4';
   gear.textContent=box.electric?(box.reverse?'R':'⚡'):box.gear===-1?'R':String(box.gear);
   hud.classList.toggle('shift',box.shift>0);
   const id=window.gdRC?.current()||'moto140';
   if(hud.dataset.skin!==id){
     const [ink,tint,round,lean]=({
+     onyx:['#ffab52','#292a33',6,-14],ronin:['#ffe8b4','#631727',20,-17],mantis:['#aeff28','#264916',6,-31],vesper:['#d59bff','#3a175e',20,6],
      solstice:['#ff7754','#543733',9,-22],pulse:['#65edff','#153762',25,8],jackal:['#ffaf45','#533319',5,-11],helios:['#ffdb77','#671525',11,-28],
      moto140:['#ffae69','#472327',12,-14],moto175:['#89bdff','#1b3460',16,-18],moto220:['#ff776e','#602133',6,-26],
      yellow:['#ffdc45','#3b3317',8,-31],quad:['#bcf275','#27432e',4,0],buggy:['#ff9443','#563129',5,-10],
@@ -20512,7 +20537,7 @@ window.firstGasMaster = (() => {
   }
   speed.textContent=started ? Math.round(3.6*Math.abs(box.road)) : 0;
   rpm.textContent=mono?(mono.parked?'СТОЯНКА':'НАКЛОН '+Math.round(mono.pitch*180/Math.PI)+'°'):box.electric?'ТЯГА '+Math.round(100*box.load)+'%':(Math.round(box.rpm/50)*50).toLocaleString('ru-RU')+' ОБ/МИН';
-  const fill=Math.round(box.electric?box.load*20:box.rpm/500);
+  const fill=Math.round(box.electric?box.load*20:(box.inputRPM132??box.rpm)/500);
   bars.forEach((v,i)=>v.classList.toggle('lit',i<fill));
  }
  requestAnimationFrame(tick)
@@ -20692,7 +20717,7 @@ window.tcClub=(()=>{
          vec4 a=tcA0;vec3 b=tcB0;
          if(x>.35||y>.67){a=tcA1;b=tcB1;}else if(x<-.265){a=tcA2;b=tcB2;}
          ${seat?'a=tcA3;b=tcB3;':''}
-         float maskInk=${mx?'1.0':id==='pulse'?'max(smoothstep(.015,.083,sat)*smoothstep(.024,.08,peak),smoothstep(.16,.31,peak)*.6)':id==='unicycle'?'smoothstep(.015,.25,peak)':'max(smoothstep(.025,.13,sat)*smoothstep(.045,.20,peak),smoothstep(.075,.26,peak)*smoothstep(.21,.37,y))'};
+         float maskInk=${mx?'1.0':id==='pulse'||id==='onyx'?'max(smoothstep(.015,.083,sat)*smoothstep(.024,.08,peak),smoothstep(.16,.31,peak)*.6)':id==='unicycle'?'smoothstep(.015,.25,peak)':'max(smoothstep(.025,.13,sat)*smoothstep(.045,.20,peak),smoothstep(.075,.26,peak)*smoothstep(.21,.37,y))'};
          float band=fract(dot(tcPanel,vec3(1.9,-1.14,.08)));
          if(a.w>.5){
             vec3 enamel=mix(a.rgb,b,a.w<1.5?smoothstep(.6,.96,band):a.w<2.5?.5+.5*sin(x*5.+y*3.):step(.71,band));
@@ -20882,4 +20907,4 @@ body #atFree:not([hidden]){border-left:4px solid #ff4e30!important}
 `;document.head.append(steelStyle)})();
 
 ;(()=>{const style=document.createElement('style');style.textContent="#gdf-modes .gdf-card .gdf-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:1.4vh}#gdf-modes .gdf-card button.gdf-mode{padding:1vh 5px;gap:1vh;align-items:center;min-height:25vh;font-size:clamp(11px,1.85vw,18px)}#gdf-modes .gdf-card button .mic{width:7vh;height:7vh;font-size:5vh}#gdf-modes .gdf-card button .mt{line-height:1.1;text-align:center}\n#tcWorks{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;background:#101016;color:white;touch-action:none;user-select:none;font:700 clamp(11px,1.8vw,20px) Arial;padding:0 4vw;pointer-events:auto}\n#tcWorks header,#tcWorks footer{position:relative;display:flex;align-items:center;justify-content:space-between;height:16vh;gap:1vw;z-index:1}\n#tcWorks b{font-size:1.2em;text-transform:uppercase;font-style:italic;border-left:.45em solid #ff4c1b;padding-left:.5em}\n#tcWorks span{color:#ffcf7e}#tcWorks canvas{position:relative;inset:auto;display:block;width:100%;flex:1;min-height:0;height:0;touch-action:none}\n#tcWorks button{border:none;background:linear-gradient(115deg,#393c45,#242630);border-bottom:2px solid #585c67;min-width:11vh;height:11vh;flex:1;color:white;font:inherit;touch-action:none;cursor:pointer;border-radius:5px;padding:0 .5em}\n#tcWorks button:disabled{opacity:.5}#tcWorks header button{flex:0;font-size:1.5em}#tcWorks #labRun{background:linear-gradient(115deg,#fb7514,#d62912);border-color:#ff9c33}#tcWorks button:active{filter:brightness(1.7)}\n#v7gar .tc-pit.paint .tcParts{grid-template-columns:repeat(4,1fr)}#v7gar .tc-pit.paint .tcParts button{font-size:clamp(9px,1.25vw,14px)}\n#v7gar .tc-pit.paint .touchTip{position:absolute;bottom:4%;right:4%;width:49%;font:700 clamp(10px,1.6vw,16px) Arial;pointer-events:none;text-align:center;background:#14141be6;padding:7px 0;border-left:4px solid #ff6320;color:white}\n\n#gdf-modes .gdf-card .gdf-grid{grid-template-columns:repeat(12,minmax(0,1fr))}\n#gdf-modes .gdf-card button.gdf-mode{grid-column:span 3;min-height:30vh}\n#gdf-modes .gdf-card button.gdf-mode:nth-child(n+5){grid-column:span 4}\n@media(max-height:345px){#gdf-modes .gdf-card button.gdf-mode{min-height:26vh}}\n";document.head.append(style)})();
-/* tc-release-1131fleet */
+/* tc-release-1132garage */

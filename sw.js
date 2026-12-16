@@ -1,13 +1,17 @@
 // Service worker для PWA «Tilt Crest»: всё берём из кэша, сеть — только если в кэше нет.
-// Имя кэша — оболочка tilt-crest-shell-1131fleet-stable2; при смене версии старые кэши удаляются.
-const VERSION = '1131fleet-stable2';
+// Имя кэша — оболочка tilt-crest-shell-1132garage; при смене версии старые кэши удаляются.
+const VERSION = '1132garage';
 const CACHE = 'gravity-bike-3d7-' + VERSION;
 // v7_6: models-core.bin (≈2 МБ) — в предзагрузке; полный models.bin (11 МБ) докачивается позже и кэшируется при первом запросе. v7_5: гараж с прокачкой. v7_3: игра разбита на game.js и models.bin — все файлы в списке, чтобы работали без сети.
 // Все пути относительные — работает и в подпапке GitHub Pages
-const SHELL = 'tilt-crest-shell-1131fleet-stable2';
-const previousShell126='tilt-crest-shell-1130resume';
+const SHELL = 'tilt-crest-shell-1132garage';
+const previousShell126='tilt-crest-shell-1131fleet-stable2';
 const required126={
-  "./moto131.js": "74341abe475b01e158da34fc877560ea47a76995fbbcaccdfe5bbefe96df5735",
+  "./moto132.js": "a4ae98e47260e70087af68632094e926f26ea159acfc88f0c11553bdbaca0c12",
+  "./world/onyx132.dat": "472db746906cd14368716c52345a5506ab8661739d7792db7c88c3de00b22810",
+  "./world/ronin132.dat": "091aa1aeb5dec34939e41d93a0497852fa2cdc21effcdb944914899626e26b4c",
+  "./world/mantis132.dat": "29908c3447951ab6598e2d5f88013c096bd7f38d94b70e470c2bd3c5466ede3c",
+  "./world/vesper132.dat": "650d70056964449cd73f07b6edc2c259d6b52533ab181b5bdf199f7805621c4f",
   "./world/solstice131.dat": "934dcd5b3be6ac5ebdc5d2a507c6f7d5ff1071ad9f92a331165752aacac3f0b1",
   "./world/pulse131.dat": "367b82f16194e1a9719f2a011bf7037e21ac438da317cf41d7186df14a1b1ff1",
   "./world/jackal131.dat": "b7d67f12302e784bfa71e72ec579bf08b4a5422bfb388f996761a9141f8335a9",
@@ -55,38 +59,38 @@ self.addEventListener('install', e=>{
    return r;
   };
   const moduleName='./campaign-roads-v1.js';
-  const [page,module,game,quad,buggy]=await Promise.all([get('./index.html?v=1131fleet-stable2'),get(moduleName+'?v=1131fleet-stable2'),get('./game.js?v=1131fleet-stable2'),get('./atv.dat'),get('./buggy.dat')]);
+  const [page,module,game,quad,buggy]=await Promise.all([get('./index.html?v=1132garage'),get(moduleName+'?v=1132garage'),get('./game.js?v=1132garage'),get('./atv.dat'),get('./buggy.dat')]);
   const html=await page.clone().text();
-  const air=await get('./air110.js?v=1131fleet-stable2');
-  if(!html.includes('air110.js?v=1131fleet-stable2')||!(await air.clone().text()).includes('mirror=ctl.gas.x<left'))throw Error('Missing air show');
+  const air=await get('./air110.js?v=1132garage');
+  if(!html.includes('air110.js?v=1132garage')||!(await air.clone().text()).includes('mirror=ctl.gas.x<left'))throw Error('Missing air show');
   await cache.put('./air110.js',air);
-  const crew=await get('./pit-crew107.js?v=1131fleet-stable2');
-  if(!html.includes('pit-crew107.js?v=1131fleet-stable2')||!(await crew.clone().text()).includes('function attachTablet120('))throw Error('Waiting for workshop');
+  const crew=await get('./pit-crew107.js?v=1132garage');
+  if(!html.includes('pit-crew107.js?v=1132garage')||!(await crew.clone().text()).includes('function attachTablet120('))throw Error('Waiting for workshop');
   await cache.put('./pit-crew107.js',crew);
   const gameText120=await game.clone().text();
   const helmetSrc=await module.clone().text();if(!helmetSrc.includes('const guide128=')||!helmetSrc.includes('function blendCity127(')||!helmetSrc.includes('function links125(')||!helmetSrc.includes('function trickFov123(')||!helmetSrc.includes('function refreshTrail122(')||!helmetSrc.includes('function warmRoad(')||!helmetSrc.includes('window.tcGap124=')||!helmetSrc.includes('!n.evFront.geometry.userData.section114'))throw Error('Waiting for tyres');
-  if(!gameText120.includes('daily125:true')||!gameText120.includes('track.ridge124')||!gameText120.includes('function drawBike123(')||!gameText120.includes('function resetLanding122(')||!gameText120.includes('dailyGen:F.dailyGen')||!html.includes('src="ysdk.js?v=1131fleet-stable2"')||!html.includes('src="game.js?v=1131fleet-stable2"')||!html.includes('src="campaign-roads-v1.js?v=1131fleet-stable2"')||!gameText120.includes("const move=window.tcFMX.style110(")||!gameText120.includes("if(st)releaseStand();")||!["const raw110=shot?.fmx","function contactGrid107(","const padTone=","function shutter105(","float grainPatch103=","function lightDeck103(","function housing103(","function visorStreet103(","function wildMesh103(","function skylineHelmet103("].every(marker=>helmetSrc.includes(marker)))throw Error('Waiting for checkpoint support');
+  if(!gameText120.includes('daily125:true')||!gameText120.includes('track.ridge124')||!gameText120.includes('function drawBike123(')||!gameText120.includes('function resetLanding122(')||!gameText120.includes('dailyGen:F.dailyGen')||!html.includes('src="ysdk.js?v=1132garage"')||!html.includes('src="game.js?v=1132garage"')||!html.includes('src="campaign-roads-v1.js?v=1132garage"')||!gameText120.includes("const move=window.tcFMX.style110(")||!gameText120.includes("if(st)releaseStand();")||!["const raw110=shot?.fmx","function contactGrid107(","const padTone=","function shutter105(","float grainPatch103=","function lightDeck103(","function housing103(","function visorStreet103(","function wildMesh103(","function skylineHelmet103("].every(marker=>helmetSrc.includes(marker)))throw Error('Waiting for checkpoint support');
   await Promise.all([cache.put('./game.js',game),cache.put('./atv.dat',quad),cache.put('./buggy.dat',buggy)]);
   if(!/javascript/i.test(module.headers.get('Content-Type')||''))throw Error('Incomplete rollout');
   await cache.put(moduleName,module);
-  const ysdkFile=await get('./ysdk.js?v=1131fleet-stable2');
+  const ysdkFile=await get('./ysdk.js?v=1132garage');
   if(!(await ysdkFile.clone().text()).includes('showRewardedAd'))throw Error('Missing Yandex wrapper');
   await cache.put('./ysdk.js',ysdkFile);
-  const world=await get('./world/index.html?v=1131fleet-stable2');
+  const world=await get('./world/index.html?v=1132garage');
   const worldPage120=await world.clone().text();
-  if(!worldPage120.includes('id="retry121"')||!['ride55.js?v=1131fleet-stable2','garage62.js?v=1131fleet-stable2','pit-crew107.js?v=1131fleet-stable2'].every(p=>worldPage120.includes(p)))throw Error('World page is not current');
-  const ride=await get('./world/ride55.js?v=1131fleet-stable2');
+  if(!worldPage120.includes('id="retry121"')||!['ride55.js?v=1132garage','garage62.js?v=1132garage','pit-crew107.js?v=1132garage'].every(p=>worldPage120.includes(p)))throw Error('World page is not current');
+  const ride=await get('./world/ride55.js?v=1132garage');
   const worldSource116=await ride.clone().text();if(!['function steer122(','function signals122(','function simulate122(','function hudText121(','window.worldLoadError121(','m.trick=m.air=m.high=0','const nodes120=','let planted120=','ink[0]??ink.tank','function sampleClock116(','function parkFans116(','function floor116('].every(part=>worldSource116.includes(part)))throw Error('World controls are not current');
-  const rig=await get('./world/garage62.js?v=1131fleet-stable2');
+  const rig=await get('./world/garage62.js?v=1132garage');
   const rigSource119=await rig.clone().text();
   if(!rigSource119.includes('steering122')||!rigSource119.includes('function workshopPose120(')||!gameText120.includes('function workshopPose120(')||!gameText120.includes('function gridSupport120(')||!rigSource119.includes('chainMaterial118?.map?.clone()')||!rigSource119.includes('function stopStep119(')||!gameText120.includes('function stopStep119('))throw Error('Waiting for support leg update');
-  if(!gameText120.includes('/* tc-release-1131fleet */'))throw Error('Incomplete game.js');
-  if(!worldSource116.includes('/* tc-release-1131fleet */'))throw Error('Incomplete world/ride55.js');
+  if(!gameText120.includes('/* tc-release-1132garage */'))throw Error('Incomplete game.js');
+  if(!worldSource116.includes('/* tc-release-1132garage */'))throw Error('Incomplete world/ride55.js');
   await cache.put('./world/garage62.js',rig);
   await cache.put('./world/ride55.js',ride);
   await cache.put('./world/index.html',world);
-  if(!gameText120.includes('window.tcMoto131.load(name)')||!rigSource119.includes('tcMoto131.load(')||!helmetSrc.includes('roofRatios131(')||!worldPage120.includes('moto131.js?v=1131fleet-stable2')||!html.includes('moto131.js?v=1131fleet-stable2'))throw Error('Incomplete workshop');
-  await Promise.all(["./moto131.js","./world/solstice131.dat","./world/pulse131.dat","./world/jackal131.dat","./world/helios131.dat"].map(async name=>cache.put(name,await get(name))));
+  if(!gameText120.includes('rpmScale132')||!rigSource119.includes('tune132')||!helmetSrc.includes('vesper:')||!gameText120.includes('window.tcMoto131.load(name)')||!rigSource119.includes('tcMoto131.load(')||!helmetSrc.includes('roofRatios131(')||!worldPage120.includes('moto132.js?v=1132garage')||!html.includes('moto132.js?v=1132garage'))throw Error('Incomplete workshop');
+  await Promise.all(["./moto132.js","./world/onyx132.dat","./world/ronin132.dat","./world/mantis132.dat","./world/vesper132.dat","./world/solstice131.dat","./world/pulse131.dat","./world/jackal131.dat","./world/helios131.dat"].map(async name=>cache.put(name,await get(name))));
   for(const name of ['./models-core.bin','./world/three149.js','./world/profiles.js','./world/motor.js']){
     await cache.put(name,await get(name));
   }
@@ -133,21 +137,14 @@ self.addEventListener('fetch', (e) => {
         }
         const cache=await caches.open(SHELL);
         const key='./'+(worldFile||'index.html');
-        if(req.cache==='reload'){
-          const fresh=await fetch(req);
-          if(fresh.ok)await cache.put(key,fresh.clone());
-          return fresh;
-        }
-        const hit=await cache.match(key);
+        const hit=req.cache==='reload'?null:await cache.match(key);
         if(hit)return hit;
         const fresh=await fetch(req);
         if(fresh.ok&&required126[key]){
-          const buf=await fresh.arrayBuffer();
+          const buf=await fresh.clone().arrayBuffer();
           const digest=await crypto.subtle.digest('SHA-256',buf);
           const hex=Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('');
-          const body=new Response(buf,{headers:{'Content-Type':'application/octet-stream'}});
-          if(hex===required126[key])await cache.put(key,body.clone());
-          return body;
+          if(hex!==required126[key])return new Response('',{status:502});
         }
         if(fresh.ok)await cache.put(key,fresh.clone()).catch(()=>{});
         return fresh;

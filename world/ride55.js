@@ -2470,7 +2470,7 @@ const keys=new Map(),touch=new Map(),held=k=>{for(const v of keys.values())if(v=
 let current=MAPS[0],seconds=0,lastSafe=[0,0,1],distance=0;
 const wrap=a=>atan2(sin(a),cos(a));
 function place(m,s,sign=1){
- driver.press122=driver.input122=0;driver.relocated=true;driver.jumpAssist=false;driver.placed=true;
+ driver.gear132=driver.rev132=0;driver.press122=driver.input122=0;driver.relocated=true;driver.jumpAssist=false;driver.placed=true;
  const p=sample(m,s);
  Object.assign(driver,{x:p.x,z:p.z,y:p.y,v:0,vy:0,a:p.a+(sign<0?PI:0),fork:0,bank:0,pitch:0,spin:0,front105:0,diff105:0,airR:0,airF:0,grounded:true,spinKey:0,turnRate:0,flipAngle:0,fmx:null});window.tcFMX.reset();
  current=m;lastSafe=[m.id,s,sign];touch.clear();keys.clear()
@@ -2500,7 +2500,7 @@ function rollStep105(d,t){
   return d*(1+.12*u*u*(3-2*u))
 }
 // A short tap trims the line. Full lock is still available on a sustained press.
-function steer122(p,h,dir,speed,grip,on,four,base){
+function steer122(p,h,dir,speed,grip,on,four,base,tune){
  const reversal=dir*p.fork<0;
  if(!dir||dir!==p.input122)p.press122=0;
  p.input122=dir;
@@ -2508,21 +2508,35 @@ function steer122(p,h,dir,speed,grip,on,four,base){
  const fast=soft((speed-4)/21),ramp=soft(p.press122/(four?.27:.29+.07*fast));
  const gain=lerp(four?.36:.26,1,ramp);
  // Bicycle model: bound wheel travel, yaw rate and lateral acceleration separately.
- const lock=four?(base>2?.57:.61):.61;
+ const lock=tune?tune.lock:four?(base>2?.57:.61):.61;
  const yawMax=(four?1.23:1.49+.36*(1-soft((speed-5)/4)))-.33*fast;
  const lat=(on?(four?12.8:14.5)+(four?8:12)*fast+(four?0:7.5*soft((speed-24)/18)):8.8)*grip;
- const curve=min(Math.tan(lock)/base,yawMax/max(speed,.1),lat/max(speed*speed,1));
+ const response=tune?.turn??1;
+ const curve=min(Math.tan(lock)/base,yawMax*response/max(speed,.1),lat*response/max(speed*speed,1));
  const target=dir*Math.atan(base*curve*gain)*(1-.77*(p.lift||0));
- const rate=!dir?29:reversal?32:four?10.5:12;
+ const rate=!dir?29:reversal?32:tune?tune.rate:four?10.5:12;
  p.fork+=(target-p.fork)*(1-Math.exp(-h*rate));
  if(!dir&&abs(p.fork)<.00035)p.fork=0;
  return -p.v*Math.tan(p.fork)/base
 }
 
+function transmission132(p,h,speed,ratios,top){
+  let gear=p.gear132||0;
+  const last=ratios.length-1,shaft=speed/(top*ratios[last]);
+  const old=gear;
+  if(p.v<.15)gear=0;
+  else if(p.grounded){
+    while(gear<last&&shaft*ratios[gear]>.962)gear++;
+    while(gear>0&&shaft*ratios[gear-1]<.812)gear--
+  }
+  p.gear132=gear;p.rev132=Math.min(1.1,shaft*ratios[gear]);
+  p.shift132=gear>old?.079:Math.max(0,(p.shift132||0)-h);
+  return 1+.084*(ratios[gear]-ratios[last])-.14*(p.shift132/.079)
+}
 function physics(h,gas,brake,dir){
- const p=driver,r=nearest(p.x,p.z),park=fmxSite(p.x,p.z),on=!!park||r.dist<=8||cityRoad(p.x,p.z),hit=r.m&&r.dist<31,grip=drive.grip*(club.mode?([1,1,.86,.94,1,.8,1][club.mode.i]):on?1+.02*drive.pressure:(drive.four?.78:garage.id==='jackal'?.83:garage.id==='helios'?.58:.62)-.05*drive.pressure);
+ const p=driver,r=nearest(p.x,p.z),park=fmxSite(p.x,p.z),on=!!park||r.dist<=8||cityRoad(p.x,p.z),hit=r.m&&r.dist<31,grip=drive.grip*(club.mode?([1,1,.86,.94,1,.8,1][club.mode.i]):on?1+.02*drive.pressure:(drive.four?.78:drive.tune132?drive.tune132.dirt:garage.id==='jackal'?.83:garage.id==='helios'?.58:.62)-.05*drive.pressure);
  if(hit)current=r.m;
- const speed=abs(p.v),ground=rideY(p.x,p.z,r),forceScale=club.power(h,gas,brake);
+ const speed=abs(p.v),ground=rideY(p.x,p.z,r),forceScale=club.power(h,gas,brake)*(drive.tune132?transmission132(p,h,speed,drive.tune132.ratios,drive.max):1);
  const pad=p.yardOn,spin=pad&&gas&&brake&&!club.duel;
  const trail=pad?clamp(p.lift||0,-.7,.95):0;
  let airYaw=0,aligned=false;
@@ -2549,7 +2563,7 @@ function physics(h,gas,brake,dir){
    }
  }
  if(!drive.mono&&!pad&&p.grounded){
-   steer122(p,h,dir,speed,grip,on,drive.four,drive.base);
+   steer122(p,h,dir,speed,grip,on,drive.four,drive.base,drive.tune132);
  }else{
    p.press122=p.input122=0;
  const fast=on&&!club.mode?soft((speed-11)/32):0;
@@ -3181,22 +3195,23 @@ const cockpit=(()=>{
    if(steerTrial){bars.rotation.y=-steer*.245;wheel.rotation.z=-steer*.74}
    if(actual!==id){
      id=actual;bars.visible=!wide;wheel.visible=wide;
-     const deep={solstice:.172,pulse:.135,jackal:.196,helios:.182,electric:.276,trail:.185,yellow:.174,naked:.106}[id]||0;
+     const deep={onyx:.177,ronin:.171,mantis:.174,vesper:.207,solstice:.172,pulse:.135,jackal:.196,helios:.182,electric:.276,trail:.185,yellow:.174,naked:.106}[id]||0;
      pod.scale.setScalar(1-deep);pod.position.set(0,.026*deep,deep);
    }
    const ink=window.tcClub.job(id).spec;
    const paint=ink[0]??ink.tank??ink.all;
    cabinView(id,args,speed,steer,air,paint&&window.tcClub.paints[paint]?.[1]);
-   accent.color.set(paint&&window.tcClub.paints[paint]?.[1]||({moto140:'#ec4824',moto175:'#d33813',moto220:'#ed2839',trail:'#1f72ed',electric:'#eb4141',naked:'#b7e621',yellow:'#ffd032',solstice:'#ed451d',pulse:'#50dcff',jackal:'#eb751f',helios:'#dd1527'})[id]||'#e74621');
-   crown.scale.x=id==='trail'||id==='jackal'?.74:id==='naked'||id==='yellow'||id==='helios'?1.25:1;
+   accent.color.set(paint&&window.tcClub.paints[paint]?.[1]||({moto140:'#ec4824',moto175:'#d33813',moto220:'#ed2839',trail:'#1f72ed',electric:'#eb4141',naked:'#b7e621',yellow:'#ffd032',solstice:'#ed451d',pulse:'#50dcff',jackal:'#eb751f',helios:'#dd1527',onyx:'#ffab52',ronin:'#ffe8b4',mantis:'#aeff28',vesper:'#d59bff'})[id]||'#e74621');
+   crown.scale.x=id==='trail'||id==='jackal'?.74:id==='naked'||id==='yellow'||id==='helios'||id==='onyx'||id==='mantis'?1.25:id==='vesper'?.95:1;
    const hint=args.flying&&Math.abs(args.balance)>.29?(args.balance>0?"ВПЕРЁД":"НАЗАД"):"";
-   const label=Math.round(speed*3.6),val=hint+label+'/'+id+'/'+gasVis;
+   const gear132=drive.tune132?(driver.v<-.2?'R':String((driver.gear132||0)+1)):'';
+   const label=Math.round(speed*3.6),val=hint+label+'/'+id+'/'+gasVis+gear132;
    if(val!==prev){
     prev=val;const c=canvas.getContext('2d');c.fillStyle='#110f0e';c.fillRect(0,0,256,108);
     for(let i=0;i<22;i++){c.fillStyle=i>speed*.55?'#223340':i>16?'#ff5221':'#50ffcd';c.fillRect(8+i*11,8,8,12)}
     c.font='italic 900 68px Arial';c.fillStyle='white';c.textAlign='right';c.fillText(label,148,86);
     c.font='bold 20px Arial';c.fillStyle='#ff9f49';c.fillText('KM/H',232,85);
-    c.fillStyle='#98d7fa';c.fillText(({moto140:'MX140',moto175:'MX175',moto220:'MX220',solstice:'SOL',pulse:'PLS',jackal:'J47',helios:'HEL',yellow:'YL',naked:'N-EV',electric:'EVO',trail:'TRAIL',buggy:'V8',quad:'4×4',unicycle:'MONO'})[id]||'TC',232,51);if(hint){c.fillStyle='#ffb44d';c.fillRect(0,0,256,108);c.fillStyle='#151224';c.font='900 47px Arial';c.textAlign='center';c.fillText(hint,128,72)}dial.needsUpdate=true
+    c.fillStyle='#98d7fa';c.fillText(({moto140:'MX140',moto175:'MX175',moto220:'MX220',solstice:'SOL',pulse:'PLS',jackal:'J47',helios:'HEL',onyx:'ONX',ronin:'RON',mantis:'MNT',vesper:'VSP',yellow:'YL',naked:'N-EV',electric:'EVO',trail:'TRAIL',buggy:'V8',quad:'4×4',unicycle:'MONO'})[id]||'TC',232,51);if(gear132){c.fillStyle='#ffac55';c.fillText(gear132,168,51)}if(hint){c.fillStyle='#ffb44d';c.fillRect(0,0,256,108);c.fillStyle='#151224';c.font='900 47px Arial';c.textAlign='center';c.fillText(hint,128,72)}dial.needsUpdate=true
    }
   }
   return {scene,cam,deck,draw}
@@ -3840,8 +3855,9 @@ function soundUpdate(){
  const power=clamp(abs(p.v)/drive.max),vol=(!club.silent&&!frozen&&!away112&&sound&&ready&&gasVis!==-1&&!document.hidden)?1:0;
  loops.forEach(({src,g},i)=>{
    const halo=drive.ev&&i===1;
-   const f=halo?.72+.9*power:drive.pitch*(drive.four?.69+power*.95+gasVis*.21:drive.mono||drive.ev?.64+power*1.49:i?.62+power*.8+gasVis*.10:.87+power*.6);
-   const gain=halo?min(.105,power*.145)+.024*clamp(gasVis):drive.four?.29+gasVis*.43:drive.ev||drive.mono?min(.44,power*1.45)+.21*clamp(gasVis):(i?min(1,power*1.5+gasVis*.46):1-power*.92)*.67;
+   const rev=drive.tune132?(p.rev132??power):power;
+   const f=i===2&&drive.tune132?.bass?(drive.tune132.bass>1.2?.54:.66)+rev*.53:drive.tune132?drive.pitch*(i?.62+.80*rev+.10*gasVis:.87+.53*rev):halo?.72+.9*power:drive.pitch*(drive.four?.69+power*.95+gasVis*.21:drive.mono||drive.ev?.64+power*1.49:i?.62+power*.8+gasVis*.10:.87+power*.6);
+   const gain=i===2&&drive.tune132?.bass?(.105+.097*clamp(gasVis))*drive.tune132.bass:halo?min(.105,power*.145)+.024*clamp(gasVis):drive.four?.29+gasVis*.43:drive.ev||drive.mono?min(.44,power*1.45)+.21*clamp(gasVis):(i?min(1,power*1.5+gasVis*.46):1-power*.92)*.67;
    src.playbackRate.setTargetAtTime(f,ac.currentTime,.055);
    g.gain.setTargetAtTime(vol*gain,ac.currentTime,.063)
  })
@@ -4708,7 +4724,7 @@ const crossing=group();
  const vname=garage.label.split(' · ')[0];
  const hero=window.gdRC.pilot,cast=[...'ABCD'].filter(k=>k!==hero),mates=[];
  let unit,walk=null,bikePos=null,mount=0,footPhase=0,gear=mem('look'+hero,{}),mode=null,photo=false,review=null,orbit=0,tilt=.31,reach=5,drone=false,timer=0,notice=0,near=null,offer=null,cool=0,escort=false,streak=[],film=[],frameAt=0,lag=0,angle=0,boost=1,turbo=0,heat=0,wear=clamp(+mem('wear:'+garage.id,0)||0),lastWear=wear,flame=0,oldGas=false,lap=0,sim=0,trackId=0;
- const turboOK=['yellow','moto220','buggy','solstice','helios'].includes(garage.id),wheelOK=!drive.four&&!drive.mono;
+ const turboOK=['yellow','moto220','buggy','solstice','helios','onyx','mantis'].includes(garage.id),wheelOK=!drive.four&&!drive.mono;
  const flash=(s,t=2.4)=>{notice=t;$('flash').textContent=s;$('flash').hidden=false};
  const out=group(),car=group(),beacons=[];
  part(car,ink,0,.64,0,1.94,.7,4.28);part(car,0xebedf2,0,1.02,0,1.91,.26,4.18);
@@ -5116,21 +5132,21 @@ const crossing=group();
  let updateTail122=null;
  function tail122(a){
    const buggy=a.id==='buggy',quad=a.id==='quad',mono=drive.mono;
-   const lamp131={solstice:[-.879,.425],pulse:[-.878,.322],jackal:[-.738,.402],helios:[-.797,.518]}[a.id];
+   const lamp131={onyx:[-.815,.42],ronin:[-.787,.45],mantis:[-.809,.56],vesper:[-.904,.127],solstice:[-.879,.425],pulse:[-.878,.322],jackal:[-.738,.402],helios:[-.797,.518]}[a.id];
    const x=lamp131?.[0]??(buggy?-1.16:quad?-1.02:mono?-.986:-.904);
    const y=lamp131?.[1]??(buggy?.58:quad?.765:mono?.10:a.id==='trail'?.711:a.id==='yellow'?.436:.517);
-   const span=drive.four?.32:.142;
+   const span=drive.four?.32:.142,holder132=a.id==='vesper'?a.model.nodes.evArm:a.frame;
    const red=new T.MeshBasicMaterial({color:0x940917,toneMapped:false});
    const amber=new T.MeshBasicMaterial({color:0xffb318,toneMapped:false});
    const sides=[];
    if(!drive.four){
-     part(a.frame,0x191a21,x+.029,y,0,.052,.069,.36);
+     part(holder132,0x191a21,x+.029,y,0,.052,.069,.36);
      if(!lamp131)part(a.frame,0x191a21,x+.176,y,0,.30,.036,.061);
-     part(a.frame,red,x-.008,y,0,.033,.052,.164)
+     part(holder132,red,x-.008,y,0,.033,.052,.164)
    }
    for(const sign of [-1,1]){
      if(drive.four)part(a.frame,red,x,y,sign*span,.034,.088,.184);
-     const turn=part(a.frame,amber,x-.012,y,sign*(drive.four?.392:span),.036,drive.four?.085:.055,drive.four?.067:.074);
+     const turn=part(holder132,amber,x-.012,y,sign*(drive.four?.392:span),.036,drive.four?.085:.055,drive.four?.067:.074);
      turn.visible=false;sides.push(turn)
    }
    return q=>{
@@ -5163,12 +5179,19 @@ const crossing=group();
      }
    }
    if(!drive.ev&&!drive.mono){
-     const nozzle={solstice:[-.79,.251,.263,0],jackal:[-.69,.261,.204,.50],helios:[-.537,.155,.184,.44]}[a.id];
-     if(nozzle){
-       const [x,y,z,tilt]=nozzle;blast=group(g);
-       for(const sign of [-1,1]){
-         const jet=part(blast,0xff9129,x-.123*cos(tilt),y+.123*sin(tilt),z*sign,.29,.079,.082,pine,true);
+     const nozzle={onyx:[-.546,.26,.257,.56],ronin:[-.711,.142,.2,.435],solstice:[-.79,.251,.263,0],jackal:[-.69,.261,.204,.50],helios:[-.537,.155,.184,.44]}[a.id];
+     if(nozzle||a.id==='vesper'||a.id==='mantis'){
+       blast=group(g);
+       function outlet(x,y,z,tilt){
+         const jet=part(blast,0xff9129,x-.123*cos(tilt),y+.123*sin(tilt),z,.07,.27,.07,pine,true);
          jet.rotation.z=PI/2-tilt
+       }
+       if(a.id==='vesper'){
+         outlet(-.765,-.057,.194,.175);outlet(-.71,.019,.199,.175)
+       }else for(const sign of [-1,1]){
+         if(a.id==='mantis'){
+           outlet(-.555,.176,.212*sign,.455);outlet(-.555,.249,.222*sign,.455)
+         }else outlet(nozzle[0],nozzle[1],nozzle[2]*sign,nozzle[3])
        }
      }else{
        blast=part(g,0xff9129,drive.four?-drive.base*.5-.52:-.97,drive.four?.32:.39,.17,.44,.115,.13,pine,true);
@@ -6817,7 +6840,7 @@ const crossing=group();
    const s=station;if(!s||s.phase!=='idle')return;
    s.phase='return';s.from=[s.x,s.z,wrap(s.a)];s.timer=0;s.dir=0;
    s.goal=garage.id==="buggy"?1.29:drive.four?.82:.465;
-    s.seatZ=({buggy:-.16,unicycle:-.18,solstice:-.21,pulse:-.193,jackal:-.275,helios:-.24,yellow:-.279,moto140:-.32,moto175:-.35,moto220:-.35,naked:-.34,trail:-.28,electric:-.28})[garage.id]||-.21;
+    s.seatZ=({buggy:-.16,unicycle:-.18,solstice:-.21,pulse:-.193,jackal:-.275,helios:-.24,onyx:-.20,ronin:-.28,mantis:-.236,vesper:-.31,yellow:-.279,moto140:-.32,moto175:-.35,moto220:-.35,naked:-.34,trail:-.28,electric:-.28})[garage.id]||-.21;
     s.length=clamp((hypot(s.x-s.goal,s.z-s.seatZ)+(s.x<0?1.34:0))/1.84,1.21,4.5);
    $('practice110').hidden=$('ignite').hidden=$('steps').hidden=true;$('startTip').textContent='Подготовка к старту';
    audioStart().catch(()=>{})
@@ -7208,4 +7231,4 @@ async function run(){
  scenery128(route).catch(e=>console.warn('Districts',e));
 }
 run().catch(e=>{console.error(e);window.worldLoadError121('Не удалось запустить мир. Повтори попытку.')});
-/* tc-release-1131fleet */
+/* tc-release-1132garage */

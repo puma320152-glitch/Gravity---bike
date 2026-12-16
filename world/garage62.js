@@ -22,6 +22,10 @@ const CAT = [
   {id:'pulse',name:'Pulse',plus:'плавный электрический разгон',minus:'без турбо',model:'pulse',approved:true},
   {id:'jackal',name:'Jackal',plus:'цепкий на грунте',minus:'меньше скорость на шоссе',model:'jackal',approved:true},
   {id:'helios',name:'Helios',plus:'мощный спортивный мотор',minus:'тяжелее на бездорожье',model:'helios',approved:true},
+  {id:'onyx',name:'Onyx',plus:'бронебайк держит прямую',minus:'тяжело менять наклон',model:'onyx',approved:true},
+  {id:'ronin',name:'Ronin',plus:'кафе-рейсер легко наклонять',minus:'требует точной посадки',model:'ronin',approved:true},
+  {id:'mantis',name:'Mantis',plus:'резкий разгон на шоссе',minus:'короткий ход подвески',model:'mantis',approved:true},
+  {id:'vesper',name:'Vesper',plus:'чоппер с плавной тягой',minus:'ниже скорость на прямой',model:'vesper',approved:true},
 ];
 const raw=read('gdv7:vehicle','moto'+read('gdf:class',140)),chosen=({cart:'electric',segway:'naked',bicycle:'trail',bmx:'yellow',escooter:'buggy'})[raw]||raw;
 const specials=['yellow','naked','trail','electric'],titles=['Lightning R','Polar AWD','Wild Trail','Ion GT'];
@@ -88,7 +92,7 @@ window.gdV7={getPose:()=>({monowheel:{cockpit:{swing}}})};
          vec4 a=tcA0;vec3 b=tcB0;
          if(x>.35||y>.67){a=tcA1;b=tcB1;}else if(x<-.265){a=tcA2;b=tcB2;}
          ${seat?'a=tcA3;b=tcB3;':''}
-         float maskInk=${mx?'1.0':id==='pulse'?'max(smoothstep(.015,.083,sat)*smoothstep(.024,.08,peak),smoothstep(.16,.31,peak)*.6)':id==='unicycle'?'smoothstep(.015,.25,peak)':'max(smoothstep(.025,.13,sat)*smoothstep(.045,.20,peak),smoothstep(.075,.26,peak)*smoothstep(.21,.37,y))'};
+         float maskInk=${mx?'1.0':id==='pulse'||id==='onyx'?'max(smoothstep(.015,.083,sat)*smoothstep(.024,.08,peak),smoothstep(.16,.31,peak)*.6)':id==='unicycle'?'smoothstep(.015,.25,peak)':'max(smoothstep(.025,.13,sat)*smoothstep(.045,.20,peak),smoothstep(.075,.26,peak)*smoothstep(.21,.37,y))'};
          float band=fract(dot(tcPanel,vec3(1.9,-1.14,.08)));
          if(a.w>.5){
             vec3 enamel=mix(a.rgb,b,a.w<1.5?smoothstep(.6,.96,band):a.w<2.5?.5+.5*sin(x*5.+y*3.):step(.71,band));
@@ -178,12 +182,16 @@ const tcKit=(()=>{
    for(const sign of [-1,1]){
     const pivot=anchor(mx?(sign>0?'wheel_F':'wheel_R'):four?(sign>0?'fourFront':'fourRear'):(sign>0?'evFront':'evRear'));
     if(!pivot)continue;
+    // Separate profiles for the front and rear shoulders and the taller chopper rotor.
+    const width131=window.tcMoto131?.has(id)?pivot.geometry?.userData.section114?.[2]?.[1]:0;
+    const wide132=width131&&['onyx','ronin','mantis','vesper'].includes(id);
+    const wall132=wide132&&id==='vesper'&&sign<0?width131-.005:width131;
     if(a[0]||a[1])for(const side of [-1,1]){
      const rotor=four?pivot.children.find(o=>o.isGroup&&o.position.z*side>0):pivot;
      if(!rotor)continue;
      // The stock wheel covers sit proud of the tyre wall on the turbine and hubless rims.
-     const width131=window.tcMoto131?.has(id)?pivot.geometry?.userData.section114?.[2]?.[1]:0;
-     const face131=width131?width131+(id==='solstice'?.015:id==='pulse'?.011:0):.068;
+     const offset132=id==='vesper'?.018:id==='onyx'?.004:id==='mantis'&&sign>0?.009:wide132?.002:0;
+     const face131=width131?width131+(id==='solstice'?.015:id==='pulse'?.011:offset132):.068;
      const p=attach(rotor,mx),z=four?.177:side*face131,R=rad*(four?.445:.68),s=four?1:side;
      if(a[0]){
       const color=a[0]===1?steel:gold,N=a[0]===1?5:10;
@@ -194,20 +202,20 @@ const tcKit=(()=>{
       }
       ring(p,black,R*.21,.015,z+.009*s)
      }
-     if(a[1]){if(a[1]===2)for(let t=0;t<32;t++){const angle=t*Math.PI/16;box(p,0x1a1b20,rad*.959*Math.cos(angle),rad*.959*Math.sin(angle),s*(four?.109:.037),rad*.082,rad*.126,four?.123:.057,angle+.19*s)}ring(p,a[1]===1?0xfff6dd:gold,rad*(four?.68:.825),.007,four?.183:side*(width131?width131+.002:.076))}
+     if(a[1]){if(a[1]===2)for(let t=0;t<32;t++){const angle=t*Math.PI/16;box(p,0x1a1b20,rad*.959*Math.cos(angle),rad*.959*Math.sin(angle),s*(four?.109:wide132?width131*.39:.037),rad*.082,rad*.126,four?.123:wide132?width131*.68:.057,angle+.19*s)}ring(p,a[1]===1?0xfff6dd:gold,rad*(four?.68:.825),.007,four?.183:side*(wall132?wall132+.002:.076))}
     }
     if(a[2]&&!mx){
-     const r=rad+(four?.105:.095),arc=a[2]===1?1.39:2.04;
+     const r=rad+(four?.105:.095),arc=a[2]===1?1.39:2.04,half132=four?.205:wide132?width131+.011:.0825;
      for(let z of four?[-.81,.81]:[0]){
       const c=a[2]===1?black:0xff4924;
-      let m=add(body,geo('f'+arc,()=>new T.CylinderGeometry(r,r,four?.41:.165,28,1,true,-arc/2,arc)),c,sign*L,0,z);m.rotation.x=-Math.PI/2;
-      for(const edge of [-1,1]){const strip=add(body,geo('s'+arc,()=>new T.TorusGeometry(r,.008,5,24,arc)),a[2]===1?steel:black,sign*L,0,z+edge*(four?.205:.0825));strip.rotation.z=(Math.PI-arc)/2}
+      let m=add(body,geo('f'+arc+'/'+half132,()=>new T.CylinderGeometry(r,r,half132*2,28,1,true,-arc/2,arc)),c,sign*L,0,z);m.rotation.x=-Math.PI/2;
+      for(const edge of [-1,1]){const strip=add(body,geo('s'+arc,()=>new T.TorusGeometry(r,.008,5,24,arc)),a[2]===1?steel:black,sign*L,0,z+edge*half132);strip.rotation.z=(Math.PI-arc)/2}
       if(four)pipe(body,black,[sign*L,.36,z*.6],[sign*L,r,z],.035);
       else pipe(body,black,[sign*.39,.29,0],[sign*.53,r-.018,0],.019)
      }
     }
    }
-   const tall=id==='trail',h=tall?.74:id==='yellow'||id==='solstice'||id==='helios'?.48:id==='pulse'?.43:mx?.495:.55;
+   const tall=id==='trail',h=tall?.74:id==='yellow'||id==='solstice'||id==='helios'?.48:id==='pulse'||id==='vesper'?.43:id==='onyx'?.46:id==='ronin'?.57:id==='mantis'?.54:mx?.495:.55;
    if(a[3]){
     const touring=a[3]===2,accent=touring?gold:steel;
     if(bug||quad){const y=bug?1.47:.83,x=bug?-.12:-.73,w=bug?1.43:.58;
@@ -1168,7 +1176,7 @@ async function makeFour(model){
     const tilt=a=>u.clone().multiplyScalar(Math.cos(a)).addScaledVector(f,Math.sin(a));
     const lean=tg.noLean||!tg.live?0:leanStep(D);
     const rideScale=k*(mono?.69:bug?.86:.845);
-    const back=({solstice:-.025,pulse:-.035,jackal:-.01,helios:-.039,moto140:-.118,moto175:-.097,moto220:-.077,trail:.066,yellow:-.042,naked:-.022,electric:-.035})[tg.vid]||0;
+    const back=({onyx:-.018,ronin:-.019,mantis:-.024,vesper:-.01,solstice:-.025,pulse:-.035,jackal:-.01,helios:-.039,moto140:-.118,moto175:-.097,moto220:-.077,trail:.066,yellow:-.042,naked:-.022,electric:-.035})[tg.vid]||0;
     const seat=hip.clone().addScaledVector(f,(back+.047*lean)*k).addScaledVector(u,(mono?0:bug?-.051:.024)*rideScale);
     // Board from the left. Reach the bars, load the near foot, clear the tail and settle.
     const b=tg.board,boarding=b!==undefined;
@@ -1232,7 +1240,9 @@ async function makeFour(model){
           naked:[-.018,-.127,-.173,-.082,.047],
           electric:[.058,-.077,-.202,-.061,.052],
           solstice:[.058,-.096,-.124,-.074,.046],pulse:[.057,-.106,-.107,-.084,.044],
-          jackal:[.054,-.108,-.135,-.089,.049],helios:[.046,-.084,-.122,-.058,.049]
+          jackal:[.054,-.108,-.135,-.089,.049],helios:[.046,-.084,-.122,-.058,.049],
+          onyx:[.048,-.086,-.127,-.066,.05],ronin:[.065,-.082,-.142,-.067,.05],
+          mantis:[.047,-.089,-.117,-.078,.057],vesper:[.048,-.077,-.112,-.068,.042]
         })[tg.vid]||[.06,-.08,-.18,-.08,.05];
         const deck=from(mount,-.047*lean*k/m,0);
         pads=[from(deck,x1,y1+.091,-z),from(deck,x2,y2+.091,z)];
@@ -1927,7 +1937,7 @@ async function makeFour(model){
   function bendWorldZ(D, name, ang) { const b = D.b[name]; b.updateWorldMatrix(true, false); b.getWorldQuaternion(_q1); _q2.setFromAxisAngle(_Z, ang); _q1.premultiply(_q2); b.parent.updateWorldMatrix(true, false); b.parent.getWorldQuaternion(_q2); b.quaternion.copy(_q2.invert().multiply(_q1)); b.updateMatrixWorld(true); }
   function leanStep(D) { const now = performance.now(), dt = Math.min(0.1, Math.max(0, (now - (D.lt || now)) / 1000)); D.lt = now; const wl = rcLean, src = typeof wl === 'number' ? wl : rcLean, tgt = isFinite(src) ? Math.max(-1, Math.min(1, src)) : 0;
     D.ls = (D.ls || 0) + (tgt - (D.ls || 0)) * (1 - Math.exp(-dt / 0.15)); return D.ls < 0 ? D.ls * 0.6 : D.ls; }   // назад — мягче (корпус не запрокидывается)
-  const SEAT = { solstice:{k:1.14,f:.94},pulse:{k:1.11,f:.95},jackal:{k:1.16,f:.92},helios:{k:1.14,f:.94}, moto140: { k: 1.2, f: 0.85 }, moto175: { k: 1.2, f: 0.85 }, moto220: { k: 1.2, f: 0.85 }, quad:{k:1.04,f:1},buggy:{k:.79,f:1}, trail: { k: 1.12, f: .92 }, yellow: { k: 1.14, f:.94 },
+  const SEAT = { onyx:{k:1.14,f:.94},ronin:{k:1.14,f:.94},mantis:{k:1.14,f:.94},vesper:{k:1.14,f:.94}, solstice:{k:1.14,f:.94},pulse:{k:1.11,f:.95},jackal:{k:1.16,f:.92},helios:{k:1.14,f:.94}, moto140: { k: 1.2, f: 0.85 }, moto175: { k: 1.2, f: 0.85 }, moto220: { k: 1.2, f: 0.85 }, quad:{k:1.04,f:1},buggy:{k:.79,f:1}, trail: { k: 1.12, f: .92 }, yellow: { k: 1.14, f:.94 },
     escooter: { k: 1.2, stand: 1, f: 1 }, naked: { k: 1.15, f: .92 }, unicycle: { k: 1.2, up: 0.06, f: 0.6 }, electric: { k: 1.16, f: .9 } };
   const SQ = z => z * 0.6;   // руки/ноги к оси: техника уже, чем плечи водителя
   function rideTargets(n, vid, up) { const sp = SEAT[vid] || {}; const sq = o => { const v = wpos(o); return v; };
@@ -1958,24 +1968,32 @@ async function model(key){
 }
 const four=id==='quad'||id==='buggy',mono=id==='unicycle',ev=['trail','electric','naked','pulse'].includes(id);
 const setup=tcPit.get(id),up=upgLv();
+// Actual ratios; steering response and lock are independent of the wheelbase.
+const tune132={
+ onyx:  {ratios:[.981,.748,.568,.437,.347],lock:.55,turn:.91,rate:10.4,spring:1.08,damp:1.14,brake:17.8,eye:1.30,dirt:.69,bass:1.1},
+ ronin: {ratios:[.954,.723,.544,.418,.334],lock:.61,turn:1.09,rate:13.3,spring:.98,damp:.96,brake:18.2,eye:1.40,dirt:.63},
+ mantis:{ratios:[.915,.724,.56,.447,.355,.291],lock:.585,turn:1.04,rate:12.6,spring:1.13,damp:1.08,brake:20.2,eye:1.33,dirt:.59},
+ vesper:{ratios:[.976,.692,.491,.359],lock:.495,turn:.85,rate:9.8,spring:.96,damp:1.10,brake:17.2,eye:1.27,dirt:.60,bass:1.45}
+}[id];
 const [vmax,thrust,radius,pitch]={
+ onyx:[46,13.9,.289,.86],ronin:[48,12.5,.289,1.045],mantis:[57,14,.289,1.17],vesper:[44,13.55,.289,.735],
  moto140:[42,10.6,.286,1],moto175:[45,11.4,.275,.94],moto220:[49,12.1,.275,.88],
  solstice:[50.5,13.7,.289,.79],pulse:[47,13.1,.289,1.04],jackal:[42,12.3,.289,.69],helios:[56,13.8,.289,1.21],
  yellow:[53,13.4,.289,1.15],trail:[35,9.5,.289,1.19],electric:[40,11.7,.289,.96],
  naked:[46,13.1,.289,.76],quad:[34,9.7,.444,1.03],buggy:[43,11.5,.421,.74],unicycle:[31,7.5,.925,.95]
 }[id];
-const drive={four,mono,radius,pitch,ev,base:id==='buggy'?2.36:four?1.48:mono?1:1.28,
- eye:id==='buggy'?1.38:four?1.92:mono?1.22:({yellow:1.29,solstice:1.35,pulse:1.28,jackal:1.43,helios:1.30})[id]||1.52,
+const drive={four,mono,radius,pitch,ev,tune132,base:id==='buggy'?2.36:four?1.48:mono?1:1.28,
+ eye:tune132?tune132.eye:id==='buggy'?1.38:four?1.92:mono?1.22:({yellow:1.29,solstice:1.35,pulse:1.28,jackal:1.43,helios:1.30})[id]||1.52,
  max:vmax*(rare?1.09:1)*(1+.012*up.engine),force:thrust*(rare?1.14:1)*(1+.055*setup.engine+.035*up.engine),
- brake:(mono?12:four?16:id==='helios'?20:id==='solstice'?17.3:id==='pulse'?18.9:18)*(1+.22*setup.brake+.04*up.brakes),
+ brake:(tune132?tune132.brake:mono?12:four?16:id==='helios'?20:id==='solstice'?17.3:id==='pulse'?18.9:18)*(1+.22*setup.brake+.04*up.brakes),
  bias:setup.bias,grip:1+.02*up.tires,pressure:setup.pressure,
- spring:(id==='jackal'?.87:id==='helios'?1.11:1)+.145*setup.spring+.04*up.susp,damp:(id==='jackal'?1.16:id==='pulse'?1.08:1)+.08*setup.spring+.23*setup.damping,
- sounds:four?['atv_engine_loop']:mono?['unicycle_ring_loop']:id==='pulse'?['scooter_motor_loop','unicycle_ring_loop']:ev?['scooter_motor_loop']:['mxIdle','mxRev']};
+ spring:(tune132?tune132.spring:id==='jackal'?.87:id==='helios'?1.11:1)+.145*setup.spring+.04*up.susp,damp:(tune132?tune132.damp:id==='jackal'?1.16:id==='pulse'?1.08:1)+.08*setup.spring+.23*setup.damping,
+ sounds:tune132?.bass?['mxIdle','mxRev','atv_engine_loop']:four?['atv_engine_loop']:mono?['unicycle_ring_loop']:id==='pulse'?['scooter_motor_loop','unicycle_ring_loop']:ev?['scooter_motor_loop']:['mxIdle','mxRev']};
 async function load(id=window.worldGarage.id,pilot=DRV_ID,guest=false){
  const car=CAT.find(v=>v.id===id);
  const four=id==='quad'||id==='buggy',mono=id==='unicycle',ev=['trail','electric','naked','pulse'].includes(id),radius=guest?.289:drive.radius;
  const key=car.model;
- const [glb,person]=await Promise.all([four?makeFour(key):['solstice','pulse','jackal','helios'].includes(id)?window.tcMoto131.load(id):ev||id==='yellow'?buildElectric(key):model(key),model('driver_'+pilot+'_rigged')]);
+ const [glb,person]=await Promise.all([four?makeFour(key):window.tcMoto131?.has(id)?window.tcMoto131.load(id):ev||id==='yellow'?buildElectric(key):model(key),model('driver_'+pilot+'_rigged')]);
  pack=null;
  const o=prep(glb,key),n=o.nodes,root=o.root,D=makeDriver(person,pilot);if(!guest)M3[key]=o;
  if(!D)throw Error('Crew rig '+DRV_ID);
@@ -2039,7 +2057,7 @@ async function load(id=window.worldGarage.id,pilot=DRV_ID,guest=false){
    }
    frame.updateMatrixWorld(true);
    const hip=wpos(anchor);if(mono)hip.y+=.06;
-   const goals=Object.assign(rideTargets(n,id),{sit:!mono,live:true,four,noLean:id==='buggy'||mono,sport:['yellow','solstice','pulse','helios'].includes(id),f:1,fwd:new T.Vector3(1,0,0)});
+   const goals=Object.assign(rideTargets(n,id),{sit:!mono,live:true,four,noLean:id==='buggy'||mono,sport:['yellow','solstice','pulse','helios','ronin','mantis'].includes(id),f:1,fwd:new T.Vector3(1,0,0)});
    goals.guest=guest&&!p.fmx&&!p.street110&&!p.lift;goals.street110=p.street110;goals.balance110=p.lift;goals.trick=p.fmx;goals.deck=sag-radius;goals.plant116=plant116;
    placeRider(D,hip,mono?swing:0,SEAT[id].k,goals)
  }
