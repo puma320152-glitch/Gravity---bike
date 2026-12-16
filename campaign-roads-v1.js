@@ -2760,7 +2760,7 @@ function standardStep(step,track,s,p,plan,input){
     const phi=(x-loop.a)/loop.radius;
     const dv=-p.gravity*Math.sin(phi)*dt;
     s.vx+=dv;for(let j=0;j<2;j++)s.wvx[j]+=dv;
-    if(s.vx<=0||s.vx*s.vx/loop.radius+p.gravity*Math.cos(phi)<0){
+    if(s.vx<=0||s.vx*s.vx/loop.radius+p.gravity*Math.cos(phi)<-1e-8){
       s.cause='loop_speed';s.crashed=true;if(d)d.hit='loop_speed'
     }
  }
@@ -4214,7 +4214,7 @@ function stepDeck(step,track,s,p,plan,input){
     const phi=(x-loop.a)/loop.radius;
     const dv=-p.gravity*Math.sin(phi)*dt;
     s.vx+=dv;for(let j=0;j<2;j++)s.wvx[j]+=dv;
-    if(s.vx<=0||s.vx*s.vx/loop.radius+p.gravity*Math.cos(phi)<0){
+    if(s.vx<=0||s.vx*s.vx/loop.radius+p.gravity*Math.cos(phi)<-1e-8){
       s.cause='loop_speed';s.crashed=true;if(d)d.hit='loop_speed'
     }
  }
@@ -4445,15 +4445,17 @@ function ridgeLandmarks(T,p,ground,helmet=false,sampleZ=null,from=-Infinity,to=I
    // Chamfered amber and charcoal warning teeth on the two lips.
    const lip=landingSide?start:stop,dir=landingSide?1:-1,H=landingSide?endY:y;
    const slope=(landingSide?levels[1]:levels[length-1])-H;
+   const warning128=landingSide?0xfff5b8:0xffb330;
+   if(!helmet)face([lip,H,2.183],[lip+dir*1.75,H+1.75*slope,2.183],[lip+dir*1.75,H+1.75*slope-.30,2.183],[lip,H-.30,2.183],0x10151b);
    if(helmet){
     plate(lip,H+.038,lip+dir*.64,H+.038+.64*slope,-2.09,2.09,black);
     for(let i=-5;i<=5;i++){
      const z=i*.355;
-     face([lip,H+.045,z-.13],[lip,H+.045,z+.041],[lip+dir*.64,H+.045+.64*slope,z+.192],[lip+dir*.64,H+.045+.64*slope,z+.021],brass)
+     face([lip,H+.045,z-.13],[lip,H+.045,z+.041],[lip+dir*.64,H+.045+.64*slope,z+.192],[lip+dir*.64,H+.045+.64*slope,z+.021],warning128)
     }
    }else for(let i=0;i<6;i++){
     const d=.01+i*.29,x=lip+dir*d,h=H+d*slope;
-    face([x,h-.027,2.19],[x+dir*.142,h-.027+.142*slope,2.19],[x+dir*.238,h-.282+.238*slope,2.19],[x+dir*.096,h-.282+.096*slope,2.19],brass)
+    face([x,h-.027,2.19],[x+dir*.142,h-.027+.142*slope,2.19],[x+dir*.238,h-.282+.238*slope,2.19],[x+dir*.096,h-.282+.096*slope,2.19],warning128)
    }
   }
   function cables124(){
@@ -4867,9 +4869,18 @@ function ridgeBadge(){
  ctx.save();ctx.setTransform(DPR,0,0,DPR,0,0);
  const w=ctx.canvas.width/DPR,h=ctx.canvas.height/DPR,size=Math.max(9,Math.min(16,h*.03,w*.0165)),cx=w*.5,cy=size*5.6;
  ctx.font='italic 800 '+size+'px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
- const label=ramp127?'Трамплин · '+d+' м':gap127?(gap127.span124?(gap127.belt124?'Конвейер':'Хрупкий мост'):'Разрыв')+' · '+d+' м':z.label?goals124[b.p.season-1][b.p.index][0]+'  +90':cue124[z.code]+' · '+d+' м',width=Math.min(size*(z?.label?23:16),ctx.measureText(label).width+size*1.6);
+ const guide128=window.tcHelp128!==false;
+ const feature128=gap127?.span124?(gap127.belt124?'Лента тянет назад':'Настил рушится'):!gap127&&z?.code==='S'&&!z.label?'Качели наклонятся':!gap127&&z?.code==='B'&&!z.label?'Настил рушится':null;
+ const label=guide128&&feature128?feature128+' · '+d+' м':ramp127?'Трамплин · '+d+' м':gap127?(gap127.span124?(gap127.belt124?'Конвейер':'Хрупкий мост'):'Разрыв')+' · '+d+' м':z.label?goals124[b.p.season-1][b.p.index][0]+'  +90':cue124[z.code]+' · '+d+' м',width=Math.min(size*(z?.label?23:16),ctx.measureText(label).width+size*1.6);
  ctx.fillStyle='#111720db';ctx.fillRect(cx-width/2,cy,width,1.65*size);
  ctx.fillStyle=ramp127||gap127||z.precise||z.label?'#ffcf50':'#f4f5f6';ctx.fillText(label,cx,cy+.8*size,width-size);
+ if(guide128&&b.p.season===1&&b.p.index===0&&z?.code==='J'&&z.a===b.p.ridgeGaps124?.[0]?.a){
+   const y=cy+size*1.6;
+   ctx.fillStyle='#111720db';ctx.fillRect(cx-width/2,y,width,size);
+   ctx.strokeStyle='#ffcf50';ctx.lineWidth=2;
+   ctx.beginPath();ctx.moveTo(cx-size*3,y+.73*size);ctx.lineTo(cx-size*1.75,y+.42*size);
+   ctx.quadraticCurveTo(cx,y-size*.22,cx+size*1.75,y+.73*size);ctx.lineTo(cx+size*3,y+.73*size);ctx.stroke()
+ }
  ctx.restore()
 }
 
@@ -5408,7 +5419,7 @@ if(window.GDVehicles){
        const loop=t.loop;
        if(loop&&m>=loop.a&&m<loop.a+loop.length){
          const a=(m-loop.a)/loop.radius;
-         if(v<=0||v*v/loop.radius+9.81*Math.cos(a)<0)sim.setCrash('loop_speed');
+         if(v<=0||v*v/loop.radius+9.81*Math.cos(a)<-1e-8)sim.setCrash('loop_speed');
          for(let i=0;i<6;i++)s.vx[i]-=dt*9.81*Math.sin(a)/k;
        }
        return out
@@ -5854,9 +5865,14 @@ function barInput(){return physicalSteer()?Math.tanh(fork*3.5):sideSpeed/5.6}
 const dNow=()=>bike.x/PX_PER_M-A;
 let banked=null;const secondView={...plan,A:plan.B,Y:0};
 const numbers=()=>({passes,hits,score,closeCalls,jumps,boosts,broken,escaped,gateHits});
-function leg(x,shot){
+let parked128=null;
+function leg(x,shot,rewind=false){
  const next=x>plan.turnAt;
  if(next===second)return;
+ const run=gdFeatures._internal.F.run;
+ const previous=!shot&&!rewind&&flowRun===run&&raceTime>0?saveTraffic109():null;
+ const incoming=previous&&parked128?.run===run&&parked128.city.second===next?parked128.city:null;
+ if(!shot)parked128=previous?{run,city:previous}:null;
  second=next;A=next?plan.B:plan.A;Y=next?0:plan.Y;
  if(shot)return;
  banked=next?numbers():null;
@@ -5865,6 +5881,7 @@ function leg(x,shot){
    if(f.origLane==null)f.origLane=f.lane;
    if(f.origLane>=0)f.lane=next?3.62-f.origLane:f.origLane
  }
+ if(incoming){const first=banked;restoreTraffic109(incoming,true);if(next)banked=first}
 }
 function roadStats(){
  const m=numbers();if(second&&banked)for(const k in m)m[k]+=banked[k];return m
@@ -6981,15 +6998,16 @@ function raceBadge(){
  ctx.restore()
 }
 // The timer rewinds on recovery. Keep traffic and its booleans in the same time frame.
-function saveTraffic109(){
- return {second,trafficTime,offset,banked:banked&&{...banked},totals:numbers(),alerts,charge,
+function saveTraffic109(includeOther=false){
+ return {other128:includeOther&&parked128?.run===flowRun?parked128.city:null,second,trafficTime,offset,banked:banked&&{...banked},totals:numbers(),alerts,charge,
    gates:gates.map(g=>g.used),fences:fences.map(f=>f.burst),carriers:carriers.map(f=>!!f.taken),
    cars:flow.map(f=>[f.decided,f.gap]),chase:chase&&{...chase}}
 }
-function restoreTraffic109(c){
+function restoreTraffic109(c,reverse=false){
+ if(!reverse)parked128=c?.other128?{run:gdFeatures._internal.F.run,city:c.other128}:null;
  if(!c)return;
  const x=bike.x/PX_PER_M;
- leg(x,false);resetFlow();
+ const other=parked128;leg(x,false,true);parked128=other;resetFlow();
  // If a rest placement has crossed a boundary, the road ahead starts empty of old effects.
  offset=sideSpeed=bearing=turn=bank=fork=trafficTime=0;
  previousT=prev=raceTime;lastPass=signalAt=-9;
@@ -7341,7 +7359,7 @@ function renderStage(args,scene,view,d,shift){
  const bend=orbit*(Math.PI/2+(shot?(shot.angle?.63:-.49)*(1+.25*shot.push)+.32*(shot.photo?.x||0):0));
  const now=performance.now();
  if(fromRear!==(orbit>.5)){fromRear=orbit>.5;flash=now}
- $('flare95').style.opacity=flash>=0&&now-flash<75?.125*Math.sin(Math.PI*(now-flash)/75):0;
+ $('flare95').style.opacity=!window.tcCalm128&&flash>=0&&now-flash<75?.125*Math.sin(Math.PI*(now-flash)/75):0;
  if(!signs)signs=[roadSigns(false),roadSigns(true)];
  const sign=d<N/2?signs[0]:signs[1];sign.position.set(A,Y,0);
  if(nearGate>-17&&nearGate<26)scene.add(sign);
@@ -7404,6 +7422,7 @@ function render(args){
  if(!inStage()||mode==='menu')return master(args);
  if(!ready){warmRenderer=args.renderer;return true}
  const shot=window.tcReel?.shot,oldLeg=second;leg(bike.x/PX_PER_M,shot);const d=dNow(),saved=shot?[offset,sideSpeed,trafficTime,fromRear,flash,flyStart,flyId,bearing,fork,bank]:null;
+ try{
  if(shot){if(shot.road){[offset,sideSpeed,trafficTime]=shot.road;if(physicalSteer())[bearing,fork,bank]=shot.road.slice(-3)}}else laneUpdate(d);
  if(window.tcHelmet.on()){
   if(d>=0&&d<N&&(simple||d>=45&&d<N-190))return helmetRoad(args,d);
@@ -7440,7 +7459,7 @@ function render(args){
    camLook.x=mix(camLook.x,A+d+5,(focus.zoom-1)*.66);
    camLook.y=mix(camLook.y,-bike.y/PX_PER_M+.24,(focus.zoom-1)*.86)
  }
- try{return master({...args,extension,camLook,ground,renderer:{capabilities:args.renderer.capabilities,render:(scene,view)=>renderStage(args,scene,view,d,shift)}})}
+ return master({...args,extension,camLook,ground,renderer:{capabilities:args.renderer.capabilities,render:(scene,view)=>renderStage(args,scene,view,d,shift)}})}
  finally{window.tcZoomRail=1;if(shot&&oldLeg!==second){second=oldLeg;A=second?plan.B:plan.A;Y=second?0:plan.Y}if(saved)[offset,sideSpeed,trafficTime,fromRear,flash,flyStart,flyId,bearing,fork,bank]=saved}
 };
 
@@ -7556,7 +7575,7 @@ window.draw=function(){draw();active?.drawSteering();ridgeBadge()};
 function saveRoad109(){
  const p=currentPlan();if(!p||active?.plan!==p)return null;
  const e=p.roofOnly&&p.event,b=beaconRun?.p===p?beaconRun:null;
- return {p,traffic:active.saveTraffic109?.(),
+ return {p,traffic:active.saveTraffic109?.(true),
    ridge:b&&{hit:[...b.hit],won:[...b.won]},
    roof:e&&{...e,steps:[],seen:new Set(e.seen),take:null}}
 }

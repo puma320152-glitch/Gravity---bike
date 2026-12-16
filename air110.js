@@ -159,7 +159,7 @@ window.tcFMX=(()=>{
    if(inset&&!world&&ctl.back&&ctl.rev){
      const left=ctl.back.x,width=ctl.fwd.x+ctl.fwd.w-left;
      const cw=Math.max(39,Math.min(74,Math.floor(width/3.75))),ch=Math.min(48,Math.max(37,H*.102));
-     const space=ctl.rev.x-ctl.fwd.x-ctl.fwd.w;
+     const mirror=ctl.gas.x<left,space=mirror?left-ctl.rev.x-ctl.rev.w:ctl.rev.x-ctl.fwd.x-ctl.fwd.w;
      const key=[left,width,ch,space,inset].join('/');
      if(key!==layout){
        layout=key;
@@ -171,7 +171,7 @@ window.tcFMX=(()=>{
        }
        const upBtn=buttons[0],bottom=H-ctl.fwd.y-ctl.fwd.h;
        upBtn.style.position='absolute';upBtn.style.width=Math.min(90,Math.max(42,space-8))+'px';
-       upBtn.style.left=(width+Math.max(3,Math.min(14,space*.12)))+'px';
+       upBtn.style.left=(mirror?-Math.min(90,Math.max(42,space-8))-4:width+Math.min(8,Math.max(4,space*.06)))+'px';
        upBtn.style.bottom=(bottom-inset)+'px';upBtn.style.height=Math.round(Math.min(58,ctl.fwd.h*.75))+'px';
        upBtn.style.fontSize=Math.min(13,Math.max(9,(space-12)/6.8))+'px';prev=''
      }

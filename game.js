@@ -1296,9 +1296,11 @@ function saveDist() {                                    // рекорд дис�
   const k = recKey('dist', lvl); if (distance > store.get(k, 0)) store.set(k, Math.floor(distance)); if(LEVELS[lvl]?.infinite && Math.floor(distance)>store.get('gdf:endless:best',0))store.set('gdf:endless:best',Math.floor(distance));
 }
 function loadLevel(i) {
-  window.tcRaceSerial=(window.tcRaceSerial||0)+1;
+  window.tcRaceSerial=(window.tcRaceSerial||0)+1;window.tcTiming128?.start(window.tcRaceSerial);
+  window.tcReceipts128={quests:0,bonus:0,club:0,prior:0};
   lvl = Math.max(0, Math.min(LEVELS.length - 1, i));
   const def = LEVELS[lvl];
+  window.tcPractice128=def.lesson128!=null?practice128(def.lesson128):null;
   if(def.highway?.show)window.tcVert?.startShow(def.highway);
   if(def.infinite&&def.drove){def.resetRoad();def.drove=false}
   startX = def.pts ? def.start * PX_PER_M : 150;
@@ -1369,6 +1371,7 @@ function releaseDrive109(){
   window.gdV7?.releaseAll?.()
 }
 function pauseDrive109(){
+  window.tcTiming128?.stop();
   releaseDrive109();
   if(mode==='play'){paused=true;Sound.stopEngine();window.tcMix.interrupt(true);if(LEVELS[lvl]?.infinite)saveDist()}
 }
@@ -1379,6 +1382,25 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)pauseDrive1
 // Экранные кнопки управления (прямоугольники в экранных координатах) и кнопки интерфейса текущего кадра
 const ctl = {};                 // back, fwd, brake, gas -> {x,y,w,h}
 let uiBtns = [];                // кнопки интерфейса: {x,y,w,h,fn}
+window.tcHelp128=store.getS('tc:help:128','1')!=='0';
+window.tcLeft128=store.getS('tc:left:128','0')==='1';
+window.tcCalm128=store.getS('tc:calm:128',window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches?'1':'0')==='1';
+function arrange128(){
+ const {back,fwd,gas,brake,rev}=ctl;
+ const right=gas.x+gas.w,left=back.x;
+ const free=rev.x-fwd.x-fwd.w;
+ if(free<64){
+    const scale=Math.max(.1,(right-left-64)/(right-left-free));
+    for(const b of [back,fwd,gas,brake,rev]){
+      b.x=b===back||b===fwd?left+(b.x-left)*scale:right-(right-b.x)*scale;
+      b.y+=b.h*(1-scale);b.w*=scale;b.h*=scale
+    }
+ }
+ if(!window.tcLeft128)return;
+ const gap=fwd.x-back.x-back.w;
+ gas.x=left;brake.x=gas.x+gas.w+gap;rev.x=brake.x+brake.w+gap;
+ fwd.x=right-fwd.w;back.x=fwd.x-gap-back.w
+}
 function layoutControls() {
   // v5.1: крупные кнопки (≥76 CSS px, газ крупнее), зазор ≥26 px, пары по краям; на узком экране зазор/размер ужимаются, но зазор ≥16
   const m = 6, ml = Math.max(m, SAI.l + 6), mr = Math.max(m, SAI.r + 6);
@@ -1392,7 +1414,7 @@ function layoutControls() {
   ctl.back = { x: ml, y: bottom - bs, w: bs, h: bs };
   ctl.fwd = { x: ml + bs + gap, y: bottom - bs, w: bs, h: bs };
   ctl.gas = { x: W - mr - gb, y: bottom - gb, w: gb, h: gb };
-  ctl.brake = { x: W - mr - gb - gap - bs, y: bottom - bs, w: bs, h: bs }; ctl.rev = { x: W - mr - gb - 2 * gap - 2 * bs, y: bottom - bs, w: bs, h: bs };
+  ctl.brake = { x: W - mr - gb - gap - bs, y: bottom - bs, w: bs, h: bs }; ctl.rev = { x: W - mr - gb - 2 * gap - 2 * bs, y: bottom - bs, w: bs, h: bs }; arrange128();
 }
 const hit = (r, x, y) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
 function ctlAt(x, y) {                                  // по краям кнопки — запас 10 px, чтобы пальцем было легко попасть
@@ -1414,7 +1436,7 @@ canvas.addEventListener('pointerdown', e => {
   for (let i = uiBtns.length - 1; i >= 0; i--) if (hit(uiBtns[i], gdPX(e), gdPY(e))) { Sound.click(); uiBtns[i].fn(); return; }
   if (ctlActive()) {
     const n = ctlAt(gdPX(e), gdPY(e));
-    if (n) { try { canvas.setPointerCapture(e.pointerId); } catch (err) {} ptrBtn.set(e.pointerId, n); syncHeld(); }
+    if (n) { try { canvas.setPointerCapture(e.pointerId); } catch (err) {} ptrBtn.set(e.pointerId, n); syncHeld();if(n==='gas')window.tcTiming128?.tap(e.timeStamp); }
   }
 });
 canvas.addEventListener('pointermove', e => {
@@ -2353,7 +2375,7 @@ if (typeof module !== 'undefined') module.exports = gdDMath;
     const w = d.w || 12, ang = d.angle || 0, e = d.restitution != null ? d.restitution : 1.0, boost = d.boost != null ? d.boost : 6;
     const o = { squash: 0, lock127:0 };
     // A rebound belongs to the pad, not to either wheel or the whole track.
-    o.launch127=()=>{if(o.lock127>0)return false;o.lock127=.065;return true};
+    o.launch127=()=>{if(o.lock127>0)return false;root.tcPractice128?.touch(2);o.lock127=.065;root.tcSpring128?.();return true};
     const c = Math.cos(ang), s = Math.sin(ang);
     const seg = mkSeg(o, d.x - c * w / 2, d.y - s * w / 2, d.x + c * w / 2, d.y + s * w / 2, { bounce: e, boost: boost, obj: o });
     o.shapes = [seg];
@@ -2462,7 +2484,7 @@ if (typeof module !== 'undefined') module.exports = gdDMath;
     o.reset = () => { o.a = limit127(d.angle||0); o.w = 0; upd(); };
     o.impulse = (sh, px, py, jx, jy) => { o.w += ((px - d.x) * jy - (py - d.y) * jx) / I; if (Math.abs(o.w) > 8) o.w = Math.sign(o.w) * 8; };
     o.surfaceVel = (sh, px, py, out) => { out.x = -o.w * (py - d.y); out.y = o.w * (px - d.x); };
-    o.touch = () => {};
+    o.touch = () => {root.tcPractice128?.touch(1)};
     o.step = (dt) => {
       o.w += -k * o.a / I * dt; o.w *= Math.exp(-damp * dt); o.a += o.w * dt;
       if (o.a > maxA) { o.a = maxA; if (o.w > 0) o.w = -o.w * 0.15; } else if (o.a < -maxA) { o.a = -maxA; if (o.w < 0) o.w = -o.w * 0.15; }
@@ -6254,6 +6276,16 @@ function gdFeedHaptics(dt, g, s) {                    // лёгкая вибра
   else { if (gdHAir > 0.15) gdHaptics.landing(gdHFall); gdHAir = 0; gdHFall = 0; }
 }
 // Project the wheel pair over actual solid roof faces. Skip free space across gaps.
+function roofLanding128(roof,x,r,gr){
+ if(!r)return;
+ if(!gr){r.roofAir128=true;return}
+ const air=r.roofAir128;r.roofAir128=false;
+ let n=r.roofTouch128||0;
+ while(n<roof.kickers.length&&x>=roof.kickers[n].next)n++;
+ if(n>(r.roofTouch128||0)&&x<=roof.tiles[n].edge){
+    r.roofTouch128=n;if(air&&roof.kickers[n-1].next>roof.kickers[n-1].edge)r.landings128=(r.landings128||0)+1
+ }
+}
 function roofAirtime(){
  const plan=LEVELS[lvl]?.highway;
  if(!plan?.vertical||!gdSim)return 0;
@@ -6748,6 +6780,7 @@ function resetBike() {
 function physicsStep(inp) {
   // GD-модель вместо твёрдого тела; правила игры (звуки, таймер, финиш, «застрял») — как в штатном physicsStep
   const gi = mode === 'play' ? inp : mode === 'finish' ? { gas: false, brake: true, lean: 0 } : { gas: false, brake: false, lean: 0 };
+  const previousX128=bike.x;
   gdStep(gi);
   if (mode === 'play') {
     const gr = wheelGround[0] || wheelGround[1];
@@ -6761,11 +6794,20 @@ function physicsStep(inp) {
     if (!started && (inp.gas || bike.x > startX + 6)) started = true;
     if (started && bike.x < startX - 20) { started = false; raceTime = 0; }
     if (started) raceTime += DT;
-    if(started&&!gdSim.crashed())window.tcRoads?.runLeg?.(bike.x/PX_PER_M,gr,DT,gi);
+    if(started&&!gdSim.crashed()){
+      window.tcRoads?.runLeg?.(bike.x/PX_PER_M,gr,DT,gi);
+      const roof=LEVELS[lvl]?.highway;
+      if(roof?.roofOnly)roofLanding128(roof,bike.x/PX_PER_M,window.gdFeatures?._internal?.F?.run,gr)
+    }
     distance = Math.max(distance, (bike.x - startX) / PX_PER_M);
+    if(window.tcPractice128&&started)window.tcPractice128.step(bike.x/PX_PER_M,gr,DT);
     if(LEVELS[lvl]?.highway?.roofOnly&&-bike.y/PX_PER_M<terrainY(bike.x)/-PX_PER_M-2.95)gdSim.setCrash('missed_roof');
     if (gdSim.crashed()) { GDTricks.detector.reset(); gdHaptics.crash(); crash(); }   // голова коснулась земли или байк «развалился»
-    else if (bike.x >= finishX) { gdHaptics.finish(); finish(); }
+    else if (bike.x >= finishX) {
+      if(started&&previousX128<finishX&&window.gdFeatures?.state.kind==='arcade')
+        raceTime-=DT*(bike.x-finishX)/(bike.x-previousX128);
+      gdHaptics.finish();finish()
+    }else if(started)window.tcArcade?.tick128?.();
     if (started) {
       if (bike.x > maxX) maxX = bike.x; stuckT = 0;       // v8.4: стоять можно сколько угодно; провал — только откат назад больше 1 м
       if (gdVeh && gdVeh.stats && GD_VEHICLE === 'unicycle' && gdVeh.stats().parked) stuckT = 0;   // round 8: the monowheel parking brake holds in place on purpose (no 'stuck' crash)
@@ -6777,19 +6819,72 @@ function physicsStep(inp) {
 }
 
 // ===== конец подключённой физики =====
+// A drill is a short custom course with real contact callbacks and no career rewards.
+function lesson128(id){
+ const name=['Посадка','Качели','Пружина'][id],start=4,finish=62;
+ const pts=[[-15,0]],objects=[];
+ for(let x=0;x<=finish+24;x++){
+   const ramp=Math.max(0,Math.min(1,(x-17)/11)),down=Math.max(0,Math.min(1,(x-28)/7));
+   const y=id===0?1.75*ramp*ramp-2.1*down*down*(3-2*down):0;
+   pts.push([x,y])
+ }
+ if(id===1)objects.push({type:'seesaw',x:30,length:8,angle:8,maxAngle:8,pivotHeight:4*Math.sin(8*Math.PI/180),mass:1.12,damping:1.4});
+ if(id===2)objects.push({type:'trampoline',x:28,width:5,lift:.06,restitution:.8,boost:78,angle:0});
+ return {name,lesson128:id,training:true,tcExtra:'lesson'+id,land:1,theme:'meadow',start,finish,len:finish-start,pts,objects,checkpoints:[]}
+}
+function practice128(id){
+ let hit=false,air=0,flew=false,settled=0,passed=false;
+ const guide=['Разгонись и выровняйся в полёте','Проедь качели без резкого тормоза','Коснись пружины и выровняй байк'][id];
+ return {id,guide,touch(k){if(k===id)hit=true},
+   step(x,ground,dt){
+     if(passed||x<23||x>59)return;
+     air=ground?0:air+dt;
+     if(air>=.1)flew=true;
+     if(x>=34&&ground)settled+=dt;else settled=0;
+     if(settled>.13&&(id===0?flew:id===1?hit:hit&&flew))passed=true
+   },
+   get ok(){return passed},
+   get result(){
+     if(passed)return ['Приземление засчитано','Качели пройдены','Прыжок с пружины засчитан'][id];
+     if(id===1&&!hit)return 'Перелёт качелей · сбрось газ раньше';
+     if(id===2&&!hit)return 'Нет отскока · заезжай по центру';
+     if(!flew&&id!==1)return 'Нет отрыва · разгонись до края';
+     return 'Не удалось удержать контакт после спуска'
+   }}
+}
+function coach128(){
+ let previous=null,count=0,hidden=false,note='';
+ return {
+   reset(){previous=null;count=0;hidden=false;note=''},
+   hide(){hidden=true;note=''},
+   record(course,x,reason,practice){
+     if(!previous||previous.course!==course||previous.reason!==reason||Math.abs(previous.x-x)>10){
+       previous={course,x,reason};count=0;hidden=false
+     }
+     count++;note='';
+     if(hidden||(!practice&&count<3))return;
+     note=({bad_landing:'До касания выровняй корпус',hard_brake:'Тормози короче и до спуска',over_bars:'Чуть отклонись назад перед касанием',back_flip:'Подайся вперёд и отпусти газ',missed_deck:'Набери скорость ещё до уступа',missed_roof:'Держи газ до края крыши',loop_speed:'Разгонись перед петлёй без тормоза',collapse:'Сохрани скорость до конца настила',stuck:'Сдай немного назад и набери разгон',traffic:'Снизь скорость перед встречным потоком',head:'Выровняй байк перед касанием'})[reason]||''
+   },
+   get note(){return window.tcHelp128===false?'':note}
+ }
+}
+const coachState128=coach128();
 let tcImpact='';
 function crash() {
   window.tcFMX.reset();
   if (mode !== 'play') return;
   const f=gdSim?.flags?.();
   tcImpact=({missed_deck:'Недолёт до платформы',traffic:'Лобовой удар',loop_speed:'Недостаточно скорости для петли',off_ramp:'Промах мимо трамплина',sling:'Промах мимо платформы',split:'Съезд с развилки',train:'Промах мимо поезда',blade:'Удар лопастью',collapse:'Обвал под колёсами',girder:'Съезд с балки',missed_roof:'Недолёт до крыши',back_flip:'Опрокидывание назад',stuck:'Техника застряла',bad_landing:'Неудачное приземление',hard_brake:'Резкое торможение',over_bars:'Перелёт через руль'})[f?.vehCrash]||(f?.headHit?'Удар головой о трассу':f?.broken?'Повреждение техники':'');
+  coachState128.record(LEVELS[lvl],bike.x/PX_PER_M,f?.vehCrash||(f?.headHit?'head':''),!!window.tcPractice128);
   mode = 'crash'; crashTimer = 0;
   startRagdoll(); Sound.crash();
   const k = recKey('dist', lvl), s = store.get(k, 0);
   if (distance > s) store.set(k, Math.floor(distance));
 }
 function finish() {
+  coachState128.reset();
   mode = 'finish'; finishTimer = 0; window.tcArcade?.finishGrid109?.();
+  if(window.tcReceipts128)window.tcReceipts128.prior=bestTime(lvl);
   newRank = addTime(lvl, Math.round(raceTime * 1000));
   newBest = newRank === 1;
   store.set(recKey('dist', lvl), Math.max(bestDist(lvl), LEVELS[lvl].len));
@@ -7102,6 +7197,82 @@ function drawOverlays() {
 
 // r3d_rc.js — generated by tools/make_r3d_rc.py from r3d_v6.js (v6.1) + window.__rcHook
 // ===================== 3D-отрисовка (Three.js): симуляция прежняя, 2D-плоскость боковой проекции =====================
+// tcTiming128 — session measurements only, controlled by the FPS toggle.
+function createTiming128(){
+ const scenes=Object.create(null),minutes=[],launch=[],gas=[],slow=[],memory=[];
+ const histogram=()=>({n:0,max:0,bins:new Uint32Array(4001)});
+ function add(h,ms){h.n++;h.max=Math.max(h.max,ms);h.bins[Math.min(4000,Math.round(ms*2))]++}
+ function stats(h){
+   function q(k){let target=Math.ceil(h.n*k);for(let i=0;i<h.bins.length;i++)if((target-=h.bins[i])<=0)return i*.5}
+   return [h.n,q(.5),q(.95),q(.99),Math.round(h.max)]
+ }
+ const push=(list,v,n=40)=>{if(list.length===n)list.shift();list.push(v)};
+ let prev=-1,label='',run=-1,begin=-1,press=-1,first=0,index=0,active=0,sceneFrame=0;
+ function stop(){prev=-1;press=-1;label=''}
+ function snapshot(){
+   const data={};
+   for(const name of Object.keys(scenes))data[name]=stats(scenes[name]);
+   return {scenes:data,launch:launch.slice(),gas:gas.slice(),slow:slow.slice(),memory:memory.slice(),minutes:minutes.map(h=>h&&stats(h)),first}
+ }
+ function start(serial){
+   stop();begin=performance.now();run=serial
+ }
+ function tap(time){
+   const now=performance.now();if(press<0)press=time>0&&time<=now?time:now
+ }
+ function frame(now,scene,serial,throttle,info){
+   if(serial!==run){stop();run=serial;begin=-1}
+   if(!scene){stop();return}
+   if(begin>=0&&scene!=='повтор'){
+     const done=performance.now();
+     if(!first)first=Math.round(done);
+     push(launch,[serial,Math.round(done-begin)]);begin=-1;
+     const m=info?.memory;
+     if(m)push(memory,[serial,m.geometries,m.textures,info.programs?.length||0]);
+   }
+   if(press>=0){
+     if(throttle)push(gas,[serial,Math.round(performance.now()-press),index,scene],100);
+     press=-1
+   }
+   if(prev>=0&&scene===label&&now>prev){
+     const ms=now-prev;
+     add(scenes[scene]??=histogram(),ms);
+     if(scene!=='повтор'){
+       const n=Math.min(30,Math.floor(active/60000));
+       add(minutes[n]??=histogram(),ms);active+=ms
+     }
+     if(ms>50)push(slow,[serial,index,Math.round(ms),scene])
+   }
+   prev=now;label=scene;index++
+ }
+ function summary(){
+   const r=snapshot(),lines=['Только на устройстве · текущая сессия','Кадры  /  число · P50 · P95 · P99 · пик, мс'];
+   for(const [name,row] of Object.entries(r.scenes))lines.push(name+'  '+row.join(' · '));
+   if(!Object.keys(r.scenes).length)lines.push('Начни заезд для замера');
+   for(const [name,list] of [['Загрузка трассы',launch],['Газ до отрисовки',gas]]){
+     if(!list.length)continue;
+     const sorted=list.map(x=>x[1]).sort((a,b)=>a-b);
+     lines.push(name+' · '+list.length+' проб · P50 '+sorted[Math.ceil(sorted.length*.5)-1]+' · P95 '+sorted[Math.ceil(sorted.length*.95)-1]+' мс')
+   }
+   if(first)lines.push('От открытия, включая меню · '+first+' мс');
+   if(memory.length)lines.push('Геометрии / текстуры / программы · '+memory.at(-1).slice(1).join(' / '));
+   if(slow.length)lines.push('Последний рывок · '+slow.at(-1).slice(2).join(' мс · '));
+   return lines.join('\n')
+ }
+ return {start,tap,frame,stop,snapshot,summary}
+}
+window.tcTiming128=null;
+function timingScene128(){
+ const route=LEVELS[lvl],a=route?.passes||window.tcRoads?.arcadePlan;
+ if(route?.highway?.roofOnly||a?.roofOnly)return 'крыши';
+ if(a){
+   const x=bike.x/PX_PER_M;
+   for(const g of a.ridgeGaps124||[])if(g.belt124&&x>=g.a-6&&x<=g.b+6)return 'конвейер';
+   const d=x-(x>a.turnAt?a.B:a.A);
+   if(d>=0&&d<=a.N)return 'город'
+ }
+ return 'трасса'
+}
 const R3 = (function () {
   const M = 1 / PX_PER_M;                       // ед. мира -> метры
   const glCanvas = document.getElementById('gl');
@@ -7800,6 +7971,7 @@ const R3 = (function () {
   const dust = makeParticles(140, 0.32, false), sparks = makeParticles(120, 0.11, true);
   const DUSTC = [0.85, 0.66, 0.42], SPARKC = [[1, 0.85, 0.3], [1, 0.55, 0.12], [1, 1, 0.7]];
   function sparkBurst(x, y, n, power) {
+    if(window.tcCalm128)n=Math.ceil(n*.2);
     for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI, v = (2 + Math.random() * 4) * power;
       sparks.emit(x, y + 0.05, (Math.random() - 0.5) * 0.8, Math.cos(a) * v, Math.sin(a) * v * 0.8 + 1, (Math.random() - 0.5) * 3, 0.35 + Math.random() * 0.4, SPARKC[i % 3], 9); }
     for (let i = 0; i < n * 0.6; i++) dust.emit(x + (Math.random() - 0.5) * 0.6, y + 0.1, (Math.random() - 0.5) * 1.2, (Math.random() - 0.5) * 2.5, Math.random() * 1.5, (Math.random() - 0.5) * 1.5, 0.6 + Math.random() * 0.5, DUSTC, 1.5);
@@ -7854,7 +8026,8 @@ const R3 = (function () {
   // v8: диагностика (Настройки → «Показывать FPS»): реальные цифры с телефона одним скриншотом
   let diagOn = false, diagEl = null, diagBuf = [], diagLast = 0, diagWorst = 0, diagWorstT = 0;
   try { diagOn = localStorage.getItem('gdv8:diag') === '1'; } catch (e) {}
-  function setDiag(on) { diagOn = !!on; try { localStorage.setItem('gdv8:diag', diagOn ? '1' : '0'); } catch (e) {} if (!diagOn && diagEl) { diagEl.remove(); diagEl = null; } diagBuf.length = 0; }
+  if(diagOn)window.tcTiming128=createTiming128();
+  function setDiag(on) { diagOn = !!on; window.tcTiming128=diagOn?createTiming128():null; try { localStorage.setItem('gdv8:diag', diagOn ? '1' : '0'); } catch (e) {} if (!diagOn && diagEl) { diagEl.remove(); diagEl = null; } diagBuf.length = 0; }
   function diagTick(ms) {
     if (ms > 1000) return;
     diagBuf.push(ms); if (diagBuf.length > 120) diagBuf.shift();
@@ -7926,7 +8099,7 @@ const R3 = (function () {
     if (mode === 'play' && !paused) {
       if (!gr) airT3 += dt; else { if (airT3 > 0.35) { const pw = Math.min(1, airT3 / 1.2); sparkBurst(rh.x, rh.y - 0.2, 10 + pw * 18 | 0, 0.6 + pw); if((SETS[setIdx]?.season||LEVELS[lvl]?.daily125)&&!window.tcHelmet?.on()&&!window.tcReel?.active){dip123=0;shake=.025+.048*pw}
           else shake = Math.max(shake, 0.06 + pw * 0.14); } airT3 = 0; }
-      if (gasVis && wheelGround[0]) { dustAcc += dt * (20 + Math.min(40, Math.abs(bike.vx) * 0.08));
+      if (gasVis && wheelGround[0]) { dustAcc += dt * (window.tcCalm128?.2:1) * (20 + Math.min(40, Math.abs(bike.vx) * 0.08));
         while (dustAcc > 1) { dustAcc--; dust.emit(rh.x - 0.15, rh.y - 0.18, (Math.random() - 0.5) * 0.4, -1.5 - Math.random() * 2 - Math.max(0, bike.vx * M * 0.15), 0.6 + Math.random() * 1.3, (Math.random() - 0.5) * 1.6, 0.5 + Math.random() * 0.4, DUSTC, 1.2); } }
     } else airT3 = 0;
     if (mode === 'crash' && prevMode !== 'crash') { const hp = rag && rag.pts.head ? rag.pts.head : bike; sparkBurst(hp.x * M, -hp.y * M, 34, 1.4); shake = 0.35; }
@@ -7957,6 +8130,7 @@ const R3 = (function () {
     const shot=window.tcReel?.shot;
     if(shot){camLook.set(bx+(shot.angle?-.35:.55)+(shot.photo?.x||0),by+.61+(shot.photo?.y||0),0);shake=0}
     else if(window.tcArrival&&!LEVELS[lvl]?.highway){const t=Math.min(1,window.tcArrival*2);camLook.lerp(new THREE.Vector3(bx+.08,by+.55,0),t*t*(3-2*t))}
+    if(window.tcCalm128)shake=0;
     camPos.copy(camLook).add(off);
     if(side123){
       if(!paused)dip123=Math.min(1,dip123+frameSeconds123/.235);
@@ -7982,7 +8156,15 @@ const R3 = (function () {
   let closeup = null;
   window.addEventListener('resize', () => { lastW = 0; });
   loadSkyPhoto();
-  return { render,replayRender:render, ok: true, setQuality, get drawInfo() { return renderer.info; }, setCloseup(v) { closeup = v; }, get fps() { return fps; }, get pr() { return pr; }, get qLvl() { return qLvl; }, setPreset, get preset() { return qPreset; }, setDiag, get diag() { return diagOn; }, renderer, scene, camera };
+  function replay128(){
+    const look=camLook.clone(),pos=camPos.clone(),eye=camera.position.clone(),rot=camera.quaternion.clone();
+    const state=[camInit,shake,camera.fov,camera.zoom];
+    try{return render()}finally{
+      camLook.copy(look);camPos.copy(pos);camera.position.copy(eye);camera.quaternion.copy(rot);
+      [camInit,shake,camera.fov,camera.zoom]=state;camera.updateProjectionMatrix()
+    }
+  }
+  return { render,replayRender:replay128, ok: true, setQuality, get drawInfo() { return renderer.info; }, setCloseup(v) { closeup = v; }, get fps() { return fps; }, get pr() { return pr; }, get qLvl() { return qLvl; }, setPreset, get preset() { return qPreset; }, setDiag, get diag() { return diagOn; }, renderer, scene, camera };
 })();
 
 function draw() {
@@ -8021,6 +8203,11 @@ window.tcReel=(()=>{
  #tcCinema progress::-webkit-progress-value{background:#ffc448}
  #tcCinema button{background:#07132ccb;min-height:42px}
  #tcCinema [data-next]{margin-left:auto}
+ #tcCinema nav{display:flex;gap:5px;flex-wrap:wrap;position:absolute;left:var(--edge);right:max(16px,env(safe-area-inset-right));top:calc(max(12px,env(safe-area-inset-top)) + 54px)}
+ #tcCinema nav button{font-size:13px;padding:7px 12px;min-height:38px}
+ #tcCinema nav button[aria-pressed=true]{color:#141928;background:#ffc448}
+ #tcCinema.clean nav button{visibility:hidden}
+ @media(max-height:360px){#tcCinema nav{top:57px}#tcCinema nav button{min-height:34px}}
  #tcCinema b{color:#ffca63}
  body.tcMovie #game,body.tcMovie #gdf-root,body.tcMovie #atFree,body.tcMovie #flare95{visibility:hidden!important}
  #tcCinema[hidden],#tcReelOpen[hidden]{display:none!important}
@@ -8028,7 +8215,7 @@ window.tcReel=(()=>{
  @media(orientation:landscape) and (max-width:680px){#tcReelOpen{font-size:12px;padding:9px;left:max(5px,env(safe-area-inset-left));max-width:24vw}}
  `;
  open.id='tcReelOpen';hud.id='tcCinema';open.hidden=hud.hidden=true;
- hud.innerHTML='<header><div><small></small><output></output></div><button data-close>Закрыть ×</button></header><footer><button data-view>Камера</button><button data-photo>Фото</button><button data-sub>−</button><button data-add>+</button><b></b><button data-next>Дальше ▸</button></footer><progress max="1" value="0"></progress>';
+ hud.innerHTML='<header><div><small></small><output></output></div><button data-close>Закрыть ×</button></header><nav aria-label="Метки повтора"></nav><footer><button data-view>Камера</button><button data-photo>Фото</button><button data-sub>−</button><button data-add>+</button><b></b><button data-next>Дальше ▸</button></footer><progress max="1" value="0"></progress>';
  document.head.append(style);document.body.append(open,hud);
  const el=s=>hud.querySelector(s),reduce=window.matchMedia?.('(prefers-reduced-motion: reduce)');
  let serial=-1,ring=[],best=[],air=null,clock=0,crashAt=null,lastStats=0,clip=null,queue=[],part=0,at=0,angle=0,wait=0;
@@ -8055,7 +8242,7 @@ window.tcReel=(()=>{
      let last=ring.at(-1);
      if(last&&(Math.abs(last.x-bike.x)>370||last.fall&&mode==='play'||raceTime<last.time-.03)){clear();last=null}
      if(!last||clock-last.t>=.032||mode==='crash'&&crashAt===null){
-       const fall=mode==='crash',road=window.tcRoads?.snapshot?.(),s={t:clock,time:raceTime,...bike,plant120:api.plant120||0,fall,fallAge:crashTimer,road,spin:wheelSpin,lean:leanVis,
+       const fall=mode==='crash',road=window.tcRoads?.snapshot?.(),s={t:clock,time:raceTime,...bike,plant120:api.plant120||0,ground128:!!(wheelGround[0]||wheelGround[1]),fall,fallAge:crashTimer,road,spin:wheelSpin,lean:leanVis,
          roof:LEVELS[lvl]?.highway?.roofOnly?((d)=>d&&({z:d.z||0,yaw:d.yaw||0,fork:d.fork||0,bank:d.bank||0}))(LEVELS[lvl].highway.drive):null,fmx:window.tcFMX.pose,pose:gdPose,frame:tcFrame,vehicle:gdVeh?getPose():null,pack:window.tcArcade?.snapshot?.(),
          pts:fall&&rag?Object.fromEntries(Object.entries(rag.pts).map(([k,v])=>[k,{x:v.x,y:v.y}])):null};
        ring.push(s);while(ring.length>150||ring[0].t<clock-4.3)ring.shift();
@@ -8095,10 +8282,11 @@ window.tcReel=(()=>{
   let photo=null,drag=null;
  function framing(enabled){
    photo=enabled?{x:0,y:0,z:1}:null;drag=null;
+   if(!enabled)for(const b of el('nav').children)b.removeAttribute('aria-pressed');
    hud.classList.toggle('still',enabled);hud.classList.remove('clean');
    el('[data-photo]').textContent=enabled?'▶ Пуск':'Фото';
  }
- el('[data-photo]').onclick=()=>framing(!photo);
+ el('[data-photo]').onclick=()=>{if(!photo)at=Math.min(at,clip.seq.at(-1).t);framing(!photo)};
  el('[data-add]').onclick=()=>{if(photo)photo.z=Math.min(2.5,photo.z*1.16)};
  el('[data-sub]').onclick=()=>{if(photo)photo.z=Math.max(.85,photo.z/1.16)};
  hud.addEventListener('pointerdown',e=>{
@@ -8115,6 +8303,7 @@ window.tcReel=(()=>{
    photo.y=limit(drag.b+dy*5/innerHeight/photo.z,1.7)
  });
  hud.addEventListener('pointercancel',()=>drag=null);
+ hud.addEventListener('lostpointercapture',e=>{if(drag?.id===e.pointerId)drag=null});
  hud.addEventListener('pointerup',e=>{
    if(drag?.id!==e.pointerId)return;
    if(!drag.moved)hud.classList.toggle('clean');
@@ -8126,10 +8315,39 @@ window.tcReel=(()=>{
    if(mode==='crash')crashTimer=Math.min(crashTimer,1.55);
    last=performance.now()
  }
+ function moments128(clip){
+   const seq=clip.seq,events=[];
+   let away=seq[0].ground128?null:seq[0].t,take=null;
+   for(let i=1;i<seq.length;i++){
+     const q=seq[i];
+     if(q.fall){events.push(['Падение',q.t]);break}
+     if(!q.ground128&&away===null){away=q.t;take=q.t}
+     if(q.ground128&&away!==null){
+       if(q.t-away>=.12)events.push(['Касание',q.t,take]);
+       away=take=null
+     }
+   }
+   const target=events.filter(e=>e[0]==='Касание').sort((a,b)=>Math.abs(a[1]-clip.mark)-Math.abs(b[1]-clip.mark))[0];
+   const out=[],start=clip.kind==='crash'?(take??target?.[2]):(target?.[2]??take);
+   if(start!=null)out.push(['Отрыв',start]);
+   if(target)out.push(target);
+   if(events.at(-1)?.[0]==='Падение')out.push(events.at(-1));
+   return out.sort((a,b)=>a[1]-b[1])
+ }
+ function marks128(){
+   const nav=el('nav');nav.replaceChildren();
+   for(const [label,t] of moments128(clip)){
+      const button=document.createElement('button');button.textContent=label;button.type='button';
+      button.onclick=()=>{at=t;wait=0;if(!photo)framing(true);
+        for(const b of nav.children)b.setAttribute('aria-pressed',String(b===button))
+      };
+      nav.append(button)
+   }
+ }
  function next(){
    framing(false);clip=queue[part++];
    if(!clip){clip=true;stop();return}
-   at=clip.seq[0].t;wait=0;
+   at=clip.seq[0].t;wait=0;marks128();
    el('small').textContent='TILT CREST   /   '+part+' ИЗ '+queue.length;
    el('output').textContent=clip.label;
    el('[data-next]').textContent=part===queue.length?'Пропустить':'Дальше ▸'
@@ -8149,14 +8367,14 @@ window.tcReel=(()=>{
  };
  el('[data-close]').onclick=stop;el('[data-next]').onclick=next;el('[data-view]').onclick=()=>{angle=1-angle};
  for(const e of [open,hud])for(const name of ['pointerdown','pointerup','touchstart','touchend','click'])e.addEventListener(name,event=>event.stopPropagation());
- window.addEventListener('keydown',e=>{if(!clip)return;e.preventDefault();e.stopImmediatePropagation();if(e.key==='Escape')stop();if(e.key==='ArrowRight')next() },true);
+ window.addEventListener('keydown',e=>{if(!clip)return;e.preventDefault();e.stopImmediatePropagation();if(e.key==='Escape'){if(hud.classList.contains('clean'))hud.classList.remove('clean');else stop()}if(e.key==='ArrowRight')next() },true);
  const lerp=(a,b,u)=>a+(b-a)*u;
  function play(dt){
    if(serial!==window.tcRaceSerial||!['finish','crash'].includes(mode)){stop();return}
    const seq=clip.seq,end=seq.at(-1).t;
    if(at>end){next();return}
-   let j=1;while(j<seq.length-1&&seq[j].t<at)j++;
-   const a=seq[j-1],b=seq[j],u=Math.max(0,Math.min(1,(at-a.t)/(b.t-a.t)));
+   let j=1;while(j<seq.length-1&&seq[j].t<=at)j++;
+   const a=at>=end?seq[j]:seq[j-1],b=seq[j],u=a===b?0:Math.max(0,Math.min(1,(at-a.t)/(b.t-a.t)));
    const f=(x,y)=>lerp(x,y,u),point=(x,y)=>({x:f(x.x,y.x),y:f(x.y,y.y)});
    const blend=(x,y)=>x+wrapAngle(y-x)*u;
    const near=Math.max(0,1-Math.abs(at-clip.mark)/.93),rate=reduce?.matches?1:(a.fmx||b.fmx||Math.cos(a.a)<-.32) ? .28 :1-.72*Math.min(1,near*1.75);
@@ -8232,11 +8450,12 @@ function trickView123(dt){
 function loop(now) {
   let dt = (now - last) / 1000; last = now;
   if (dt > 0.1) dt = 0.1;                                 // защита от скачков после сворачивания вкладки
-  if(document.hidden||window.tcContextLost126){requestAnimationFrame(loop);return}
+  if(document.hidden||window.tcContextLost126){window.tcTiming128?.stop();requestAnimationFrame(loop);return}
   window.tcMix.interrupt(mode==='play'&&paused);
   if(window.tcReel.active){
     window.tcFMX.show(false,window.gdRC?.current());
     try{window.tcReel.play(dt)}catch(e){window.tcReel.stop();console.warn('Replay',e)}
+    window.tcTiming128?.frame(now,'повтор',window.tcRaceSerial,false);
     requestAnimationFrame(loop);return
   }
   const loadingTrack = window.firstGasLoading?.(R3.ok && LEVELS[lvl] != null);
@@ -8273,6 +8492,7 @@ function loop(now) {
   if (mode === 'crash' && !paused && crashTimer > CRASH_AUTO) restart();   // как в оригинале: автоперезапуск после аварии
   updateCamera(dt);
   draw();
+  window.tcTiming128?.frame(now,mode==='play'&&!paused&&!loadingTrack&&window.tcReady!==false?timingScene128():null,window.tcRaceSerial,inp.gas,R3.drawInfo);
   window.tcFMX.show(mode==='play'&&!paused&&!loadingTrack&&window.tcReady!==false&&started,window.gdRC?.current(),false,ctl.back?Math.ceil(H-ctl.back.y+6):0,ctl,H);
   if(mode==='finish'||window.tcClubSerial!==window.tcRaceSerial){window.tcClubSerial=window.tcRaceSerial;try{window.tcClub?.mark()}catch(e){console.warn('Career',e)}}
   if(!window.tcReel.disabled)try{window.tcReel.capture(dt*movieScale,loadingTrack)}catch(e){window.tcReel.disabled=true;console.warn("Highlights disabled",e)}
@@ -8461,7 +8681,7 @@ window.__game = {
     if (need(gap) > availW) gap = Math.max(12, (availW - MID - 4 * bs - gb) / 3);
     const bottom = H - (Math.max(22, 22 * U) + SAI.b);
     ctl.back = { x: ml, y: bottom - bs, w: bs, h: bs }; ctl.fwd = { x: ml + bs + gap, y: bottom - bs, w: bs, h: bs };
-    ctl.gas = { x: W - mr - gb, y: bottom - gb, w: gb, h: gb }; ctl.brake = { x: W - mr - gb - gap - bs, y: bottom - bs, w: bs, h: bs }; ctl.rev = { x: W - mr - gb - 2 * gap - 2 * bs, y: bottom - bs, w: bs, h: bs };
+    ctl.gas = { x: W - mr - gb, y: bottom - gb, w: gb, h: gb }; ctl.brake = { x: W - mr - gb - gap - bs, y: bottom - bs, w: bs, h: bs }; ctl.rev = { x: W - mr - gb - 2 * gap - 2 * bs, y: bottom - bs, w: bs, h: bs }; arrange128();
   }
   function drawControls2() {
     ctx.save();if(window.tcHelmet?.on())ctx.globalAlpha=.79;
@@ -8503,6 +8723,14 @@ window.__game = {
   function pill(x, y, h, label, ic, col, o) { o = o || {}; const s = o.size || 12, w = tw(label, s, o.d, 700) + (ic ? h + 4 * U : 16 * U); glass(x, y, w, h, h / 2, { a: 0.6 }); if (ic) icon(ic, x + h * 0.55, y + h / 2, h * 0.55, { color: col || '#fff', fill: o.fill, lw: 2.4 });
     txt(label, x + (ic ? h * 0.95 : 8 * U), y + h / 2 + 1, { size: s, d: o.d, color: o.tc || '#fff' }); return w; }
   function ease(t) { t = Math.max(0, Math.min(1, t)); return 1 + 2.4 * Math.pow(t - 1, 3) + 1.4 * Math.pow(t - 1, 2); }   // easeOutBack
+  function finishSummary128(fin,time,receipt){
+    const {prior=0,quests=0,bonus=0,club=0}=receipt||{};
+    const diff=Math.round(time*1000)-prior;
+    const gap=!prior?(fin.unsaved?'Нет рекорда':'Первый финиш'):Math.abs(diff)<5?'Повтор рекорда':(diff<0?'Быстрее на ':'До рекорда ')+(Math.abs(diff)/1000).toFixed(2)+' с';
+    const aim=fin.stars===1&&fin.silver?'Серебро '+formatTime(fin.silver):fin.stars===2&&fin.gold?'Золото '+formatTime(fin.gold):'Цель < '+formatTime(prior?Math.min(time,prior/1000):time);
+    const parts=[quests&&'задания '+quests,bonus&&'бонус '+bonus,club&&'клуб '+club].filter(Boolean);
+    return [gap+'   ·   '+aim,parts.length?'+'+(quests+bonus+club)+' монет   ·   '+parts.join(' + '):'Монеты за заезд  0']
+  }
   function lastFin() { return safe(() => window.gdFeatures.state.lastFinish, null); }
   function drawOverlays2() {
     syncCss();
@@ -8514,7 +8742,10 @@ window.__game = {
       [{ id: 'm-resume', label: 'Продолжить', icon: 'play', fn: togglePause, kind: 'primary' }, { id: 'm-restart', label: 'Заново', icon: 'rotate-ccw', fn: restart }, { id: 'm-menu', label: 'В меню', icon: 'house', fn: toMenu }, ...(gdSim?.recover && started ? [{id:'m-free',label:'Вернуть на трассу',icon:'rotate-ccw',fn:window.atRecover}]:[]) ]);
     } else if (mode === 'crash' && crashTimer > 1.4) {
       const left = Math.max(0, Math.ceil(CRASH_AUTO - crashTimer));
-      modal('АВАРИЯ', 'red', 112 * U, (y, cx, pw) => { txt(`${Math.floor(distance)} м`, cx, y + 28 * U, { d: 1, size: 40, align: 'center', shadow: 2 });
+      const tip128=coachState128.note;
+      modal('АВАРИЯ', 'red', (tip128?150:112) * U, (y, cx, pw) => {
+        if(tip128)button('m-coach128',cx-pw/2+12*U,y+107*U,pw-24*U,39*U,()=>coachState128.hide(),{kind:'glass',content:(bx,by)=>txt(tip128+'   ×',bx,by,{d:1,size:fitSize(tip128+'   ×',pw-38*U,13,true),align:'center',color:'#ffe390'})});
+         txt(`${Math.floor(distance)} м`, cx, y + 28 * U, { d: 1, size: 40, align: 'center', shadow: 2 });
         txt(tcImpact||`лучшая ${Math.floor(bestDist(lvl))} м · время ${formatTime(raceTime)}`, cx, y + 62 * U, { size: 13, align: 'center', color: C.mut, w: 500 });
         pill(cx - (tw(`перезапуск через ${left} с`, 12, false, 700) + 40 * U) / 2, y + 78 * U, 26 * U, `перезапуск через ${left} с`, 'timer', C.or2); },
       [{ id: 'm-restart', label: 'Заново', icon: 'rotate-ccw', fn: restart, kind: 'primary' }, { id: 'm-menu', label: 'В меню', icon: 'house', fn: toMenu }]);
@@ -8522,6 +8753,11 @@ window.__game = {
       const bt = bestTime(lvl), fin = lastFin() || {}, t0 = finishTimer - 0.7, nStars = fin.stars || 0, tops = topTimes(lvl);
       const btns = []; if (lvl + 1 < LEVELS.length && !safe(() => window.gdV6.isLocked(setIdx, lvl + 1), false)) btns.push({ id: 'm-next', label: 'Следующий', icon: 'skip-forward', fn: () => startLevel(lvl + 1), kind: 'primary' });
       btns.push({ id: 'm-restart', label: 'Заново', icon: 'rotate-ccw', fn: restart }, { id: 'm-menu', label: 'В меню', icon: 'house', fn: toMenu });
+      if(window.tcPractice128){
+        const exercise=window.tcPractice128;
+        btns[0].kind='primary';btns[0].label='Ещё раз';
+        if(exercise.ok&&exercise.id<2)btns.unshift({id:'m-drill128',label:'Дальше · '+['Качели','Пружина'][exercise.id],fn:()=>window.gdFeatures.startExtra(lesson128(exercise.id+1)),icon:'skip-forward',kind:'primary'})
+      }
       if(fin.unsaved&&fin.retry126){
         if(btns[0].id==='m-next')btns.shift();
         btns.unshift({id:'m-save126',label:'Сохранить ещё раз',icon:'rotate-ccw',fn:fin.retry126,kind:'primary'});
@@ -8532,20 +8768,22 @@ window.__game = {
 const trafficStats=fin.training?null:window.tcRoads?.stats;const results=fin.training?null:window.tcArcade?.order;if(results){chipItems.length=0;results.forEach((b,j)=>chipItems.push({s:(j+1)+'. '+(b.me?'Ты':b.name),ic:'medal',col:b.color,mine:b.me}))}else       if (hasTricks) chipItems.push({ s: String(fin.score), ic: 'zap', col: C.yel, fill: true });
       if(trafficStats&&!results){chipItems.length=0;for(const [key,label] of (trafficStats.jumps!=null?[['passes','Обгоны'],['jumps','Прыжки'],['boosts','Нитро'],...(trafficStats.escaped?[['escaped','Отрывы']]:[])]:[['passes','Обгоны'],['closeCalls','Рядом'],['hits','Контакты']]))chipItems.push({s:label+' '+trafficStats[key],ic:'zap',col:'#87e6ff'})} const chipW = chipItems.map(it => tw(it.s, 12, false, 700) + 34 * U), chipPw = Math.min(W - dMetrics().pl - dMetrics().pr, 400 * U) - 24 * U, chipRows = [];
       { let cur = [], cw = -6 * U; chipItems.forEach((it, i) => { const w = chipW[i]; if (cur.length && cw + 6 * U + w > chipPw) { chipRows.push(cur); cur = []; cw = -6 * U; } cur.push(i); cw += w + 6 * U; }); if (cur.length) chipRows.push(cur); }
-      const bodyH = ((cp ? 156 : 182) + Math.max(0, chipRows.length - 1) * 32) * U;
+      const receipt128=fin.training?null:finishSummary128(fin,raceTime,window.tcReceipts128),extra128=receipt128?(cp?13:32):0;
+      const bodyH = (extra128+(cp ? 156 : 182) + Math.max(0, chipRows.length - 1) * 32) * U;
       const show=LEVELS[lvl]?.highway,rec=show?.event;
       const title=!results&&rec&&({5:'В СТВОРЕ  '+rec.count+' / '+show.jumps,6:'СЕРИЯ  ×'+rec.count,7:rec.count?'ОТРЫВ  ·  ЗАСЕЧЕК '+rec.count:'УШЛИ БЕЗ СЛЕДА',8:rec.record?'НОВАЯ ТЕНЬ!':rec.echo&&raceTime<rec.echo.t?'ОТРЫВ ОТ ТЕНИ':'ФИНИШ!',9:'В ЦЕНТРЕ  '+rec.count+' / '+show.jumps,10:'СНЯТО  '+rec.shots+' / '+show.jumps})[show.show];
       modal(title||(!results&&LEVELS[lvl]?.highway?.express?(LEVELS[lvl].highway.drive?.lead>=0?'ТЫ ОБОГНАЛ ЭКСПРЕСС':'ЭКСПРЕСС БЫСТРЕЕ'):results?('АРКАДА · '+window.tcArcade.rank+' / 4'):'ФИНИШ!'), 'green', bodyH, (y, cx, pw) => {
-        const R = Math.min((cp ? 24 : 30) * U, pw / 8), sy0 = y + (cp ? 28 : 36) * U;
-        if(fin.training)txt('ТРЕНИРОВКА',cx,sy0,{d:1,size:17,align:'center',color:C.or2,shadow:1});
+        const tight128=cp&&receipt128,R = Math.min((cp ? (tight128?17:24) : 30) * U, pw / 8), sy0 = y + (cp ? (tight128?20:28) : 36) * U;
+        if(fin.training)txt(window.tcPractice128?(window.tcPractice128.ok?'ЗАЧЁТ':'ПОПРОБУЙ ЕЩЁ'):'ТРЕНИРОВКА',cx,sy0,{d:1,size:17,align:'center',color:C.or2,shadow:1});
         else for (let i = 0; i < 3; i++) { const sc = ease((t0 - 0.12 - i * 0.2) / 0.4), sx = cx + (i - 1) * R * 2.35, sy = sy0 - (i === 1 ? 6 * U : 0);
           ctx.save(); ctx.translate(sx, sy); ctx.scale(Math.max(0.001, sc), Math.max(0.001, sc)); star(0, 0, R * (i === 1 ? 1.2 : 1), i < nStars); ctx.restore(); }
-        const tsz = cp ? 30 : 34, ts = formatTime(raceTime), ty = y + (cp ? 70 : 88) * U, tww = tw(ts, tsz, true);
+        const tsz = cp ? (tight128?26:30) : 34, ts = formatTime(raceTime), ty = y + (cp ? (tight128?53:70) : 88) * U, tww = tw(ts, tsz, true);
         icon('timer', cx - tww / 2 - 20 * U, ty, 24 * U, { color: C.or2, lw: 2.6 }); txt(ts, cx + 8 * U, ty + 1, { d: 1, size: tsz, align: 'center', color: '#fff', shadow: 2.5 });
-        const rk = fin.unsaved&&fin.missing?'Не сохранено · '+fin.missing:trafficStats?((results?('Победа — '+results[0].name+' · '):'')+trafficStats.score+' очк. за трафик'):results?(window.tcArcade.rank===1?'ПОБЕДА!':'Победа — '+results[0].name):newRank===null?'Время не сохранено':fin.unsaved?'Сохранено частично':newRank === 1 ? 'НОВЫЙ РЕКОРД!' : newRank ? `${newRank} место в топ-5` : `рекорд уровня ${formatTime(bt / 1000)}`;
-        const size126=fin.unsaved?fitSize(rk,pw-52*U,13,true):13,rw = tw(rk, size126, true) + 40 * U, ry = y + (cp ? 92 : 112) * U; ctx.fillStyle = newRank === 1 ? 'rgba(255,170,30,.95)' : 'rgba(255,255,255,.12)'; rr(cx - rw / 2, ry, rw, 26 * U, 13 * U); ctx.fill();
+        const rk = window.tcPractice128?window.tcPractice128.result:fin.unsaved&&fin.missing?'Не сохранено · '+fin.missing:trafficStats?((results?('Победа — '+results[0].name+' · '):'')+trafficStats.score+' очк. за трафик'):results?(window.tcArcade.rank===1?'ПОБЕДА!':'Победа — '+results[0].name):newRank===null?'Время не сохранено':fin.unsaved?'Сохранено частично':newRank === 1 ? 'НОВЫЙ РЕКОРД!' : newRank ? `${newRank} место в топ-5` : `рекорд уровня ${formatTime(bt / 1000)}`;
+        const size126=(fin.unsaved||window.tcPractice128)?fitSize(rk,pw-52*U,13,true):13,rw = tw(rk, size126, true) + 40 * U, ry = y + (cp ? (tight128?73:92) : 112) * U; ctx.fillStyle = newRank === 1 ? 'rgba(255,170,30,.95)' : 'rgba(255,255,255,.12)'; rr(cx - rw / 2, ry, rw, 26 * U, 13 * U); ctx.fill();
         icon(newRank === 1 ? 'trophy' : 'medal', cx - rw / 2 + 16 * U, ry + 13 * U, 15 * U, { color: newRank === 1 ? '#fff' : C.yel, fill: newRank === 1, lw: 2.4 }); txt(rk, cx + 10 * U, ry + 14 * U, { d: 1, size: size126, align: 'center', color: newRank === 1 ? '#fff' : '#dbe6ff', shadow: newRank === 1 ? 1.2 : 0 });
-        chipRows.forEach((row, ri) => { const tot = row.reduce((a, i) => a + chipW[i] + 6 * U, -6 * U), py = y + (cp ? 124 : 150) * U + ri * 32 * U; let px = cx - tot / 2;
+        if(receipt128)receipt128.forEach((line,i)=>txt(line,cx,ry+(35+i*15)*U,{size:fitSize(line,pw-22*U,12,true),d:1,align:'center',color:i?'#ffe188':'#fff'}));
+        chipRows.forEach((row, ri) => { const tot = row.reduce((a, i) => a + chipW[i] + 6 * U, -6 * U), py = y + (extra128+(cp ? 124 : 150)) * U + ri * 32 * U; let px = cx - tot / 2;
           row.forEach(i => { const it = chipItems[i], w = chipW[i]; glass(px, py, w, 26 * U, 13 * U, it.mine ? { a: 0.55, border: '#ffb01e', bw: 2.4 } : { a: 0.55 }); icon(it.ic, px + 15 * U, py + 13 * U, 15 * U, { color: it.col, fill: it.fill, lw: 2.4 }); txt(it.s, px + 27 * U, py + 14 * U, { size: 12, color: it.mine ? '#ffd23a' : undefined }); px += w + 6 * U; }); });
         { const sb = Math.max(46, 44 * U), sx = cx + pw / 2 - sb - 12 * U, sy = y - 26 * U; button('m-share', sx, sy, sb, sb, () => safe(() => gdV6.share()), { kind: 'glass', r: sb * 0.34, content: (bx, by) => icon('share-2', bx, by, sb * 0.5, { lw: 2.6 }) }); }   // v6.1 (V6-5): ≥46 px
       }, btns);
@@ -8801,7 +9039,11 @@ const trafficStats=fin.training?null:window.tcRoads?.stats;const results=fin.tra
 #tcHome .tcLaunch button{width:100%;height:50%;transform:none;background:transparent;display:flex;align-items:flex-start;padding:var(--pad);font-size:var(--cap);gap:1.1cqh}
 #tcHome .tcLaunch button b{font-weight:inherit;transform-origin:left center;transform:scaleX(.59)}
 #tcHome .tcLaunch button[data-mode=go]{align-items:flex-end;justify-content:flex-end;font-size:calc(var(--cap)*1.47);padding-top:0}
-#tcHome .tcLaunch [data-mode=go] b{transform-origin:right bottom}
+#tcHome .tcLaunch [data-mode=go] b{transform-origin:right bottom;font-size:min(.65em,2.25cqw)}
+#tcHome .tcWallet b{font-variant-numeric:tabular-nums}
+#tcHome .tcWallet span.long128{font-size:.74em}
+.v6-set .st,.gdf-card button{overflow-wrap:anywhere}
+#v7gar :focus-visible,.gdf-modal :focus-visible,#tcHome :focus-visible{outline:3px solid #ffd253;outline-offset:-4px}
 #tcHome .tcLaunch button small{position:absolute;left:var(--pad);top:67%;font:400 calc(var(--note)*.85)/1.1 Arial;letter-spacing:0;text-transform:none}
 #tcHome .tcLaunch button:active{background:#004a5250}
 #tcHome .machine{grid-area:1/3/3/5;justify-self:stretch;align-self:stretch;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;background:transparent;text-align:left;overflow:hidden;padding:0 0 .52cqh .52cqh}
@@ -9096,10 +9338,10 @@ html.gd-pt .gdf-crashbar{top:calc(112px + var(--sat,0px))}
     pushSample(true);
     const gh = r.rec.length>1 ? LS.get('ghost:' + key, null) : null;
     let ghostSaved = false;
-    if (r.rec.length>1 && (!gh || t < gh.t || !Number.isFinite(gh.t) || gh.t<=0 || !validGhost121(gh))) ghostSaved = saveGhost(key, t, r.rec);
+    if (r.rec.length>1 && (!gh || t < gh.t || !Number.isFinite(gh.t) || gh.t<=0 || !match128(gh) || !validGhost121(gh))) ghostSaved = saveGhost(key, t, r.rec);
     const lines = [];
     lines.push(`Время ${g.fmt(t)}` + (st ? ` · золото ${g.fmt(st.gold)} · серебро ${g.fmt(st.silver)}${st.est ? ' (оценка)' : ''}` : ''));
-    if (F.kind === 'timeattack' && st) lines.push(t <= st.gold ? '<span style="color:#006a00">Золото побито!</span>' : `<span style="color:#c01818">До золота не хватило ${(t - st.gold).toFixed(2)} с</span>`);
+    if (F.kind === 'timeattack' && st) lines.push(t <= st.gold ? '<span style="color:#006a00">Золото побито!</span>' : `<span style="color:#c01818">До золота не хватило ${t-st.gold<.01?'менее 0,01':(t-st.gold).toFixed(2)} с</span>`);
     if (r.score > 0) lines.push(`Трюки: ${r.score}` + (r.score > bestTricks ? (savedTricks?' — рекорд!':' — не сохранено') : ` (рекорд ${bestTricks})`));
     if (ghostSaved) lines.push('Призрак лучшего заезда сохранён');
     if (r.respawns) lines.push(`Возвратов на чекпоинт: ${r.respawns}`);
@@ -9198,15 +9440,51 @@ html.gd-pt .gdf-crashbar{top:calc(112px + var(--sat,0px))}
       if(step>1&&(hz/step<7.5||rec.length<=step+1))break;
       const samples=step===1?rec:rec.filter((_,i)=>i%step===0);
       if(samples[samples.length-1]!==rec[rec.length-1])samples.push(rec[rec.length-1]);
-      const pk=packGhost(samples);pk.t=t;pk.hz=hz/step;
+      const pk=packGhost(samples);pk.route128=route128(g.def());pk.t=t;pk.hz=hz/step;
       if(LS.set('ghost:'+key,pk)){ghostCache.key=null;return true}
     }
     return false;
   }
-  const ghostCache = { key: null, data: null };
+  const ghostCache = { key: null, data: null,def:null };
+  const routeCache128=new WeakMap();
+  function route128(def){
+    if(!def?.pts?.length)return null;
+    if(routeCache128.has(def))return routeCache128.get(def);
+    let hash=2166136261;
+    const mix=v=>{hash=Math.imul(hash^Math.round(v*1000),16777619)};
+    mix(def.start);mix(def.finish);
+    for(const [x,y] of def.pts){mix(x);mix(y)}
+    for(const o of def.objects||[]){
+      for(const c of o.type||'')mix(c.charCodeAt(0));
+      for(const k of ['x','x1','x2','width','angle','length','boost','segments','belt124'])mix(o[k]||0)
+    }
+    const id=hash>>>0;routeCache128.set(def,id);return id
+  }
+  function match128(pk){
+    if(!pk)return false;
+    if(pk.route128!=null)return route128(g.def())===pk.route128;
+    // Legacy records have a versioned storage key, but no fingerprint.
+    return true
+  }
+  function gap128(gd,x,t){
+    if(!gd||!Number.isFinite(x))return null;
+    if(!gd.first128){
+      const ids=[];let high=-Infinity;
+      for(let i=0;i<gd.n;i++)if(gd.f[i*4]>high){high=gd.f[i*4];ids.push(i)}
+      gd.first128=ids
+    }
+    const ids=gd.first128,f=gd.f;
+    if(!ids.length||x<f[0]||x>f[ids.at(-1)*4])return null;
+    let lo=0,hi=ids.length-1;
+    while(lo<hi){const m=(lo+hi)>>1;if(f[ids[m]*4]<x)lo=m+1;else hi=m}
+    const j=ids[lo];if(!j)return t;
+    const a=f[4*j-4],b=f[4*j];
+    if(b<=a||b-a>g.ppm()*6)return null;
+    return t-(j-1+(x-a)/(b-a))/gd.hz
+  }
   function ghostData() {
-    const key = levelKey(); if (ghostCache.key === key) return ghostCache.data;
-    ghostCache.key = key; ghostCache.data = safe(() => unpackGhost(LS.get('ghost:' + key, null)), null); return ghostCache.data;
+    const key = levelKey(); if(ghostCache.key===key&&ghostCache.def===g.def())return ghostCache.data;ghostCache.def=g.def();
+    ghostCache.key = key; ghostCache.data = safe(()=>{const pk=LS.get('ghost:'+key,null);return match128(pk)?unpackGhost(pk):null},null); return ghostCache.data;
   }
   let ghostObj = null, ghostWheels = [];
   function findBikeGroup(R) {
@@ -9286,7 +9564,7 @@ html.gd-pt .gdf-crashbar{top:calc(112px + var(--sat,0px))}
     const xs = cpWorld(); if (!xs.length) return; const b = g.bike(), r = F.run;
     for (let i = r.cpIdx + 1; i < xs.length; i++) if (b.x >= xs[i]) {
       r.cpIdx=i;
-      r.cp={x:xs[i],t:g.raceTime(),d:g.distance(),score:r.score,recLen:r.rec.length,tricks:r.tricksSeen,
+      r.cp={x:xs[i],t:g.raceTime(),d:g.distance(),score:r.score,recLen:r.rec.length,tricks:r.tricksSeen,roofTouch128:r.roofTouch128||0,landings128:r.landings128||0,
         grid:F.kind==='arcade'?window.tcArcade?.saveGrid109?.():null,
         road:window.tcRoads?.saveRoad109?.()};
       if (typeof window.saveCheckpoint === 'function') { try { r.cpSaved=!!window.saveCheckpoint(LEVELS[lvl]?.highway?.roofOnly||LEVELS[lvl]?.passes?.ridgeGaps124||LEVELS[lvl]?.daily125?xs[i]:undefined); } catch (e) { r.cpSaved = false; } } else r.cpSaved = false;
@@ -9305,7 +9583,7 @@ html.gd-pt .gdf-crashbar{top:calc(112px + var(--sat,0px))}
     if (!ok) return fullRestart();
     safe(() => { raceTime = r.cp.t; distance = r.cp.d; started = true; maxX = r.cp.x; crashTimer = 0; rag = null; paused = false; stuckT = 0; });
     // Rewind the same part of the run as the timer. Do not carry a future combo across a fall.
-    r.score=r.cp.score;r.tricksSeen=r.cp.tricks;r.combo=0;r.comboT=-9;
+    r.roofAir128=false;r.roofTouch128=r.cp.roofTouch128||0;r.landings128=r.cp.landings128||0;r.score=r.cp.score;r.tricksSeen=r.cp.tricks;r.combo=0;r.comboT=-9;
     r.air=false;r.airT=r.airA=0;r.lastA=bike.a;r.roofCombo=null;
     r.rec.length=Math.min(r.rec.length,r.cp.recLen);
     r.next=Math.max(r.cp.t,r.rec.length/(r.ghostHz||GHOST_HZ));
@@ -9340,7 +9618,7 @@ html.gd-pt .gdf-crashbar{top:calc(112px + var(--sat,0px))}
     line.length=0;return 25
   }
   function onTrick(ev) {
-    if (!ev || g.mode() !== 'play' || !SCORED_TYPES.has(ev.type)) return;   // 'combo' и неизвестные типы — пропуск
+    if (!ev || window.tcReel?.shot || g.mode() !== 'play' || !SCORED_TYPES.has(ev.type)) return;   // 'combo' и неизвестные типы — пропуск
     const r = F.run, t = g.raceTime(), raw = +ev.value || 0, val = Math.round(raw);
     const chain = CHAIN_TYPES.has(ev.type);
     if (typeof ev.combo === 'number') {              // настоящий gdTricks: берём его цепочку
@@ -9646,14 +9924,14 @@ function tcWorldPass(){
       grid.append(item)
     }
     const launch=el('div','tcLaunch');
-    launch.append(link('authored','<b>Кампания</b><small></small>'),link('go','<b>В гонку</b>'));grid.append(launch);
+    launch.append(link('authored','<b>Кампания</b><small></small>'),link('go','<b>Продолжить</b>'));grid.append(launch);
     const bike=el('button','machine','<b></b><span></span>');
     bike.type='button';bike.setAttribute('aria-label','Посмотреть выбранную технику в гараже');bike.onclick=garageDoor;grid.append(bike);
     for(const type of ['pointerdown','pointerup','touchstart','touchend','click'])home.addEventListener(type,e=>e.stopPropagation());
     refreshHome();setInterval(()=>{if(!home.hidden&&!document.hidden)dailyClock()},1000)
   }
   function dailyClock(){
-    const d=new Date(),midnight=new Date(d);midnight.setHours(24,0,0,0);
+    const d=new Date(),effective=String(dateSeed()),midnight=new Date(+effective.slice(0,4),+effective.slice(4,6)-1,+effective.slice(6,8)+1);
     const t=Math.ceil((midnight-d)/1000);
     home.querySelector('time').textContent=[Math.floor(t/3600),Math.floor(t/60)%60,t%60].map(v=>String(v).padStart(2,'0')).join(':')
   }
@@ -9664,9 +9942,10 @@ function tcWorldPass(){
     home.querySelector('.machine b').textContent=vehicle?.name||'Мотокросс 140';
     home.querySelector('.machine span').textContent=({A:'Alice',B:'Riley',C:'Zoe',D:'Suzanne'})[pilot]||'Alice';
     const wallet=home.querySelectorAll('.tcWallet span');
-    wallet[0].textContent=safe(()=>window.gdV6.coins(),0);wallet[1].textContent=safe(()=>totalStars(),0);
+    wallet[0].textContent=safe(()=>window.gdV6.coins(),0);wallet[1].textContent=safe(()=>totalStars(),0);wallet[0].classList.toggle('long128',wallet[0].textContent.length>=6);
     const season=SETS[setIdx]?.season;
     home.querySelector('[data-mode=authored] small').textContent=season&&lvl>=0&&lvl<10?'Сезон '+season+'  /  '+(lvl+1):'5 сезонов';
+    home.querySelector('[data-mode=go]').setAttribute('aria-label',season?'Продолжить кампанию, сезон '+season+', гонка '+(lvl+1):'Продолжить кампанию');
     const count=rc?.catalogue?.filter?.(v=>safe(()=>rc.unlocked(v.id),false)).length;
     if(count)home.querySelector('[data-mode=garage] small').textContent='Открыто  '+count+' / '+rc.catalogue.length;
     const best=LS.get('endless:best',0);
@@ -9845,6 +10124,7 @@ function tcWorldPass(){
     if (F.kind !== 'daily' && F.kind !== 'endless' && F.kind !== 'extra') { F.prevSet=g.setIdx(); F.prevLevel120=g.lvl(); }
     let i = sets.findIndex(s => s.gdfHidden === kind);
     if (i < 0) { sets.push({ name: kind==='extra'?'Вне серии':kind === 'daily' ? 'Трасса дня' : 'Бесконечная', levels: [def], gdfHidden: kind }); i = sets.length - 1; } else sets[i].levels = [def];
+    if(kind==='extra'){gdLevelKey=null;clearCheckpoint()}
     if(kind==='daily'){sets[i].dayStamp=F.dailySeed;gdLevelKey=null;clearCheckpoint()} F.kind = kind; ghostCache.key = null;
     safe(() => { setIdx = i; LEVELS = sets[i].levels; });   // без store.set: при перезапуске игра вернётся к обычному набору
     safe(() => startLevel(0));
@@ -9861,19 +10141,20 @@ function tcWorldPass(){
     wrap('finish', f => function () { const was = g.mode(); const r = f.apply(this, arguments); if (was === 'play' && g.mode() === 'finish') safe(onFinish); return r; });
     wrap('crash', f => function () { const was = g.mode(); const r = f.apply(this, arguments); if (was === 'play' && g.mode() === 'crash') safe(onCrash); return r; });
     wrap('loadLevel', f => function () {
+      let changedDay128=false;
       if(F.kind==='daily'&&SETS[setIdx]?.gdfHidden==='daily'&&dateSeed()!==F.dailySeed){
         const day=dateSeed(),def=F.dailyGen(day);
-        if(def){F.dailySeed=SETS[setIdx].dayStamp=day;LEVELS[0]=def;gdLevelKey=null;ghostCache.key=null;clearCheckpoint()}
+        if(def){changedDay128=true;F.dailySeed=SETS[setIdx].dayStamp=day;LEVELS[0]=def;gdLevelKey=null;ghostCache.key=null;clearCheckpoint()}
       }
-      const r = f.apply(this, arguments); newRun(); hideCrashBar(); finCard.style.display = 'none'; return r; });
+      const r = f.apply(this, arguments); newRun(); if(changedDay128){const d=String(F.dailySeed);popup('Новая трасса дня · '+d.slice(6)+'.'+d.slice(4,6)+'.'+d.slice(0,4),'#ffe395','daily128')} hideCrashBar(); finCard.style.display = 'none'; return r; });
     wrap('restart', f => function () {   // автоперезапуск после аварии и «Заново»: при пройденном чекпоинте — возврат к нему
       if (g.mode() === 'crash' && F.run.cp && F.kind !== 'endless') return respawn();
       return f.apply(this, arguments); });
     wrap('toMenu', f => function () { const r = f.apply(this, arguments); if (F.kind === 'daily' || F.kind === 'endless' || F.kind === 'extra') { leaveCustom(); safe(() => { mode = 'menu'; }); } return r; });
-    wrap('setSet', f => function (k) { const s = g.sets(), n = s.length; let t = ((k % n) + n) % n, dir = k < g.setIdx() ? -1 : 1, guard = 0;
+    wrap('setSet', f => function (k,stage=0) { const s = g.sets(), n = s.length; let t = ((k % n) + n) % n, dir = k < g.setIdx() ? -1 : 1, guard = 0;
       while (s[t] && s[t].gdfHidden && guard++ < n) t = ((t + dir) % n + n) % n;
       if (F.kind === 'daily' || F.kind === 'endless' || F.kind === 'extra') F.kind = 'authored';
-      return f.call(this, t); });
+      return f.call(this,t,t===k?stage:0); });
     wrap('physicsStep', f => function () { const r = f.apply(this, arguments); if (mode === 'play' && started) pushSample(false); return r; });
     wrap('drawOverlays', f => function () { const r = f.apply(this, arguments); safe(drawMenuStars); return r; });
     if (typeof window.setBikeClass !== 'function') { const fb = cc => setBikeClassSafe(cc); fb.__gdfFallback = true; window.setBikeClass = fb; }
@@ -9881,7 +10162,7 @@ function tcWorldPass(){
   }
   function onCrash() {
     const r = F.run, key = levelKey();
-    if (r.score > LS.get('tricks:' + key, 0)) LS.set('tricks:' + key, r.score);
+    if (!g.def()?.training && r.score > LS.get('tricks:' + key, 0)) LS.set('tricks:' + key, r.score);
     if (F.kind === 'endless') { const d = Math.floor(g.distance()), bd = LS.get('endless:best', 0); if (d > bd) { LS.set('endless:best', d); setTimeout(() => popup(`Рекорд: ${d} м`, '#7dff7d'), 300); } }
     emit('crash', { key, distance: g.distance(), score: r.score });
   }
@@ -9905,12 +10186,20 @@ function tcWorldPass(){
     if (m === 'play' || m === 'crash') {
       const parts = [];
       if(F.kind==='arcade')parts.push(started?('Место '+(window.tcArcade?.rank||1)+' / 4'):'Аркада · '+arcadeOptions[window.arcadeSkill][0]);
-      if (F.kind === 'timeattack') { const st = starTimes(); if (st) { const dlt = g.raceTime() - st.gold; parts.push(`Золото ${g.fmt(st.gold)} ${dlt <= 0 ? '−' + (-dlt).toFixed(1) : '+' + dlt.toFixed(1)}`); } }
+      if(F.kind==='timeattack'){
+        const st=starTimes(),t=g.raceTime(),cc=window.gdRC?.current?.()||'';
+        const d=F.ghostOn&&g.started()&&!g.def()?.highway?gap128(ghostData(),bike.x,t):null;
+        const label=/^moto(140|175|220)$/.test(cc)?cc.slice(4)+' cc · ':'';
+        if(st)parts.push(label+'Золото '+g.fmt(st.gold));
+        if(d!==null)parts.push('Призрак '+(Math.abs(d)<.005?'±0,00':(d<0?'−':'+')+Math.abs(d).toFixed(2).replace('.',','))+' с')
+      }
       if (F.kind === 'endless') parts.push(`${Math.floor(g.distance())} м · рекорд ${LS.get('endless:best', 0)} м`);
-      if (F.kind === 'extra') parts.push(LEVELS[lvl].training?'Тренировка':'Секретная трасса');
+      if (F.kind === 'extra') parts.push(window.tcPractice128?(window.tcPractice128.ok?'Зачёт · доезжай до финиша':window.tcPractice128.guide):LEVELS[lvl].training?'Тренировка':'Секретная трасса');
       if (F.kind === 'daily') parts.push('Трасса дня');
-      if(LEVELS[lvl]?.highway?.roofOnly){const roof=LEVELS[lvl].highway,n=roof.kickers.filter(k=>bike.x/PX_PER_M>=k.next).length;parts.push('Крыши '+(n+1)+' / '+roof.tiles.length+(r.roofCombo?.length?' · FMX '+r.roofCombo.length+'/3':'')+(r.score?' · '+r.score+' очк.':''))}else if(window.tcRoads?.stats){const q=window.tcRoads.stats,p=window.tcRoads.arcadePlan||{},d=p.season===5?bike.x/PX_PER_M-p.A:0;const points=LEVELS[lvl]?.highway?q.score:r.score;if(p.season!==5||d>=0&&d<=p.N)parts.push('Обгоны '+q.passes+' · '+points+' очк.');else if(points)parts.push('Очки '+points)}else if (F.kind!=='arcade' && r.score > 0) parts.push(`Очки ${r.score}` + (r.combo > 1 ? ` x${r.combo}` : ''));
-      chipTxt = parts.join(' · ');
+      if(LEVELS[lvl]?.highway?.roofOnly){const roof=LEVELS[lvl].highway,n=roof.kickers.filter(k=>bike.x/PX_PER_M>=k.next).length;parts.push('Крыша '+Math.min(n+1,roof.tiles.length)+' / '+roof.tiles.length+' · Посадок '+(r.landings128||0)+(r.roofCombo?.length?' · FMX '+r.roofCombo.length+'/3':'')+(r.score?' · '+r.score+' очк.':''))}else if(window.tcRoads?.stats){const q=window.tcRoads.stats,p=window.tcRoads.arcadePlan||{},d=p.season===5?bike.x/PX_PER_M-p.A:0;const points=LEVELS[lvl]?.highway?q.score:r.score;if(p.season!==5||d>=0&&d<=p.N)parts.push('Обгоны '+q.passes+' · '+points+' очк.');else if(points)parts.push('Очки '+points)}else if (F.kind!=='arcade' && r.score > 0) parts.push(`Очки ${r.score}` + (r.combo > 1 ? ` x${r.combo}` : ''));
+      if(window.tcHelp128!==false&&m==='play'&&F.kind==='authored'&&SETS[setIdx]?.season===1&&lvl===0&&raceTime<4&&(r.fresh128??=!getStars())){
+        chipTxt=started?'←  →   Наклон байка · ↻ Заново':showTouch?(window.tcLeft128?'Удерживай «Газ» слева':'Удерживай «Газ» справа'):'Зажми W или ↑, чтобы поехать'
+      }else chipTxt = parts.join(' · ');
     } else if (m === 'menu' && !mainHome.active && F.kind === 'timeattack') chipTxt = 'Режим «На время»: цель — золото';
     if (chip._t !== chipTxt) { chip.lastChild.textContent = chipTxt; if (chip._t && chipTxt && F.kind!=='endless' && F.kind!=='timeattack') { chip.classList.remove('bump'); void chip.offsetWidth; chip.classList.add('bump'); } chip._t = chipTxt; }
     chip.classList.toggle('show', !!(chipTxt && !paused && !anyModal()));
@@ -9937,6 +10226,12 @@ function tcWorldPass(){
 
   window.gdFeatures = {
     __loaded: true, version: VERSION,
+    startRound128(season,skill,stage){
+      const index=SETS.findIndex(s=>s.season===season);
+      if(!SETS[index]?.levels[stage]||window.gdV6?.isLocked?.(index,stage)||![0,1,2].includes(skill))return false;
+      window.arcadeSkill=skill;LS.set('arcadeSkill',skill);selectMode('arcade');
+      origFns.setSet(index,stage);startLevel(stage);return true
+    },
     startExtra(def){closeAll();leaveCustom();playCustom('extra',def)},
     registerDailyGenerator(fn) { if (typeof fn === 'function') { F.dailyGen = fn; return true; } return false; },
     registerEndlessGenerator(fn) { if (typeof fn === 'function') { F.endlessGen = fn; return true; } return false; },
@@ -10328,7 +10623,8 @@ const QUESTS_CAT = {"types":[{"id":"wheelie_count","title":"Вилли","text":"
   }
   const snd = { t: {}, prev: {} };
   const throttle = (k, s) => { const now = performance.now() / 1000; if (now - (snd.t[k] || -9) < s) return false; snd.t[k] = now; return true; };
-  let trampFireT = -9, objErr = '';   // raceTime последнего срабатывания батута (для квеста «высота с батута»)
+  let trampFireT = -9, objErr = '';
+  window.tcSpring128=()=>{if(mode==='play'&&!window.tcReel?.shot)trampFireT=raceTime};   // raceTime последнего срабатывания батута (для квеста «высота с батута»)
   function updateObjects() {
     if (!window.gdObjects || typeof R3 === 'undefined' || !R3.scene) return;
     const key = safe(() => setIdx + ':' + lvl, '');
@@ -10348,7 +10644,7 @@ const QUESTS_CAT = {"types":[{"id":"wheelie_count","title":"Вилли","text":"
       if (o.type === 'trampoline') {
         g.position.set(o.x * M, -o.y * M, 0); g.rotation.z = -(o.angle || 0); g.scale.set((o.w * M) / 3.0, 1, 1);
         const sq = o.squash || 0; if (v.pad) { v.pad.position.y = -0.12 * sq; }
-        if (active && sq > 0.25 && (pv.sq || 0) <= 0.25) { if (throttle('tr' + o.id, 0.25)) sfx('trampoline_bounce', 0.9); trampFireT = raceTime; emit('trampoline', o); }
+        if (active && sq > 0.25 && (pv.sq || 0) <= 0.25) { if (throttle('tr' + o.id, 0.25)) sfx('trampoline_bounce', 0.9); emit('trampoline', o); }
         pv.sq = sq;
       } else if (o.type === 'log') {
         const p = (o.parts && o.parts[0]) || o, r = (o.r || p.r || 13.5) * M / 0.27;
@@ -10479,12 +10775,25 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
   function el(tag, cls, html) { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
   function tap(e, fn) { e.addEventListener('click', ev => { ev.stopPropagation(); safe(() => Sound.click()); fn(ev); }); e.addEventListener('pointerdown', ev => ev.stopPropagation()); return e; }
   let curModal = null;
-  function closeModal() { if (curModal) { curModal.remove(); curModal = null; } }
+  function trap128(e){
+    if(e.key!=='Tab'||document.querySelector('dialog[open]'))return;
+    const box=curModal||document.querySelector('#v7gar .tc-pit')||(window.__GAR?.isOpen?.()?document.getElementById('v7gar'):null);
+    if(!box)return;
+    const items=[...box.querySelectorAll('button:not(:disabled),a[href],input:not(:disabled),select:not(:disabled),[tabindex="0"]')].filter(b=>b.getClientRects().length&&b.tabIndex>=0);
+    if(!items.length)return;
+    const start=items[0],end=items[items.length-1];
+    if(!items.includes(document.activeElement)||document.activeElement===(e.shiftKey?start:end)){
+      e.preventDefault();(e.shiftKey?end:start).focus()
+    }
+  }
+  document.addEventListener('keydown',trap128,true);
+  function closeModal() { if (curModal) { const target=curModal.return128;curModal.remove(); curModal = null;target?.focus?.({preventScroll:true}); } }
   function modal(id, icon, title, tone) {
     addCss(); closeModal(); safe(() => gdFeatures.closeAll());
     const m = el('div', 'gdf-modal open v6m'); m.id = id; const c = el('div', 'gdf-card');
     c.append(tap(el('button', 'gdf-x', svg('x')), closeModal), el('div', 'gdf-head', `<div class="hic"${tone ? ` style="background:${tone}"` : ''}>${svg(icon)}</div><h2>${title}</h2>`));
-    m.append(c); tap(m, ev => { if (ev.target === m) closeModal(); }); root().append(m); curModal = m; return c;
+    m.append(c); tap(m, ev => { if (ev.target === m) closeModal(); }); m.return128=document.activeElement;m.setAttribute('role','dialog');m.setAttribute('aria-modal','true');m.setAttribute('aria-label',title);
+    root().append(m);curModal=m;const x=m.querySelector('.gdf-x');x.setAttribute('aria-label','Закрыть');x.focus({preventScroll:true});return c;
   }
   const TH = () => safe(() => window.gdUI.THEME, {}) || {};
   const SNAME = { 1: 'Первые горы', 2: 'Пустыня и лёд', 3: 'Чёрная гравитация', 4:'Шоссе', 5:'Крыши' };
@@ -10518,15 +10827,23 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
   function openSettings() {
     const c = modal('v6-settings', 'settings-2', 'Настройки');
     const row = (ic, title, sub, onTxt, isOn, fn) => { const r = el('div', 'v6-set', `<div class="si">${svg(ic)}</div><div class="st">${title}<small>${sub}</small></div>`);
-      const b = el('button', 'gdf-btn' + (isOn ? ' on' : ''), `<span>${isOn ? 'Вкл' : 'Выкл'}</span>`); tap(b, () => fn(b)); r.append(b); c.append(r); return r; };
+      const b = el('button', 'gdf-btn' + (isOn ? ' on' : ''), `<span>${isOn ? 'Вкл' : 'Выкл'}</span>`); b.setAttribute('aria-label',title);b.setAttribute('aria-pressed',String(!!isOn));tap(b, () => {fn(b);const next=[...(curModal?.querySelectorAll('button[aria-label]')||[])].find(v=>v.getAttribute('aria-label')===title);next?.focus({preventScroll:true})}); r.append(b); c.append(r); return r; };
     const st = safe(() => Sound.getState(), {}) || {};
     row('music', 'Музыка', 'фоновая мелодия', '', !!st.musicOn, () => { safe(() => toggleMusic()); openSettings(); });
     row('volume-2', 'Звук', 'мотор, трюки, объекты', '', !st.muted, () => { safe(() => toggleMute()); openSettings(); });
     row('smartphone','Вид от первого лица','Камера на руле · кнопка в гонке', '', !!window.tcHelmet?.enabled,()=>{window.tcHelmet?.toggle();openSettings()});
     const hOk = safe(() => gdHaptics.isSupported(), false), hOn = safe(() => gdHaptics.isEnabled(), false);
     row('vibrate', 'Вибрация', hOk ? 'приземления, аварии, финиш' : 'не поддерживается этим браузером (iPhone)', '', hOn && hOk, () => { if (hOn) safe(() => gdHaptics.disable()); else { safe(() => gdHaptics.enable()); safe(() => gdHaptics.finish()); } openSettings(); });
+    for(const [prop,key,title,hint] of [
+      ['tcLeft128','left','Газ слева','В боковом режиме наклон справа'],
+      ['tcHelp128','help','Подсказки','Советы после падений и на трассе'],
+      ['tcCalm128','calm','Меньше эффектов','Без тряски при посадке, меньше пыли и вспышек']
+    ])row('smartphone',title,hint,'',window[prop],()=>{
+      window[prop]=!window[prop];store.set('tc:'+key+':128',window[prop]?1:0);
+      releaseDrive109();layoutControls();openSettings()
+    });
     // v8: качество графики и диагностика
-    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · Студия Ворон · 10.18 · AT4</small></div>`);
+    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · Студия Ворон · 1128ride</small></div>`);
     let vtm = null; const vOn = () => { vtm = setTimeout(() => { vtm = null; const on = !LSg('gdv6:unlockAll', false); LSs('gdv6:unlockAll', on); pop(on ? 'Режим тестера: всё открыто' : 'Режим тестера выключен', on ? '#7dff7d' : '#ffd166'); setTimeout(() => location.reload(), 900); }, 10000); }, vOff = () => { if (vtm) { clearTimeout(vtm); vtm = null; } };
     vr.addEventListener('pointerdown', vOn); ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => vr.addEventListener(ev, vOff)); c.append(vr); }
     { const cur = safe(() => R3.preset, 'auto'), names = [['auto', 'Авто'], ['high', 'Высокое'], ['med', 'Среднее'], ['low', 'Низкое']];
@@ -10534,7 +10851,12 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
       const sub = el('div', 'v6-sub'); names.forEach(([k, t]) => sub.append(tap(el('button', 'gdf-btn' + (cur === k ? ' on' : ''), `<span>${t}</span>`), () => { safe(() => R3.setPreset(k)); openSettings(); })));
       c.append(sub); }
     row('ghost','Призрак','Лучший заезд рядом','',gdFeatures.state.ghostOn,()=>{gdFeatures.setGhost(!gdFeatures.state.ghostOn);openSettings()});
-    row('circle-gauge', 'Показывать FPS', 'для отладки: кадры в секунду, рывки, нагрузка', '', !!safe(() => R3.diag, false), () => { safe(() => R3.setDiag(!R3.diag)); openSettings(); });
+    row('circle-gauge', 'Показывать FPS', 'Замеры кадров и отклика остаются на устройстве', '', !!safe(() => R3.diag, false), () => { safe(() => R3.setDiag(!R3.diag)); openSettings(); });
+    if(window.tcTiming128){
+      const report=document.createElement('pre');
+      report.style.cssText='font:12px/1.55 monospace;color:#cffadf;white-space:pre-wrap;overflow-wrap:anywhere;padding:8px';
+      report.textContent=window.tcTiming128.summary();c.append(report)
+    }
   }
   // наклон был включён в прошлый раз: включаем по первому касанию (на iOS разрешение даётся только из жеста)
   // Button-only steering. Legacy motion preference is ignored.
@@ -10545,7 +10867,7 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
   function fnv1a(s) { let h = 0x811c9dc5; for (const c of s) { h ^= c.charCodeAt(0); h = Math.imul(h, 0x01000193); } return h >>> 0; }
   const d2n = s => Date.UTC(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6, 8)) / 86400000;
   const n2d = n => new Date(n * 86400000).toISOString().slice(0, 10).replace(/-/g, '');
-  function today() { const d = new Date(), s = '' + d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0'); const last = LSg('gdq:lastSeenDate', ''); if (last && s < last) return last; if (s !== last) LSs('gdq:lastSeenDate', s); return s; }
+  function today() { const d = new Date(), s = '' + d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0'); const last = LSg('gdq:lastSeenDate', ''); if (typeof last==='string'&&/^\d{8}$/.test(last)&&s<last&&n2d(d2n(last))===last)return last; if (s !== last) LSs('gdq:lastSeenDate', s); return s; }
   window.tcDay125=today;
   const pick = (rng, a) => a[Math.floor(rng() * a.length)];
   const rint = (rng, a, b) => a + Math.floor(rng() * (b - a + 1));
@@ -10561,7 +10883,14 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
     if (opts.length) return pick(rng, opts);
     let far = 1; for (let i = 1; i <= 10; i++) if (!isLocked(seasonSet(1), i - 1)) far = i; return '1-' + far;   // самый дальний открытый уровень сезона 1
   }
-  function availThemes() { const o = new Set(); SETS.forEach((S, si) => (S && !S.season && (S.v7 || /Испыт/i.test(S.name || ''))) ? 0 : (S.levels || []).forEach((L, i) => { if (L && L.theme && !safe(() => isLocked(si, i), false)) o.add(L.theme); })); return o; }
+  function availThemes() { const o = new Set(); SETS.forEach((S, si) => (!S?.season) ? 0 : (S.levels || []).forEach((L, i) => { if (L && L.theme && !safe(() => isLocked(si, i), false)) o.add(L.theme); })); return o; }
+  function starterGoal128(type,tier,p){
+    if((type!=='trampoline_height'&&type!=='air_time')||finished(1,0))return false;
+    const key=type==='trampoline_height'?'h':'s';
+    const limit=(key==='h'?{easy:.15,medium:.25,hard:.35}:{easy:.5,medium:.8,hard:1.1})[tier];
+    if(!(p?.[key]>limit))return false;
+    p[key]=limit;return true
+  }
   function questsFor(date) {
     if (!CAT) return [];
     const BY = Object.fromEntries(CAT.types.map(t => [t.id, t])), base = s => String(s).split(' ')[0];
@@ -10577,6 +10906,7 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
       // v6.1 (V6-3): задания только из доступного игроку — тема только из открытых трасс, класс байка только из открытых (без дополнительных обращений к rng)
       if (t.id === 'theme_finish' && p.theme) { const av = availThemes(); if (av.size && !av.has(p.theme)) { const a = [...av].sort(); p.theme = a[fnv1a(date + '|theme') % a.length]; } }
       if (t.id === 'finish_bike_class' && p.cc !== undefined) { if (+p.cc === 100) p.cc = 140; if (!bikeUnlocked(+p.cc)) { const a = [140, 175, 220].filter(bikeUnlocked); p.cc = a[fnv1a(date + '|cc') % a.length]; } }
+      starterGoal128(t.id,tier,p);
       if (t.id === 'time_under') p.t = timeFor(p.level, p.t, date);
       out.push({ type: t.id, tier, params: p, progress: 0, done: false });
     }
@@ -10586,11 +10916,11 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
     const [s, i] = code.split('-').map(Number), si = seasonSet(s); return si >= 0 ? SETS[si].levels[i - 1] : null; }
   // v7_rc (V61-1): у «трассы дня» нет звёздных порогов в данных → берём оценку gdFeatures.starTimes для трассы дня этого дня (та же, что на карточке финиша: gold = длина/12, silver = длина/9)
   function dailyStars(date) { try { const seed = date ? +String(date).replace(/\D/g, '') : gdFeatures.dailySeed(); const gen = gdFeatures.state && gdFeatures.state.dailyGen;
-      const def = (typeof gen === 'function' && gen(seed)) || { len: 600 + (seed % 5) * 60 }; const st = gdFeatures.starTimes(def); if (st && st.gold > 0) return st; } catch (e) {}
+      const def = (typeof gen === 'function' && gen(seed)) || { len: 600 + (seed % 5) * 60 }; const st = def.stars140 || gdFeatures.starTimes(def); if (st && st.gold > 0) return st; } catch (e) {}
     return null; }
   function timeFor(code, expr, date) { if (code === 'daily') { const ds = dailyStars(date); if (ds) { const g = ds.gold, s = ds.silver;
       if (/silver × 1\.0/.test(expr)) return Math.round(s * 10) / 10; if (/gold\+silver/.test(expr)) return Math.round((g + s) / 2 * 10) / 10; return Math.round(g * 0.97 * 10) / 10; } }
-    const L = levelDef(code), st = L && L.stars; if (!st) return 0; const g = st.gold, s = st.silver;
+    const L = levelDef(code), st = L && (L.stars140 || L.stars); if (!st) return 0; const g = st.gold, s = st.silver;
     if (/silver × 1\.0/.test(expr)) return Math.round(s * 10) / 10; if (/gold\+silver/.test(expr)) return Math.round((g + s) / 2 * 10) / 10; return Math.round(g * 0.97 * 10) / 10; }
   const THEME_RU = { meadow: 'луг', desert: 'пустыня', snow: 'снег', night: 'ночь', mud: 'грязь', 'meadow-mountain': 'горы' };
   function plural(n, a, b, c) { n = Math.abs(n) % 100; const k = n % 10; return n > 10 && n < 20 ? c : k === 1 ? a : k >= 2 && k <= 4 ? b : c; }
@@ -10606,13 +10936,16 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
   function dayRec() { const d = today(), k = 'gdq:day:' + d; let r = LSg(k, null);
     if (!r || !Array.isArray(r.quests) || !r.quests.length) { r = { quests: questsFor(d), all3Claimed: false, streakBonusClaimed: false }; LSs(k, r);
       try { const expired=[];for (let i = 0; i < localStorage.length; i++) { const kk = localStorage.key(i); if (kk && /^gdq:day:\d{8}$/.test(kk) && d2n(kk.slice(8)) < d2n(d) - 7) expired.push(kk); } for(const kk of expired)localStorage.removeItem(kk); } catch (e) {} }
+    let changed128=false;
+    for(const q of r.quests)if(q&&!q.done&&!q.progress&&starterGoal128(q.type,q.tier,q.params))changed128=true;
+    if(changed128)LSs(k,r);
     r.quests.forEach(q => { if (q && q.type === 'finish_bike_class' && q.params && +q.params.cc === 100) q.params.cc = 140; });
     r.quests.forEach(q => { if (q && q.type === 'time_under' && q.params && q.params.level === 'daily' && !q.done && (!q.params.daily125||!(q.params.t>0))) { const ty = CAT && CAT.types.find(x => x.id === 'time_under'); const ex = ty && ty.params.t[q.tier] && ty.params.t[q.tier].expr; q.params.t = timeFor('daily', ex || '', d);q.params.daily125=true;LSs(k,r); } });   // v7_rc (V61-1): уже сохранённое «быстрее чем за 0 с»   // v6.1: квест «на байке 100cc» → 140cc
     return r; }
   const saveDay = r => LSs('gdq:day:' + today(), r);
   const coins = () => +LSg('gdq:coins', 0) || 0;
   
-  function progressQuest(type, fn) { if(LEVELS[lvl]?.training)return;   // fn(q) -> новое значение прогресса (или true = выполнено)
+  function progressQuest(type, fn) { if(LEVELS[lvl]?.training||window.tcReel?.shot)return;   // fn(q) -> новое значение прогресса (или true = выполнено)
     const r = dayRec(); let changed = false, settled=false;
     r.quests.forEach(q => { if (q.type !== type || q.done) return; const v = fn(q); if (v === undefined || v === null || v === false) return;
       const tgt = TARGET(q), nv = v === true ? tgt : Math.max(q.progress || 0, v); if (nv !== q.progress) { q.progress = nv; changed = true; }
@@ -10627,6 +10960,7 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
       if (st.current >= 2 && !r.streakBonusClaimed) { bonus += 10 * Math.min(st.current, 7); r.streakBonusClaimed = true; } }
     if (r.quests.every(x => x.done) && !r.all3Claimed) { r.all3Claimed = true; bonus += 50; st.perfect = st.lastAllDoneDate === yest ? st.perfect + 1 : 1; st.perfectBest = Math.max(st.perfectBest, st.perfect); st.lastAllDoneDate = d; }
     if(!tcLedger112(rw+bonus,[['gdq:day:'+d,r],['gdq:streak',st]]))return;
+    if(window.tcReceipts128){window.tcReceipts128.quests+=rw;window.tcReceipts128.bonus+=bonus}
     sfx('quest_complete', 0.9); pop(`Задание выполнено! +${rw + bonus}`, '#7dff7d'); emit('quest', q);
   }
   // ---------- заезд: счётчики для заданий ----------
@@ -10639,7 +10973,7 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
     if (mode !== 'play' || paused) return;
     if (inp?.brake && (started || inp.gas || bike.x>startX+6)) run.brake++;
     const rear = wheelGround[0], front = wheelGround[1], ym = -bike.y / 50, dx = (bike.x - run.lastX) / 50; run.lastX = bike.x;
-    if (!rear && !front) { if (!run.air) { run.air = true; run.airT = 0; run.y0 = ym; run.apex = 0; run.fromTr = raceTime >= trampFireT && raceTime - trampFireT <= 0.3; } run.airT += DT; run.apex = Math.max(run.apex, ym - run.y0); }
+    if (!rear && !front) { if (!run.air) { run.air = true; run.airT = 0; run.y0 = ym; run.apex = 0; run.fromTr = raceTime >= trampFireT && raceTime - trampFireT <= 0.3; } if(raceTime>=trampFireT&&raceTime-trampFireT<=.3)run.fromTr=true; run.airT += DT; run.apex = Math.max(run.apex, ym - run.y0); }
     else if (run.air) { run.air = false; if (run.airT >= 0.25) { const a = run.airT, ap = run.apex, ft = run.fromTr, serial=window.tcRaceSerial; setTimeout(() => { if(serial!==window.tcRaceSerial)return; if (mode === 'play' || mode === 'finish') { run.maxAir = Math.max(run.maxAir, a); progressQuest('air_time', () => +a.toFixed(2)); if (ft) { run.trApex = Math.max(run.trApex, ap); progressQuest('trampoline_height', () => +ap.toFixed(2)); } } }, 400); } }
     if (rear && !front) { run.wT += DT; run.wD += Math.max(0, dx); } else { if (run.wT >= 1.0) { run.wheelD += run.wD; progressQuest('wheelie_distance', () => +run.wheelD.toFixed(1)); } run.wT = 0; run.wD = 0; }
     // мост: въехал на целый настил и съехал за дальний край, не провалившись
@@ -10696,7 +11030,14 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
       e.querySelector('b').textContent = questText(q); c.append(e); });
     const all = r.quests.every(q => q.done);
     c.append(el('div', 'v6-why', svg('sparkles') + `<span>${all ? 'Три основных задания выполнены · бонус +50 получен!' : 'Три основных задания · бонус +50. Серия дней · до +70.'}</span>`));
-    c.append(el('div','v6-why','Новые задания в полночь'));
+    const opened=today(),next=n2d(d2n(opened)+1);
+    c.append(el('div','v6-why','Следующие задания · '+next.slice(6)+'.'+next.slice(4,6)+' в 00:00'));
+    function checkDay128(){
+      if(!c.isConnected||curModal?.id!=='v6-quests')return;
+      if(today()!==opened){openQuests();return}
+      setTimeout(checkDay128,1000)
+    }
+    setTimeout(checkDay128,1000);
   }
   const questsLeft = () => safe(() => dayRec().quests.filter(q => !q.done).length+(window.tcClub?.daily().paid?0:1), 0);
 
@@ -16160,7 +16501,7 @@ if(store.get('gravity-set',0)===rooftopSet&&mode==='menu')setSet(rooftopSet);
     const r = RULES[id]; if (!r) return 'Скоро';
     if (r.type === 'v6moto') return safe(() => gdV6.bikeHint(byId(id).cc), '');
     if (r.type === 'level') { const f = parseId(r.level); return `Пройди трассу ${f[0]}-${f[1] + 1} и набери ${r.stars}★ в сезоне ${r.season} (сейчас ${safe(() => gdV6.starsIn(r.season), 0)})`; }
-    if (r.type === 'allLevelsAnyBike') { const p = progressAll(r); return `Пройди все ${p.total} трасс кампании на любом мотоцикле (${p.done}/${p.total})`; }
+    if (r.type === 'allLevelsAnyBike') { const p = progressAll(r); return `Пройди ${p.total} трасс сезонов 1–3 на мотоциклах 140, 175 или 220 (${p.done}/${p.total})`; }
     return '';
   }
   const price = id => { const r = RULES[id]; return r && r.type === 'v6moto' ? safe(() => gdV6.bikePrice(byId(id).cc), 0) : r && r.price ? r.price : 0; };
@@ -17723,12 +18064,12 @@ async function makeFour(model){
 function pitPanel(id,page='setup'){
  if(!el||el.querySelector('.tc-pit'))return;
  const p=document.createElement('div'),data=tcPit.get(id),q=s=>p.querySelector(s),car=byId(id);
- p.className='tc-pit '+page;p.setAttribute('role','dialog');el.append(p);
+ p.className='tc-pit '+page;p.setAttribute('role','dialog');p.setAttribute('aria-modal','true');p.return128=document.activeElement;el.append(p);
  let confirm='',msg='';
- function close(){p.remove();label();if(st){st.ringGoal=-.32;st.camera.clearViewOffset()}}
+ function close(){p.remove();label();p.return128?.focus?.({preventScroll:true});if(st){st.ringGoal=-.32;st.camera.clearViewOffset()}}
  function frame(title,html,footer=''){
    p.innerHTML='<section><header><strong>'+title+'</strong><button aria-label="Закрыть раздел" data-x>×</button></header><main>'+html+'</main>'+footer+'</section>';
-   q('[data-x]').onclick=close
+   p.setAttribute('aria-label',title);q('[data-x]').onclick=close;if(!p.dataset.focus128){p.dataset.focus128='1';q('[data-x]').focus({preventScroll:true})}
  }
  function setup(){
    const rows=[['engine','Отклик газа','Плавный','Резкий'],['brake','Сила тормоза','Мягче','Сильнее'],['spring','Жёсткость пружин','Мягче','Жёстче'],['damping','Гашение колебаний','Свободнее','Плотнее'],['bias','Баланс тормозов','Заднее','Переднее'],['pressure','Давление шин','Ниже','Выше']];
@@ -17759,9 +18100,9 @@ function pitPanel(id,page='setup'){
    const specs=[['engine','Двигатель','Крутящий момент',3],['susp','Подвеска','Гашение колебаний',10],['brakes','Тормоза','Тормозной момент',4],['tires','Шины','Сцепление',2]];
    frame('Тюнинг · '+money+' монет',specs.map(([k,title,desc,step])=>{
      const l=levels[k],max=l>=u.max,price=u.prices[l],low=price>money;
-     return '<article><strong>'+title+'　'+l+' / '+u.max+'</strong><small>'+desc+'　+'+step*l+'%'+(max?'':' → +'+step*(l+1)+'%')+'</small><div class="pips">'+Array.from({length:u.max},(_,i)=>'<i class="'+(i<l?'lit':'')+'"></i>').join('')+'</div><button data-buy="'+k+'" '+(max||low?'disabled':'class="hot"')+'>'+(max?'Максимум':low?'Не хватает '+(price-money)+' из '+price:confirm===k?'Купить за '+price+'?':'Улучшить · '+price)+'</button></article>'
+     return '<article><strong>'+title+'　'+l+' / '+u.max+'</strong><small>'+desc+'　+'+step*l+'%'+(max?'':' → +'+step*(l+1)+'%')+'</small><div class="pips">'+Array.from({length:u.max},(_,i)=>'<i class="'+(i<l?'lit':'')+'"></i>').join('')+'</div><button data-buy="'+k+'" aria-label="'+title+' · '+(max?'Максимум':low?'Не хватает '+(price-money):confirm===k?'Подтвердить за '+price:'Улучшить за '+price)+'" '+(max||low?'disabled':'class="hot"')+'>'+(max?'Максимум':low?'Не хватает '+(price-money)+' из '+price:confirm===k?'Купить за '+price+'?':'Улучшить · '+price)+'</button></article>'
    }).join(''),'<footer>'+(msg||'Общие улучшения для байков, квадроцикла и багги. Действуют постоянно.')+'</footer>');
-   p.querySelectorAll('[data-buy]').forEach(b=>b.onclick=()=>shop126(()=>{const k=b.dataset.buy;if(confirm===k){msg=u.buy(k,levels[k])?'Установлено · '+specs.find(s=>s[0]===k)[1]:'Покупка не прошла';confirm=''}else{confirm=k;msg='Подтверди покупку повторным нажатием'}tune()}))
+   p.querySelectorAll('[data-buy]').forEach(b=>b.onclick=()=>shop126(()=>{const k=b.dataset.buy;if(confirm===k){msg=u.buy(k,levels[k])?'Установлено · '+specs.find(s=>s[0]===k)[1]:'Покупка не прошла';confirm=''}else{confirm=k;msg='Подтверди покупку повторным нажатием'}tune();const again=p.querySelector('[data-buy="'+k+'"]');(again&&!again.disabled?again:q('[data-x]'))?.focus({preventScroll:true})}))
  }
  let part='all',layer=1;const original={...window.tcClub.job(id).spec};
  function paint(){
@@ -17828,7 +18169,7 @@ function pitPanel(id,page='setup'){
  ({setup,tune,paint,riders,parts})[page]()
 }
     function dom() {
-      el = document.createElement('div'); el.id = 'v7gar';
+      el = document.createElement('div'); el.id = 'v7gar';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-label','Гараж');
       el.innerHTML = '<canvas></canvas><div class="u t" id="v7gt"></div><div class="u s" id="v7gs"></div><div class="u ld" id="v7gl">Загрузка…</div>' +
         '<button class="u b" id="v7gx" style="top:8px;right:8px">✕</button><button class="u b" id="v7gd" style="top:8px;left:8px"></button>' +
         '<button class="u ar" id="v7gp" style="left:8px">‹</button><button class="u ar" id="v7gn" style="right:8px">›</button>' +
@@ -18175,7 +18516,7 @@ function pitPanel(id,page='setup'){
  $('pitMode').textContent='Настройка';
  const kits=document.createElement('button');kits.className='b';kits.textContent='Детали';kits.onclick=()=>pitPanel(GAR_FLEET[sel].gid,'parts');rack.append(girls,paintBtn,kits,$('v7gg'),$('v7gu'),$('pitMode'));
  label();
-$('v7gg').onclick = () => { const f = GAR_FLEET[sel]; if (!unlocked(f.gid)) { if (price(f.gid) && buy(f.gid)) { select(f.gid); label(); } else if (!price(f.gid)) pop(lockText(f.gid), '#ff6b6b'); label(); return; } select(f.gid); label(); setTimeout(() => api.close(), 250); };
+$('v7gg').onclick = () => { const f = GAR_FLEET[sel]; if (!unlocked(f.gid)) { if(price(f.gid))shop126(()=>{if(opened&&GAR_FLEET[sel]===f&&buy(f.gid))select(f.gid);label()});else pop(lockText(f.gid),'#ff6b6b');return; } select(f.gid); label(); setTimeout(() => api.close(), 250); };
       addEventListener('keydown', e => { if (!opened||el.querySelector('.tc-pit')) return; if (e.key === 'ArrowLeft') pick(sel - 1); if (e.key === 'ArrowRight') pick(sel + 1); if (e.key === 'Escape') api.close(); });
       addEventListener('resize', () => { if (st && opened) fit(); });
     }
@@ -18440,7 +18781,7 @@ $('v7gg').onclick = () => { const f = GAR_FLEET[sel]; if (!unlocked(f.gid)) { if
         if(!el){dom();bind()}
         const cur=GAR_FLEET.findIndex(f=>f.gid===curId());
         sel=cur<0?5:cur;label();
-        el.style.display='block';opened=true;stillKey='';
+        if(!opened)el.return128=document.activeElement;el.style.display='block';opened=true;stillKey='';$('v7gx').focus({preventScroll:true});
         // The live menu may still own the only WebGL canvas.
         if(st)releaseStand();
         const loading=document.getElementById('v7gl'),canvas=el.querySelector('canvas');
@@ -18454,7 +18795,7 @@ $('v7gg').onclick = () => { const f = GAR_FLEET[sel]; if (!unlocked(f.gid)) { if
         st.r.domElement.style.opacity='';
         if (!raf) loop();
       },
-      close() { opened=false;pickSerial109++;if(st)st.r.domElement.style.opacity='';stillKey='';window.tcHome?.updateLineup?.();st?.camera.clearViewOffset();el?.querySelector('.tc-pit')?.remove();document.getElementById('crewClose').hidden=true; if (el) el.style.display = 'none'; cancelAnimationFrame(raf); raf = 0; },
+      close() { opened=false;pickSerial109++;if(st)st.r.domElement.style.opacity='';stillKey='';window.tcHome?.updateLineup?.();st?.camera.clearViewOffset();el?.querySelector('.tc-pit')?.remove();document.getElementById('crewClose').hidden=true; if (el){el.style.display='none';el.return128?.focus?.({preventScroll:true})} cancelAnimationFrame(raf); raf = 0; },
       get skipOld() { return skipOld; }, isOpen: () => opened, pick: i => pick(i, true), state: () => st,
     };
     return api;
@@ -18741,15 +19082,19 @@ function advance(b,dt,t,px,pv,end){
    for(const b of pack){
      if(b.done||Math.abs(b.x-x)>=margin||Math.abs(b.line-z)>=side)continue;
      const sign=b.x>=x?1:-1;
-     b.x=x+sign*margin;b.y=height(b.x)+.29;b.vy=0;
+     b.x=Math.min(finishX/PX_PER_M-.01,x+sign*margin);b.y=height(b.x)+.29;b.vy=0;
      deflect107(b,b.line<z?-1:1,time,z,side+.35)
    }
    classify109(x)
  }
  function classify109(px){
-   const places=pack.concat([{i:pilot,x:px,done:mode==='finish'?time:0}]).sort((a,b)=>a.done&&b.done?a.done-b.done:a.done?-1:b.done?1:b.x-a.x||Number(b.i===pilot)-Number(a.i===pilot));
+   const places=pack.concat([{i:pilot,x:px,done:mode==='finish'?time:0}]).sort((a,b)=>a.done&&b.done?Math.round(a.done*1e6)-Math.round(b.done*1e6)||a.i-b.i:a.done?-1:b.done?1:b.x-a.x||Number(b.i===pilot)-Number(a.i===pilot));
    rank=1+places.findIndex(b=>b.i===pilot);
    order=places.map(b=>({name:names[b.i],me:b.i===pilot,color:paints[b.i]}))
+ }
+ function tick128(){
+   if(!def||def!==LEVELS[lvl]||!group.visible||raceTime<=time||mode!=='play'||paused)return;
+   stepPack107(bike.x/PX_PER_M,Math.abs(bike.vx/PX_PER_M),finishX/PX_PER_M,raceTime-time)
  }
  function finishGrid109(){
    if(!def||def!==LEVELS[lvl]||!group.visible||window.gdFeatures?.state.kind!=='arcade')return;
@@ -18854,7 +19199,7 @@ function advance(b,dt,t,px,pv,end){
     for(const [o,vis,pos,rot,tag,show,m,angles] of restore){o.visible=vis;o.position.copy(pos);o.quaternion.copy(rot);tag.visible=show;m.rotation.copy(angles)}
    }
  }
- return {saveGrid109,restoreGrid109,finishGrid109,traffic107,onAsphalt107,snapshot,replay,update,highway,visor,get order(){return order},get rank(){return rank},reset(){def=null;order=null;rank=1}}
+ return {tick128,saveGrid109,restoreGrid109,finishGrid109,traffic107,onAsphalt107,snapshot,replay,update,highway,visor,get order(){return order},get rank(){return rank},reset(){def=null;order=null;rank=1}}
 })();
 window.tcArcade=gridRace;
 
@@ -20032,7 +20377,7 @@ window.tcClub=(()=>{
   const q=data.day;q.n=Math.min(trial[2],type==='score'?Math.max(q.n,n):q.n+n);
   if(q.n>=trial[2]){
     q.paid=true;
-    if(tcLedger112(35,[[key,data]]))window.gdFeatures?.popup('Испытание дня · +35 монет','#ffe395');
+    if(tcLedger112(35,[[key,data]])){if(window.tcReceipts128)window.tcReceipts128.club+=35;window.gdFeatures?.popup('Испытание дня · +35 монет','#ffe395')}
     else q.paid=false;return
   }
   save()
@@ -20046,8 +20391,10 @@ window.tcClub=(()=>{
  }
  const rankPoints=[10,6,4,2];
  function table(s,d){
-   const races=Object.values(data.results?.[s+'-'+d]||{}).filter(order=>Array.isArray(order)&&order.length===4&&crew.every((_,i)=>order.includes(i)));
-   return {rounds:races.length,rows:crew.map((name,i)=>{
+   const list=Array.from({length:10},(_,i)=>data.results?.[s+'-'+d]?.[i]);
+   const valid=o=>Array.isArray(o)&&o.length===4&&crew.every((_,i)=>o.includes(i));
+   const races=list.filter(valid),next=list.findIndex(o=>!valid(o));
+   return {next,rounds:races.length,rows:crew.map((name,i)=>{
      const pos=races.map(order=>order.indexOf(i));
      return {name,i,pts:pos.reduce((a,j)=>a+rankPoints[j],0),wins:pos.filter(j=>j===0).length}
    }).sort((a,b)=>b.pts-a.pts||b.wins-a.wins||a.i-b.i)}
@@ -20094,7 +20441,7 @@ window.tcClub=(()=>{
  }
  function hook(){
    const gf=window.gdFeatures;if(!gf)return setTimeout(hook,300);
-   gf.on('trick',()=>{if(!LEVELS[lvl]?.training){stat().stunts++;advance('trick');save()}});
+   gf.on('trick',()=>{if(!LEVELS[lvl]?.training&&!window.tcReel?.shot){stat().stunts++;advance('trick');save()}});
    gf.on('crash',()=>{if(!LEVELS[lvl]?.training){crashed=true;stat().crashes++;save()}});
    gf.on('checkpoint',()=>{refreshCareer121();advance('cp')})
  }
@@ -20250,16 +20597,19 @@ function extraTrack(i){
    const ok=[true,count>=1,stars>=12,won>0],rules=['Базовое покрытие','Финиш на одной трассе','12 звёзд кампании','Кубок любого сезона'];
    let html='<header><strong>Карьера　<span class="gold">'+stars+' ★</span></strong><button class="close" aria-label="Закрыть карьеру" data-exit>×</button></header><nav>'+tabs.map((t,i)=>'<button aria-pressed="'+(tab===i)+'" data-page="'+i+'">'+t+'</button>').join('')+'</nav>';
    if(tab===0){
-     html+='<section>'+list.map(({name,n,total},i)=>'<article><strong style="color:'+(n===10?'#ffcc56':'#a6bcdb')+'">'+cup+name+'</strong><small>'+(n===10?'Кубок получен':n+' из 10 финишей')+'　·　'+total+' / 30 ★</small><div class="bar"><i style="width:'+n*10+'%"></i></div></article>').join('')+'</section><p>Кубок за 10 разных трасс сезона.</p><button data-tasks>Задания дня</button>'
+     html+='<section>'+list.map(({name,n,total},i)=>'<article><strong style="color:'+(n===10?'#ffcc56':'#a6bcdb')+'">'+cup+name+'</strong><small>'+(n===10?'Кубок получен':n+' из 10 финишей')+'　·　'+total+' / 30 ★</small><div class="bar"><i style="width:'+n*10+'%"></i></div></article>').join('')+'</section><p>Кубок за 10 разных финишей сезона. В зачёте только звёзды кампании. Трасса дня и секретные трассы дают звёзды для красок.</p><button data-tasks>Задания дня</button>'
    }
    if(tab===1){
      const t=table(season,skill);
      html+='<select aria-label="Сезон" id="tcSeason">'+options(names,season-1)+'</select> <select aria-label="Сложность" id="tcSkill">'+options(levels,skill)+'</select><p>Аркада · '+t.rounds+' / 10 этапов · зачёт на этом устройстве</p>';
      html+=t.rows.map((r,j)=>'<div class="line"><b class="gold">'+(t.rounds?j+1:'–')+'</b><strong>'+r.name+(r.i===pilot()?' · ты':'')+'</strong><span>'+r.wins+' побед</span><span class="gold">'+r.pts+' очк.</span></div>').join('');
-     html+='<p>За места — 10, 6, 4, 2 очка. Засчитывается последний финиш на каждой карте. При равенстве решают победы.</p><button data-arc>Выбрать сложность аркады</button>'
+     html+='<p>За места — 10, 6, 4, 2 очка. Засчитывается последний финиш на каждой карте. При равенстве очков решают победы, затем порядок Alice, Riley, Zoe, Suzanne.</p>';
+     const si=SETS.findIndex(s=>s.season===season);
+     if(t.next>=0&&si>=0&&!window.gdV6?.isLocked?.(si,t.next))html+='<button class="go" data-round="'+t.next+'">Старт · '+season+'–'+(t.next+1)+'</button> ';
+     html+='<button data-arc>Выбрать сложность аркады</button>'
    }
    if(tab===2){
-     html+='<div class="run"><b>Учебный круг · 360 м</b><button class="go" data-stage="0">Тренировка</button></div><p>Секретные трассы · пройдено разных карт кампании — '+count+'</p><section>';
+     html+='<div class="run"><b>Учебный круг · 360 м</b><button class="go" data-stage="0">Тренировка</button></div><section>'+['Посадка','Качели','Пружина'].map((title,j)=>'<article><strong>'+title+'</strong><small>'+practice128(j).guide+'</small><button class="go" data-drill="'+j+'">Начать · 58 м</button></article>').join('')+'</section><p>Секретные трассы · пройдено разных карт кампании — '+count+'</p><section>';
      for(let i=1;i<=4;i++){
        const route=extraTrack(i),free=count>=needs[i];
        html+='<article><strong>'+(free?route.name:'Секрет №'+i)+'</strong><small>'+route.len+' м · '+(free?'открыто　'+('★'.repeat(window.gdFeatures.getStars('extra'+(i+1)))):'нужно пройти '+needs[i]+' из '+(list.length*10))+'</small><button '+(free?'class="go"':'disabled')+' data-stage="'+i+'">'+(free?'На старт':'Закрыто')+'</button></article>'
@@ -20279,7 +20629,9 @@ function extraTrack(i){
      if(d.exit!=null)return box.close();
      if(d.page!=null){if(+d.page!==3&&document.getElementById('v7gx')?.offsetWidth)document.getElementById('v7gx').click();tab=+d.page;render();return}
      if(d.tasks!=null){box.close();window.gdV6.openQuests();return}
+     if(d.round!=null){if(window.gdFeatures.startRound128(season,skill,+d.round))box.close();else render();return}
      if(d.arc!=null){box.close();window.gdFeatures.openModes();document.querySelector('[data-mode="arcade"]')?.click();return}
+     if(d.drill!=null){box.close();window.gdFeatures.startExtra(lesson128(+d.drill));return}
      if(d.stage!=null&&count>=needs[+d.stage]){box.close();window.gdFeatures.startExtra(extraTrack(+d.stage));return}
      if(d.paint!=null&&ok[+d.paint]){selectPaint(+d.paint);save();render()}
    });
@@ -20349,4 +20701,4 @@ body #atFree:not([hidden]){border-left:4px solid #ff4e30!important}
 `;document.head.append(steelStyle)})();
 
 ;(()=>{const style=document.createElement('style');style.textContent="#gdf-modes .gdf-card .gdf-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:1.4vh}#gdf-modes .gdf-card button.gdf-mode{padding:1vh 5px;gap:1vh;align-items:center;min-height:25vh;font-size:clamp(11px,1.85vw,18px)}#gdf-modes .gdf-card button .mic{width:7vh;height:7vh;font-size:5vh}#gdf-modes .gdf-card button .mt{line-height:1.1;text-align:center}\n#tcWorks{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;background:#101016;color:white;touch-action:none;user-select:none;font:700 clamp(11px,1.8vw,20px) Arial;padding:0 4vw;pointer-events:auto}\n#tcWorks header,#tcWorks footer{position:relative;display:flex;align-items:center;justify-content:space-between;height:16vh;gap:1vw;z-index:1}\n#tcWorks b{font-size:1.2em;text-transform:uppercase;font-style:italic;border-left:.45em solid #ff4c1b;padding-left:.5em}\n#tcWorks span{color:#ffcf7e}#tcWorks canvas{position:relative;inset:auto;display:block;width:100%;flex:1;min-height:0;height:0;touch-action:none}\n#tcWorks button{border:none;background:linear-gradient(115deg,#393c45,#242630);border-bottom:2px solid #585c67;min-width:11vh;height:11vh;flex:1;color:white;font:inherit;touch-action:none;cursor:pointer;border-radius:5px;padding:0 .5em}\n#tcWorks button:disabled{opacity:.5}#tcWorks header button{flex:0;font-size:1.5em}#tcWorks #labRun{background:linear-gradient(115deg,#fb7514,#d62912);border-color:#ff9c33}#tcWorks button:active{filter:brightness(1.7)}\n#v7gar .tc-pit.paint .tcParts{grid-template-columns:repeat(4,1fr)}#v7gar .tc-pit.paint .tcParts button{font-size:clamp(9px,1.25vw,14px)}\n#v7gar .tc-pit.paint .touchTip{position:absolute;bottom:4%;right:4%;width:49%;font:700 clamp(10px,1.6vw,16px) Arial;pointer-events:none;text-align:center;background:#14141be6;padding:7px 0;border-left:4px solid #ff6320;color:white}\n\n#gdf-modes .gdf-card .gdf-grid{grid-template-columns:repeat(12,minmax(0,1fr))}\n#gdf-modes .gdf-card button.gdf-mode{grid-column:span 3;min-height:30vh}\n#gdf-modes .gdf-card button.gdf-mode:nth-child(n+5){grid-column:span 4}\n@media(max-height:345px){#gdf-modes .gdf-card button.gdf-mode{min-height:26vh}}\n";document.head.append(style)})();
-/* tc-release-1127flow */
+/* tc-release-1128ride */
