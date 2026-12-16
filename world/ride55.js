@@ -3857,8 +3857,7 @@ async function audioStart(){
    audioReady=true;soundUpdate()
  }).catch(err=>{
    if(ctx===ac){
-     for(const l of loops){try{l.src.stop()}catch{}l.g.disconnect()}
-     loops=[];audioReady=false
+     releaseMotor130()
    }
    throw err
  }).finally(()=>{if(loading128===job)loading128=null});
@@ -4044,6 +4043,15 @@ function atmosphereStep(dt){
 }
 let previousView110=null,gymActive110=false;
 let rideRAF128=null,fault128=null,phase128='запуск';
+function releaseMotor130(){
+ const stale=loops;
+ loops=[];audioReady=false;
+ for(const {src,g} of stale){
+   try{src.stop()}catch{}
+   try{src.disconnect()}catch{}
+   try{g.disconnect()}catch{}
+ }
+}
 function schedule128(){
  if(rideRAF128===null&&ready&&!fault128&&!document.hidden)rideRAF128=requestAnimationFrame(tick)
 }
@@ -4082,7 +4090,7 @@ function tick(ms){
    rideFrame128(ms)
  }catch(error){
    if(phase128==='звук'){
-     sound=false;audioReady=false;$('audio').textContent='Мотор ×';
+     sound=false;releaseMotor130();$('audio').textContent='Мотор ×';
      try{ac?.suspend()?.catch(()=>{})}catch{}
      console.warn('Motor audio',error)
    }else stopRide128(error)
@@ -7181,4 +7189,4 @@ async function run(){
  scenery128(route).catch(e=>console.warn('Districts',e));
 }
 run().catch(e=>{console.error(e);window.worldLoadError121('Не удалось запустить мир. Повтори попытку.')});
-/* tc-release-1129detail */
+/* tc-release-1130resume */

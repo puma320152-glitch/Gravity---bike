@@ -8450,13 +8450,13 @@ function trickView123(dt){
 function loop(now) {
   let dt = (now - last) / 1000; last = now;
   if (dt > 0.1) dt = 0.1;                                 // защита от скачков после сворачивания вкладки
-  if(document.hidden||window.tcContextLost126){window.tcTiming128?.stop();requestAnimationFrame(loop);return}
+  if(document.hidden||window.tcContextLost126){window.tcTiming128?.stop();requestAnimationFrame(safeLoop130);return}
   window.tcMix.interrupt(mode==='play'&&paused);
   if(window.tcReel.active){
     window.tcFMX.show(false,window.gdRC?.current());
     try{window.tcReel.play(dt)}catch(e){window.tcReel.stop();console.warn('Replay',e)}
     window.tcTiming128?.frame(now,'повтор',window.tcRaceSerial,false);
-    requestAnimationFrame(loop);return
+    requestAnimationFrame(safeLoop130);return
   }
   const loadingTrack = window.firstGasLoading?.(R3.ok && LEVELS[lvl] != null);
   if(window.tcIntroKey!==window.tcRaceSerial){
@@ -8496,12 +8496,35 @@ function loop(now) {
   window.tcFMX.show(mode==='play'&&!paused&&!loadingTrack&&window.tcReady!==false&&started,window.gdRC?.current(),false,ctl.back?Math.ceil(H-ctl.back.y+6):0,ctl,H);
   if(mode==='finish'||window.tcClubSerial!==window.tcRaceSerial){window.tcClubSerial=window.tcRaceSerial;try{window.tcClub?.mark()}catch(e){console.warn('Career',e)}}
   if(!window.tcReel.disabled)try{window.tcReel.capture(dt*movieScale,loadingTrack)}catch(e){window.tcReel.disabled=true;console.warn("Highlights disabled",e)}
-  requestAnimationFrame(loop);
+  requestAnimationFrame(safeLoop130);
+}
+
+function safeLoop130(now){
+  try{loop(now)}catch(error){
+    console.error('Tilt Crest frame',error);
+    try{releaseDrive109()}catch{}
+    try{Sound.stopEngine()}catch{}
+    try{window.tcTiming128?.stop()}catch{}
+    engOn=false;pose123.valid=false;
+    const box=document.createElement('dialog');
+    box.style.cssText='position:fixed;inset:0;margin:auto;background:#151b28;color:white;border:1px solid #677084;border-radius:18px;max-width:80vw;padding:24px;text-align:center;font:600 17px/1.5 system-ui;z-index:2147483647';
+    box.innerHTML='<strong>Игра приостановлена из-за ошибки</strong><p><button style="padding:12px;border:0;border-radius:10px;background:#ff702c;color:#12131a;font:inherit">Продолжить</button> <a href="./" style="color:#ffb784;padding:12px">В главное меню</a></p>';
+    box.oncancel=e=>e.preventDefault();
+    let retry=true;
+    box.querySelector('button').onclick=()=>{
+      if(!retry||document.hidden||window.tcContextLost126)return;
+      retry=false;box.remove();
+      try{releaseDrive109()}catch{}
+      last=performance.now();acc=0;requestAnimationFrame(safeLoop130)
+    };
+    document.body.appendChild(box);
+    if(box.showModal)box.showModal();else box.setAttribute('open','')
+  }
 }
 
 resize();
 loadLevel(0);
-requestAnimationFrame(loop);
+requestAnimationFrame(safeLoop130);
 
 // Доступ к состоянию и шагам физики для автотестов
 window.__game = {
@@ -10843,7 +10866,7 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
       releaseDrive109();layoutControls();openSettings()
     });
     // v8: качество графики и диагностика
-    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · Студия Ворон · 1129detail</small></div>`);
+    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · Студия Ворон · 1130resume</small></div>`);
     let vtm = null; const vOn = () => { vtm = setTimeout(() => { vtm = null; const on = !LSg('gdv6:unlockAll', false); LSs('gdv6:unlockAll', on); pop(on ? 'Режим тестера: всё открыто' : 'Режим тестера выключен', on ? '#7dff7d' : '#ffd166'); setTimeout(() => location.reload(), 900); }, 10000); }, vOff = () => { if (vtm) { clearTimeout(vtm); vtm = null; } };
     vr.addEventListener('pointerdown', vOn); ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => vr.addEventListener(ev, vOff)); c.append(vr); }
     { const cur = safe(() => R3.preset, 'auto'), names = [['auto', 'Авто'], ['high', 'Высокое'], ['med', 'Среднее'], ['low', 'Низкое']];
@@ -20701,4 +20724,4 @@ body #atFree:not([hidden]){border-left:4px solid #ff4e30!important}
 `;document.head.append(steelStyle)})();
 
 ;(()=>{const style=document.createElement('style');style.textContent="#gdf-modes .gdf-card .gdf-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:1.4vh}#gdf-modes .gdf-card button.gdf-mode{padding:1vh 5px;gap:1vh;align-items:center;min-height:25vh;font-size:clamp(11px,1.85vw,18px)}#gdf-modes .gdf-card button .mic{width:7vh;height:7vh;font-size:5vh}#gdf-modes .gdf-card button .mt{line-height:1.1;text-align:center}\n#tcWorks{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;background:#101016;color:white;touch-action:none;user-select:none;font:700 clamp(11px,1.8vw,20px) Arial;padding:0 4vw;pointer-events:auto}\n#tcWorks header,#tcWorks footer{position:relative;display:flex;align-items:center;justify-content:space-between;height:16vh;gap:1vw;z-index:1}\n#tcWorks b{font-size:1.2em;text-transform:uppercase;font-style:italic;border-left:.45em solid #ff4c1b;padding-left:.5em}\n#tcWorks span{color:#ffcf7e}#tcWorks canvas{position:relative;inset:auto;display:block;width:100%;flex:1;min-height:0;height:0;touch-action:none}\n#tcWorks button{border:none;background:linear-gradient(115deg,#393c45,#242630);border-bottom:2px solid #585c67;min-width:11vh;height:11vh;flex:1;color:white;font:inherit;touch-action:none;cursor:pointer;border-radius:5px;padding:0 .5em}\n#tcWorks button:disabled{opacity:.5}#tcWorks header button{flex:0;font-size:1.5em}#tcWorks #labRun{background:linear-gradient(115deg,#fb7514,#d62912);border-color:#ff9c33}#tcWorks button:active{filter:brightness(1.7)}\n#v7gar .tc-pit.paint .tcParts{grid-template-columns:repeat(4,1fr)}#v7gar .tc-pit.paint .tcParts button{font-size:clamp(9px,1.25vw,14px)}\n#v7gar .tc-pit.paint .touchTip{position:absolute;bottom:4%;right:4%;width:49%;font:700 clamp(10px,1.6vw,16px) Arial;pointer-events:none;text-align:center;background:#14141be6;padding:7px 0;border-left:4px solid #ff6320;color:white}\n\n#gdf-modes .gdf-card .gdf-grid{grid-template-columns:repeat(12,minmax(0,1fr))}\n#gdf-modes .gdf-card button.gdf-mode{grid-column:span 3;min-height:30vh}\n#gdf-modes .gdf-card button.gdf-mode:nth-child(n+5){grid-column:span 4}\n@media(max-height:345px){#gdf-modes .gdf-card button.gdf-mode{min-height:26vh}}\n";document.head.append(style)})();
-/* tc-release-1129detail */
+/* tc-release-1130resume */
