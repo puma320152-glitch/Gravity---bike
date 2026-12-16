@@ -142,11 +142,11 @@
  },{once:true})
 })();
 </script>
-<script src="pit-crew107.js?v=1131fleet"></script>
-<script src="air110.js?v=1131fleet"></script>
-<script src="moto131.js?v=1131fleet"></script>
-<script src="game.js?v=1131fleet"></script>
-<script src="campaign-roads-v1.js?v=1131fleet"></script>
+<script src="pit-crew107.js?v=1131fleet-gfix"></script>
+<script src="air110.js?v=1131fleet-gfix"></script>
+<script src="moto131.js?v=1131fleet-gfix"></script>
+<script src="game.js?v=1131fleet-gfix"></script>
+<script src="campaign-roads-v1.js?v=1131fleet-gfix"></script>
 <script>
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
   window.addEventListener('load', function () {
@@ -159,7 +159,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
           if(document.hidden||window.__GAR?.isOpen?.()||window.tcReel?.active)return;
           window.tcApplyUpdate109=null;
           try{
-            const key='gd_sw_reload_1131fleet';
+            const key='gd_sw_reload_1131fleet-gfix';
             if(sessionStorage.getItem(key))return;
             sessionStorage.setItem(key,'1');location.reload()
           }catch{}

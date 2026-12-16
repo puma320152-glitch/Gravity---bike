@@ -4,7 +4,7 @@ const VERSION = 'v9_5_5-endless-20261213';
 const CACHE = 'gravity-bike-3d7-' + VERSION;
 // v7_6: models-core.bin (≈2 МБ) — в предзагрузке; полный models.bin (11 МБ) докачивается позже и кэшируется при первом запросе. v7_5: гараж с прокачкой. v7_3: игра разбита на game.js и models.bin — все файлы в списке, чтобы работали без сети.
 // Все пути относительные — работает и в подпапке GitHub Pages
-const SHELL = 'tilt-crest-shell-1131fleet';
+const SHELL = 'tilt-crest-shell-1131fleet-gfix';
 const previousShell126='tilt-crest-shell-1130resume';
 const required126={
   "./moto131.js": "74341abe475b01e158da34fc877560ea47a76995fbbcaccdfe5bbefe96df5735",
@@ -59,17 +59,17 @@ self.addEventListener('install', e=>{
    return r;
   };
   const moduleName='./campaign-roads-v1.js';
-  const [page,module,game,quad,buggy]=await Promise.all([get('./index.html?v=1131fleet'),get(moduleName+'?v=1131fleet'),get('./game.js?v=1131fleet'),get('./atv.dat'),get('./buggy.dat')]);
+  const [page,module,game,quad,buggy]=await Promise.all([get('./index.html?v=1131fleet-gfix'),get(moduleName+'?v=1131fleet-gfix'),get('./game.js?v=1131fleet-gfix'),get('./atv.dat'),get('./buggy.dat')]);
   const html=await page.clone().text();
-  const air=await get('./air110.js?v=1131fleet');
-  if(!html.includes('air110.js?v=1131fleet')||!(await air.clone().text()).includes('mirror=ctl.gas.x<left'))throw Error('Missing air show');
+  const air=await get('./air110.js?v=1131fleet-gfix');
+  if(!html.includes('air110.js?v=1131fleet-gfix')||!(await air.clone().text()).includes('mirror=ctl.gas.x<left'))throw Error('Missing air show');
   await cache.put('./air110.js',air);
-  const crew=await get('./pit-crew107.js?v=1131fleet');
-  if(!html.includes('pit-crew107.js?v=1131fleet')||!(await crew.clone().text()).includes('function attachTablet120('))throw Error('Waiting for workshop');
+  const crew=await get('./pit-crew107.js?v=1131fleet-gfix');
+  if(!html.includes('pit-crew107.js?v=1131fleet-gfix')||!(await crew.clone().text()).includes('function attachTablet120('))throw Error('Waiting for workshop');
   await cache.put('./pit-crew107.js',crew);
   const gameText120=await game.clone().text();
   const helmetSrc=await module.clone().text();if(!helmetSrc.includes('const guide128=')||!helmetSrc.includes('function blendCity127(')||!helmetSrc.includes('function links125(')||!helmetSrc.includes('function trickFov123(')||!helmetSrc.includes('function refreshTrail122(')||!helmetSrc.includes('function warmRoad(')||!helmetSrc.includes('window.tcGap124=')||!helmetSrc.includes('!n.evFront.geometry.userData.section114'))throw Error('Waiting for tyres');
-  if(!gameText120.includes('daily125:true')||!gameText120.includes('track.ridge124')||!gameText120.includes('function drawBike123(')||!gameText120.includes('function resetLanding122(')||!gameText120.includes('dailyGen:F.dailyGen')||!html.includes('src="game.js?v=1131fleet"')||!html.includes('src="campaign-roads-v1.js?v=1131fleet"')||!gameText120.includes("const move=window.tcFMX.style110(")||!gameText120.includes("if(st)releaseStand();")||!["const raw110=shot?.fmx","function contactGrid107(","const padTone=","function shutter105(","float grainPatch103=","function lightDeck103(","function housing103(","function visorStreet103(","function wildMesh103(","function skylineHelmet103("].every(marker=>helmetSrc.includes(marker)))throw Error('Waiting for checkpoint support');
+  if(!gameText120.includes('daily125:true')||!gameText120.includes('track.ridge124')||!gameText120.includes('function drawBike123(')||!gameText120.includes('function resetLanding122(')||!gameText120.includes('dailyGen:F.dailyGen')||!html.includes('src="game.js?v=1131fleet-gfix"')||!html.includes('src="campaign-roads-v1.js?v=1131fleet-gfix"')||!gameText120.includes("const move=window.tcFMX.style110(")||!gameText120.includes("if(st)releaseStand();")||!["const raw110=shot?.fmx","function contactGrid107(","const padTone=","function shutter105(","float grainPatch103=","function lightDeck103(","function housing103(","function visorStreet103(","function wildMesh103(","function skylineHelmet103("].every(marker=>helmetSrc.includes(marker)))throw Error('Waiting for checkpoint support');
   await Promise.all([cache.put('./game.js',game),cache.put('./atv.dat',quad),cache.put('./buggy.dat',buggy)]);
   if(!/javascript/i.test(module.headers.get('Content-Type')||''))throw Error('Incomplete rollout');
   await cache.put(moduleName,module);
@@ -86,7 +86,7 @@ self.addEventListener('install', e=>{
   await cache.put('./world/garage62.js',rig);
   await cache.put('./world/ride55.js',ride);
   await cache.put('./world/index.html',world);
-  if(!gameText120.includes('window.tcMoto131.load(name)')||!rigSource119.includes('tcMoto131.load(')||!helmetSrc.includes('roofRatios131(')||!worldPage120.includes('moto131.js?v=1131fleet')||!html.includes('moto131.js?v=1131fleet'))throw Error('Incomplete workshop');
+  if(!gameText120.includes('window.tcMoto131.load(name)')||!rigSource119.includes('tcMoto131.load(')||!helmetSrc.includes('roofRatios131(')||!worldPage120.includes('moto131.js?v=1131fleet')||!html.includes('moto131.js?v=1131fleet-gfix'))throw Error('Incomplete workshop');
   await Promise.all(["./moto131.js","./world/solstice131.dat","./world/pulse131.dat","./world/jackal131.dat","./world/helios131.dat"].map(async name=>cache.put(name,await get(name))));
   for(const name of ['./models-core.bin','./world/three149.js','./world/profiles.js','./world/motor.js']){
     await cache.put(name,await get(name));

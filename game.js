@@ -10879,7 +10879,7 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
       releaseDrive109();layoutControls();openSettings()
     });
     // v8: качество графики и диагностика
-    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · Студия Ворон · 1131fleet</small></div>`);
+    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · Студия Ворон · 1131fleet-gfix</small></div>`);
     let vtm = null; const vOn = () => { vtm = setTimeout(() => { vtm = null; const on = !LSg('gdv6:unlockAll', false); LSs('gdv6:unlockAll', on); pop(on ? 'Режим тестера: всё открыто' : 'Режим тестера выключен', on ? '#7dff7d' : '#ffd166'); setTimeout(() => location.reload(), 900); }, 10000); }, vOff = () => { if (vtm) { clearTimeout(vtm); vtm = null; } };
     vr.addEventListener('pointerdown', vOn); ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => vr.addEventListener(ev, vOff)); c.append(vr); }
     { const cur = safe(() => R3.preset, 'auto'), names = [['auto', 'Авто'], ['high', 'Высокое'], ['med', 'Среднее'], ['low', 'Низкое']];
@@ -18833,7 +18833,7 @@ $('v7gg').onclick = () => { const f = GAR_FLEET[sel]; if (!unlocked(f.gid)) { if
         if(!el){dom();bind()}
         const cur=GAR_FLEET.findIndex(f=>f.gid===curId());
         sel=cur<0?5:cur;label();
-        if(!opened)el.return128=document.activeElement;el.style.display='block';opened=true;stillKey='';$('v7gx').focus({preventScroll:true});
+        if(!opened)el.return128=document.activeElement;el.style.display='block';opened=true;stillKey='';document.getElementById('v7gx')?.focus({preventScroll:true});
         // The live menu may still own the only WebGL canvas.
         if(st)releaseStand();
         const loading=document.getElementById('v7gl'),canvas=el.querySelector('canvas');
