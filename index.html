@@ -131,7 +131,7 @@
  let failed=false;
  function show(message){btn.textContent=message;if(!btn.isConnected)document.body.appendChild(btn)}
  function broken(e){
-  if(e.target?.tagName!=='SCRIPT'||!/(?:^|\/)(?:pit-crew107|air110|moto131|game|campaign-roads-v1)\.js(?:\?|$)/.test(e.target.src))return;
+  if(e.target?.tagName!=='SCRIPT'||!/(?:^|\/)(?:ysdk|pit-crew107|air110|moto131|game|campaign-roads-v1)\.js(?:\?|$)/.test(e.target.src))return;
   failed=true;show('Не удалось загрузить игру. Повторить')
  }
  window.addEventListener('error',broken,true);
@@ -142,11 +142,12 @@
  },{once:true})
 })();
 </script>
-<script src="pit-crew107.js?v=1131fleet-clean"></script>
-<script src="air110.js?v=1131fleet-clean"></script>
-<script src="moto131.js?v=1131fleet-clean"></script>
-<script src="game.js?v=1131fleet-clean"></script>
-<script src="campaign-roads-v1.js?v=1131fleet-clean"></script>
+<script src="ysdk.js?v=1131fleet-ysdk"></script>
+<script src="pit-crew107.js?v=1131fleet-ysdk"></script>
+<script src="air110.js?v=1131fleet-ysdk"></script>
+<script src="moto131.js?v=1131fleet-ysdk"></script>
+<script src="game.js?v=1131fleet-ysdk"></script>
+<script src="campaign-roads-v1.js?v=1131fleet-ysdk"></script>
 <script>
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
   window.addEventListener('load', function () {
@@ -159,7 +160,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
           if(document.hidden||window.__GAR?.isOpen?.()||window.tcReel?.active)return;
           window.tcApplyUpdate109=null;
           try{
-            const key='gd_sw_reload_1131fleet-clean';
+            const key='gd_sw_reload_1131fleet-ysdk';
             if(sessionStorage.getItem(key))return;
             sessionStorage.setItem(key,'1');location.reload()
           }catch{}

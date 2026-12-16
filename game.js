@@ -853,10 +853,10 @@ window.__GD_SFX7={"meta":{"bike_brake_squeal":{"gain":0.5,"loop":false,"loopEnd"
      * Общий mute. on = true/false; без аргумента — переключить.
      * Сохраняется в localStorage и восстанавливается при загрузке. Возвращает новое состояние.
      */
-    mute: function (on) {
+    mute: function (on, temporary) {
       try {
         muted = (on == null) ? !muted : !!on;
-        writeBool(LS_MUTE, muted);
+        if (!temporary) writeBool(LS_MUTE, muted);
         if (ready()) {
           var t = now();
           buses.master.gain.cancelScheduledValues(t);
@@ -1308,9 +1308,17 @@ function loadLevel(i) {
   finishX = def.pts ? def.finish * PX_PER_M : startX + def.len * PX_PER_M;
   resetBike();
 }
-function startLevel(i) { window.tcMix.loading(true); Sound.stopEngine(); loadLevel(i); mode = 'play'; Sound.init(); try { gdTilt.recalibrate(); } catch (e) {} }   // v6.1: нейтраль руля — на старте
-function restart() { saveDist(); loadLevel(lvl); mode = 'play'; try { gdTilt.recalibrate(); } catch (e) {} }
-function toMenu() { releaseDrive109();saveDist(); if(!SETS[setIdx]?.gdfHidden)loadLevel(lvl); mode = 'menu'; paused = false; }
+function startLevel(i) { window.tcX2Claimed=false; window.tcMix.loading(true); Sound.stopEngine(); loadLevel(i); mode = 'play'; Sound.init(); try { gdTilt.recalibrate(); } catch (e) {} try { window.tcYandex?.gameplayStart(); } catch (e) {} }   // v6.1: нейтраль руля — на старте
+function restart() { window.tcX2Claimed=false; saveDist(); loadLevel(lvl); mode = 'play'; try { gdTilt.recalibrate(); } catch (e) {} try { window.tcYandex?.gameplayStart(); } catch (e) {} }
+function tcClaimDouble(){
+  if(window.tcX2Claimed||!window.tcYandex?.live)return;
+  const r=window.tcReceipts128||{},earned=(r.quests||0)+(r.bonus||0)+(r.club||0),bonus=earned>0?earned:20;
+  window.tcYandex.showRewardedAd(()=>{
+    if(window.tcX2Claimed)return;
+    if(tcLedger112(bonus,[])){window.tcX2Claimed=true;try{window.gdFeatures?.popup('Награда ×2: +'+bonus,'#7dff7d')}catch(e){}try{window.tcYandex.flush?.()}catch(e){}}
+  });
+}
+function toMenu() { const ride=mode!=='menu'; releaseDrive109();saveDist(); if(!SETS[setIdx]?.gdfHidden)loadLevel(lvl); mode = 'menu'; paused = false; try { window.tcYandex?.gameplayStop(); window.tcYandex?.flush?.(); if(ride) window.tcYandex?.showFullscreenAd(); } catch (e) {} }
 function setSet(k,stage=0) { setIdx = (k + SETS.length) % SETS.length; LEVELS = SETS[setIdx].levels; store.set('gravity-set', setIdx); loadLevel(stage); }
 function toggleCtrl() { CLASSIC = !CLASSIC; store.set('gravity-ctrl', CLASSIC ? 1 : 0); loadLevel(lvl); }
 
@@ -1338,7 +1346,7 @@ function tcChooseLevel120(i){
   if(window.gdV6?.isLocked?.(setIdx,i)){window.gdV6.lockedMsg(setIdx,i);return}
   startLevel(i)
 }
-function togglePause() { if(mode==='play'){paused=!paused;if(paused)releaseDrive109();else last=performance.now()} }
+function togglePause() { if(mode==='play'){paused=!paused;if(paused){releaseDrive109();try{window.tcYandex?.gameplayStop()}catch(e){}}else{last=performance.now();try{window.tcYandex?.gameplayStart()}catch(e){}}} }
 window.addEventListener('keydown', e => {
   if(window.tcContextLost126||document.hidden||e.repeat&&!keys[e.code])return;
   if(!paused)keys[e.code] = true;
@@ -1370,14 +1378,33 @@ function releaseDrive109(){
   for(const k in keys)keys[k]=false;
   window.gdV7?.releaseAll?.()
 }
-function pauseDrive109(){
+const tcHolds=new Set();let tcHeldPause=false,tcHeldMute=false;
+function tcApplyHold(){
+  window.tcAdHold=true;
   window.tcTiming128?.stop();
   releaseDrive109();
-  if(mode==='play'){paused=true;Sound.stopEngine();window.tcMix.interrupt(true);if(LEVELS[lvl]?.infinite)saveDist()}
+  if(mode==='play'&&!paused){paused=true;tcHeldPause=true;Sound.stopEngine();window.tcMix.interrupt(true);if(LEVELS[lvl]?.infinite)saveDist()}
+  try{if(!Sound.getState().muted){Sound.mute(true,true);tcHeldMute=true}}catch(e){}
+  try{window.tcYandex?.gameplayStop();window.tcYandex?.flush?.()}catch(e){}
 }
+function tcApplyRelease(){
+  if(tcHolds.size||document.hidden){if(document.hidden)tcHolds.add('away');return}
+  window.tcAdHold=false;
+  if(tcHeldMute){try{Sound.mute(false,true)}catch(e){}tcHeldMute=false}
+  if(tcHeldPause&&mode==='play'){paused=false;tcHeldPause=false;last=performance.now();try{window.tcYandex?.gameplayStart()}catch(e){}}
+  else tcHeldPause=false;
+  try{window.tcMix.interrupt(mode==='play'&&paused)}catch(e){}
+}
+function tcHold(reason){const fresh=!tcHolds.size;tcHolds.add(reason);if(fresh)tcApplyHold()}
+function tcRelease(reason){tcHolds.delete(reason);tcApplyRelease()}
+window.tcHoldForAd=()=>tcHold('ad');
+window.tcReleaseAd=()=>tcRelease('ad');
+window.tcRideLive=()=>mode==='play';
+function pauseDrive109(){tcHold('away')}
 window.addEventListener('blur',pauseDrive109);
 window.addEventListener('pagehide',pauseDrive109);
-document.addEventListener('visibilitychange',()=>{if(document.hidden)pauseDrive109()});
+window.addEventListener('focus',()=>tcRelease('away'));
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pauseDrive109();else tcRelease('away')});
 
 // Экранные кнопки управления (прямоугольники в экранных координатах) и кнопки интерфейса текущего кадра
 const ctl = {};                 // back, fwd, brake, gas -> {x,y,w,h}
@@ -6615,6 +6642,7 @@ function restoreCheckpoint(opts) {
   if (gdVeh) { for (const ch of gdV7Chargers) ch.used = false; gdVeh.reset(gdSim, c.vehState); gdVCur = gdVPrev = gdVeh.pose(gdSim); }
   gdAcc = 0; gdCur = gdSnap(); gdPrev = gdCur; gdApply(1);
   mode = 'play'; rag = null; crashTimer = 0; stuckT = 0; maxX = bike.x; leanVis = 0; cam.x = null; paused = false;
+  try{window.tcYandex?.gameplayStart()}catch(e){}
   gdV7ClearEdges();                                   // round 5: same on checkpoint restore
   resetLanding122();
   GDTricks.detector.reset(); syncHeld();
@@ -6890,6 +6918,7 @@ function crash() {
   tcImpact=({missed_deck:'Недолёт до платформы',traffic:'Лобовой удар',loop_speed:'Недостаточно скорости для петли',off_ramp:'Промах мимо трамплина',sling:'Промах мимо платформы',split:'Съезд с развилки',train:'Промах мимо поезда',blade:'Удар лопастью',collapse:'Обвал под колёсами',girder:'Съезд с балки',missed_roof:'Недолёт до крыши',back_flip:'Опрокидывание назад',stuck:'Техника застряла',bad_landing:'Неудачное приземление',hard_brake:'Резкое торможение',over_bars:'Перелёт через руль'})[f?.vehCrash]||(f?.headHit?'Удар головой о трассу':f?.broken?'Повреждение техники':'');
   coachState128.record(LEVELS[lvl],bike.x/PX_PER_M,f?.vehCrash||(f?.headHit?'head':''),!!window.tcPractice128);
   mode = 'crash'; crashTimer = 0;
+  try{window.tcYandex?.gameplayStop()}catch(e){}
   startRagdoll(); Sound.crash();
   const k = recKey('dist', lvl), s = store.get(k, 0);
   if (distance > s) store.set(k, Math.floor(distance));
@@ -6897,6 +6926,7 @@ function crash() {
 function finish() {
   coachState128.reset();
   mode = 'finish'; finishTimer = 0; window.tcArcade?.finishGrid109?.();
+  try{window.tcYandex?.gameplayStop();window.tcYandex?.flush?.();window.tcYandex?.setLeaderboardScore?.(window.gdFeatures?.totalStars?.()||0);window.tcYandex?.showFullscreenAd()}catch(e){}
   if(window.tcReceipts128)window.tcReceipts128.prior=bestTime(lvl);
   newRank = addTime(lvl, Math.round(raceTime * 1000));
   newBest = newRank === 1;
@@ -8463,7 +8493,7 @@ function trickView123(dt){
 function loop(now) {
   let dt = (now - last) / 1000; last = now;
   if (dt > 0.1) dt = 0.1;                                 // защита от скачков после сворачивания вкладки
-  if(document.hidden||window.tcContextLost126){window.tcTiming128?.stop();requestAnimationFrame(safeLoop130);return}
+  if(document.hidden||window.tcContextLost126||window.tcAdHold){window.tcTiming128?.stop();requestAnimationFrame(safeLoop130);return}
   window.tcMix.interrupt(mode==='play'&&paused);
   if(window.tcReel.active){
     window.tcFMX.show(false,window.gdRC?.current());
@@ -8769,6 +8799,7 @@ window.__game = {
   }
   function lastFin() { return safe(() => window.gdFeatures.state.lastFinish, null); }
   function drawOverlays2() {
+    if(mode==='menu'&&!drawOverlays2._ready){drawOverlays2._ready=true;try{window.tcYandex?.ready()}catch(e){}}
     syncCss();
     if (mode === 'menu') return drawMenu();
     if (paused) {
@@ -8789,6 +8820,7 @@ window.__game = {
       const bt = bestTime(lvl), fin = lastFin() || {}, t0 = finishTimer - 0.7, nStars = fin.stars || 0, tops = topTimes(lvl);
       const btns = []; if (lvl + 1 < LEVELS.length && !safe(() => window.gdV6.isLocked(setIdx, lvl + 1), false)) btns.push({ id: 'm-next', label: 'Следующий', icon: 'skip-forward', fn: () => startLevel(lvl + 1), kind: 'primary' });
       btns.push({ id: 'm-restart', label: 'Заново', icon: 'rotate-ccw', fn: restart }, { id: 'm-menu', label: 'В меню', icon: 'house', fn: toMenu });
+      if(window.tcYandex?.live&&!window.tcPractice128&&!fin.training&&!window.tcX2Claimed)btns.push({id:'m-x2',label:'×2 награда',icon:'coins',fn:tcClaimDouble});
       if(window.tcPractice128){
         const exercise=window.tcPractice128;
         btns[0].kind='primary';btns[0].label='Ещё раз';
@@ -10879,7 +10911,7 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
       releaseDrive109();layoutControls();openSettings()
     });
     // v8: качество графики и диагностика
-    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · VOREN studio · 1131fleet-clean</small></div>`);
+    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · VOREN studio · 1131fleet-ysdk</small></div>`);
     let vtm = null; const vOn = () => { vtm = setTimeout(() => { vtm = null; const on = !LSg('gdv6:unlockAll', false); LSs('gdv6:unlockAll', on); pop(on ? 'Режим тестера: всё открыто' : 'Режим тестера выключен', on ? '#7dff7d' : '#ffd166'); setTimeout(() => location.reload(), 900); }, 10000); }, vOff = () => { if (vtm) { clearTimeout(vtm); vtm = null; } };
     vr.addEventListener('pointerdown', vOn); ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => vr.addEventListener(ev, vOff)); c.append(vr); }
     { const cur = safe(() => R3.preset, 'auto'), names = [['auto', 'Авто'], ['high', 'Высокое'], ['med', 'Среднее'], ['low', 'Низкое']];
