@@ -1,3 +1,46 @@
+window.tcDiag=window.tcDiag||function(site,err,quiet){
+  const fn=window.tcDiag;
+  const box=fn.log||(fn.log=[]);
+  const seen=fn.seen||(fn.seen=new Set());
+  const message=err&&err.message?String(err.message):String(err==null?'':err);
+  const key=site+'\n'+message;
+  if(seen.has(key))return;
+  seen.add(key);
+  box.push({site,message,stack:err&&err.stack?String(err.stack):'',t:Date.now(),quiet:!!quiet});
+  if(box.length>60)box.shift();
+  if(!quiet)console.warn('[tc]',site,message);
+};
+window.tcDiag.text=function(){
+  const box=window.tcDiag.log||[];
+  const body=box.map(r=>(r.quiet?'(ожидаемо) ':'')+r.site+': '+r.message+(r.stack?'\n'+r.stack:'')).join('\n---\n');
+  return body+(window.tcDiag.pause?'\n\nКадр остановлен:\n'+window.tcDiag.pause:'')||'Пусто';
+};
+window.tcDiag.show=function(){
+  let el=document.getElementById('tcDiagBox');
+  if(!el){
+    el=document.createElement('dialog');
+    el.id='tcDiagBox';
+    el.style.cssText='width:min(92vw,560px);max-height:80vh;background:#121820;color:#e8eef6;border:1px solid #667;border-radius:14px;padding:12px;font:13px/1.4 ui-monospace,monospace';
+    el.innerHTML='<pre id="tcDiagText" style="white-space:pre-wrap;overflow:auto;max-height:60vh;margin:0 0 8px"></pre><button type="button" id="tcDiagCopy">Скопировать</button> <button type="button" id="tcDiagClose">Закрыть</button>';
+    document.body.appendChild(el);
+    el.querySelector('#tcDiagClose').onclick=()=>el.close?el.close():el.removeAttribute('open');
+    el.querySelector('#tcDiagCopy').onclick=()=>{
+      const t=window.tcDiag.text();
+      const done=()=>el.querySelector('#tcDiagCopy').textContent='Скопировано';
+      if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(done).catch(()=>{});
+      else {const ta=document.createElement('textarea');ta.value=t;document.body.append(ta);ta.select();try{document.execCommand('copy')}catch(e){}ta.remove();done()}
+    };
+  }
+  el.querySelector('#tcDiagText').textContent=window.tcDiag.text()||'Пусто';
+  if(el.showModal)el.showModal();else el.setAttribute('open','');
+};
+if(/[?&]debug=1(?:&|$)/.test(location.search))addEventListener('load',()=>{
+  const b=document.createElement('button');
+  b.type='button';b.textContent='Лог';
+  b.style.cssText='position:fixed;z-index:80;right:8px;bottom:8px;padding:10px 14px;border-radius:10px;border:0;background:#ff702c;color:#1a100c;font:700 15px system-ui';
+  b.onclick=()=>window.tcDiag.show();
+  document.body.appendChild(b);
+});
 window.tcMix=(()=>{
  let silent=false,loading=false,paused=false;const gates=[];
  function update(){const on=loading||paused;if(silent===on)return;silent=on;
@@ -5,7 +48,7 @@ window.tcMix=(()=>{
  }
  return {output(ctx,to){const node=ctx.createGain();node.gain.value=silent?0:1;node.connect(to);gates.push(node);return node},loading(on){loading=on;update()},interrupt(on){paused=on;update()}}
 })();
-window.__gdModelBuf=(function(){var singles={},CORE={bike140_mobile:1,driver_A_rigged:1},packs={},warmed=false;function load(url){if(!packs[url])packs[url]=fetch(url).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.arrayBuffer();}).then(function(buf){var n=new DataView(buf).getUint32(0,true);var idx=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,4,n)));return{buf:buf,base:4+n,idx:idx};}).catch(function(e){delete packs[url];throw e;});return packs[url];}function cut(m,name){var e=m.idx[name];if(!e)throw new Error('нет модели '+name);return m.buf.slice(m.base+e[0],m.base+e[0]+e[1]);}function warm(){if(warmed)return;warmed=true;setTimeout(function(){try{if(!(navigator.connection&&navigator.connection.saveData))load('./models.bin?v=954ride').catch(function(){});}catch(e){}},20000);}return function(name){if(name==='driver_C_rigged'){
+window.__gdModelBuf=(function(){var singles={},CORE={bike140_mobile:1,driver_A_rigged:1},packs={},warmed=false;function load(url){if(!packs[url])packs[url]=fetch(url).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.arrayBuffer();}).then(function(buf){var n=new DataView(buf).getUint32(0,true);var idx=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,4,n)));return{buf:buf,base:4+n,idx:idx};}).catch(function(e){delete packs[url];throw e;});return packs[url];}function cut(m,name){var e=m.idx[name];if(!e)throw new Error('нет модели '+name);return m.buf.slice(m.base+e[0],m.base+e[0]+e[1]);}function warm(){if(warmed)return;warmed=true;setTimeout(function(){try{if(!(navigator.connection&&navigator.connection.saveData))load('./models.bin?v=954ride').catch(function(){});}catch (e) { window.tcDiag(8, e, 0); }},20000);}return function(name){if(name==='driver_C_rigged'){
  if(!singles[name])singles[name]=fetch('./race-models/Zoe.glb?v=954ride').then(r=>{if(!r.ok)throw Error(r.status);return r.arrayBuffer()}).catch(()=>{delete singles[name];return window.__gdModelBuf('driver_B_rigged')});return singles[name].then(b=>b.slice(0))}
 if(name==='driver_A_rigged'){if(!singles[name])singles[name]=fetch('./race-models/Alice.glb').then(r=>{if(!r.ok)throw Error(r.status);return r.arrayBuffer()}).catch(()=>{delete singles[name];return load('./models-core.bin').then(m=>cut(m,name))});return singles[name].then(b=>b.slice(0))}if(['driver_B_rigged','bike175_mobile','bike220_mobile'].includes(name)&&!packs['./models.bin?v=954ride']){if(!singles[name])singles[name]=fetch('./race-models/'+name+'.glb').then(function(r){if(!r.ok)throw Error(r.status);return r.arrayBuffer()}).then(function(b){var h=new DataView(b);if(h.getUint32(0,true)!==0x46546c67||h.getUint32(8,true)!==b.byteLength)throw Error(name);return b}).catch(function(){delete singles[name];return load('./models.bin?v=954ride').then(function(m){return cut(m,name)})});return singles[name].then(function(b){return b.slice(0)})}if(CORE[name])return load('./models-core.bin').then(function(m){return cut(m,name);}).catch(function(){return load('./models.bin?v=954ride').then(function(m){return cut(m,name);});});return load('./models.bin?v=954ride').then(function(m){return cut(m,name);});};})();
 
@@ -25,7 +68,7 @@ window.tcNeed=function(src){
   const cache=window.tcNeed.cache||(window.tcNeed.cache={});
   if(!cache[src])cache[src]=new Promise((ok,bad)=>{
     const s=document.createElement('script');
-    s.src=src+'?v=1131fleet-lite';
+    s.src=src+'?v=1131fleet-stable';
     s.onload=()=>ok();
     s.onerror=()=>{s.remove();bad(new Error(src))};
     document.head.appendChild(s);
@@ -35,7 +78,7 @@ window.tcNeed=function(src){
 window.tcLiteWait=function(on){let el=document.getElementById('tcLiteWait');if(!on){el&&el.remove();return}if(el)return;el=document.createElement('div');el.id='tcLiteWait';el.textContent='Загрузка…';el.style.cssText='position:fixed;left:50%;bottom:18%;transform:translateX(-50%);z-index:40;padding:10px 16px;border-radius:12px;background:#1b120fd9;color:#ffe7c4;font:700 16px system-ui;pointer-events:none';document.body.appendChild(el)};
 window.tcText=function(src){
   const cache=window.tcText.cache||(window.tcText.cache={});
-  if(!cache[src])cache[src]=fetch(src+'?v=1131fleet-lite').then(r=>{if(!r.ok)throw Error(src);return r.text()}).then(t=>t.trim());
+  if(!cache[src])cache[src]=fetch(src+'?v=1131fleet-stable').then(r=>{if(!r.ok)throw Error(src);return r.text()}).then(t=>t.trim());
   return cache[src];
 };
 
@@ -218,11 +261,11 @@ window.tcText=function(src){
 
   function suspendCtx() {
     if (!ctx) return;
-    try { if (ctx.state === 'running' && ctx.suspend) { var p = ctx.suspend(); if (p && p.catch) p.catch(function () {}); } } catch (e) {}
+    try { if (ctx.state === 'running' && ctx.suspend) { var p = ctx.suspend(); if (p && p.catch) p.catch(function () {}); } } catch (e) { window.tcDiag(221, e, 1); }
   }
   function resumeCtx() {
     if (!ctx) return;
-    try { if (ctx.state !== 'running' && ctx.resume) { var p = ctx.resume(); if (p && p.catch) p.catch(function () {}); } } catch (e) {}
+    try { if (ctx.state !== 'running' && ctx.resume) { var p = ctx.resume(); if (p && p.catch) p.catch(function () {}); } } catch (e) { window.tcDiag(225, e, 1); }
   }
   var playID112=0, playing112=false, retry112=null;
   function hideAudio112(){
@@ -234,7 +277,7 @@ window.tcText=function(src){
   function showAudio112(){
     if(document.hidden)return;
     const wasHidden=hiddenByUs;hiddenByUs=false;
-    if(wasHidden&&ctx?.state==='running'){try{ctx.resume()?.catch(()=>{})}catch{}}else resumeCtx();
+    if(wasHidden&&ctx?.state==='running'){try{ctx.resume()?.catch(()=>{})}catch (tcErr) { window.tcDiag(237, tcErr, 1); }}else resumeCtx();
     if(!musicOn||!music.playing)return;
     music.nextTime=now()+.05;syncSong();restoreMedia112();
   }
@@ -566,7 +609,7 @@ window.tcText=function(src){
     if(savedBag&&Array.isArray(savedBag.rest)&&savedBag.rest.length<=30&&new Set(savedBag.rest).size===savedBag.rest.length&&savedBag.rest.every(n=>Number.isInteger(n)&&n>0&&n<=30)){
       bag=savedBag.rest;mixSong=savedBag.prev||0
     }
-  }catch(_){}
+  }catch (tcErr) { window.tcDiag(569, tcErr, 1); }
   function drawSong(){
     if(!bag.length){
       bag=Array.from({length:30},(_,i)=>i+1);
@@ -574,7 +617,7 @@ window.tcText=function(src){
       if(bag[29]===mixSong)[bag[0],bag[29]]=[bag[29],bag[0]]
     }
     mixSong=bag.pop();
-    try{sessionStorage.setItem(bagKey,JSON.stringify({prev:mixSong,rest:bag}))}catch(_){}
+    try{sessionStorage.setItem(bagKey,JSON.stringify({prev:mixSong,rest:bag}))}catch (tcErr) { window.tcDiag(577, tcErr, 1); }
     return mixSong
   }
   // Start each rooftop stage with its own theme. On long races follow with catalogue songs.
@@ -609,7 +652,7 @@ window.tcText=function(src){
       else if (music.playing && mode !== 'menu' && setIdx === 2 && lvl >= 0 && lvl < 10) target = lvl+11;
       else if (music.playing && mode !== 'menu' && setIdx === 3 && lvl >= 0 && lvl < 10) target = lvl+21;
 
-    } catch (_) {}
+    } catch (tcErr) { window.tcDiag(612, tcErr, 0); }
     if(target===selectedSong&&playlistMode===queue)return queue||!!target&&blockedSong!==target;
     clearTimeout(playlistRetry);playlistRetry=0;
     if(!queue)playlistFailures=0;
@@ -732,7 +775,7 @@ window.tcText=function(src){
         var t = now();
         e.out.gain.setTargetAtTime(0, t, 0.05);
         var stopAt = t + 0.4;
-        [e.pulse, e.saw, e.lfo, e.lfo2, e.noise].forEach(function (n) { try { n.stop(stopAt); } catch (err) {} });
+        [e.pulse, e.saw, e.lfo, e.lfo2, e.noise].forEach(function (n) { try { n.stop(stopAt); } catch (err) { window.tcDiag(735, err, 0); } });
       } catch (e) { /* ignore */ }
     },
 
@@ -928,7 +971,7 @@ function readSafeArea() { try {
   if (!d) { d = document.createElement('div'); d.id = 'sai-probe'; d.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)'; document.body.appendChild(d); }
   const cs = getComputedStyle(d); SAI.t = parseFloat(cs.paddingTop) || 0; SAI.r = parseFloat(cs.paddingRight) || 0; SAI.b = parseFloat(cs.paddingBottom) || 0; SAI.l = parseFloat(cs.paddingLeft) || 0;
   if (window.gdSafe) { const o = window.gdSafe({ t: SAI.t, r: SAI.r, b: SAI.b, l: SAI.l }); SAI.t = o.t; SAI.r = o.r; SAI.b = o.b; SAI.l = o.l; }   // v6.1: безопасные зоны в координатах повёрнутой игры
-  } catch (e) {}
+  } catch (e) { window.tcDiag(931, e, 0); }
 }
 function resize() {
   readSafeArea();
@@ -1154,7 +1197,7 @@ function recoverPurchase126(){
  if(localStorage.getItem(key)===raw)localStorage.removeItem(key);
  if(localStorage.getItem(key)!==null)throw Error('purchase pending')
 }
-try{recoverPurchase126()}catch{}
+try{recoverPurchase126()}catch (tcErr) { window.tcDiag(1157, tcErr, 1); }
 function shop126(callback){
  const locks=window.navigator?.locks;
  if(!locks?.request)return callback();
@@ -1202,14 +1245,14 @@ function tcLedger112(delta,records){
         if(prev===null)localStorage.removeItem(k);else localStorage.setItem(k,prev);
         if(localStorage.getItem(k)!==prev)restored=false
       }catch{restored=false}
-      if(pending&&restored)try{if(localStorage.getItem(journal)===pending)localStorage.removeItem(journal)}catch{}
-      try{window.gdFeatures?.popup(restored?'Не удалось сохранить. Проверь место и доступ к хранилищу.':'Ошибка сохранения. Проверь баланс и гараж.','#ff856b')}catch{}
+      if(pending&&restored)try{if(localStorage.getItem(journal)===pending)localStorage.removeItem(journal)}catch (tcErr) { window.tcDiag(1205, tcErr, 1); }
+      try{window.gdFeatures?.popup(restored?'Не удалось сохранить. Проверь место и доступ к хранилищу.':'Ошибка сохранения. Проверь баланс и гараж.','#ff856b')}catch (tcErr) { window.tcDiag(1206, tcErr, 1); }
       return false
     }
   }
 const store = {
   get(k, def) { try { const v = localStorage.getItem(k); return v === null || !Number.isFinite(Number(v)) ? def : Number(v); } catch (e) { return def; } },
-  set(k, v) { try { localStorage.setItem(k, String(v)); } catch (e) {} }
+  set(k, v) { try { localStorage.setItem(k, String(v)); } catch (e) { window.tcDiag(1212, e, 1); } }
 };
 store.getS = (k, def) => { try { const v = localStorage.getItem(k); return v === null ? def : v; } catch (e) { return def; } };
 // Режим управления: «Классика» (без автотяги и автовыравнивания) или «Лёгкий» (с помощниками)
@@ -1320,17 +1363,17 @@ function loadLevel(i) {
   finishX = def.pts ? def.finish * PX_PER_M : startX + def.len * PX_PER_M;
   resetBike();
 }
-function startLevel(i) { if(!window.__GD_V6MODELS||!window.__GD_SOUNDS||!window.__GD_SFX7){window.tcMix.loading(true);window.tcLiteWait&&window.tcLiteWait(true);Promise.all(['data/gd-models.js','data/gd-sounds.js','data/gd-sfx7.js'].map(window.tcNeed)).then(()=>{window.tcLiteWait&&window.tcLiteWait(false);startLevel(i)}).catch(()=>{window.tcMix.loading(false);window.tcLiteWait&&window.tcLiteWait(false)});return} window.tcX2Claimed=false; window.tcMix.loading(true); Sound.stopEngine(); loadLevel(i); mode = 'play'; Sound.init(); try { gdTilt.recalibrate(); } catch (e) {} try { window.tcYandex?.gameplayStart(); } catch (e) {} }   // v6.1: нейтраль руля — на старте
-function restart() { window.tcX2Claimed=false; saveDist(); loadLevel(lvl); mode = 'play'; try { gdTilt.recalibrate(); } catch (e) {} try { window.tcYandex?.gameplayStart(); } catch (e) {} }
+function startLevel(i) { if(!window.__GD_V6MODELS||!window.__GD_SOUNDS||!window.__GD_SFX7){window.tcMix.loading(true);window.tcLiteWait&&window.tcLiteWait(true);Promise.all(['data/gd-models.js','data/gd-sounds.js','data/gd-sfx7.js'].map(window.tcNeed)).then(()=>{window.tcLiteWait&&window.tcLiteWait(false);startLevel(i)}).catch(()=>{window.tcMix.loading(false);window.tcLiteWait&&window.tcLiteWait(false)});return} window.tcX2Claimed=false; window.tcMix.loading(true); Sound.stopEngine(); loadLevel(i); mode = 'play'; Sound.init(); try { gdTilt.recalibrate(); } catch (e) { window.tcDiag(1323, e, 1); } try { window.tcYandex?.gameplayStart(); } catch (e) { window.tcDiag(1323, e, 1); } }   // v6.1: нейтраль руля — на старте
+function restart() { window.tcX2Claimed=false; saveDist(); loadLevel(lvl); mode = 'play'; try { gdTilt.recalibrate(); } catch (e) { window.tcDiag(1324, e, 1); } try { window.tcYandex?.gameplayStart(); } catch (e) { window.tcDiag(1324, e, 1); } }
 function tcClaimDouble(){
   if(window.tcX2Claimed||!window.tcYandex?.live)return;
   const r=window.tcReceipts128||{},earned=(r.quests||0)+(r.bonus||0)+(r.club||0),bonus=earned>0?earned:20;
   window.tcYandex.showRewardedAd(()=>{
     if(window.tcX2Claimed)return;
-    if(tcLedger112(bonus,[])){window.tcX2Claimed=true;try{window.gdFeatures?.popup('Награда ×2: +'+bonus,'#7dff7d')}catch(e){}try{window.tcYandex.flush?.()}catch(e){}}
+    if(tcLedger112(bonus,[])){window.tcX2Claimed=true;try{window.gdFeatures?.popup('Награда ×2: +'+bonus,'#7dff7d')}catch (e) { window.tcDiag(1330, e, 0); }try{window.tcYandex.flush?.()}catch (e) { window.tcDiag(1330, e, 0); }}
   });
 }
-function toMenu() { const ride=mode!=='menu'; releaseDrive109();saveDist(); if(!SETS[setIdx]?.gdfHidden)loadLevel(lvl); mode = 'menu'; paused = false; try { window.tcYandex?.gameplayStop(); window.tcYandex?.flush?.(); if(ride) window.tcYandex?.showFullscreenAd(); } catch (e) {} }
+function toMenu() { const ride=mode!=='menu'; releaseDrive109();saveDist(); if(!SETS[setIdx]?.gdfHidden)loadLevel(lvl); mode = 'menu'; paused = false; try { window.tcYandex?.gameplayStop(); window.tcYandex?.flush?.(); if(ride) window.tcYandex?.showFullscreenAd(); } catch (e) { window.tcDiag(1333, e, 0); } }
 function setSet(k,stage=0) { setIdx = (k + SETS.length) % SETS.length; LEVELS = SETS[setIdx].levels; store.set('gravity-set', setIdx); loadLevel(stage); }
 function toggleCtrl() { CLASSIC = !CLASSIC; store.set('gravity-ctrl', CLASSIC ? 1 : 0); loadLevel(lvl); }
 
@@ -1358,7 +1401,7 @@ function tcChooseLevel120(i){
   if(window.gdV6?.isLocked?.(setIdx,i)){window.gdV6.lockedMsg(setIdx,i);return}
   startLevel(i)
 }
-function togglePause() { if(mode==='play'){paused=!paused;if(paused){releaseDrive109();try{window.tcYandex?.gameplayStop()}catch(e){}}else{last=performance.now();try{window.tcYandex?.gameplayStart()}catch(e){}}} }
+function togglePause() { if(mode==='play'){paused=!paused;if(paused){releaseDrive109();try{window.tcYandex?.gameplayStop()}catch (e) { window.tcDiag(1361, e, 0); }}else{last=performance.now();try{window.tcYandex?.gameplayStart()}catch (e) { window.tcDiag(1361, e, 0); }}} }
 window.addEventListener('keydown', e => {
   if(window.tcContextLost126||document.hidden||e.repeat&&!keys[e.code])return;
   if(!paused)keys[e.code] = true;
@@ -1396,16 +1439,16 @@ function tcApplyHold(){
   window.tcTiming128?.stop();
   releaseDrive109();
   if(mode==='play'&&!paused){paused=true;tcHeldPause=true;Sound.stopEngine();window.tcMix.interrupt(true);if(LEVELS[lvl]?.infinite)saveDist()}
-  try{if(!Sound.getState().muted){Sound.mute(true,true);tcHeldMute=true}}catch(e){}
-  try{window.tcYandex?.gameplayStop();window.tcYandex?.flush?.()}catch(e){}
+  try{if(!Sound.getState().muted){Sound.mute(true,true);tcHeldMute=true}}catch (e) { window.tcDiag(1399, e, 0); }
+  try{window.tcYandex?.gameplayStop();window.tcYandex?.flush?.()}catch (e) { window.tcDiag(1400, e, 0); }
 }
 function tcApplyRelease(){
   if(tcHolds.size||document.hidden){if(document.hidden)tcHolds.add('away');return}
   window.tcAdHold=false;
-  if(tcHeldMute){try{Sound.mute(false,true)}catch(e){}tcHeldMute=false}
-  if(tcHeldPause&&mode==='play'){paused=false;tcHeldPause=false;last=performance.now();try{window.tcYandex?.gameplayStart()}catch(e){}}
+  if(tcHeldMute){try{Sound.mute(false,true)}catch (e) { window.tcDiag(1405, e, 0); }tcHeldMute=false}
+  if(tcHeldPause&&mode==='play'){paused=false;tcHeldPause=false;last=performance.now();try{window.tcYandex?.gameplayStart()}catch (e) { window.tcDiag(1406, e, 0); }}
   else tcHeldPause=false;
-  try{window.tcMix.interrupt(mode==='play'&&paused)}catch(e){}
+  try{window.tcMix.interrupt(mode==='play'&&paused)}catch (e) { window.tcDiag(1408, e, 0); }
 }
 function tcHold(reason){const fresh=!tcHolds.size;tcHolds.add(reason);if(fresh)tcApplyHold()}
 function tcRelease(reason){tcHolds.delete(reason);tcApplyRelease()}
@@ -1475,7 +1518,7 @@ canvas.addEventListener('pointerdown', e => {
   for (let i = uiBtns.length - 1; i >= 0; i--) if (hit(uiBtns[i], gdPX(e), gdPY(e))) { Sound.click(); uiBtns[i].fn(); return; }
   if (ctlActive()) {
     const n = ctlAt(gdPX(e), gdPY(e));
-    if (n) { try { canvas.setPointerCapture(e.pointerId); } catch (err) {} ptrBtn.set(e.pointerId, n); syncHeld();if(n==='gas')window.tcTiming128?.tap(e.timeStamp); }
+    if (n) { try { canvas.setPointerCapture(e.pointerId); } catch (err) { window.tcDiag(1478, err, 1); } ptrBtn.set(e.pointerId, n); syncHeld();if(n==='gas')window.tcTiming128?.tap(e.timeStamp); }
   }
 });
 canvas.addEventListener('pointermove', e => {
@@ -2652,14 +2695,14 @@ if (typeof module !== 'undefined') module.exports = gdDMath;
     const cfg = Object.assign({}, DEFAULTS);
     let enabled = false, listening = false, lastRoll = null, filtered = 0, hasSignal = false, granted = false, lastEventT = 0, needCal = false;
     const screenAngle0 = env.screenAngle || (() => {
-      try { if (win && win.screen && win.screen.orientation && typeof win.screen.orientation.angle === 'number') return win.screen.orientation.angle; } catch (e) {}
-      try { if (win && typeof win.orientation === 'number') return win.orientation; } catch (e) {}
+      try { if (win && win.screen && win.screen.orientation && typeof win.screen.orientation.angle === 'number') return win.screen.orientation.angle; } catch (e) { window.tcDiag(2655, e, 1); }
+      try { if (win && typeof win.orientation === 'number') return win.orientation; } catch (e) { window.tcDiag(2656, e, 1); }
       return 0;
     });
     // v6.1: игра повёрнута CSS (портрет держат как ландшафт): угол экрана для наклона смещается на ±90° (gdRot.tiltAdd)
     const screenAngle = () => { const a = screenAngle0(); return (!env.screenAngle && win && win.gdRot && win.gdRot.on) ? ((a + win.gdRot.tiltAdd) % 360 + 360) % 360 : a; };
-    try { if (storage) { const j = JSON.parse(storage.getItem(KEY) || 'null'); if (j && j.v === 2) { for (const k in DEFAULTS) if (k in j && typeof j[k] === typeof DEFAULTS[k]) cfg[k] = j[k]; } else if (j && typeof j.invert === 'boolean') cfg.invert = j.invert; } } catch (e) {}   // v6.1: старые пороги (v6) сбрасываются, сохраняется только инверсия
-    const save = () => { try { if (storage) storage.setItem(KEY, JSON.stringify(cfg)); } catch (e) {} };
+    try { if (storage) { const j = JSON.parse(storage.getItem(KEY) || 'null'); if (j && j.v === 2) { for (const k in DEFAULTS) if (k in j && typeof j[k] === typeof DEFAULTS[k]) cfg[k] = j[k]; } else if (j && typeof j.invert === 'boolean') cfg.invert = j.invert; } } catch (e) { window.tcDiag(2661, e, 1); }   // v6.1: старые пороги (v6) сбрасываются, сохраняется только инверсия
+    const save = () => { try { if (storage) storage.setItem(KEY, JSON.stringify(cfg)); } catch (e) { window.tcDiag(2662, e, 1); } };
 
     function onOrient(ev) {
       if (ev == null || ev.beta == null || ev.gamma == null) return;
@@ -2671,7 +2714,7 @@ if (typeof module !== 'undefined') module.exports = gdDMath;
       filtered += wrap180(r - filtered) * (1 - cfg.smooth);                                         // v6.1: сглаживание через переход ±180°
     }
     function attach() { if (listening || !win || !win.addEventListener) return; win.addEventListener('deviceorientation', onOrient, true); listening = true; }
-    function detach() { if (!listening) return; try { win.removeEventListener('deviceorientation', onOrient, true); } catch (e) {} listening = false; }
+    function detach() { if (!listening) return; try { win.removeEventListener('deviceorientation', onOrient, true); } catch (e) { window.tcDiag(2674, e, 1); } listening = false; }
 
     const api = {
       cfg,
@@ -2737,8 +2780,8 @@ if (typeof module !== 'undefined') module.exports = gdDMath;
     const storage = env.storage !== undefined ? env.storage : (()=>{try{return globalThis.localStorage || null}catch{return null}})();
     const now = env.now || (() => Date.now());
     const cfg = { enabled: true, landingMin: 90, landingMax: 700, minGap: 140, strength: 1 };   // landingMin/Max: impact speed (game u/s) range that maps to 8..35 ms
-    try { if (storage) { const j = JSON.parse(storage.getItem(KEY) || 'null'); if (j && typeof j.enabled === 'boolean') cfg.enabled = j.enabled; if (j && typeof j.strength === 'number') cfg.strength = Math.max(0.2, Math.min(2, j.strength)); } } catch (e) {}
-    const save = () => { try { if (storage) storage.setItem(KEY, JSON.stringify({ enabled: cfg.enabled, strength: cfg.strength })); } catch (e) {} };
+    try { if (storage) { const j = JSON.parse(storage.getItem(KEY) || 'null'); if (j && typeof j.enabled === 'boolean') cfg.enabled = j.enabled; if (j && typeof j.strength === 'number') cfg.strength = Math.max(0.2, Math.min(2, j.strength)); } } catch (e) { window.tcDiag(2740, e, 1); }
+    const save = () => { try { if (storage) storage.setItem(KEY, JSON.stringify({ enabled: cfg.enabled, strength: cfg.strength })); } catch (e) { window.tcDiag(2741, e, 1); } };
     let last = -1e9, calls = 0, lastPattern = null;
     function vib(p, prio) {
       if (!cfg.enabled) return false;
@@ -2754,7 +2797,7 @@ if (typeof module !== 'undefined') module.exports = gdDMath;
       cfg,
       isSupported() { try { return !!nav && typeof nav.vibrate === 'function'; } catch (e) { return false; } },
       enable() { cfg.enabled = true; save(); return true; },
-      disable() { cfg.enabled = false; try { if (nav && nav.vibrate) nav.vibrate(0); } catch (e) {} save(); return false; },
+      disable() { cfg.enabled = false; try { if (nav && nav.vibrate) nav.vibrate(0); } catch (e) { window.tcDiag(2757, e, 1); } save(); return false; },
       isEnabled: () => cfg.enabled,
       setStrength(v) { v = +v; if (isFinite(v)) { cfg.strength = Math.max(0.2, Math.min(2, v)); save(); } return cfg.strength; },
       // impact = landing speed in game units per second; light tap scaled 8..35 ms
@@ -5896,12 +5939,12 @@ const tcKit=(()=>{
    [['Диски','Пять лучей','Турбина'],['Шины','Шоссе','Грунт'],[bug?'Арки':'Крылья','Спорт','Ралли'],[bug?'Крыша':quad?'Багажник':e?'Батарея':'Бак','Компакт','Туринг'],[bug?'Бампер':quad?'Дуги':'Вилка','Титан','Золото']]
  }
  function read(id){
-  if(!memory.has(id)){let a;try{a=JSON.parse(localStorage.getItem(key(id)))}catch{}
+  if(!memory.has(id)){let a;try{a=JSON.parse(localStorage.getItem(key(id)))}catch (tcErr) { window.tcDiag(5899, tcErr, 1); }
    memory.set(id,options(id).map((_,i)=>[1,2].includes(a?.[i])?a[i]:0))}
   return [...memory.get(id)]
  }
  function apply(id,spec,save=false){
-  if(save){memory.set(id,[...spec]);try{localStorage.setItem(key(id),JSON.stringify(spec))}catch{}window.tcPaint=(window.tcPaint||0)+1}
+  if(save){memory.set(id,[...spec]);try{localStorage.setItem(key(id),JSON.stringify(spec))}catch (tcErr) { window.tcDiag(5904, tcErr, 1); }window.tcPaint=(window.tcPaint||0)+1}
   for(const render of live.get(id)||[])render(spec)
  }
  function mount(root,id){
@@ -6040,7 +6083,7 @@ const tcPit=(()=>{
  const cache=new Map(),key=id=>'tilt:setup1:'+id;
  function get(id){
   if(!cache.has(id)){
-   let raw=null;try{raw=JSON.parse(localStorage.getItem(key(id)))}catch{}
+   let raw=null;try{raw=JSON.parse(localStorage.getItem(key(id)))}catch (tcErr) { window.tcDiag(6043, tcErr, 1); }
    const read=k=>Math.min(1,Math.max(-1,Number(raw?.[k])||0));
    cache.set(id,{engine:read('engine'),spring:read('spring'),bias:read('bias'),brake:read('brake'),damping:read('damping'),pressure:read('pressure')})
   }
@@ -6248,7 +6291,7 @@ function gdRcMotoParams0(mu) { const g = gdGripParams(mu); if (GD_RC_MOTO_FEEL =
 // v8: усиление мотоциклов (мощность тяги и предельная скорость колеса): 140 / 175 / 220; прокачка двигателя считается уже от усиленной базы
 const GD_CLASS_BOOST = [{ e: 1.10, w: 1.05 }, { e: 1.08, w: 1.07 }, { e: 1.03, w: 1.12 }];
 function gdBoostParams(lg) { const k = GD_CLASS_BOOST[lg]; if (!k || !window.GDPhysics) return null; const B = Object.assign({}, GDPhysics.PARAMS, GDPhysics.LEAGUES[lg]); return { engineMax: B.engineMax * k.e, engineStep: B.engineStep * k.e, maxOmega: B.maxOmega * k.w }; }
-function gdRcMotoParams(mu) { const b0 = Object.assign({}, gdRcMotoParams0(mu) || {}, gdBoostParams(GD_LEAGUE) || {}); let u = null; try { u = window.gdUpg && window.gdUpg.params(GD_LEAGUE); } catch (e) {} return u ? Object.assign({}, b0 || {}, u) : b0; }   // v8: прокачка двигателя и подвески (только мотоцикл; без прокачки результат прежний)
+function gdRcMotoParams(mu) { const b0 = Object.assign({}, gdRcMotoParams0(mu) || {}, gdBoostParams(GD_LEAGUE) || {}); let u = null; try { u = window.gdUpg && window.gdUpg.params(GD_LEAGUE); } catch (e) { window.tcDiag(6251, e, 0); } return u ? Object.assign({}, b0 || {}, u) : b0; }   // v8: прокачка двигателя и подвески (только мотоцикл; без прокачки результат прежний)
 function gdEnsure() {
   const mu = gdGrip(); if (gdSim && mu !== gdGripCur) { gdSim = null; gdCur = null; }
   if (!gdSim) { gdGripCur = mu; gdSim = (TC_ON && GD_LEAGUE<3 && !gdVehDef() ? TCCompat.create : GDPhysics.create)(gdTrack(), { league: gdVehDef() ? 1 : GD_LEAGUE, params: gdVehDef() ? gdParamsV7(mu) : gdRcMotoParams(mu), noLeagueMass: !!gdVehDef(), motoFeel: GD_MOTO_FEEL }); gdSim.setWorld(gdWorld); gdTV = TV; gdVeh = GDVehicles.createController(gdVehDef(), { chargers: () => gdV7Chargers, easy: () => gdV7.easy }); gdVCur = null; }
@@ -6654,11 +6697,11 @@ function restoreCheckpoint(opts) {
   if (gdVeh) { for (const ch of gdV7Chargers) ch.used = false; gdVeh.reset(gdSim, c.vehState); gdVCur = gdVPrev = gdVeh.pose(gdSim); }
   gdAcc = 0; gdCur = gdSnap(); gdPrev = gdCur; gdApply(1);
   mode = 'play'; rag = null; crashTimer = 0; stuckT = 0; maxX = bike.x; leanVis = 0; cam.x = null; paused = false;
-  try{window.tcYandex?.gameplayStart()}catch(e){}
+  try{window.tcYandex?.gameplayStart()}catch (e) { window.tcDiag(6657, e, 0); }
   gdV7ClearEdges();                                   // round 5: same on checkpoint restore
   resetLanding122();
   GDTricks.detector.reset(); syncHeld();
-  try { gdTilt.recalibrate(); } catch (e) {}   // v6.1: респаун — нейтраль руля заново
+  try { gdTilt.recalibrate(); } catch (e) { window.tcDiag(6661, e, 1); }   // v6.1: респаун — нейтраль руля заново
   return true;
 }
 
@@ -6700,7 +6743,7 @@ const gdObjects = window.gdObjects = {
     }
     return out;
   },
-  onLevel(cb, callNow) { if (typeof cb !== 'function') return () => {}; gdLevelCbs.push(cb); if (callNow !== false && gdLevelKey !== null) { try { cb({ set: setIdx, level: lvl }); } catch (e) {} } return () => { const i = gdLevelCbs.indexOf(cb); if (i >= 0) gdLevelCbs.splice(i, 1); }; },
+  onLevel(cb, callNow) { if (typeof cb !== 'function') return () => {}; gdLevelCbs.push(cb); if (callNow !== false && gdLevelKey !== null) { try { cb({ set: setIdx, level: lvl }); } catch (e) { window.tcDiag(6703, e, 0); } } return () => { const i = gdLevelCbs.indexOf(cb); if (i >= 0) gdLevelCbs.splice(i, 1); }; },
   reset() { gdWorld.reset(); },
 };
 // ---- Наклон и вибрация ----
@@ -6772,7 +6815,7 @@ function gdV7Frame(inp) {
   h.lean = Math.max(-1, Math.min(1, lean));
   return h;
 }
-function gdV7Emit(name, data) { for (const cb of (gdV7Ev[name] || []).slice()) { try { cb(data); } catch (e) {} } }
+function gdV7Emit(name, data) { for (const cb of (gdV7Ev[name] || []).slice()) { try { cb(data); } catch (e) { window.tcDiag(6775, e, 0); } } }
 function gdV7Events() {
   const ev = gdVeh.takeEvents ? gdVeh.takeEvents() : null; if (!ev) return;
   for (const e of ev) {
@@ -6804,7 +6847,7 @@ try {
   addEventListener('blur', gdV7ReleaseAll);
   if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('visibilitychange', () => { if (document.hidden) gdV7ReleaseAll(); });
   gdV7.releaseAll = gdV7ReleaseAll;
-} catch (e) {}
+} catch (e) { window.tcDiag(6807, e, 0); }
 
 // ---- Переопределения штатных функций (последнее объявление в скрипте побеждает) ----
 function wheelDrawPos(side) {                           // GD: колёса — точечные массы; иначе прежняя формула
@@ -6930,7 +6973,7 @@ function crash() {
   tcImpact=({missed_deck:'Недолёт до платформы',traffic:'Лобовой удар',loop_speed:'Недостаточно скорости для петли',off_ramp:'Промах мимо трамплина',sling:'Промах мимо платформы',split:'Съезд с развилки',train:'Промах мимо поезда',blade:'Удар лопастью',collapse:'Обвал под колёсами',girder:'Съезд с балки',missed_roof:'Недолёт до крыши',back_flip:'Опрокидывание назад',stuck:'Техника застряла',bad_landing:'Неудачное приземление',hard_brake:'Резкое торможение',over_bars:'Перелёт через руль'})[f?.vehCrash]||(f?.headHit?'Удар головой о трассу':f?.broken?'Повреждение техники':'');
   coachState128.record(LEVELS[lvl],bike.x/PX_PER_M,f?.vehCrash||(f?.headHit?'head':''),!!window.tcPractice128);
   mode = 'crash'; crashTimer = 0;
-  try{window.tcYandex?.gameplayStop()}catch(e){}
+  try{window.tcYandex?.gameplayStop()}catch (e) { window.tcDiag(6933, e, 0); }
   startRagdoll(); Sound.crash();
   const k = recKey('dist', lvl), s = store.get(k, 0);
   if (distance > s) store.set(k, Math.floor(distance));
@@ -6938,7 +6981,7 @@ function crash() {
 function finish() {
   coachState128.reset();
   mode = 'finish'; finishTimer = 0; window.tcArcade?.finishGrid109?.();
-  try{window.tcYandex?.gameplayStop();window.tcYandex?.flush?.();window.tcYandex?.setLeaderboardScore?.(window.gdFeatures?.totalStars?.()||0);window.tcYandex?.showFullscreenAd()}catch(e){}
+  try{window.tcYandex?.gameplayStop();window.tcYandex?.flush?.();window.tcYandex?.setLeaderboardScore?.(window.gdFeatures?.totalStars?.()||0);window.tcYandex?.showFullscreenAd()}catch (e) { window.tcDiag(6941, e, 0); }
   if(window.tcReceipts128)window.tcReceipts128.prior=bestTime(lvl);
   newRank = addTime(lvl, Math.round(raceTime * 1000));
   newBest = newRank === 1;
@@ -8051,7 +8094,7 @@ const R3 = (function () {
   // v6 (V5-2): цепочка понижения качества при FPS < 50: pr→1, меньше инстансов, без теней, интерфейс 1.5x, 3D 0.75, интерфейс 1x, 3D 0.6.
   // Достигнутый уровень хранится в gd3:qlvl; при следующем запуске стартуем на ступень выше (восстановление).
   let qLvl = 0, qInit = false;
-  const uiDpr = v => { window.GD_UI_DPR = v; if (typeof resize === 'function') try { resize(); } catch (e) {} };
+  const uiDpr = v => { window.GD_UI_DPR = v; if (typeof resize === 'function') try { resize(); } catch (e) { window.tcDiag(8054, e, 0); } };
   function qDown() {
     if (pr > 1.25) { pr = Math.max(1, pr - 0.5); return true; }
     if (qualityScale > 0.5) { setQuality(0.35); return true; }
@@ -8066,25 +8109,25 @@ const R3 = (function () {
   // v8: выбор качества в настройках: 'auto' (подбор по FPS), 'high', 'med', 'low'
   const QP = { high: { pr: 2, inst: 1, shadow: true, ui: 2 }, med: { pr: 1.5, inst: 1, shadow: true, ui: 2 }, low: { pr: 1, inst: 0.35, shadow: false, ui: 1.5 } };
   const isCoarse = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches), dprMax = () => window.devicePixelRatio || 1;
-  let qPreset = 'auto'; try { const v = localStorage.getItem('gdv8:quality'); if (v === 'high' || v === 'med' || v === 'low') qPreset = v; } catch (e) {}
+  let qPreset = 'auto'; try { const v = localStorage.getItem('gdv8:quality'); if (v === 'high' || v === 'med' || v === 'low') qPreset = v; } catch (e) { window.tcDiag(8069, e, 1); }
   const adaptOn = () => ADAPT0 && qPreset === 'auto';
   function applyBase() { pr = Math.min(dprMax(), isCoarse ? 1.5 : 2); setQuality(1); renderer.shadowMap.enabled = true; sun.castShadow = true; uiDpr(2); }   // «Авто»: стартовые настройки как раньше
   function applyPreset(name) { const p = QP[name] || QP.med; pr = Math.min(dprMax(), p.pr); setQuality(p.inst); renderer.shadowMap.enabled = p.shadow; sun.castShadow = p.shadow; uiDpr(p.ui); }
   function initQuality() {
     qLvl = 0;
     if (qPreset !== 'auto') { applyPreset(qPreset); return; }
-    if (ADAPT0) { let n = 0; try { n = Math.max(0, (+localStorage.getItem('gd3:qlvl') || 0) - 1); } catch (e) {} for (let i = 0; i < n && qDown(); i++) qLvl++; }
+    if (ADAPT0) { let n = 0; try { n = Math.max(0, (+localStorage.getItem('gd3:qlvl') || 0) - 1); } catch (e) { window.tcDiag(8076, e, 1); } for (let i = 0; i < n && qDown(); i++) qLvl++; }
   }
   function setPreset(name) {
     qPreset = (name === 'high' || name === 'med' || name === 'low') ? name : 'auto';
-    try { localStorage.setItem('gdv8:quality', qPreset); if (qPreset === 'auto') localStorage.setItem('gd3:qlvl', '0'); } catch (e) {}
+    try { localStorage.setItem('gdv8:quality', qPreset); if (qPreset === 'auto') localStorage.setItem('gd3:qlvl', '0'); } catch (e) { window.tcDiag(8080, e, 1); }
     load105=good105=slow105=0;qLvl = 0; slowT = 0; if (qPreset === 'auto') applyBase(); else applyPreset(qPreset); resize3(); return qPreset;
   }
   // v8: диагностика (Настройки → «Показывать FPS»): реальные цифры с телефона одним скриншотом
   let diagOn = false, diagEl = null, diagBuf = [], diagLast = 0, diagWorst = 0, diagWorstT = 0;
-  try { diagOn = localStorage.getItem('gdv8:diag') === '1'; } catch (e) {}
+  try { diagOn = localStorage.getItem('gdv8:diag') === '1'; } catch (e) { window.tcDiag(8085, e, 1); }
   if(diagOn)window.tcTiming128=createTiming128();
-  function setDiag(on) { diagOn = !!on; window.tcTiming128=diagOn?createTiming128():null; try { localStorage.setItem('gdv8:diag', diagOn ? '1' : '0'); } catch (e) {} if (!diagOn && diagEl) { diagEl.remove(); diagEl = null; } diagBuf.length = 0; }
+  function setDiag(on) { diagOn = !!on; window.tcTiming128=diagOn?createTiming128():null; try { localStorage.setItem('gdv8:diag', diagOn ? '1' : '0'); } catch (e) { window.tcDiag(8087, e, 1); } if (!diagOn && diagEl) { diagEl.remove(); diagEl = null; } diagBuf.length = 0; }
   function diagTick(ms) {
     if (ms > 1000) return;
     diagBuf.push(ms); if (diagBuf.length > 120) diagBuf.shift();
@@ -8123,7 +8166,7 @@ const R3 = (function () {
     if (fpsT >= 1) { fps = frames / fpsT; frames = 0; fpsT = 0;
       const warm = now - bootT < 10000 || mode !== 'play' || now - playSince < 4000 || document.hidden;
       pacing105(fps,mode==='play'&&!paused&&started&&!document.hidden&&now-playSince>1000);
-      if (adaptOn() && !warm && !paused && started && fps < 45) { slowT++; if (slowT >= 3) { slowT = 0; if (qDown()) { qLvl++; try { localStorage.setItem('gd3:qlvl', String(qLvl)); } catch (e) {} } } } else slowT = 0; }
+      if (adaptOn() && !warm && !paused && started && fps < 45) { slowT++; if (slowT >= 3) { slowT = 0; if (qDown()) { qLvl++; try { localStorage.setItem('gd3:qlvl', String(qLvl)); } catch (e) { window.tcDiag(8126, e, 1); } } } } else slowT = 0; }
     if (!qInit) { qInit = true; initQuality(); }
     resize3();
     if(mode==='menu'&&!closeup)return;
@@ -8558,10 +8601,12 @@ function loop(now) {
 
 function safeLoop130(now){
   try{loop(now)}catch(error){
+    window.tcDiag.pause=(error&&error.stack)||String(error);
+    window.tcDiag('safeLoop130',error,0);
     console.error('Tilt Crest frame',error);
-    try{releaseDrive109()}catch{}
-    try{Sound.stopEngine()}catch{}
-    try{window.tcTiming128?.stop()}catch{}
+    try{releaseDrive109()}catch (tcErr) { window.tcDiag(8562, tcErr, 0); }
+    try{Sound.stopEngine()}catch (tcErr) { window.tcDiag(8563, tcErr, 0); }
+    try{window.tcTiming128?.stop()}catch (tcErr) { window.tcDiag(8564, tcErr, 0); }
     engOn=false;pose123.valid=false;
     const box=document.createElement('dialog');
     box.style.cssText='position:fixed;inset:0;margin:auto;background:#151b28;color:white;border:1px solid #677084;border-radius:18px;max-width:80vw;padding:24px;text-align:center;font:600 17px/1.5 system-ui;z-index:2147483647';
@@ -8571,7 +8616,7 @@ function safeLoop130(now){
     box.querySelector('button').onclick=()=>{
       if(!retry||document.hidden||window.tcContextLost126)return;
       retry=false;box.remove();
-      try{releaseDrive109()}catch{}
+      try{releaseDrive109()}catch (tcErr) { window.tcDiag(8574, tcErr, 0); }
       last=performance.now();acc=0;requestAnimationFrame(safeLoop130)
     };
     document.body.appendChild(box);
@@ -8813,7 +8858,7 @@ window.__game = {
   }
   function lastFin() { return safe(() => window.gdFeatures.state.lastFinish, null); }
   function drawOverlays2() {
-    if(mode==='menu'&&!drawOverlays2._ready){drawOverlays2._ready=true;try{window.tcYandex?.ready()}catch(e){}try{requestAnimationFrame(()=>{['data/gd-sky.js','data/gd-sprite.js','data/gd-sounds.js','data/gd-models.js','data/gd-sfx7.js'].forEach(window.tcNeed);window.tcNeed('data/gd-sky.js').then(()=>window.tcLoadSky&&window.tcLoadSky());window.tcNeed('data/gd-sprite.js').then(()=>window.tcApplySprite&&window.tcApplySprite())})}catch(e){}}
+    if(mode==='menu'&&!drawOverlays2._ready){drawOverlays2._ready=true;try{window.tcYandex?.ready()}catch (e) { window.tcDiag(8816, e, 0); }try{requestAnimationFrame(()=>{['data/gd-sky.js','data/gd-sprite.js','data/gd-sounds.js','data/gd-models.js','data/gd-sfx7.js'].forEach(window.tcNeed);window.tcNeed('data/gd-sky.js').then(()=>window.tcLoadSky&&window.tcLoadSky());window.tcNeed('data/gd-sprite.js').then(()=>window.tcApplySprite&&window.tcApplySprite())})}catch (e) { window.tcDiag(8816, e, 0); }}
     syncCss();
     if (mode === 'menu') return drawMenu();
     if (paused) {
@@ -8976,7 +9021,7 @@ const trafficStats=fin.training?null:window.tcRoads?.stats;const results=fin.tra
   window.drawSpeaker = (x, y, w, h, muted) => icon(muted ? 'volume-x' : 'volume-2', x + w / 2, y + h / 2, h * 0.5, { fill: true });
   window.drawNote = (x, y, w, h, on) => icon('music', x + w / 2, y + h / 2, h * 0.5, { fill: true, alpha: on ? 1 : 0.5 });
   window.gdUI = { icon, svg, ICONS, THEME, version: '6.0' };
-  try { ['16px GDDisplay', '700 16px GDText', '500 16px GDText'].forEach(f => document.fonts && document.fonts.load(f, 'АБВабв123 TILT CREST')); } catch (e) {}
+  try { ['16px GDDisplay', '700 16px GDText', '500 16px GDText'].forEach(f => document.fonts && document.fonts.load(f, 'АБВабв123 TILT CREST')); } catch (e) { window.tcDiag(8979, e, 1); }
   resize();
 })();
 
@@ -8991,7 +9036,7 @@ const trafficStats=fin.training?null:window.tcRoads?.stats;const results=fin.tra
   'use strict';
   if (window.gdFeatures && window.gdFeatures.__loaded) return;
   const VERSION = '1.0.0';
-  const LOG = (...a) => { try { console.info('[gdFeatures]', ...a); } catch (e) {} };
+  const LOG = (...a) => { try { console.info('[gdFeatures]', ...a); } catch (e) { window.tcDiag(8994, e, 0); } };
   const safe = (fn, def) => { try { return fn(); } catch (e) { return def; } };
 
   // ---------- доступ к глобалам игры (let/const из другого классического скрипта доступны по имени) ----------
@@ -9029,8 +9074,8 @@ const trafficStats=fin.training?null:window.tcRoads?.stats;const results=fin.tra
   const LS = {
     get(k, d) { try { const v = localStorage.getItem('gdf:' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem('gdf:' + k, JSON.stringify(v)); if(String(k).startsWith('stars:'))starSum111=undefined; return true; } catch (e) { return false; } },
-    del(k) { try { localStorage.removeItem('gdf:' + k); if(String(k).startsWith('stars:'))starSum111=undefined; } catch (e) {} },
-    keys(prefix) { const out = []; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('gdf:' + prefix)) out.push(k.slice(4)); } } catch (e) {} return out; }
+    del(k) { try { localStorage.removeItem('gdf:' + k); if(String(k).startsWith('stars:'))starSum111=undefined; } catch (e) { window.tcDiag(9032, e, 1); } },
+    keys(prefix) { const out = []; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('gdf:' + prefix)) out.push(k.slice(4)); } } catch (e) { window.tcDiag(9033, e, 1); } return out; }
   };
 
   // ---------- состояние ----------
@@ -9050,10 +9095,12 @@ const trafficStats=fin.training?null:window.tcRoads?.stats;const results=fin.tra
     if (F.kind === 'endless') return 'endless';
     return g.setIdx() + '-' + g.lvl();
   }
+  const POP_MAX = 3, POP_LIFE = 1500, pops = [];
+  let popsBox = null;
   function newRun() { F.lastFinish=null; window.tcArcade?.reset();
     F.run = { rec: [], next: 0, score: 0, combo: 0, comboT: -9, cpIdx: -1, cpSaved: false, respawns: 0,
       air: false, airA: 0, airT: 0, lastA: 0, tricksSeen: 0, finished: false };
-    try { clearPops(); } catch (e) {}
+    try { clearPops(); } catch (e) { window.tcDiag(9056, e, 0); }
   }
   newRun();
 
@@ -9353,8 +9400,7 @@ html.gd-pt .gdf-crashbar{top:calc(112px + var(--sat,0px))}
     row.append(btn('Закрыть', closeAll)); c.append(row); modalMsg.append(c); closeAll(); modalMsg.classList.add('open');
   }
   // Попапы: не больше POP_MAX на экране; одинаковый текст / тот же ключ обновляет существующий попап (дедуп), а не плодит новый.
-  const POP_MAX = 3, POP_LIFE = 1500, pops = [];   // pops: [{el, key, text, live, timer}]
-  let popsBox = null;
+  // pops, POP_MAX, POP_LIFE and popsBox are declared above newRun so the first clearPops() is not in the temporal dead zone.
   function layoutPops() {   // v6: стопка сразу под бейджем «Очки» (или на его месте, если бейджа нет)
     if (!popsBox) { popsBox = el('div', 'gdf-pops'); popsBox.id = 'gdf-pops'; root.append(popsBox); }
     pops.forEach((p, i) => { p.el.style.top = ''; if (p.el.parentNode !== popsBox || popsBox.children[i] !== p.el) popsBox.append(p.el); });
@@ -9438,7 +9484,7 @@ html.gd-pt .gdf-crashbar{top:calc(112px + var(--sat,0px))}
       queue126:{value:queue126},
       retry126:{value:()=>{
         if(F.run!==r||mode!=='finish'||lvl!==idx126||levelKey()!==key||!pending.size)return;
-        for(const [label,attempt] of pending)try{if(attempt())pending.delete(label)}catch{}
+        for(const [label,attempt] of pending)try{if(attempt())pending.delete(label)}catch (tcErr) { window.tcDiag(9441, tcErr, 0); }
         fin126.unsaved=!!pending.size;fin126.missing=[...pending.keys()].join(', ');
         popup(pending.size?'Не сохранено · '+fin126.missing:'Результат сохранён',pending.size?'#ff856b':'#7dff7d','finish-save');
       }}
@@ -9658,7 +9704,7 @@ html.gd-pt .gdf-crashbar{top:calc(112px + var(--sat,0px))}
     r.respawns++; r.roofCombo=null;
     let ok = false;
     if (r.cpSaved && typeof window.restoreCheckpoint === 'function') { try { ok=window.restoreCheckpoint()===true; } catch (e) { ok = false; } }
-    try { if (window.gdObjects) gdObjects.reset(); } catch (e) {}   // v6: обрушенный мост и сдвинутые объекты — на место
+    try { if (window.gdObjects) gdObjects.reset(); } catch (e) { window.tcDiag(9661, e, 0); }   // v6: обрушенный мост и сдвинутые объекты — на место
     if (!ok) {   // запасной вариант: ставим байк на трассу в точке чекпоинта штатным resetBike()
       ok = safe(() => { const sx = startX; startX = r.cp.x; try { resetBike(); } finally { startX = sx; } return true; }, false);
     }
@@ -9744,7 +9790,7 @@ html.gd-pt .gdf-crashbar{top:calc(112px + var(--sat,0px))}
     if (gt && gt !== tricksSrc && typeof gt.onTrick === 'function') {
       // настоящий источник («Физика») мог прийти позже заглушки — подписываемся на него
       if (stub && gt !== stub) { /* заглушка больше не используется */ }
-      try { gt.onTrick(onTrick); tricksSrc = gt; LOG('gdTricks подключён', gt.__gdfStub ? '(заглушка)' : ''); } catch (e) {}
+      try { gt.onTrick(onTrick); tricksSrc = gt; LOG('gdTricks подключён', gt.__gdfStub ? '(заглушка)' : ''); } catch (e) { window.tcDiag(9747, e, 0); }
     }
     if (!window.gdTricks) { stub = makeStub(); window.gdTricks = stub; stub.onTrick(onTrick); tricksSrc = stub; }
   }
@@ -9800,7 +9846,7 @@ html.gd-pt .gdf-crashbar{top:calc(112px + var(--sat,0px))}
   function setBikeClassSafe(cc) {
     const c = CLASSES.find(k => k.cc === (+cc === 100 ? 140 : +cc)); if (!c) return false;   // v6.1: 100 → 140
     LS.set('class', c.cc);
-    if (typeof window.setBikeClass === 'function' && !window.setBikeClass.__gdfFallback) { try { window.setBikeClass(c.cc); return true; } catch (e) {} }
+    if (typeof window.setBikeClass === 'function' && !window.setBikeClass.__gdfFallback) { try { window.setBikeClass(c.cc); return true; } catch (e) { window.tcDiag(9803, e, 0); } }
     return safe(() => { GD_LEAGUE = c.league; gdSim = null; gdCur = null; if (mode === 'menu') loadLevel(lvl); return true; }, false);
   }
   function openGarage() {
@@ -9860,7 +9906,7 @@ function tcWorkshop19(){
  title.textContent='Моя трасса';
  const key='tc:routes:1',themes=['Луга','Песок','Снег','Ночь'],N=32;
  let slot=0,store19=[],undo=[],active=null;
- try{const a=JSON.parse(localStorage.getItem(key));if(Array.isArray(a))store19=a}catch{}
+ try{const a=JSON.parse(localStorage.getItem(key));if(Array.isArray(a))store19=a}catch (tcErr) { window.tcDiag(9863, tcErr, 1); }
  const profile=()=>Array.from({length:N+1},(_,i)=>i<2||i>N-2?0:Math.round(3*Math.sin(i*.65)+2*Math.sin(i*1.3)));
  for(let i=0;i<3;i++){
    const d=store19[i];if(!Array.isArray(d?.h)||d.h.length!==N+1||!d.h.every(a=>Number.isFinite(a)&&Math.abs(a)<=13)||!themes[d.t])store19[i]={h:profile(),t:i}
@@ -9916,12 +9962,12 @@ function tcWorldPass(){
    for(let i=0;i<10;i++)try{
     const n=JSON.parse(localStorage.getItem('gdf:stars:'+set+'-'+i));
     if(Number.isInteger(n)&&n>=1&&n<=3)count++
-   }catch{}
+   }catch (tcErr) { window.tcDiag(9919, tcErr, 1); }
    return count
  });
  const total=counts.reduce((a,b)=>a+b,0);
  let tester=false;
- try{tester=JSON.parse(localStorage.getItem('gdv6:unlockAll'))===true}catch{}
+ try{tester=JSON.parse(localStorage.getItem('gdv6:unlockAll'))===true}catch (tcErr) { window.tcDiag(9924, tcErr, 1); }
  return {counts,total,tester,unlocked:tester||total===40}
 }
   const home=el('section');home.id='tcHome';home.hidden=true;
@@ -10465,7 +10511,7 @@ const MP3_ENCODER_DELAY_S = 0.050113;
   if (typeof Sound === 'undefined') return;
   const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
   const isIOS = /iP(hone|ad|od)/.test(navigator.platform) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  let oggOk = false; try { oggOk = new Audio().canPlayType('audio/ogg; codecs="vorbis"') !== ''; } catch (e) {}
+  let oggOk = false; try { oggOk = new Audio().canPlayType('audio/ogg; codecs="vorbis"') !== ''; } catch (e) { window.tcDiag(10468, e, 1); }
   const useMp3 = true;
   const fmtP = useMp3 ? 'mp3' : 'ogg', fmtB = useMp3 ? 'ogg' : 'mp3';
   let ctx = null, master = null, ready = false, loading = false, decoderTrimsMp3 = true;
@@ -10489,7 +10535,7 @@ const MP3_ENCODER_DELAY_S = 0.050113;
       }
       if (ctx.state === 'suspended') ctx.resume();
       if (isIOS && !unlock.done) { const s = ctx.createBufferSource(); s.buffer = ctx.createBuffer(1, 1, 22050); s.connect(master); s.start(0); unlock.done = true; }
-    } catch (e) {}
+    } catch (e) { window.tcDiag(10492, e, 1); }
   }
   ['pointerdown', 'touchstart', 'touchend', 'mousedown', 'keydown'].forEach(ev => window.addEventListener(ev, unlock, { capture: true, passive: true }));
   const skip = n => (!decoderTrimsMp3 && fmt[n] === 'mp3') ? MP3_ENCODER_DELAY_S : 0;
@@ -10507,7 +10553,7 @@ const MP3_ENCODER_DELAY_S = 0.050113;
   function engineTo(speed01, thr) {
     if (!ready) return false;
     const n = className();
-    if (n !== engName) { if (eng) { const o = eng; o.g.gain.setTargetAtTime(0, ctx.currentTime, 0.07); try { o.s.stop(ctx.currentTime + 0.4); } catch (e) {} } eng = play(n, { gain: 0, loop: true }); engName = n; }
+    if (n !== engName) { if (eng) { const o = eng; o.g.gain.setTargetAtTime(0, ctx.currentTime, 0.07); try { o.s.stop(ctx.currentTime + 0.4); } catch (e) { window.tcDiag(10510, e, 0); } } eng = play(n, { gain: 0, loop: true }); engName = n; }
     if (!eng) return false;
     const rpm = ENGINE_BASE_RPM[n] * (0.6 + 1.6 * Math.min(1, speed01 * 0.75 + thr * 0.25));
     const rate = Math.min(2.4, Math.max(0.6, (rpm / ENGINE_BASE_RPM[n]) * ((typeof GD_LEAGUE !== 'undefined' && GD_LEAGUE === 0) ? 1.18 : 1)));   // v6.1: 140cc = сэмпл 100cc на тон выше
@@ -10537,9 +10583,9 @@ const MP3_ENCODER_DELAY_S = 0.050113;
     if (!ctx || !ready) return;
     master.gain.setTargetAtTime(muted() ? 0 : .023, ctx.currentTime, 0.03);
     let want = '';
-    try { if (mode === 'play' || mode === 'crash' || mode === 'finish') { const L = LEVELS[lvl]; want = AMB[(L && L.theme) || 'meadow'] || 'amb_wind'; } } catch (e) {}
+    try { if (mode === 'play' || mode === 'crash' || mode === 'finish') { const L = LEVELS[lvl]; want = AMB[(L && L.theme) || 'meadow'] || 'amb_wind'; } } catch (e) { window.tcDiag(10540, e, 0); }
     if (want !== ambName) {
-      if (amb) { const a = amb; a.g.gain.setTargetAtTime(0, ctx.currentTime, 0.6); try { a.s.stop(ctx.currentTime + 3); } catch (e) {} amb = null; }
+      if (amb) { const a = amb; a.g.gain.setTargetAtTime(0, ctx.currentTime, 0.6); try { a.s.stop(ctx.currentTime + 3); } catch (e) { window.tcDiag(10542, e, 0); } amb = null; }
       ambName = want; if (want) { amb = play(want, { gain: 0, loop: true }); if (amb) amb.g.gain.setTargetAtTime(0.35, ctx.currentTime, 0.6); }
     }
   }
@@ -10558,7 +10604,7 @@ const QUESTS_CAT = {"types":[{"id":"wheelie_count","title":"Вилли","text":"
   'use strict';
   const safe = (f, d) => { try { return f(); } catch (e) { return d; } };
   const LSg = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } };
-  const LSs = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+  const LSs = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { window.tcDiag(10561, e, 1); } };
   const svg = (n, o) => safe(() => window.gdUI.svg(n, o), '');
   const sfx = (n, gain) => safe(() => window.gdSfx && gdSfx.play(n, { gain: gain || 0.8 }));
   const pop = (t, c) => safe(() => window.gdFeatures.popup(t, c));
@@ -10925,8 +10971,8 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
       releaseDrive109();layoutControls();openSettings()
     });
     // v8: качество графики и диагностика
-    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · VOREN studio · 1131fleet-lite</small></div>`);
-    let vtm = null; const vOn = () => { vtm = setTimeout(() => { vtm = null; const on = !LSg('gdv6:unlockAll', false); LSs('gdv6:unlockAll', on); pop(on ? 'Режим тестера: всё открыто' : 'Режим тестера выключен', on ? '#7dff7d' : '#ffd166'); setTimeout(() => location.reload(), 900); }, 10000); }, vOff = () => { if (vtm) { clearTimeout(vtm); vtm = null; } };
+    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · VOREN studio · 1131fleet-stable</small></div>`);
+    let vtm = null, dtm=null; const vOn = () => { dtm=setTimeout(()=>{dtm=null;window.tcDiag?.show()},900); vtm = setTimeout(() => { vtm = null; const on = !LSg('gdv6:unlockAll', false); LSs('gdv6:unlockAll', on); pop(on ? 'Режим тестера: всё открыто' : 'Режим тестера выключен', on ? '#7dff7d' : '#ffd166'); setTimeout(() => location.reload(), 900); }, 10000); }, vOff = () => { if(dtm){clearTimeout(dtm);dtm=null} if (vtm) { clearTimeout(vtm); vtm = null; } };
     vr.addEventListener('pointerdown', vOn); ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => vr.addEventListener(ev, vOff)); c.append(vr); }
     { const cur = safe(() => R3.preset, 'auto'), names = [['auto', 'Авто'], ['high', 'Высокое'], ['med', 'Среднее'], ['low', 'Низкое']];
       c.append(el('div', 'v6-set', `<div class="si">${svg('gauge')}</div><div class="st">Качество графики<small>«Авто» подстраивается само. Если тормозит — выбери ниже</small></div>`));
@@ -10998,7 +11044,7 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
     const [s, i] = code.split('-').map(Number), si = seasonSet(s); return si >= 0 ? SETS[si].levels[i - 1] : null; }
   // v7_rc (V61-1): у «трассы дня» нет звёздных порогов в данных → берём оценку gdFeatures.starTimes для трассы дня этого дня (та же, что на карточке финиша: gold = длина/12, silver = длина/9)
   function dailyStars(date) { try { const seed = date ? +String(date).replace(/\D/g, '') : gdFeatures.dailySeed(); const gen = gdFeatures.state && gdFeatures.state.dailyGen;
-      const def = (typeof gen === 'function' && gen(seed)) || { len: 600 + (seed % 5) * 60 }; const st = def.stars140 || gdFeatures.starTimes(def); if (st && st.gold > 0) return st; } catch (e) {}
+      const def = (typeof gen === 'function' && gen(seed)) || { len: 600 + (seed % 5) * 60 }; const st = def.stars140 || gdFeatures.starTimes(def); if (st && st.gold > 0) return st; } catch (e) { window.tcDiag(11001, e, 0); }
     return null; }
   function timeFor(code, expr, date) { if (code === 'daily') { const ds = dailyStars(date); if (ds) { const g = ds.gold, s = ds.silver;
       if (/silver × 1\.0/.test(expr)) return Math.round(s * 10) / 10; if (/gold\+silver/.test(expr)) return Math.round((g + s) / 2 * 10) / 10; return Math.round(g * 0.97 * 10) / 10; } }
@@ -11017,7 +11063,7 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
   const TARGET = q => ({ wheelie_count: q.params.n, wheelie_distance: q.params.m, backflip: q.params.n, frontflip: q.params.n, air_time: q.params.s, clean_landings: q.params.n, trick_combo: q.params.n, trampoline_height: q.params.h }[q.type] || 1);
   function dayRec() { const d = today(), k = 'gdq:day:' + d; let r = LSg(k, null);
     if (!r || !Array.isArray(r.quests) || !r.quests.length) { r = { quests: questsFor(d), all3Claimed: false, streakBonusClaimed: false }; LSs(k, r);
-      try { const expired=[];for (let i = 0; i < localStorage.length; i++) { const kk = localStorage.key(i); if (kk && /^gdq:day:\d{8}$/.test(kk) && d2n(kk.slice(8)) < d2n(d) - 7) expired.push(kk); } for(const kk of expired)localStorage.removeItem(kk); } catch (e) {} }
+      try { const expired=[];for (let i = 0; i < localStorage.length; i++) { const kk = localStorage.key(i); if (kk && /^gdq:day:\d{8}$/.test(kk) && d2n(kk.slice(8)) < d2n(d) - 7) expired.push(kk); } for(const kk of expired)localStorage.removeItem(kk); } catch (e) { window.tcDiag(11020, e, 1); } }
     let changed128=false;
     for(const q of r.quests)if(q&&!q.done&&!q.progress&&starterGoal128(q.type,q.tier,q.params))changed128=true;
     if(changed128)LSs(k,r);
@@ -11134,8 +11180,8 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
   async function share() {
     const text = shareText(), url = shareUrl(), full = url ? text + ' ' + url : text;
     try { if (navigator.share) { await navigator.share(url ? { title: 'Tilt Crest', text, url } : { title: 'Tilt Crest', text }); return 'shared'; } } catch (e) { if (e && e.name === 'AbortError') return 'aborted'; }
-    try { if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(full); pop('Скопировано: результат и ссылка', '#7dff7d'); return 'copied'; } } catch (e) {}
-    try { const ta = document.createElement('textarea'); ta.value = full; ta.style.cssText = 'position:fixed;left:-9999px'; document.body.append(ta); ta.select(); const ok = document.execCommand('copy'); ta.remove(); if (ok) { pop('Скопировано: результат и ссылка', '#7dff7d'); return 'copied'; } } catch (e) {}
+    try { if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(full); pop('Скопировано: результат и ссылка', '#7dff7d'); return 'copied'; } } catch (e) { window.tcDiag(11137, e, 1); }
+    try { const ta = document.createElement('textarea'); ta.value = full; ta.style.cssText = 'position:fixed;left:-9999px'; document.body.append(ta); ta.select(); const ok = document.execCommand('copy'); ta.remove(); if (ok) { pop('Скопировано: результат и ссылка', '#7dff7d'); return 'copied'; } } catch (e) { window.tcDiag(11138, e, 0); }
     pop(full, '#7dff7d'); return 'shown';
   }
 
@@ -11148,7 +11194,7 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
   const bikeSave = u => LSs('gdv6:bikes', u);
   const curCC = () => safe(() => getBikeClass().cc, 140);
   const urlBike = () => /[?&](bike|gdleague)=/.test(location.search);
-  function setCC(cc) { if (window.gdFeatures && gdFeatures.setBikeClass) return gdFeatures.setBikeClass(cc); try { localStorage.setItem('gdf:class', JSON.stringify(cc)); } catch (e) {} return setBikeClass(cc); }
+  function setCC(cc) { if (window.gdFeatures && gdFeatures.setBikeClass) return gdFeatures.setBikeClass(cc); try { localStorage.setItem('gdf:class', JSON.stringify(cc)); } catch (e) { window.tcDiag(11151, e, 1); } return setBikeClass(cc); }
   function bikeUnlocked(cc) {
     if (+cc === 140 || +cc === 100 || LSg('gdv6:unlockAll', false)) return true; const r = BIKE_RULES[cc];   // v6.1: 140cc — стартовый класс (100cc убран)
      if (!r) return false;
@@ -11160,11 +11206,11 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
   const bikePrice = cc => BIKE_RULES[cc] ? BIKE_RULES[cc].price : 0;
   function bikeMigrate() {
     // v6.1: 100cc заменён на 140cc — сохранённый/выбранный класс 100 переезжает на 140 (каждый запуск, пока значение не исправлено)
-    if (safe(() => JSON.parse(localStorage.getItem('gdf:class')), null) === 100) { try { localStorage.setItem('gdf:class', '140'); } catch (e) {} }
+    if (safe(() => JSON.parse(localStorage.getItem('gdf:class')), null) === 100) { try { localStorage.setItem('gdf:class', '140'); } catch (e) { window.tcDiag(11163, e, 1); } }
     if (LSg('gdv6:bikesInit', 0)) return;
     const saved = safe(() => JSON.parse(localStorage.getItem('gdf:class')), null);
     let progress = false;
-    try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (/^gdf:stars:/.test(k) || /^gravity-(top|dist)-/.test(k)) { progress = true; break; } } } catch (e) {}
+    try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (/^gdf:stars:/.test(k) || /^gravity-(top|dist)-/.test(k)) { progress = true; break; } } } catch (e) { window.tcDiag(11167, e, 1); }
     if (saved === 175 || saved === 220) grantBike(saved, 'legacy');
     if (saved === 220) grantBike(175, 'legacy');
     if (saved == null && progress) grantBike(175, 'legacy');   // раньше по умолчанию был 175cc
@@ -15885,7 +15931,7 @@ window.GD_RC_VEHICLES = [
   const BIKE_MOTO_UI = true;
   const MODEL_DY = { quad_v3_mobile: -0.0177 }; const SPIN_K = { quad_v3_mobile: 1.0587 };
   const LSg = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } };
-  const LSs = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+  const LSs = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { window.tcDiag(15888, e, 1); } };
   const pop = (t, c) => safe(() => gdFeatures.popup(t, c));
 
   // ---------- набор трасс «Испытания» (18 трасс Физики, раунд 8) ----------
@@ -16438,12 +16484,12 @@ function startShow(p){
  if(p.show===8)try{
    const o=JSON.parse(localStorage.getItem(echoKey));
    if(o?.len===p.finish&&o.t>0&&o.samples?.length>10&&o.samples.length<7200&&o.samples.every((a,i)=>Array.isArray(a)&&a.length===5&&a.every(Number.isFinite)&&(!i||a[0]>o.samples[i-1][0])))state.echo=o
- }catch{}
+ }catch (tcErr) { window.tcDiag(16441, tcErr, 1); }
  return state
 }
 function closeShow(p,time){
  const e=p.event;if(!e||p.show!==8||!e.clean||e.steps.length<10||e.echo&&time>=e.echo.t)return;
- try{localStorage.setItem(echoKey,JSON.stringify({t:time,len:p.finish,samples:e.steps}));e.record=true}catch{}
+ try{localStorage.setItem(echoKey,JSON.stringify({t:time,len:p.finish,samples:e.steps}));e.record=true}catch (tcErr) { window.tcDiag(16446, tcErr, 1); }
 }
 function ghostPoint(p,time){
  const r=p.event?.echo?.samples;
@@ -16575,7 +16621,7 @@ if(store.get('gravity-set',0)===rooftopSet&&mode==='menu')setSet(rooftopSet);
   if(LSg('gdv7:vehicle',null)==='bmx')LSs('gdv7:vehicle','yellow');
   const bought = () => LSg('gdv7:vehicles', {}) || {};
   function unlocked(id) {
-    if (DEBUG && Q.get('unlockall') === '1') return true; try { if (JSON.parse(localStorage.getItem('gdv6:unlockAll'))) return true; } catch (e) {}
+    if (DEBUG && Q.get('unlockall') === '1') return true; try { if (JSON.parse(localStorage.getItem('gdv6:unlockAll'))) return true; } catch (e) { window.tcDiag(16578, e, 1); }
     const r = RULES[id]; if (!r) return false;
     if (r.type === 'start') return true;
     if (r.type === 'v6moto') return safe(() => gdV6.bikeUnlocked(byId(id).cc), false);
@@ -18563,7 +18609,7 @@ function pitPanel(id,page='setup'){
       cv.addEventListener('pointerdown',e=>{
         if(e.isPrimary===false||e.button>0)return;
         down={id:e.pointerId,x0:e.offsetX,y0:e.offsetY,y:e.offsetY};
-        try{cv.setPointerCapture(e.pointerId)}catch{}
+        try{cv.setPointerCapture(e.pointerId)}catch (tcErr) { window.tcDiag(18566, tcErr, 1); }
       });
       cv.addEventListener('pointermove',e=>{
         if(!down||e.pointerId!==down.id||!st)return;
@@ -18905,7 +18951,7 @@ $('v7gg').onclick = () => { const f = GAR_FLEET[sel]; if (!unlocked(f.gid)) { if
     new MutationObserver(() => { if (m.classList.contains('open') && !GAR.skipOld && window.gdFeatures) { safe(() => gdFeatures.closeAll()); GAR.open(); } }).observe(m, { attributes: true, attributeFilter: ['class'] }); })();
 
   // газ зажат? (для педалей BMX/триала). Хук r16: если физика отдаёт P.throttle / P.gas — берём его
-  let rcGas = false, rcLean = 0; try { const f0 = window.gdV7Frame; if (typeof f0 === 'function') window.gdV7Frame = function (inp) { const h = f0.apply(this, arguments); try { rcGas = !!(h && h.gas); const il = arguments[0] && typeof arguments[0].lean === 'number' ? arguments[0].lean : 0; rcLean = (h && typeof h.lean === 'number' && h.lean) || il; } catch (e) {} return h; }; } catch (e) {}
+  let rcGas = false, rcLean = 0; try { const f0 = window.gdV7Frame; if (typeof f0 === 'function') window.gdV7Frame = function (inp) { const h = f0.apply(this, arguments); try { rcGas = !!(h && h.gas); const il = arguments[0] && typeof arguments[0].lean === 'number' ? arguments[0].lean : 0; rcLean = (h && typeof h.lean === 'number' && h.lean) || il; } catch (e) { window.tcDiag(18908, e, 0); } return h; }; } catch (e) { window.tcDiag(18908, e, 0); }
   // ---------- вид ----------
 
 // Arcade. Race time is authoritative, including pause and checkpoint recovery.
@@ -19624,7 +19670,7 @@ function drawFour(c){
     function buildPads(id) {
       pads.forEach(b => b.remove()); pads = []; window.__rcPadTop = null;
       const def = safe(() => gdV7.defs[id], null), scheme = id!=='quad'&&id!=='buggy'&&!!(def && def.keys) && !(BIKE_MOTO_UI && (id === 'bmx' || id === 'bicycle'));   // v7.1: BMX и триал — управление как у мотоцикла (газ, тормоз, равновесие), без педальных кнопок
-      try { if (scheme) { window.drawControls = function () {}; window.ctlActive = function () { return false; }; } else { window.drawControls = origDraw; window.ctlActive = origAct; } } catch (e) {}
+      try { if (scheme) { window.drawControls = function () {}; window.ctlActive = function () { return false; }; } else { window.drawControls = origDraw; window.ctlActive = origAct; } } catch (e) { window.tcDiag(19627, e, 0); }
       if (!scheme) return;
       // размеры в px от innerWidth/innerHeight игры (в портрете v6.1 поворачивает body — vw/vh там неверны); зазоры ≥10 px, кнопки ≥44 px
       const W = innerWidth, H = innerHeight, vw = W / 100, vh = H / 100, sa = safe(() => SAI, null) || { l: 0, r: 0, b: 0 };
@@ -19705,7 +19751,7 @@ let SFX7 = window.__GD_SFX7;
   if (typeof Sound === 'undefined') return;
   const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
   const safe = (f, d) => { try { return f(); } catch (e) { return d; } };
-  let oggOk = false; try { oggOk = new Audio().canPlayType('audio/ogg; codecs="vorbis"') !== ''; } catch (e) {}
+  let oggOk = false; try { oggOk = new Audio().canPlayType('audio/ogg; codecs="vorbis"') !== ''; } catch (e) { window.tcDiag(19708, e, 1); }
   let ctx = null, master = null, ready = false, loading = false; const buf = {}, fmt = {};
   const b64 = s => { const bin = atob(s); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u.buffer; };
   const dec = s => new Promise(res => { if (!s) return res(null); try { const p = ctx.decodeAudioData(b64(s), b => res(b), () => res(null)); if (p && p.catch) p.catch(() => res(null)); } catch (e) { res(null); } });
@@ -19714,7 +19760,7 @@ let SFX7 = window.__GD_SFX7;
     SFX7 = window.__GD_SFX7;
     for (const n of Object.keys(SFX7.meta)) { let b = null, f = 'ogg'; if (oggOk) b = await dec(SFX7.ogg[n]); if (!b) { b = await dec(SFX7.mp3[n]); f = 'mp3'; } if (b) { buf[n] = b; fmt[n] = f; } }
     ready = true; }
-  function unlock() { try { if (!ctx) { let sh = null; try { Sound.init(); sh = Sound._debug && Sound._debug.getContext && Sound._debug.getContext(); } catch (e) {} ctx = sh || new AC(); master = ctx.createGain(); master.gain.value=0; master.connect(window.tcMix.output(ctx,ctx.destination)); load(); } if (ctx.state === 'suspended') ctx.resume(); } catch (e) {} }
+  function unlock() { try { if (!ctx) { let sh = null; try { Sound.init(); sh = Sound._debug && Sound._debug.getContext && Sound._debug.getContext(); } catch (e) { window.tcDiag(19717, e, 0); } ctx = sh || new AC(); master = ctx.createGain(); master.gain.value=0; master.connect(window.tcMix.output(ctx,ctx.destination)); load(); } if (ctx.state === 'suspended') ctx.resume(); } catch (e) { window.tcDiag(19717, e, 1); } }
   ['pointerdown', 'touchstart', 'touchend', 'mousedown', 'keydown'].forEach(ev => window.addEventListener(ev, unlock, { capture: true, passive: true }));
   const G = n => SFX7.meta[n].gain;
   function play(n, o) { o = o || {}; if (!ready || !buf[n]) return null;
@@ -20251,7 +20297,7 @@ window.firstGasMaster = (() => {
       const upload=()=>{
         warming121=false;
         if(cache.get(key)!==slot||slot.mesh.visible||mode==='menu'||document.hidden)return;
-        try{renderer.initTexture(slot.mesh.material.map)}catch{}
+        try{renderer.initTexture(slot.mesh.material.map)}catch (tcErr) { window.tcDiag(20254, tcErr, 0); }
       };
       if(window.requestIdleCallback)window.requestIdleCallback(upload,{timeout:180});
       else setTimeout(upload,0)
@@ -20786,7 +20832,7 @@ function extraTrack(i){
     const b=document.createElement('button'),i=Number(id.slice(2));
     b.type='button';b.setAttribute('aria-label',({'o-ctrl':'Управление','o-set':'Выбор сезона','o-quests':'Задания дня','o-settings':'Настройки'})[id]||(id.startsWith('lv')?(i+1)+'. '+LEVELS[i]?.name:'Настройки'));
     b.style.cssText='left:'+v.x+'px;top:'+v.y+'px;width:'+v.w+'px;height:'+v.h+'px';
-    b.onclick=e=>{e.stopPropagation();const target=uiBtns.find(o=>o.id===id);if(mode!=='menu'||!target)return;try{Sound.init();Sound.click()}catch{}target.fn()};
+    b.onclick=e=>{e.stopPropagation();const target=uiBtns.find(o=>o.id===id);if(mode!=='menu'||!target)return;try{Sound.init();Sound.click()}catch (tcErr) { window.tcDiag(20789, tcErr, 0); }target.fn()};
     keys.append(b)
    }
  }
