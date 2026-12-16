@@ -585,7 +585,7 @@ window.tcHelmet=(()=>{
    const ink=window.tcClub.job(id).spec;
    const paint=ink.tank||ink.all;
    cabinView(id,args,speed,steer,air,paint&&window.tcClub.paints[paint]?.[1]);
-   accent.color.set(paint&&window.tcClub.paints[paint]?.[1]||({onyx:'#ff840a',ronin:'#d31427',mantis:'#aaff13',vesper:'#8429de',solstice:'#f45b39',pulse:'#63e9fa',jackal:'#ff8426',helios:'#da232b',moto140:'#ec4824',moto175:'#d33813',moto220:'#ed2839',trail:'#1f72ed',electric:'#eb4141',naked:'#b7e621',yellow:'#ffd032'})[id]||'#e74621');
+   accent.color.set(paint&&window.tcClub.paints[paint]?.[1]||({ember:'#ff851e',seraph:'#c298ff',kraken:'#1ddddd',onyx:'#ff840a',ronin:'#d31427',mantis:'#aaff13',vesper:'#8429de',solstice:'#f45b39',pulse:'#63e9fa',jackal:'#ff8426',helios:'#da232b',moto140:'#ec4824',moto175:'#d33813',moto220:'#ed2839',trail:'#1f72ed',electric:'#eb4141',naked:'#b7e621',yellow:'#ffd032'})[id]||'#e74621');
    crown.scale.x=id==='trail'?.74:id==='naked'||id==='yellow'||id==='solstice'||id==='helios'||id==='mantis'||id==='onyx'?1.25:id==='vesper'?.91:1;
    const hint=args.flying&&Math.abs(args.balance)>.29?(args.balance>0?"ВПЕРЁД":"НАЗАД"):"";
    const label=Math.round(speed*3.6),val=hint+label+'/'+id+'/'+gasVis;
@@ -594,7 +594,7 @@ window.tcHelmet=(()=>{
     for(let i=0;i<22;i++){c.fillStyle=i>speed*.55?'#223340':i>16?'#ff5221':'#50ffcd';c.fillRect(8+i*11,8,8,12)}
     c.font='italic 900 68px Arial';c.fillStyle='white';c.textAlign='right';c.fillText(label,148,86);
     c.font='bold 20px Arial';c.fillStyle='#ff9f49';c.fillText('KM/H',232,85);
-    c.fillStyle='#98d7fa';c.fillText(({onyx:'ONX',ronin:'RON',mantis:'MNT',vesper:'VSP',solstice:'SOL',pulse:'PULSE',jackal:'JKL',helios:'HEL',moto140:'MX140',moto175:'MX175',moto220:'MX220',yellow:'YL',naked:'N-EV',electric:'EVO',trail:'TRAIL',buggy:'V8',quad:'4×4',unicycle:'MONO'})[id]||'TC',232,51);if(hint){c.fillStyle='#ffb44d';c.fillRect(0,0,256,108);c.fillStyle='#151224';c.font='900 47px Arial';c.textAlign='center';c.fillText(hint,128,72)}dial.needsUpdate=true
+    c.fillStyle='#98d7fa';c.fillText(({ember:'EMB',seraph:'SRP',kraken:'KRK',onyx:'ONX',ronin:'RON',mantis:'MNT',vesper:'VSP',solstice:'SOL',pulse:'PULSE',jackal:'JKL',helios:'HEL',moto140:'MX140',moto175:'MX175',moto220:'MX220',yellow:'YL',naked:'N-EV',electric:'EVO',trail:'TRAIL',buggy:'V8',quad:'4×4',unicycle:'MONO'})[id]||'TC',232,51);if(hint){c.fillStyle='#ffb44d';c.fillRect(0,0,256,108);c.fillStyle='#151224';c.font='900 47px Arial';c.textAlign='center';c.fillText(hint,128,72)}dial.needsUpdate=true
    }
   }
   return {scene,cam,deck,draw}

@@ -26,6 +26,9 @@ const CAT = [
   {id:'ronin',name:'Ronin',plus:'кафе-рейсер легко наклонять',minus:'требует точной посадки',model:'ronin',approved:true},
   {id:'mantis',name:'Mantis',plus:'резкий разгон на шоссе',minus:'короткий ход подвески',model:'mantis',approved:true},
   {id:'vesper',name:'Vesper',plus:'чоппер с плавной тягой',minus:'ниже скорость на прямой',model:'vesper',approved:true},
+  {id:'ember',name:'Ember',plus:'турбо с мощной тягой',minus:'тяжелее менять наклон',model:'ember',approved:true},
+  {id:'seraph',name:'Seraph',plus:'быстрый и точный спортбайк',minus:'низкий клиренс',model:'seraph',approved:true},
+  {id:'kraken',name:'Kraken',plus:'длинный ход подвески',minus:'ниже скорость на прямой',model:'kraken',approved:true},
 ];
 const raw=read('gdv7:vehicle','moto'+read('gdf:class',140)),chosen=({cart:'electric',segway:'naked',bicycle:'trail',bmx:'yellow',escooter:'buggy'})[raw]||raw;
 const specials=['yellow','naked','trail','electric'],titles=['Lightning R','Polar AWD','Wild Trail','Ion GT'];
@@ -62,7 +65,7 @@ window.gdV7={getPose:()=>({monowheel:{cockpit:{swing}}})};
     if(!o.isMesh||/rider|chain/i.test(o.name))return;
     for(const m of [o.material].flat()){
      if(!m||!m.color||m.userData.tcLacquer)continue;
-     const seat=mx&&/Seat/i.test(m.name),shell=mx&&/Paint/i.test(m.name);
+     const seat=mx&&/Seat/i.test(m.name),shell=mx&&/Paint/i.test(m.name),tank134=m.name==='M_Paint'&&['ember','seraph','kraken'].includes(id);
      if(studio&&m.isMeshStandardMaterial){
        m.envMapIntensity=seat?.24:shell?1.25:.78;
        if(shell){m.roughness=.245;m.metalness=.26}
@@ -92,7 +95,7 @@ window.gdV7={getPose:()=>({monowheel:{cockpit:{swing}}})};
          vec4 a=tcA0;vec3 b=tcB0;
          if(x>.35||y>.67){a=tcA1;b=tcB1;}else if(x<-.265){a=tcA2;b=tcB2;}
          ${seat?'a=tcA3;b=tcB3;':''}
-         float maskInk=${mx?'1.0':id==='pulse'||id==='onyx'?'max(smoothstep(.015,.083,sat)*smoothstep(.024,.08,peak),smoothstep(.16,.31,peak)*.6)':id==='unicycle'?'smoothstep(.015,.25,peak)':'max(smoothstep(.025,.13,sat)*smoothstep(.045,.20,peak),smoothstep(.075,.26,peak)*smoothstep(.21,.37,y))'};
+         float maskInk=${mx||tank134?'1.0':id==='ember'?'max(smoothstep(.025,.13,sat)*smoothstep(.045,.20,peak),smoothstep(.022,.067,peak)*smoothstep(.27,.38,y))':id==='pulse'||id==='onyx'?'max(smoothstep(.015,.083,sat)*smoothstep(.024,.08,peak),smoothstep(.16,.31,peak)*.6)':id==='unicycle'?'smoothstep(.015,.25,peak)':'max(smoothstep(.025,.13,sat)*smoothstep(.045,.20,peak),smoothstep(.075,.26,peak)*smoothstep(.21,.37,y))'};
          float band=fract(dot(tcPanel,vec3(1.9,-1.14,.08)));
          if(a.w>.5){
             vec3 enamel=mix(a.rgb,b,a.w<1.5?smoothstep(.6,.96,band):a.w<2.5?.5+.5*sin(x*5.+y*3.):step(.71,band));
@@ -109,7 +112,7 @@ window.gdV7={getPose:()=>({monowheel:{cockpit:{swing}}})};
          for(int j=0;j<24;j++){if(j>=tcSize)break;float d=distance(tcPanel,tcDots[j]);c=mix(c,tcDye,(1.-smoothstep(.038,.048,d))*maskInk);}
          diffuseColor.rgb=c;
        }`)
-     };m.customProgramCacheKey=()=>cache+'/tc-lacquer-'+id+(seat?'seat':'');m.needsUpdate=true
+     };m.customProgramCacheKey=()=>cache+'/tc-lacquer-'+id+(seat?'seat':tank134?'tank':'');m.needsUpdate=true
     }
    })
  }
@@ -184,13 +187,13 @@ const tcKit=(()=>{
     if(!pivot)continue;
     // Separate profiles for the front and rear shoulders and the taller chopper rotor.
     const width131=window.tcMoto131?.has(id)?pivot.geometry?.userData.section114?.[2]?.[1]:0;
-    const wide132=width131&&['onyx','ronin','mantis','vesper'].includes(id);
-    const wall132=wide132&&id==='vesper'&&sign<0?width131-.005:width131;
+    const wide132=width131&&['onyx','ronin','mantis','vesper','ember','seraph','kraken'].includes(id);
+    const wall132=id==='kraken'?width131-.003:wide132&&id==='vesper'&&sign<0?width131-.005:width131;
     if(a[0]||a[1])for(const side of [-1,1]){
      const rotor=four?pivot.children.find(o=>o.isGroup&&o.position.z*side>0):pivot;
      if(!rotor)continue;
      // The stock wheel covers sit proud of the tyre wall on the turbine and hubless rims.
-     const offset132=id==='vesper'?.018:id==='onyx'?.004:id==='mantis'&&sign>0?.009:wide132?.002:0;
+     const offset132=id==='ember'?.028:id==='seraph'&&sign>0?.033:id==='kraken'?.016:id==='vesper'?.018:id==='onyx'?.004:id==='mantis'&&sign>0?.009:wide132?.002:0;
      const face131=width131?width131+(id==='solstice'?.015:id==='pulse'?.011:offset132):.068;
      const p=attach(rotor,mx),z=four?.177:side*face131,R=rad*(four?.445:.68),s=four?1:side;
      if(a[0]){
@@ -202,7 +205,7 @@ const tcKit=(()=>{
       }
       ring(p,black,R*.21,.015,z+.009*s)
      }
-     if(a[1]){if(a[1]===2)for(let t=0;t<32;t++){const angle=t*Math.PI/16;box(p,0x1a1b20,rad*.959*Math.cos(angle),rad*.959*Math.sin(angle),s*(four?.109:wide132?width131*.39:.037),rad*.082,rad*.126,four?.123:wide132?width131*.68:.057,angle+.19*s)}ring(p,a[1]===1?0xfff6dd:gold,rad*(four?.68:.825),.007,four?.183:side*(wall132?wall132+.002:.076))}
+     if(a[1]){if(a[1]===2)for(let t=0;t<32;t++){const angle=t*Math.PI/16;box(p,0x1a1b20,rad*.959*Math.cos(angle),rad*.959*Math.sin(angle),s*(four?.109:wide132?width131*.39:.037),rad*.082,rad*.126,four?.123:wide132?width131*.68:.057,angle+.19*s)}ring(p,a[1]===1?0xfff6dd:gold,rad*(four?.68:id==='kraken'?.765:.825),.007,four?.183:side*(wall132?wall132+.002:.076))}
     }
     if(a[2]&&!mx){
      const r=rad+(four?.105:.095),arc=a[2]===1?1.39:2.04,half132=four?.205:wide132?width131+.011:.0825;
@@ -215,7 +218,7 @@ const tcKit=(()=>{
      }
     }
    }
-   const tall=id==='trail',h=tall?.74:id==='yellow'||id==='solstice'||id==='helios'?.48:id==='pulse'||id==='vesper'?.43:id==='onyx'?.46:id==='ronin'?.57:id==='mantis'?.54:mx?.495:.55;
+   const tall=id==='trail',h=tall?.74:id==='yellow'||id==='solstice'||id==='helios'?.48:id==='pulse'||id==='vesper'?.43:id==='onyx'?.46:id==='ronin'?.57:id==='mantis'?.54:id==='ember'?.535:mx?.495:.55;
    if(a[3]){
     const touring=a[3]===2,accent=touring?gold:steel;
     if(bug||quad){const y=bug?1.47:.83,x=bug?-.12:-.73,w=bug?1.43:.58;
@@ -255,7 +258,7 @@ const tcKit=(()=>{
     if(four){for(let s of [-1,1])pipe(body,c,[L-.28,.36,s*.55],[L+.33,.12,s*.5],.043);
      pipe(body,c,[L+.33,.12,-.54],[L+.33,.12,.54],.054);
     }else for(let s of [-1,1]){
-     const z=s*.108,top=tall?.845:mx?.683:.6;
+     const z=s*(id==='kraken'?.165:id==='ember'||id==='seraph'?.134:.108),top=tall?.845:id==='kraken'?.65:mx?.683:.6;
      pipe(body,c,[.579,.145,z],[.365,top,z],.031);
      pipe(body,black,[.511,.145+(top-.145)*.32,z],[.492,.145+(top-.145)*.405,z],.036)
     }
@@ -1176,7 +1179,7 @@ async function makeFour(model){
     const tilt=a=>u.clone().multiplyScalar(Math.cos(a)).addScaledVector(f,Math.sin(a));
     const lean=tg.noLean||!tg.live?0:leanStep(D);
     const rideScale=k*(mono?.69:bug?.86:.845);
-    const back=({onyx:-.018,ronin:-.019,mantis:-.024,vesper:-.01,solstice:-.025,pulse:-.035,jackal:-.01,helios:-.039,moto140:-.118,moto175:-.097,moto220:-.077,trail:.066,yellow:-.042,naked:-.022,electric:-.035})[tg.vid]||0;
+    const back=({ember:-.015,seraph:-.018,kraken:-.01,onyx:-.018,ronin:-.019,mantis:-.024,vesper:-.01,solstice:-.025,pulse:-.035,jackal:-.01,helios:-.039,moto140:-.118,moto175:-.097,moto220:-.077,trail:.066,yellow:-.042,naked:-.022,electric:-.035})[tg.vid]||0;
     const seat=hip.clone().addScaledVector(f,(back+.047*lean)*k).addScaledVector(u,(mono?0:bug?-.051:.024)*rideScale);
     // Board from the left. Reach the bars, load the near foot, clear the tail and settle.
     const b=tg.board,boarding=b!==undefined;
@@ -1241,6 +1244,7 @@ async function makeFour(model){
           electric:[.058,-.077,-.202,-.061,.052],
           solstice:[.058,-.096,-.124,-.074,.046],pulse:[.057,-.106,-.107,-.084,.044],
           jackal:[.054,-.108,-.135,-.089,.049],helios:[.046,-.084,-.122,-.058,.049],
+          ember:[.054,-.083,-.124,-.086,.05],seraph:[.054,-.089,-.124,-.094,.05],kraken:[.054,-.094,-.124,-.085,.05],
           onyx:[.048,-.086,-.127,-.066,.05],ronin:[.065,-.082,-.142,-.067,.05],
           mantis:[.047,-.089,-.117,-.078,.057],vesper:[.048,-.077,-.112,-.068,.042]
         })[tg.vid]||[.06,-.08,-.18,-.08,.05];
@@ -1937,7 +1941,7 @@ async function makeFour(model){
   function bendWorldZ(D, name, ang) { const b = D.b[name]; b.updateWorldMatrix(true, false); b.getWorldQuaternion(_q1); _q2.setFromAxisAngle(_Z, ang); _q1.premultiply(_q2); b.parent.updateWorldMatrix(true, false); b.parent.getWorldQuaternion(_q2); b.quaternion.copy(_q2.invert().multiply(_q1)); b.updateMatrixWorld(true); }
   function leanStep(D) { const now = performance.now(), dt = Math.min(0.1, Math.max(0, (now - (D.lt || now)) / 1000)); D.lt = now; const wl = rcLean, src = typeof wl === 'number' ? wl : rcLean, tgt = isFinite(src) ? Math.max(-1, Math.min(1, src)) : 0;
     D.ls = (D.ls || 0) + (tgt - (D.ls || 0)) * (1 - Math.exp(-dt / 0.15)); return D.ls < 0 ? D.ls * 0.6 : D.ls; }   // назад — мягче (корпус не запрокидывается)
-  const SEAT = { onyx:{k:1.14,f:.94},ronin:{k:1.14,f:.94},mantis:{k:1.14,f:.94},vesper:{k:1.14,f:.94}, solstice:{k:1.14,f:.94},pulse:{k:1.11,f:.95},jackal:{k:1.16,f:.92},helios:{k:1.14,f:.94}, moto140: { k: 1.2, f: 0.85 }, moto175: { k: 1.2, f: 0.85 }, moto220: { k: 1.2, f: 0.85 }, quad:{k:1.04,f:1},buggy:{k:.79,f:1}, trail: { k: 1.12, f: .92 }, yellow: { k: 1.14, f:.94 },
+  const SEAT = { ember:{k:1.14,f:.94},seraph:{k:1.14,f:.94},kraken:{k:1.16,f:.92}, onyx:{k:1.14,f:.94},ronin:{k:1.14,f:.94},mantis:{k:1.14,f:.94},vesper:{k:1.14,f:.94}, solstice:{k:1.14,f:.94},pulse:{k:1.11,f:.95},jackal:{k:1.16,f:.92},helios:{k:1.14,f:.94}, moto140: { k: 1.2, f: 0.85 }, moto175: { k: 1.2, f: 0.85 }, moto220: { k: 1.2, f: 0.85 }, quad:{k:1.04,f:1},buggy:{k:.79,f:1}, trail: { k: 1.12, f: .92 }, yellow: { k: 1.14, f:.94 },
     escooter: { k: 1.2, stand: 1, f: 1 }, naked: { k: 1.15, f: .92 }, unicycle: { k: 1.2, up: 0.06, f: 0.6 }, electric: { k: 1.16, f: .9 } };
   const SQ = z => z * 0.6;   // руки/ноги к оси: техника уже, чем плечи водителя
   function rideTargets(n, vid, up) { const sp = SEAT[vid] || {}; const sq = o => { const v = wpos(o); return v; };
@@ -1970,12 +1974,16 @@ const four=id==='quad'||id==='buggy',mono=id==='unicycle',ev=['trail','electric'
 const setup=tcPit.get(id),up=upgLv();
 // Actual ratios; steering response and lock are independent of the wheelbase.
 const tune132={
+ ember: {ratios:[.963,.716,.532,.403,.308],lock:.54,turn:.90,rate:9.9,lean:6,spring:1.09,damp:1.11,travel:.026,brake:19.4,eye:1.35,dirt:.64,turbo:.185},
+ seraph:{ratios:[.914,.717,.556,.439,.349,.283],lock:.59,turn:1.10,rate:13.8,lean:8.3,spring:1.17,damp:1.08,travel:.020,brake:20.4,eye:1.32,dirt:.58},
+ kraken:{ratios:[.996,.759,.584,.454,.368],lock:.61,turn:1.01,rate:11.1,lean:6.6,spring:.84,damp:1.18,travel:.114,brake:18.6,eye:1.46,dirt:.86,bass:1.32},
  onyx:  {ratios:[.981,.748,.568,.437,.347],lock:.55,turn:.91,rate:10.4,spring:1.08,damp:1.14,brake:17.8,eye:1.30,dirt:.69,bass:1.1},
  ronin: {ratios:[.954,.723,.544,.418,.334],lock:.61,turn:1.09,rate:13.3,spring:.98,damp:.96,brake:18.2,eye:1.40,dirt:.63},
  mantis:{ratios:[.915,.724,.56,.447,.355,.291],lock:.585,turn:1.04,rate:12.6,spring:1.13,damp:1.08,brake:20.2,eye:1.33,dirt:.59},
  vesper:{ratios:[.976,.692,.491,.359],lock:.495,turn:.85,rate:9.8,spring:.96,damp:1.10,brake:17.2,eye:1.27,dirt:.60,bass:1.45}
 }[id];
 const [vmax,thrust,radius,pitch]={
+ ember:[54,13.75,.289,.89],seraph:[58,14.1,.289,1.21],kraken:[43,13.4,.289,.765],
  onyx:[46,13.9,.289,.86],ronin:[48,12.5,.289,1.045],mantis:[57,14,.289,1.17],vesper:[44,13.55,.289,.735],
  moto140:[42,10.6,.286,1],moto175:[45,11.4,.275,.94],moto220:[49,12.1,.275,.88],
  solstice:[50.5,13.7,.289,.79],pulse:[47,13.1,.289,1.04],jackal:[42,12.3,.289,.69],helios:[56,13.8,.289,1.21],
@@ -1988,7 +1996,7 @@ const drive={four,mono,radius,pitch,ev,tune132,base:id==='buggy'?2.36:four?1.48:
  brake:(tune132?tune132.brake:mono?12:four?16:id==='helios'?20:id==='solstice'?17.3:id==='pulse'?18.9:18)*(1+.22*setup.brake+.04*up.brakes),
  bias:setup.bias,grip:1+.02*up.tires,pressure:setup.pressure,
  spring:(tune132?tune132.spring:id==='jackal'?.87:id==='helios'?1.11:1)+.145*setup.spring+.04*up.susp,damp:(tune132?tune132.damp:id==='jackal'?1.16:id==='pulse'?1.08:1)+.08*setup.spring+.23*setup.damping,
- sounds:tune132?.bass?['mxIdle','mxRev','atv_engine_loop']:four?['atv_engine_loop']:mono?['unicycle_ring_loop']:id==='pulse'?['scooter_motor_loop','unicycle_ring_loop']:ev?['scooter_motor_loop']:['mxIdle','mxRev']};
+ sounds:tune132?.turbo?['mxIdle','mxRev','scooter_motor_loop']:tune132?.bass?['mxIdle','mxRev','atv_engine_loop']:four?['atv_engine_loop']:mono?['unicycle_ring_loop']:id==='pulse'?['scooter_motor_loop','unicycle_ring_loop']:ev?['scooter_motor_loop']:['mxIdle','mxRev']};
 async function load(id=window.worldGarage.id,pilot=DRV_ID,guest=false){
  const car=CAT.find(v=>v.id===id);
  const four=id==='quad'||id==='buggy',mono=id==='unicycle',ev=['trail','electric','naked','pulse'].includes(id),radius=guest?.289:drive.radius;
@@ -2057,7 +2065,7 @@ async function load(id=window.worldGarage.id,pilot=DRV_ID,guest=false){
    }
    frame.updateMatrixWorld(true);
    const hip=wpos(anchor);if(mono)hip.y+=.06;
-   const goals=Object.assign(rideTargets(n,id),{sit:!mono,live:true,four,noLean:id==='buggy'||mono,sport:['yellow','solstice','pulse','helios','ronin','mantis'].includes(id),f:1,fwd:new T.Vector3(1,0,0)});
+   const goals=Object.assign(rideTargets(n,id),{sit:!mono,live:true,four,noLean:id==='buggy'||mono,sport:['yellow','solstice','pulse','helios','ronin','mantis','ember','seraph'].includes(id),f:1,fwd:new T.Vector3(1,0,0)});
    goals.guest=guest&&!p.fmx&&!p.street110&&!p.lift;goals.street110=p.street110;goals.balance110=p.lift;goals.trick=p.fmx;goals.deck=sag-radius;goals.plant116=plant116;
    placeRider(D,hip,mono?swing:0,SEAT[id].k,goals)
  }

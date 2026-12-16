@@ -68,7 +68,7 @@ window.tcNeed=function(src){
   const cache=window.tcNeed.cache||(window.tcNeed.cache={});
   if(!cache[src])cache[src]=new Promise((ok,bad)=>{
     const s=document.createElement('script');
-    s.src=src+'?v=1132garage';
+    s.src=src+'?v=1133trio';
     s.onload=()=>ok();
     s.onerror=()=>{delete cache[src];s.remove();bad(new Error(src))};
     document.head.appendChild(s);
@@ -78,7 +78,7 @@ window.tcNeed=function(src){
 window.tcLiteWait=function(on){let el=document.getElementById('tcLiteWait');if(!on){el&&el.remove();return}if(el)return;el=document.createElement('div');el.id='tcLiteWait';el.textContent='Загрузка…';el.style.cssText='position:fixed;left:50%;bottom:18%;transform:translateX(-50%);z-index:40;padding:10px 16px;border-radius:12px;background:#1b120fd9;color:#ffe7c4;font:700 16px system-ui;pointer-events:none';document.body.appendChild(el)};
 window.tcText=function(src){
   const cache=window.tcText.cache||(window.tcText.cache={});
-  if(!cache[src])cache[src]=fetch(src+'?v=1132garage').then(r=>{if(!r.ok)throw Error(src);return r.text()}).then(t=>t.trim()).catch(e=>{delete cache[src];throw e});
+  if(!cache[src])cache[src]=fetch(src+'?v=1133trio').then(r=>{if(!r.ok)throw Error(src);return r.text()}).then(t=>t.trim()).catch(e=>{delete cache[src];throw e});
   return cache[src];
 };
 window.tcBytes=function(src, opts){
@@ -87,7 +87,7 @@ window.tcBytes=function(src, opts){
   if(reload)delete cache[src];
   if(!cache[src])cache[src]=(async()=>{
     // A reload bypasses the cached response. Keep the last verified copy until replacement succeeds.
-    const r=await fetch(src+'?v=1132garage',{cache:reload?'reload':'default'});
+    const r=await fetch(src+'?v=1133trio',{cache:reload?'reload':'default'});
     if(!r.ok)throw Error(src+' '+r.status);
     const buf=await r.arrayBuffer();
     if(buf.byteLength<32)throw Error(src+' short');
@@ -5649,7 +5649,13 @@ let gdWorld = GDObjects.createWorld(), gdLevelKey = null, gdLevelCbs = [], gdLea
     if(w*ratio<8.22)b.limit=false;
     const curve=.91+.09*Math.max(0,1-Math.abs(rpm132-6700)/4800);
     const engaged=!brake && (g<0?rev&&!gas:gas&&!rev);
-    const pull=engaged && !b.limit ? dir*Math.max(0,dir*st.motor)*P.engineTorque*ratio*curve : 0;
+    let pull=engaged && !b.limit ? dir*Math.max(0,dir*st.motor)*P.engineTorque*ratio*curve : 0;
+    if(P.turbo134){
+      const targetBoost=engaged&&g>0?Math.max(0,Math.min(1,(rpm132-3100)/3600))*b.clutch:0;
+      const boost=b.boost134||0;
+      b.boost134=boost+(targetBoost-boost)*Math.min(1,dt*(targetBoost>boost?4.6:8.5));
+      if(g>0)pull*=1+P.turbo134*b.boost134;
+    }
     const drag=!engaged && !brake ? Math.sign(wheel)*Math.min(65*ratio,Math.abs(wheel)*8) : 0;
     const reverseStop=rev && g>0 && vx>=.45 ? Math.min(370,Math.max(0,wheel)*105) : 0;
     b.torque=(pull-drag)*b.clutch-reverseStop;
@@ -6018,13 +6024,13 @@ const tcKit=(()=>{
     if(!pivot)continue;
     // Separate profiles for the front and rear shoulders and the taller chopper rotor.
     const width131=window.tcMoto131?.has(id)?pivot.geometry?.userData.section114?.[2]?.[1]:0;
-    const wide132=width131&&['onyx','ronin','mantis','vesper'].includes(id);
-    const wall132=wide132&&id==='vesper'&&sign<0?width131-.005:width131;
+    const wide132=width131&&['onyx','ronin','mantis','vesper','ember','seraph','kraken'].includes(id);
+    const wall132=id==='kraken'?width131-.003:wide132&&id==='vesper'&&sign<0?width131-.005:width131;
     if(a[0]||a[1])for(const side of [-1,1]){
      const rotor=four?pivot.children.find(o=>o.isGroup&&o.position.z*side>0):pivot;
      if(!rotor)continue;
      // The stock wheel covers sit proud of the tyre wall on the turbine and hubless rims.
-     const offset132=id==='vesper'?.018:id==='onyx'?.004:id==='mantis'&&sign>0?.009:wide132?.002:0;
+     const offset132=id==='ember'?.028:id==='seraph'&&sign>0?.033:id==='kraken'?.016:id==='vesper'?.018:id==='onyx'?.004:id==='mantis'&&sign>0?.009:wide132?.002:0;
      const face131=width131?width131+(id==='solstice'?.015:id==='pulse'?.011:offset132):.068;
      const p=attach(rotor,mx),z=four?.177:side*face131,R=rad*(four?.445:.68),s=four?1:side;
      if(a[0]){
@@ -6036,7 +6042,7 @@ const tcKit=(()=>{
       }
       ring(p,black,R*.21,.015,z+.009*s)
      }
-     if(a[1]){if(a[1]===2)for(let t=0;t<32;t++){const angle=t*Math.PI/16;box(p,0x1a1b20,rad*.959*Math.cos(angle),rad*.959*Math.sin(angle),s*(four?.109:wide132?width131*.39:.037),rad*.082,rad*.126,four?.123:wide132?width131*.68:.057,angle+.19*s)}ring(p,a[1]===1?0xfff6dd:gold,rad*(four?.68:.825),.007,four?.183:side*(wall132?wall132+.002:.076))}
+     if(a[1]){if(a[1]===2)for(let t=0;t<32;t++){const angle=t*Math.PI/16;box(p,0x1a1b20,rad*.959*Math.cos(angle),rad*.959*Math.sin(angle),s*(four?.109:wide132?width131*.39:.037),rad*.082,rad*.126,four?.123:wide132?width131*.68:.057,angle+.19*s)}ring(p,a[1]===1?0xfff6dd:gold,rad*(four?.68:id==='kraken'?.765:.825),.007,four?.183:side*(wall132?wall132+.002:.076))}
     }
     if(a[2]&&!mx){
      const r=rad+(four?.105:.095),arc=a[2]===1?1.39:2.04,half132=four?.205:wide132?width131+.011:.0825;
@@ -6049,7 +6055,7 @@ const tcKit=(()=>{
      }
     }
    }
-   const tall=id==='trail',h=tall?.74:id==='yellow'||id==='solstice'||id==='helios'?.48:id==='pulse'||id==='vesper'?.43:id==='onyx'?.46:id==='ronin'?.57:id==='mantis'?.54:mx?.495:.55;
+   const tall=id==='trail',h=tall?.74:id==='yellow'||id==='solstice'||id==='helios'?.48:id==='pulse'||id==='vesper'?.43:id==='onyx'?.46:id==='ronin'?.57:id==='mantis'?.54:id==='ember'?.535:mx?.495:.55;
    if(a[3]){
     const touring=a[3]===2,accent=touring?gold:steel;
     if(bug||quad){const y=bug?1.47:.83,x=bug?-.12:-.73,w=bug?1.43:.58;
@@ -6089,7 +6095,7 @@ const tcKit=(()=>{
     if(four){for(let s of [-1,1])pipe(body,c,[L-.28,.36,s*.55],[L+.33,.12,s*.5],.043);
      pipe(body,c,[L+.33,.12,-.54],[L+.33,.12,.54],.054);
     }else for(let s of [-1,1]){
-     const z=s*.108,top=tall?.845:mx?.683:.6;
+     const z=s*(id==='kraken'?.165:id==='ember'||id==='seraph'?.134:.108),top=tall?.845:id==='kraken'?.65:mx?.683:.6;
      pipe(body,c,[.579,.145,z],[.365,top,z],.031);
      pipe(body,black,[.511,.145+(top-.145)*.32,z],[.492,.145+(top-.145)*.405,z],.036)
     }
@@ -6159,6 +6165,9 @@ const TCCompat = (function () {
     // The concept fleet uses the two-wheel solver. Keep the contact radius and axle spacing of Yellow.
     if(window.tcRide131){
       const spec={
+        ember:{automatic:true,electric:false,turbo134:.185,engineTorque:1210,maxWheelOmega:26.8,brakeTorque:750,wheelieTorque:1040,ratios:[.963,.716,.532,.403,.308],engineRamp:5.85,springK:25400,springC:1930,wheelInertia:1.07,riderMass132:129,inertia132:37.5,reactK:.8,expressSpeed:32.3},
+        seraph:{automatic:true,electric:false,engineTorque:1225,maxWheelOmega:28.7,brakeTorque:734,wheelieTorque:1070,ratios:[.914,.717,.556,.439,.349,.283],engineRamp:7.05,springK:25900,springC:1830,restLen:.322,travel:.232,wheelInertia:.89,riderMass132:114,inertia132:30.1,reactK:.81,expressSpeed:34},
+        kraken:{automatic:true,electric:false,engineTorque:1395,maxWheelOmega:22.7,brakeTorque:754,wheelieTorque:1225,ratios:[.996,.759,.584,.454,.368],engineRamp:5.45,springK:22400,springC:1850,travel:.317,wheelInertia:1.12,riderMass132:134,inertia132:38.2,reactK:.83,looseGrip131:1.145,expressSpeed:28.1},
         onyx:{automatic:true,electric:false,engineTorque:1290,maxWheelOmega:23.6,brakeTorque:710,wheelieTorque:1200,ratios:[.981,.748,.568,.437,.347],engineRamp:5.25,springK:25200,springC:1940,wheelInertia:1.08,riderMass132:128,inertia132:35.4,reactK:.86,looseGrip131:1.055,expressSpeed:29.1},
         ronin:{automatic:true,electric:false,engineTorque:1075,maxWheelOmega:24.8,brakeTorque:654,wheelieTorque:1220,ratios:[.954,.723,.544,.418,.334],engineRamp:6.65,springK:23100,springC:1710,wheelInertia:.855,riderMass132:113,inertia132:30.4,reactK:.82,expressSpeed:30},
         mantis:{automatic:true,electric:false,engineTorque:1255,maxWheelOmega:27.7,brakeTorque:718,wheelieTorque:1050,ratios:[.915,.724,.56,.447,.355,.291],engineRamp:6.9,springK:25400,springC:1820,travel:.243,wheelInertia:.905,inertia132:31.8,reactK:.84,expressSpeed:33},
@@ -10998,7 +11007,7 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
       releaseDrive109();layoutControls();openSettings()
     });
     // v8: качество графики и диагностика
-    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · VOREN studio · 1132garage</small></div>`);
+    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · VOREN studio · 1133trio</small></div>`);
     let vtm = null, dtm=null; const vOn = () => { dtm=setTimeout(()=>{dtm=null;window.tcDiag?.show()},900); vtm = setTimeout(() => { vtm = null; const on = !LSg('gdv6:unlockAll', false); LSs('gdv6:unlockAll', on); pop(on ? 'Режим тестера: всё открыто' : 'Режим тестера выключен', on ? '#7dff7d' : '#ffd166'); setTimeout(() => location.reload(), 900); }, 10000); }, vOff = () => { if(dtm){clearTimeout(dtm);dtm=null} if (vtm) { clearTimeout(vtm); vtm = null; } };
     vr.addEventListener('pointerdown', vOn); ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => vr.addEventListener(ev, vOff)); c.append(vr); }
     { const cur = safe(() => R3.preset, 'auto'), names = [['auto', 'Авто'], ['high', 'Высокое'], ['med', 'Среднее'], ['low', 'Низкое']];
@@ -15924,6 +15933,9 @@ window.GD_RC_VEHICLES = [
   { id:'ronin', name:'Ronin', plus:'кафе-рейсер легко наклонять', minus:'требует точной посадки', model:'ronin', approved:true, concept131:true },
   { id:'mantis', name:'Mantis', plus:'резкий разгон на шоссе', minus:'короткий ход подвески', model:'mantis', approved:true, concept131:true },
   { id:'vesper', name:'Vesper', plus:'чоппер с плавной тягой', minus:'ниже скорость на прямой', model:'vesper', approved:true, concept131:true },
+  { id:'ember', name:'Ember', plus:'турбо с мощной тягой', minus:'тяжелее менять наклон', model:'ember', approved:true, concept131:true },
+  { id:'seraph', name:'Seraph', plus:'быстрый и точный спортбайк', minus:'низкий клиренс', model:'seraph', approved:true, concept131:true },
+  { id:'kraken', name:'Kraken', plus:'длинный ход подвески', minus:'ниже скорость на прямой', model:'kraken', approved:true, concept131:true },
 ];
 // GD_RC_UNLOCKS строится из levels/v7/unlocks.json v2 («Дизайн уровней», встраивается сборкой как window.__V7_UNLOCKS_JSON).
 // Соответствие id: bike140→moto140, bike175→moto175, bike220→moto220, trial→bicycle,  atv→quad, unicycle/monowheel→unicycle.
@@ -17534,7 +17546,7 @@ async function makeFour(model){
     const tilt=a=>u.clone().multiplyScalar(Math.cos(a)).addScaledVector(f,Math.sin(a));
     const lean=tg.noLean||!tg.live?0:leanStep(D);
     const rideScale=k*(mono?.69:bug?.86:.845);
-    const back=({onyx:-.018,ronin:-.019,mantis:-.024,vesper:-.01,solstice:-.025,pulse:-.035,jackal:-.01,helios:-.039,moto140:-.118,moto175:-.097,moto220:-.077,trail:.066,yellow:-.042,naked:-.022,electric:-.035})[tg.vid]||0;
+    const back=({ember:-.015,seraph:-.018,kraken:-.01,onyx:-.018,ronin:-.019,mantis:-.024,vesper:-.01,solstice:-.025,pulse:-.035,jackal:-.01,helios:-.039,moto140:-.118,moto175:-.097,moto220:-.077,trail:.066,yellow:-.042,naked:-.022,electric:-.035})[tg.vid]||0;
     const seat=hip.clone().addScaledVector(f,(back+.047*lean)*k).addScaledVector(u,(mono?0:bug?-.051:.024)*rideScale);
     // Board from the left. Reach the bars, load the near foot, clear the tail and settle.
     const b=tg.board,boarding=b!==undefined;
@@ -18163,7 +18175,7 @@ async function makeFour(model){
   // v7.1 корзина: PK — пассажир сидит в корзине (ноги согнуты, не ниже пола); RUN_K — бегун: короткий шаг, частота по скорости
   const PK = { k: 1.0, lift: 0.06, back: -0.08, footX: 0.26, footUp: 0.07, shinX: -0.55, shinY: -0.83 };
   const RUN_K = { amp: 0.16, lift: 0.07, vRef: 3.5, fMin: 0.6, fMax: 1.7, handX: 0.36, handY: 0.02 }, RUN_LEAN = -0.12;
-  const SEAT = { solstice:{k:1.14,f:.94},pulse:{k:1.14,f:.94},jackal:{k:1.14,f:.94},helios:{k:1.14,f:.94},onyx:{k:1.14,f:.94},ronin:{k:1.14,f:.94},mantis:{k:1.14,f:.94},vesper:{k:1.14,f:.94},moto140: { k: 1.2, f: 0.85 }, moto175: { k: 1.2, f: 0.85 }, moto220: { k: 1.2, f: 0.85 }, quad:{k:1.04,f:1},buggy:{k:.79,f:1}, trail: { k: 1.12, f: .92 }, yellow: { k: 1.14, f:.94 },
+  const SEAT = { solstice:{k:1.14,f:.94},pulse:{k:1.14,f:.94},jackal:{k:1.14,f:.94},helios:{k:1.14,f:.94},onyx:{k:1.14,f:.94},ronin:{k:1.14,f:.94},mantis:{k:1.14,f:.94},vesper:{k:1.14,f:.94},ember:{k:1.14,f:.94},seraph:{k:1.14,f:.94},kraken:{k:1.16,f:.92},moto140: { k: 1.2, f: 0.85 }, moto175: { k: 1.2, f: 0.85 }, moto220: { k: 1.2, f: 0.85 }, quad:{k:1.04,f:1},buggy:{k:.79,f:1}, trail: { k: 1.12, f: .92 }, yellow: { k: 1.14, f:.94 },
     escooter: { k: 1.2, stand: 1, f: 1 }, naked: { k: 1.15, f: .92 }, unicycle: { k: 1.2, up: 0.06, f: 0.6 }, electric: { k: 1.16, f: .9 } };
   const SQ = z => z * 0.6;   // руки/ноги к оси: техника уже, чем плечи водителя
   function rideTargets(n, vid, up) { const sp = SEAT[vid] || {}; const sq = o => { const v = wpos(o); return v; };
@@ -18182,11 +18194,11 @@ async function makeFour(model){
 
 
   // масштаб водителя в игре: по длине корпуса из физики (бёдра→голова) к длине корпуса модели, сглаженно, × поправка техники
-  const GAME_KM = { solstice:1,pulse:1,jackal:1,helios:1,onyx:1,ronin:1,mantis:1,vesper:1,moto140: 1.12, moto175: 1.12, moto220: 1.12, quad: 1.1, trail: 1.05, yellow: 1.0, escooter: 1.0, naked: 1.05, electric: 1.12, unicycle: 1.0 };
+  const GAME_KM = { solstice:1,pulse:1,jackal:1,helios:1,onyx:1,ronin:1,mantis:1,vesper:1,ember:1,seraph:1,kraken:1,moto140: 1.12, moto175: 1.12, moto220: 1.12, quad: 1.1, trail: 1.05, yellow: 1.0, escooter: 1.0, naked: 1.05, electric: 1.12, unicycle: 1.0 };
   function gameK(D, hip, head, vid) { const t = Math.min(1.35, Math.max(0.85, hip.distanceTo(head) / (D.torso || 0.6))) * (GAME_KM[vid] || 1);
     if (D.kv !== vid) { D.kv = vid; D.ks = t; } else D.ks += (t - D.ks) * 0.05; return D.ks; }
   // масштаб водителя в гараже (на маленькой технике водитель меньше)
-  const GAR_K = { solstice:.85,pulse:.85,jackal:.85,helios:.85,onyx:.85,ronin:.85,mantis:.85,vesper:.85,yellow: 0.85, escooter: 0.85, naked: 0.9, trail: 0.9, electric: 1, unicycle: 0.9, quad: 1.0, moto140: 1.0, moto175: 1.0, moto220: 1.0 };
+  const GAR_K = { solstice:.85,pulse:.85,jackal:.85,helios:.85,onyx:.85,ronin:.85,mantis:.85,vesper:.85,ember:.85,seraph:.85,kraken:.85,yellow: 0.85, escooter: 0.85, naked: 0.9, trail: 0.9, electric: 1, unicycle: 0.9, quad: 1.0, moto140: 1.0, moto175: 1.0, moto220: 1.0 };
   // точки посадки по узлам модели техники (гараж и мото): [бёдра, голова, руки, ноги]
   function nodePoints(n, root) {
     const P = o => o ? root.worldToLocal(o.getWorldPosition(new THREE.Vector3())) : null; const sd = z => new THREE.Vector3(0, 0, z);
@@ -19033,8 +19045,8 @@ const gridRace=(()=>{
   pack=[0,1,2,3].filter(i=>i!==pilot).map((i,j)=>{
    load(i);const x=startX/PX_PER_M+[-2.3,2.3,4.6][j];
    const roll=random109(Math.random()*4294967296),key=typeof curId==='function'?curId():'moto140';
-   const factor=({onyx:1.39,ronin:1.43,mantis:1.55,vesper:1.33,solstice:1.47,pulse:1.38,jackal:1.32,helios:1.53,moto140:.81,moto175:.95,moto220:1.12,quad:1.28,buggy:1.4,yellow:1.49,trail:1.27,naked:1.43,electric:1.35})[key]||.85;
-   const high=key==='moto140'?-1.95:key==='onyx'?3:key==='ronin'?3.5:key==='mantis'?6.2:key==='vesper'?1.4:key==='helios'?6:key==='solstice'?4.5:key==='pulse'?3:key==='jackal'?1:key==='yellow'?5:key==='moto220'?2:0;
+   const factor=({ember:1.49,seraph:1.57,kraken:1.35,onyx:1.39,ronin:1.43,mantis:1.55,vesper:1.33,solstice:1.47,pulse:1.38,jackal:1.32,helios:1.53,moto140:.81,moto175:.95,moto220:1.12,quad:1.28,buggy:1.4,yellow:1.49,trail:1.27,naked:1.43,electric:1.35})[key]||.85;
+   const high=key==='moto140'?-1.95:key==='ember'?5.5:key==='seraph'?6.8:key==='kraken'?2.2:key==='onyx'?3:key==='ronin'?3.5:key==='mantis'?6.2:key==='vesper'?1.4:key==='helios'?6:key==='solstice'?4.5:key==='pulse'?3:key==='jackal'?1:key==='yellow'?5:key==='moto220'?2:0;
    return {i,j,x,line:(j-1)*1.34,avoidUntil:0,hitUntil:0,kick107:0,rollRandom:roll(),roadHit:{arcade:true,name:names[i]},v:0,factor,high,roll,next:x+10+roll()*10,stylePace:(roll()-.5)*.66,y:height(x)+.29,vy:0,done:0,seed:roll()*6+i*1.8+lvl*.61+setIdx*.3}
   })
  }
@@ -19621,7 +19633,7 @@ function drawFour(c){
         if (P && (P.rider || P.masses) && gameDrv && !heroFactory) { const o = M3[want(id)], M = c.M; if (o && o.root.visible !== false) { o.root.updateMatrixWorld(true); const n = o.nodes;
           const RH = P.rider ? P.rider.hips : P.masses[4], RHd = P.rider ? P.rider.head : P.masses[5]; let hip = V(RH, M), head = V(RHd, M); const ph = hip.clone();
           if (n.hips && (useEV || use140 || use175 || use220)) { hip = wpos(n.hips); head = hip.clone().add(V(RHd, M).sub(ph)); }
-          const tg = rideTargets(n, id); tg.sit = true;tg.live=true;tg.balance110=window.tcFMX.lift;if(window.tcArrival)tg.axle=wpos(o.root);tg.four=four;tg.noLean=id==='buggy'; tg.sport=id==='ronin'||id==='mantis'||id==='yellow'||id==='helios'||id==='pulse'||id==='solstice';tg.f=1; tg.fwd = new THREE.Vector3(1, 0, 0).applyQuaternion(o.root.getWorldQuaternion(new THREE.Quaternion())); tg.fwd.z = 0; tg.fwd.normalize(); window.__gdDrv = gameDrv;
+          const tg = rideTargets(n, id); tg.sit = true;tg.live=true;tg.balance110=window.tcFMX.lift;if(window.tcArrival)tg.axle=wpos(o.root);tg.four=four;tg.noLean=id==='buggy'; tg.sport=id==='ember'||id==='seraph'||id==='ronin'||id==='mantis'||id==='yellow'||id==='helios'||id==='pulse'||id==='solstice';tg.f=1; tg.fwd = new THREE.Vector3(1, 0, 0).applyQuaternion(o.root.getWorldQuaternion(new THREE.Quaternion())); tg.fwd.z = 0; tg.fwd.normalize(); window.__gdDrv = gameDrv;
           try {
             const park116=!four&&restPose116(P,id,tg,use140?g140:use175?g175:use220?g220:o.root);
             placeRider(gameDrv, hip, four?o.root.rotation.z:leanOf(gameDrv, hip, head), SEAT[id].k, tg); 
@@ -19773,7 +19785,7 @@ function drawFour(c){
   loadGLB('bike140_mobile');
   setTimeout(checkUnlocks, 1800);
   // ---------- параметры URL для проверки: ?vehicle=trial|quad|140…&track=scooter_1|1-3&auto=1 (ничего не покупает и не сохраняет) ----------
-  { const AL = { trial: 'trail', bike: 'trail', trail: 'trail', bicycle: 'trail', monowheel: 'unicycle', mono: 'unicycle', unicycle: 'unicycle', atv: 'quad', quad: 'quad', buggy:'buggy',rock:'buggy',scooter:'buggy',escooter:'buggy', ev: 'electric', electric: 'electric', naked: 'naked', yellow: 'yellow', solstice:'solstice', pulse:'pulse', jackal:'jackal', helios:'helios', onyx:'onyx', ronin:'ronin', mantis:'mantis', vesper:'vesper', '140': 'moto140', '175': 'moto175', '220': 'moto220' };
+  { const AL = { trial: 'trail', bike: 'trail', trail: 'trail', bicycle: 'trail', monowheel: 'unicycle', mono: 'unicycle', unicycle: 'unicycle', atv: 'quad', quad: 'quad', buggy:'buggy',rock:'buggy',scooter:'buggy',escooter:'buggy', ev: 'electric', electric: 'electric', naked: 'naked', yellow: 'yellow', solstice:'solstice', pulse:'pulse', jackal:'jackal', helios:'helios', onyx:'onyx', ronin:'ronin', mantis:'mantis', vesper:'vesper', ember:'ember', seraph:'seraph', kraken:'kraken', '140': 'moto140', '175': 'moto175', '220': 'moto220' };
     const qv = Q.get('vehicle'), qt = Q.get('track'), qa = Q.get('auto') === '1';
     if (qv || qt) setTimeout(() => safe(() => {
       const vid = qv ? (AL[qv.toLowerCase()] || qv) : null; if (vid && byId(vid)) select(vid, { force: true, temp: true });
@@ -19870,7 +19882,15 @@ let SFX7 = window.__GD_SFX7;
         want.atv_engine_loop=1;
         loopTo('atv_engine_loop',true,(ride132==='onyx'?.66:.54)+k*.53,(.38+.52*drive)*(ride132==='onyx'?1.1:1.45));
       }
-      const pitch=ride132==='onyx'?.86:ride132==='ronin'?1.045:ride132==='mantis'?1.17:ride132==='vesper'?.735:window.tcRide131==='jackal'?.81:window.tcRide131==='helios'?1.115:window.tcRide131==='solstice'?.935:1;
+      if(ride132==='ember'){
+        const boost=box.boost134||0;
+        want.scooter_motor_loop=1;
+        loopTo('scooter_motor_loop',true,.82+.66*k+.57*boost,boost*(.35+.42*drive));
+      }else if(ride132==='kraken'){
+        want.atv_engine_loop=1;
+        loopTo('atv_engine_loop',true,.6+.64*k,.56+.9*drive);
+      }
+      const pitch=ride132==='ember'?.89:ride132==='seraph'?1.21:ride132==='kraken'?.765:ride132==='onyx'?.86:ride132==='ronin'?1.045:ride132==='mantis'?1.17:ride132==='vesper'?.735:window.tcRide131==='jackal'?.81:window.tcRide131==='helios'?1.115:window.tcRide131==='solstice'?.935:1;
       if(window.tcRide131==='solstice'){
         want.scooter_motor_loop=1;
         loopTo('scooter_motor_loop',true,.57+Math.min(1.4,kmh/47),.24+.58*drive);
@@ -20520,12 +20540,13 @@ window.firstGasMaster = (() => {
   hud.hidden=mode!=='play'||paused||!box;
   if(hud.hidden || t-last<45)return;
   last=t;
-  hud.querySelector('.values span').textContent=window.tcRide131?({onyx:'ONX • AT5',ronin:'RON • AT5',mantis:'MNT • AT6',vesper:'VSP • AT4',solstice:'SOL • AT5',jackal:'JKL • AT4',helios:'HEL • AT6',pulse:'PULSE EV'})[window.tcRide131]:mono?'MONO':window.tcFour?(window.tcFour==='quad'?'ATV 4×4':'V8 4×4'):box.electric?(window.tcElectric==='naked'?'NAKED EV':window.tcElectric==='trail'?'E-TRAIL':'E-MOTO'):window.tcYellow?'YL • AT4':[140,175,220][GD_LEAGUE]+' • AT4';
+  hud.querySelector('.values span').textContent=window.tcRide131?({ember:'EMB • AT5',seraph:'SRP • AT6',kraken:'KRK • AT5',onyx:'ONX • AT5',ronin:'RON • AT5',mantis:'MNT • AT6',vesper:'VSP • AT4',solstice:'SOL • AT5',jackal:'JKL • AT4',helios:'HEL • AT6',pulse:'PULSE EV'})[window.tcRide131]:mono?'MONO':window.tcFour?(window.tcFour==='quad'?'ATV 4×4':'V8 4×4'):box.electric?(window.tcElectric==='naked'?'NAKED EV':window.tcElectric==='trail'?'E-TRAIL':'E-MOTO'):window.tcYellow?'YL • AT4':[140,175,220][GD_LEAGUE]+' • AT4';
   gear.textContent=box.electric?(box.reverse?'R':'⚡'):box.gear===-1?'R':String(box.gear);
   hud.classList.toggle('shift',box.shift>0);
   const id=window.gdRC?.current()||'moto140';
   if(hud.dataset.skin!==id){
     const [ink,tint,round,lean]=({
+     ember:['#ff851e','#582519',7,-20],seraph:['#c298ff','#352169',17,-28],kraken:['#1ddddd','#114451',5,-9],
      onyx:['#ffab52','#292a33',6,-14],ronin:['#ffe8b4','#631727',20,-17],mantis:['#aeff28','#264916',6,-31],vesper:['#d59bff','#3a175e',20,6],
      solstice:['#ff7754','#543733',9,-22],pulse:['#65edff','#153762',25,8],jackal:['#ffaf45','#533319',5,-11],helios:['#ffdb77','#671525',11,-28],
      moto140:['#ffae69','#472327',12,-14],moto175:['#89bdff','#1b3460',16,-18],moto220:['#ff776e','#602133',6,-26],
@@ -20687,7 +20708,7 @@ window.tcClub=(()=>{
     if(!o.isMesh||/rider|chain/i.test(o.name))return;
     for(const m of [o.material].flat()){
      if(!m||!m.color||m.userData.tcLacquer)continue;
-     const seat=mx&&/Seat/i.test(m.name),shell=mx&&/Paint/i.test(m.name);
+     const seat=mx&&/Seat/i.test(m.name),shell=mx&&/Paint/i.test(m.name),tank134=m.name==='M_Paint'&&['ember','seraph','kraken'].includes(id);
      if(studio&&m.isMeshStandardMaterial){
        m.envMapIntensity=seat?.24:shell?1.25:.78;
        if(shell){m.roughness=.245;m.metalness=.26}
@@ -20717,7 +20738,7 @@ window.tcClub=(()=>{
          vec4 a=tcA0;vec3 b=tcB0;
          if(x>.35||y>.67){a=tcA1;b=tcB1;}else if(x<-.265){a=tcA2;b=tcB2;}
          ${seat?'a=tcA3;b=tcB3;':''}
-         float maskInk=${mx?'1.0':id==='pulse'||id==='onyx'?'max(smoothstep(.015,.083,sat)*smoothstep(.024,.08,peak),smoothstep(.16,.31,peak)*.6)':id==='unicycle'?'smoothstep(.015,.25,peak)':'max(smoothstep(.025,.13,sat)*smoothstep(.045,.20,peak),smoothstep(.075,.26,peak)*smoothstep(.21,.37,y))'};
+         float maskInk=${mx||tank134?'1.0':id==='ember'?'max(smoothstep(.025,.13,sat)*smoothstep(.045,.20,peak),smoothstep(.022,.067,peak)*smoothstep(.27,.38,y))':id==='pulse'||id==='onyx'?'max(smoothstep(.015,.083,sat)*smoothstep(.024,.08,peak),smoothstep(.16,.31,peak)*.6)':id==='unicycle'?'smoothstep(.015,.25,peak)':'max(smoothstep(.025,.13,sat)*smoothstep(.045,.20,peak),smoothstep(.075,.26,peak)*smoothstep(.21,.37,y))'};
          float band=fract(dot(tcPanel,vec3(1.9,-1.14,.08)));
          if(a.w>.5){
             vec3 enamel=mix(a.rgb,b,a.w<1.5?smoothstep(.6,.96,band):a.w<2.5?.5+.5*sin(x*5.+y*3.):step(.71,band));
@@ -20734,7 +20755,7 @@ window.tcClub=(()=>{
          for(int j=0;j<24;j++){if(j>=tcSize)break;float d=distance(tcPanel,tcDots[j]);c=mix(c,tcDye,(1.-smoothstep(.038,.048,d))*maskInk);}
          diffuseColor.rgb=c;
        }`)
-     };m.customProgramCacheKey=()=>cache+'/tc-lacquer-'+id+(seat?'seat':'');m.needsUpdate=true
+     };m.customProgramCacheKey=()=>cache+'/tc-lacquer-'+id+(seat?'seat':tank134?'tank':'');m.needsUpdate=true
     }
    })
  }
@@ -20907,4 +20928,4 @@ body #atFree:not([hidden]){border-left:4px solid #ff4e30!important}
 `;document.head.append(steelStyle)})();
 
 ;(()=>{const style=document.createElement('style');style.textContent="#gdf-modes .gdf-card .gdf-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:1.4vh}#gdf-modes .gdf-card button.gdf-mode{padding:1vh 5px;gap:1vh;align-items:center;min-height:25vh;font-size:clamp(11px,1.85vw,18px)}#gdf-modes .gdf-card button .mic{width:7vh;height:7vh;font-size:5vh}#gdf-modes .gdf-card button .mt{line-height:1.1;text-align:center}\n#tcWorks{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;background:#101016;color:white;touch-action:none;user-select:none;font:700 clamp(11px,1.8vw,20px) Arial;padding:0 4vw;pointer-events:auto}\n#tcWorks header,#tcWorks footer{position:relative;display:flex;align-items:center;justify-content:space-between;height:16vh;gap:1vw;z-index:1}\n#tcWorks b{font-size:1.2em;text-transform:uppercase;font-style:italic;border-left:.45em solid #ff4c1b;padding-left:.5em}\n#tcWorks span{color:#ffcf7e}#tcWorks canvas{position:relative;inset:auto;display:block;width:100%;flex:1;min-height:0;height:0;touch-action:none}\n#tcWorks button{border:none;background:linear-gradient(115deg,#393c45,#242630);border-bottom:2px solid #585c67;min-width:11vh;height:11vh;flex:1;color:white;font:inherit;touch-action:none;cursor:pointer;border-radius:5px;padding:0 .5em}\n#tcWorks button:disabled{opacity:.5}#tcWorks header button{flex:0;font-size:1.5em}#tcWorks #labRun{background:linear-gradient(115deg,#fb7514,#d62912);border-color:#ff9c33}#tcWorks button:active{filter:brightness(1.7)}\n#v7gar .tc-pit.paint .tcParts{grid-template-columns:repeat(4,1fr)}#v7gar .tc-pit.paint .tcParts button{font-size:clamp(9px,1.25vw,14px)}\n#v7gar .tc-pit.paint .touchTip{position:absolute;bottom:4%;right:4%;width:49%;font:700 clamp(10px,1.6vw,16px) Arial;pointer-events:none;text-align:center;background:#14141be6;padding:7px 0;border-left:4px solid #ff6320;color:white}\n\n#gdf-modes .gdf-card .gdf-grid{grid-template-columns:repeat(12,minmax(0,1fr))}\n#gdf-modes .gdf-card button.gdf-mode{grid-column:span 3;min-height:30vh}\n#gdf-modes .gdf-card button.gdf-mode:nth-child(n+5){grid-column:span 4}\n@media(max-height:345px){#gdf-modes .gdf-card button.gdf-mode{min-height:26vh}}\n";document.head.append(style)})();
-/* tc-release-1132garage */
+/* tc-release-1133trio */
