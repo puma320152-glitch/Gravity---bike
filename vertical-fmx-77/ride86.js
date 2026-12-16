@@ -5399,7 +5399,7 @@ function gdVehDef() { return GD_VEHICLE === 'moto' ? null : GDVehicles.defs[GD_V
 let gdWorld = GDObjects.createWorld(), gdLevelKey = null, gdLevelCbs = [], gdLeanAcc = 0, gdAlpha = 1;
 /* ===== TCPhysics ===== */
 /*
- * Tilt Crest — собственная 2D-физика мотоцикла (Студия Ворон).
+ * Tilt Crest — собственная 2D-физика мотоцикла (VOREN studio).
  * Написана с нуля: корпус и два колеса — отдельные тела, колёса держатся на корпусе пружинами с демпфированием,
  * земля — ломаная линия, контакт колеса с землёй — упругая реакция + трение, мотор крутит заднее колесо моментом.
  * Единицы: метры, секунды, радианы. Ось Y направлена вверх. Шаг интегрирования фиксированный.
@@ -10208,7 +10208,7 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
     const hOk = safe(() => gdHaptics.isSupported(), false), hOn = safe(() => gdHaptics.isEnabled(), false);
     row('vibrate', 'Вибрация', hOk ? 'приземления, аварии, финиш' : 'не поддерживается этим браузером (iPhone)', '', hOn && hOk, () => { if (hOn) safe(() => gdHaptics.disable()); else { safe(() => gdHaptics.enable()); safe(() => gdHaptics.finish()); } openSettings(); });
     // v8: качество графики и диагностика
-    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · Студия Ворон · 10.18 · AT4</small></div>`);
+    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · VOREN studio · 10.18 · AT4</small></div>`);
     let vtm = null; const vOn = () => { vtm = setTimeout(() => { vtm = null; const on = !LSg('gdv6:unlockAll', false); LSs('gdv6:unlockAll', on); pop(on ? 'Режим тестера: всё открыто' : 'Режим тестера выключен', on ? '#7dff7d' : '#ffd166'); setTimeout(() => location.reload(), 900); }, 10000); }, vOff = () => { if (vtm) { clearTimeout(vtm); vtm = null; } };
     vr.addEventListener('pointerdown', vOn); ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => vr.addEventListener(ev, vOff)); c.append(vr); }
     { const cur = safe(() => R3.preset, 'auto'), names = [['auto', 'Авто'], ['high', 'Высокое'], ['med', 'Среднее'], ['low', 'Низкое']];
