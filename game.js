@@ -68,7 +68,7 @@ window.tcNeed=function(src){
   const cache=window.tcNeed.cache||(window.tcNeed.cache={});
   if(!cache[src])cache[src]=new Promise((ok,bad)=>{
     const s=document.createElement('script');
-    s.src=src+'?v=1136rally';
+    s.src=src+'?v=1137sector';
     s.onload=()=>ok();
     s.onerror=()=>{delete cache[src];s.remove();bad(new Error(src))};
     document.head.appendChild(s);
@@ -78,7 +78,7 @@ window.tcNeed=function(src){
 window.tcLiteWait=function(on){let el=document.getElementById('tcLiteWait');if(!on){el&&el.remove();return}if(el)return;el=document.createElement('div');el.id='tcLiteWait';el.textContent='Загрузка…';el.style.cssText='position:fixed;left:50%;bottom:18%;transform:translateX(-50%);z-index:40;padding:10px 16px;border-radius:12px;background:#1b120fd9;color:#ffe7c4;font:700 16px system-ui;pointer-events:none';document.body.appendChild(el)};
 window.tcText=function(src){
   const cache=window.tcText.cache||(window.tcText.cache={});
-  if(!cache[src])cache[src]=fetch(src+'?v=1136rally').then(r=>{if(!r.ok)throw Error(src);return r.text()}).then(t=>t.trim()).catch(e=>{delete cache[src];throw e});
+  if(!cache[src])cache[src]=fetch(src+'?v=1137sector').then(r=>{if(!r.ok)throw Error(src);return r.text()}).then(t=>t.trim()).catch(e=>{delete cache[src];throw e});
   return cache[src];
 };
 window.tcBytes=function(src, opts){
@@ -87,7 +87,7 @@ window.tcBytes=function(src, opts){
   if(reload)delete cache[src];
   if(!cache[src])cache[src]=(async()=>{
     // A reload bypasses the cached response. Keep the last verified copy until replacement succeeds.
-    const r=await fetch(src+'?v=1136rally',{cache:reload?'reload':'default'});
+    const r=await fetch(src+'?v=1137sector',{cache:reload?'reload':'default'});
     if(!r.ok)throw Error(src+' '+r.status);
     const buf=await r.arrayBuffer();
     if(buf.byteLength<32)throw Error(src+' short');
@@ -8429,11 +8429,11 @@ window.tcReel=(()=>{
      names:[title],label:title+'  ·  +'+points,seq,end:clock+.66};
    best.push(entry);
    // Hold one provisional fourth until all components of its combo are known.
-   const pool=best.filter(b=>b.kind==='trick'&&b!==entry).sort((a,b)=>b.score-a.score);
-   if(pool.length>3)best=best.filter(b=>!pool.slice(3).includes(b))
+   const settled=tricks(entry);
+   best=best.filter(b=>b.kind!=='trick'||b===entry||settled.includes(b))
  }
- function tricks(){
-   const clips=best.filter(b=>b.kind==='trick'&&b.seq.length>=3).sort((a,b)=>b.score-a.score||b.mark-a.mark);
+ function tricks(ignore=null){
+   const clips=best.filter(b=>b!==ignore&&b.kind==='trick'&&b.seq.length>=3).sort((a,b)=>b.score-a.score||b.mark-a.mark);
    const chosen=[];
    for(const c of clips){
      if(chosen.some(b=>Math.abs(b.mark-c.mark)<1.4||b.names.join('/')===c.names.join('/')))continue;
@@ -9312,7 +9312,7 @@ const trafficStats=fin.training?null:window.tcRoads?.stats;const results=fin.tra
 #tcHome .tcWallet span.long128{font-size:.74em}
 .v6-set .st,.gdf-card button{overflow-wrap:anywhere}
 /* Paddock — one texture sheet made from the existing maps and cast. */
-#tcHome{--gap:min(1.46cqh,.74cqw);--rad:min(2.52cqh,1.14cqw);--pad:min(2cqh,1cqw);--cap:min(5.45cqh,2.83cqw);--note:min(3.22cqh,1.55cqw);--art136:url('./paddock136.webp?v=1136rally')}
+#tcHome{--gap:min(1.46cqh,.74cqw);--rad:min(2.52cqh,1.14cqw);--pad:min(2cqh,1cqw);--cap:min(5.45cqh,2.83cqw);--note:min(3.22cqh,1.55cqw);--art136:url('./paddock136.webp?v=1137sector')}
 #tcStage:after{background:linear-gradient(105deg,#080d1be6,#14122272 40%,transparent 66%),linear-gradient(180deg,#09091578,transparent 26%,transparent 61%,#060a1688)}
 #tcHome .tcChoice,#tcHome .tcLaunch{border:1px solid #d5e0fa36;box-sizing:border-box;box-shadow:0 .7cqh 1.4cqh #0608175e;background:#172533;padding-top:var(--pad)}
 #tcHome .tcChoice:before,#tcHome .tcLaunch:before,#tcHome .tcChoice[data-mode]:before{content:'';position:absolute;background:var(--art136) var(--pos136)/200% 400% no-repeat;inset:0;z-index:-3;filter:none;transition:transform .34s ease}
@@ -9371,6 +9371,33 @@ const trafficStats=fin.training?null:window.tcRoads?.stats;const results=fin.tra
  #tcHome .tcChoice[data-mode=world] strong{font-size:calc(var(--cap)*.83)}
 }
 @media(max-width:640px){#tcHome .tcWallet:after{display:none}}
+
+
+#v7gar .tc-pit.setup section{width:min(95%,965px);max-height:97%;padding:clamp(5px,1.9vmin,19px) 2%;background:linear-gradient(125deg,#302126,#131620 62%,#1d2230)}
+#v7gar .tc-pit.setup header{font-size:clamp(14px,4.7vmin,24px)}
+#v7gar .tc-pit.setup button{font-size:clamp(10px,min(1.68vmax,3.35vmin),15px);min-height:clamp(30px,9.4vmin,44px);padding:1px clamp(4px,1.34vmin,14px);touch-action:manipulation}
+#v7gar .tc-pit.setup header button{min-width:clamp(33px,9.4vmin,44px)}
+#v7gar .tc-pit.setup [data-preset137]{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:clamp(3px,1.5vmin,11px);margin:1.9vmin 0 .85vmin}
+#v7gar .tc-pit.setup [data-type137]{background:#31303a;border-color:#ffffff40;white-space:nowrap;padding:1px}
+#v7gar .tc-pit.setup [data-type137][aria-pressed=true]{background:#fb5427;color:white;border-color:#ffb079;box-shadow:0 1px 7px #ff480d33}
+#v7gar .tc-pit.setup [data-type137]:nth-child(n+5){color:#ffca83;border-style:dashed}
+#v7gar .tc-pit.setup [data-type137]:nth-child(n+5)[aria-pressed=true]{background:#60311c;border-color:#ffbd63;border-style:solid}
+#v7gar .tc-pit.setup [data-type137]:disabled{opacity:.63;color:#cac6cc;cursor:default}
+#v7gar .tc-pit.setup .hint137{font:650 clamp(10px,3vmin,15px)/1.32 GDText,system-ui;min-height:4.9vmin;color:#ffca86}
+#v7gar .tc-pit.setup main{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:3.25%;row-gap:1.6vmin;margin:1vmin 0 2.8vmin}
+#v7gar .tc-pit.setup main label{font-size:clamp(10px,min(1.71vmax,3.64vmin),16px);min-width:0;padding-top:1.6vmin}
+#v7gar .tc-pit.setup main input{display:block;appearance:none;-webkit-appearance:none;box-sizing:border-box;padding:0;border:0;border-radius:0;background:linear-gradient(90deg,#fb5628 var(--fill137),#595963 var(--fill137)) left center/100% clamp(4px,1.36vmin,7px) no-repeat;height:clamp(23px,7.4vmin,38px);margin:.1vmin 0;width:100%;cursor:ew-resize;touch-action:none}
+#v7gar .tc-pit.setup main input::-webkit-slider-thumb{appearance:none;width:clamp(14px,4.4vmin,20px);height:clamp(14px,4.4vmin,20px);border-radius:50%;background:#fff4de;border:3px solid #fc5b33;box-shadow:0 1px 3px #0009}
+#v7gar .tc-pit.setup main input::-moz-range-thumb{border-radius:50%;background:#fff4de;border:3px solid #fc5b33}
+#v7gar .tc-pit.setup main small{font-size:clamp(9px,3vmin,13px);color:#c1bfca}
+#v7gar .tc-pit.setup footer{gap:1.7%;padding-top:1.65vmin;border-top:1px solid #ffffff36}
+#v7gar .tc-pit.setup footer .stash137{display:flex;gap:1vmin;align-items:center}
+#v7gar .tc-pit.setup footer .stash137 span{margin-right:.7vmin}
+#v7gar .tc-pit.setup footer .stash137 button{min-width:clamp(47px,8.4vmax,90px);color:#ffcc8b}
+#v7gar .tc-pit.setup footer button[data-ok],#v7gar .tc-pit.setup footer button[data-default]{min-width:17%}
+#v7gar .tc-pit.setup footer button:disabled{opacity:.7}
+@media(max-width:590px) and (orientation:landscape),(max-height:590px) and (orientation:portrait){#v7gar .tc-pit.setup footer .stash137 span{display:none}}
+
 
 #v7gar :focus-visible,.gdf-modal :focus-visible,#tcHome :focus-visible{outline:3px solid #ffd253;outline-offset:-4px}
 #tcHome .tcLaunch button small{position:absolute;left:var(--pad);top:67%;font:400 calc(var(--note)*.85)/1.1 Arial;letter-spacing:0;text-transform:none}
@@ -10366,7 +10393,7 @@ function tcWorkshop19(){
     const world=home.querySelector('[data-mode=world]');
     world.classList.remove('locked');
     const book=tcCareer136.stamps();
-    world.querySelector('small').textContent=book?'Атлас · '+book+' / 40 дорог':'40 дорог · заказы дня';
+    world.querySelector('small').textContent=book?'Атлас · '+book+' / 40 дорог':'40 дорог · спринты и заказы';
     world.querySelector('i').innerHTML=ic('map');
     home.querySelector('.tcDrive span').textContent=CLASSIC?'Классика':'Лёгкий';
     const n=safe(()=>window.gdV6?.questsLeft?.(),0),tasks=home.querySelector('.tcTasks');tasks.classList.toggle('ready',!!n);tasks.dataset.count=n;const drive=home.querySelector('.tcDrive');drive.title='Управление · '+(CLASSIC?'Классика':'Лёгкий');drive.setAttribute('aria-label',drive.title)
@@ -11176,7 +11203,7 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
       releaseDrive109();layoutControls();openSettings()
     });
     // v8: качество графики и диагностика
-    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · VOREN studio · 1136rally</small></div>`);
+    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · VOREN studio · 1137sector</small></div>`);
     let vtm = null, dtm=null; const vOn = () => { dtm=setTimeout(()=>{dtm=null;window.tcDiag?.show()},900); vtm = setTimeout(() => { vtm = null; const on = !LSg('gdv6:unlockAll', false); LSs('gdv6:unlockAll', on); pop(on ? 'Режим тестера: всё открыто' : 'Режим тестера выключен', on ? '#7dff7d' : '#ffd166'); setTimeout(() => location.reload(), 900); }, 10000); }, vOff = () => { if(dtm){clearTimeout(dtm);dtm=null} if (vtm) { clearTimeout(vtm); vtm = null; } };
     vr.addEventListener('pointerdown', vOn); ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => vr.addEventListener(ev, vOff)); c.append(vr); }
     { const cur = safe(() => R3.preset, 'auto'), names = [['auto', 'Авто'], ['high', 'Высокое'], ['med', 'Среднее'], ['low', 'Низкое']];
@@ -18510,9 +18537,81 @@ function pitPanel(id,page='setup'){
  function setup(){
    const rows=[['engine','Отклик газа','Плавный','Резкий'],['brake','Сила тормоза','Мягче','Сильнее'],['spring','Жёсткость пружин','Мягче','Жёстче'],['damping','Гашение колебаний','Свободнее','Плотнее'],['bias','Баланс тормозов','Заднее','Переднее'],['pressure','Давление шин','Ниже','Выше']];
    frame('Настройка · '+car.name,rows.map(([k,name,a,b])=>'<label>'+name+'<output></output><input aria-label="'+name+'" type="range" min="-100" max="100" step="5" value="'+Math.round(data[k]*100)+'" data-k="'+k+'"><small>'+a+'<span>'+b+'</span></small></label>').join(''),'<footer><button data-default>Стандарт</button><span>Бесплатно · для этой модели</span><button class="hot" data-ok>Сохранить</button></footer>');
-   const sliders=p.querySelectorAll('input');
-   sliders.forEach(b=>{b.oninput=()=>{data[b.dataset.k]=Number(b.value)/100;b.previousElementSibling.textContent=b.dataset.k==='bias'?(50-b.value/5)+'/'+(50+b.value/5):(b.value>0?'+':'')+b.value};b.oninput()});
-   q('[data-default]').onclick=()=>sliders.forEach(b=>{b.value=0;b.oninput()});
+   const sliders=Array.from(p.querySelectorAll('input[data-k]'));
+   const deck=[
+     ['road','Асфальт',[60,35,40,25,25,30],'Быстрый газ и жёсткая подвеска для ровной дороги'],
+     ['trail','Грунт',[-35,-10,-35,20,-15,-45],'Мягче пружины и шины, плавнее разгон'],
+     ['air','Прыжки',[40,15,15,60,-15,-20],'Усиленное гашение колебаний при приземлении'],
+     ['rain','Дождь',[-60,-35,-15,30,-5,-25],'Мягкий тормоз и спокойный отклик газа']
+   ];
+   const names137=['А','Б'],bankKey=i=>'tilt:setup137:'+id+':'+i;
+   function saved137(i){
+     let row;
+     try{row=JSON.parse(localStorage.getItem(bankKey(i)))}catch{return null}
+     if(!row||row.v!==1||!Array.isArray(row.values)||row.values.length!==6||
+        row.values.some(v=>!Number.isInteger(v)||Math.abs(v)>100||v%5))return null;
+     return row.values
+   }
+   const slots=[saved137(0),saved137(1)];
+   const presets=p.ownerDocument.createElement('nav');presets.dataset.preset137='';presets.setAttribute('aria-label','Профили настройки');
+   const person=i=>'<button type="button" data-type137="'+i+'">Мой '+names137[i]+'</button>';
+   presets.innerHTML=deck.map(([k,label])=>'<button type="button" data-type137="'+k+'">'+label+'</button>').join('')+person(0)+person(1);
+   q('main').before(presets);
+   q('footer span').remove();
+   q('footer [data-ok]').insertAdjacentHTML('beforebegin','<div class="stash137"><span>Запомнить</span><button data-bank137="0" aria-label="Запомнить текущие настройки в ячейке А">В А</button><button data-bank137="1" aria-label="Запомнить текущие настройки в ячейке Б">В Б</button></div>');
+   const info=p.ownerDocument.createElement('div');info.className='hint137';info.setAttribute('role','status');presets.after(info);
+   const state137=()=>sliders.map(b=>Number(b.value));
+   const equal137=(a,b)=>!!a&&a.length===b.length&&a.every((n,i)=>n===b[i]);
+   let writing137=-1;
+   function sync137(message=''){
+     const values=state137();
+     let help='Своя настройка · сохраняется отдельно для этой модели';
+     if(values.every(v=>v===0))help='Заводские параметры · попробуй профиль или настрой вручную';
+     for(const [key,,shape,note] of deck){
+       const match=equal137(shape,values);
+       q('[data-type137="'+key+'"]').setAttribute('aria-pressed',String(match));
+       if(match)help=note
+     }
+     slots.forEach((s,i)=>{
+       const b=q('[data-type137="'+i+'"]'),ok=equal137(s,values),write=q('[data-bank137="'+i+'"]');
+       b.disabled=!s;b.setAttribute('aria-pressed',String(ok));
+       b.title=s?'Вернуть настройки '+names137[i]:'Сохрани первый набор кнопкой «В '+names137[i]+'»';
+       write.textContent=writing137===i?'Заменить?':ok?'✓ '+names137[i]:'В '+names137[i];
+       write.disabled=!!ok
+     });
+     info.textContent=message||help
+   }
+   function input137(b){
+     data[b.dataset.k]=Number(b.value)/100;
+     b.previousElementSibling.textContent=b.dataset.k==='bias'?(50-b.value/5)+'/'+(50+b.value/5):(b.value>0?'+':'')+b.value;
+     b.style.setProperty('--fill137',(Number(b.value)+100)/2+'%')
+   }
+   function put137(row){
+     if(!row)return;
+     writing137=-1;sliders.forEach((b,i)=>{b.value=row[i];input137(b)});sync137()
+   }
+   for(const b of sliders){
+     b.oninput=()=>{writing137=-1;input137(b);sync137()};input137(b)
+   }
+   presets.onclick=e=>{
+     const key=e.target.closest('button')?.dataset.type137;
+     if(key!=null)put137(deck.find(row=>row[0]===key)?.[2]||slots[+key])
+   };
+   for(const b of p.querySelectorAll('[data-bank137]'))b.onclick=()=>{
+     const i=Number(b.dataset.bank137);
+     if(slots[i]&&writing137!==i){writing137=i;sync137('Повтори нажатие, чтобы заменить набор '+names137[i]);return}
+     writing137=-1;
+     try{
+       const values=state137();
+       localStorage.setItem(bankKey(i),JSON.stringify({v:1,values}));
+       slots[i]=saved137(i);
+       if(!equal137(slots[i],values))throw Error('save failed');
+       sync137('Набор '+names137[i]+' записан. Чтобы ехать с ним, нажми «Сохранить».')
+     }catch{sync137('Не удалось записать набор. Проверь доступ к памяти.')}
+   };
+   q('[data-default]').onclick=()=>put137([0,0,0,0,0,0]);sync137();
+
+
    q('[data-ok]').onclick=()=>{const saved=tcPit.put(id,data);if(id===curId()){gdSim=null;gdCur=null;gdPrev=null;loadLevel(lvl)}close();if(!saved)pop('Сохранено до перезапуска','#ffca66')}
  }
  const kitBefore=tcKit.read(id),draft=[...kitBefore];
@@ -21262,4 +21361,4 @@ body #atFree:not([hidden]){border-left:4px solid #ff4e30!important}
 `;document.head.append(steelStyle)})();
 
 ;(()=>{const style=document.createElement('style');style.textContent="#gdf-modes .gdf-card .gdf-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:1.4vh}#gdf-modes .gdf-card button.gdf-mode{padding:1vh 5px;gap:1vh;align-items:center;min-height:25vh;font-size:clamp(11px,1.85vw,18px)}#gdf-modes .gdf-card button .mic{width:7vh;height:7vh;font-size:5vh}#gdf-modes .gdf-card button .mt{line-height:1.1;text-align:center}\n#tcWorks{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;background:#101016;color:white;touch-action:none;user-select:none;font:700 clamp(11px,1.8vw,20px) Arial;padding:0 4vw;pointer-events:auto}\n#tcWorks header,#tcWorks footer{position:relative;display:flex;align-items:center;justify-content:space-between;height:16vh;gap:1vw;z-index:1}\n#tcWorks b{font-size:1.2em;text-transform:uppercase;font-style:italic;border-left:.45em solid #ff4c1b;padding-left:.5em}\n#tcWorks span{color:#ffcf7e}#tcWorks canvas{position:relative;inset:auto;display:block;width:100%;flex:1;min-height:0;height:0;touch-action:none}\n#tcWorks button{border:none;background:linear-gradient(115deg,#393c45,#242630);border-bottom:2px solid #585c67;min-width:11vh;height:11vh;flex:1;color:white;font:inherit;touch-action:none;cursor:pointer;border-radius:5px;padding:0 .5em}\n#tcWorks button:disabled{opacity:.5}#tcWorks header button{flex:0;font-size:1.5em}#tcWorks #labRun{background:linear-gradient(115deg,#fb7514,#d62912);border-color:#ff9c33}#tcWorks button:active{filter:brightness(1.7)}\n#v7gar .tc-pit.paint .tcParts{grid-template-columns:repeat(4,1fr)}#v7gar .tc-pit.paint .tcParts button{font-size:clamp(9px,1.25vw,14px)}\n#v7gar .tc-pit.paint .touchTip{position:absolute;bottom:4%;right:4%;width:49%;font:700 clamp(10px,1.6vw,16px) Arial;pointer-events:none;text-align:center;background:#14141be6;padding:7px 0;border-left:4px solid #ff6320;color:white}\n\n#gdf-modes .gdf-card .gdf-grid{grid-template-columns:repeat(12,minmax(0,1fr))}\n#gdf-modes .gdf-card button.gdf-mode{grid-column:span 3;min-height:30vh}\n#gdf-modes .gdf-card button.gdf-mode:nth-child(n+5){grid-column:span 4}\n@media(max-height:345px){#gdf-modes .gdf-card button.gdf-mode{min-height:26vh}}\n";document.head.append(style)})();
-/* tc-release-1136rally */
+/* tc-release-1137sector */

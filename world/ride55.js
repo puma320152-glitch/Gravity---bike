@@ -4239,7 +4239,26 @@ function tcLedger112(delta,records){
 const club=(()=>{
  const V=T.Vector3,body=new T.Group(),cube=new T.BoxGeometry(),stone=new T.DodecahedronGeometry(.5,0),pine=new T.ConeGeometry(.5,1,8),rod=new T.CylinderGeometry(.5,.5,1,12);
  S.add(body);
- const tour135=window.tcTour135.attach({tracks:MAPS,hud:H,ledger:tcLedger112,
+ let freeBike137=null;
+ const sprint137=window.tcSprint137.attach({
+   tracks:MAPS,hud:H,ledger:tcLedger112,bike:garage.id,
+   pause(on){frozen=on;clearPads();soundUpdate();prevTime=0},
+   hideCourse(){if(freeBike137){boost=freeBike137.boost;heat=freeBike137.heat;freeBike137=null}if(vista137)vista137.visible=false;$('recover').textContent='На дорогу'},
+   placeBike(c){
+     if(walk)dock(true);
+     end();reset();clearPads();const m=MAPS[c.id];
+     place(m,c.origin);trackId=m.id;
+     if(c.id===0){
+       const end=sample(m,c.origin+c.length);p.a=atan2(end.x-p.x,end.z-p.z)
+     }
+     freeBike137={boost,heat};boost=1;heat=0;
+     showStage137(m,c);$('recover').textContent='Заново';
+     chase.reset=true;hud();prevTime=0;
+     return p
+   }
+ });
+
+ const tour135=window.tcTour135.attach({tracks:MAPS,hud:H,sprint:sprint137,ledger:tcLedger112,
    freeze(on){frozen=on;clearPads();soundUpdate();prevTime=0},
    showMap(id){toggleMap(true);sel.value=String(id);choose()}
  });
@@ -4280,6 +4299,61 @@ const club=(()=>{
    const tex=new T.CanvasTexture(c);tex.encoding=T.sRGBEncoding;
    const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:tex}));m.position.set(x,y,z);m.rotation.y=a;g.add(m);return m
  }
+ // Keep one set of markers for the active event. Their local +z runs along the road.
+ let vista137=null;
+ function showStage137(m,c){
+   if(!vista137){
+     vista137=group();vista137.name='Спринт · ворота';
+     for(let i=0;i<=3;i++){
+       const g=group(vista137),finish=i===3;
+       const tint=finish?0xff5b1d:i?0x5ee8ea:0xf0a73f;
+       for(const side of [-1,1]){
+         const x=side*8.13;
+         part(g,ink,x,2.44,0,.21,6.65,.32);
+         part(g,tint,x,.535,0,.4,1.32,.41,cube,true);
+         part(g,ink,x,.15,0,.46,.22,.48);
+         part(g,cream,x,1.52,0,.248,.28,.35,cube,true);
+         for(let j=0;j<3;j++)part(g,tint,x,2.11+j*.4,0,.235,.21,.36,cube,true);
+         if(!i||finish){
+           part(g,0x172738,x,5.56,0,.46,1.72,.5);
+           beam(g,ink,new V(x,4,0),new V(side*6.42,5.44,0),.155);
+           part(g,tint,x,6.56,0,.27,.275,.32,cube,true)
+         }else{
+           const wing=side*9.05;
+           part(g,ink,wing,4.37,0,2.36,5.52,.105,cube,true);
+           part(g,tint,wing,4.34,-.065,2.16,5.24,.06,cube,true);
+           part(g,tint,wing,6.98,-.07,2.36,.23,.143,cube,true);
+           part(g,ink,side*10.36,4.11,0,.17,6.39,.17);
+           for(let dy of [2.66,4.35]){
+             for(let s of [-1,1]){
+               const bar=part(g,ink,wing,dy+.365*s,-.126,1.78,.32,.04,cube,true);
+               bar.rotation.z=s*side*.47
+             }
+           }
+         }
+       }
+       if(!i||finish){
+         part(g,ink,0,5.92,0,16.56,1.28,.41);
+         part(g,tint,0,5.22,0,16.61,.115,.42,cube,true);
+         board(g,finish?'ФИНИШ':'TILT  CREST',0,5.94,-.221,6.09,1.15,PI);
+         for(let side of [-1,1])for(let j=0;j<10;j++)for(let row=0;row<2;row++){
+           if((j+row)%2===0)part(g,finish?cream:tint,side*(3.46+j*.462),5.7+.49*row,-.235,.465,.495,.055,cube,true)
+         }
+       }else{
+         for(let side of [-1,1])board(g,i+' / 3',side*9.05,6.06,-.23,2.82,1.03,PI)
+       }
+       batch(g);
+     }
+   }
+   vista137.visible=true;
+   vista137.children.forEach((g,i)=>{
+     const point=sample(m,c.origin+c.length*i/3);
+     g.position.set(point.x,point.y,point.z);
+     g.rotation.y=point.a
+   })
+ }
+
+
  const places=['Заправка','Кафе','Мастерская','Тайник'];
  // Roadside 94. Local X points inland. Keep the solid wall on the cityHit footprint.
  function building(i){
@@ -4867,6 +4941,7 @@ const crossing=group();
    const m=MAPS[trackId]||MAPS[0];end();place(m,22);reset()
  }
  function reset(){
+   sprint137.cancel();
    reset110();window.tcFMX.reset();p.fmx=null;street.clearImpact();mount=0;window.tcArrival=0;
    film=[];streak=[];frameAt=lag=cool=0;offer=null;near=null;chase.reset=true;p.lift=0;orbit=0;
    for(let b of mates)b.rig.setVisible(false)
@@ -5181,6 +5256,7 @@ const crossing=group();
    if(!mates.length)return;
    for(const b of mates)b.rig.setVisible(false);
    offer=null;cool-=dt;
+   if(sprint137.running){meet=null;return}
    if(yardRiders110(dt)){meet=null;return}
    if(mode||walk||review||!r.m||r.dist>25){meet=null;return}
    if(escort){
@@ -5643,7 +5719,7 @@ const crossing=group();
    heat=clamp(heat+h*(brake&&p.v>1?min(.95,v*.036):-.092));
    if(v>13&&oldGas&&!gas&&blast){flame=.107;pop()}oldGas=gas;flame=max(0,flame-h);
    if(mode?.i===5&&abs(p.z-38-Math.round((p.z-38)/52)*52)<.91&&abs(p.x-mode.x-4*sin(38+Math.round((p.z-38)/52)*52))<1&&p.grounded&&v>4){p.v*=.69;p.vy=3.5;p.grounded=false}
-   if(!mode&&!gymActive110){
+   if(!mode&&!gymActive110&&!sprint137.running){
      const prevFuel128=fuel;fuel=clamp(fuel-h*v*.000042*(turbo?2:1));
      if(prevFuel128>0&&!fuel)flash('Резерв  ·  Клуб → Заправка',4);
      wear=clamp(wear+h*v*.000026*(turbo?2.2:1));
@@ -5668,7 +5744,7 @@ const crossing=group();
      });
      p.landedSpin=0;p.lift=window.tcFMX.lift;p.fmx=window.tcFMX.pose
    }
-   return (1+.52*turbo)*(mode?1:(1-.21*wear)*(fuel>0?1:.67)*(tea>0?1.045:1))
+   return (1+.52*turbo)*(mode||sprint137.running?1:(1-.21*wear)*(fuel>0?1:.67)*(tea>0?1.045:1))
  }
  function changeFoot(){
    if(walk){
@@ -5701,7 +5777,7 @@ const crossing=group();
    if(step(dt,gas,brake,dir)||dt<=0)return;
    if(yard110&&!yard110.started&&!gas)return;
    const n=Math.ceil(dt*120),h=dt/n;
-   if(!mode)street.prepare(sim,dt);
+   if(!mode&&!sprint137.running)street.prepare(sim,dt);
    for(let i=0;i<n;i++){
      const bx=p.x,bz=p.z,now=sim+(i+1)*h;
      if(yard110?.done)break;
@@ -5709,7 +5785,7 @@ const crossing=group();
      if(yardStep110(h,gas))return;
      if(!mode){
        const x=p.x,z=p.z;
-       street.advance(now,h);
+       if(!sprint137.running)street.advance(now,h);
        if((p.x!==x||p.z!==z)&&cityHit(p.x,p.z,drive.four?1.45:.99)&&!cityHit(x,z,drive.four?1.45:.99)){
          p.x=x;p.z=z;if(p.grounded)p.y=rideY(x,z)
        }
@@ -6361,7 +6437,7 @@ const crossing=group();
    }
    function streets(t,who,r){
      crowd.length=0;for(const g of pools)g.count=0;
-     root.visible=!mode&&!station;
+     root.visible=!mode&&!station&&!sprint137.running;
      if(!root.visible)return;
      effects(t);
      for(const b of sectors){
@@ -6520,11 +6596,12 @@ const crossing=group();
      invite.style.right=offset135?'0':'';
      invite.style.transform=offset135?'none':''
    }
-   hudHide121(invite,!!mode||!(offer||near));
+   hudHide121(invite,sprint137.running||!!mode||!(offer||near));
    if(near&&closestService(near))offer=null;
    hudText121(invite,offer?'Вызвать · '+offer.name:near?['Заправить','Выпить кофе','Починить','Редкая серия'][near.i]:'');
    const riding=!walk&&!mount&&(!mode||mode.timer>=0);
    const site=fmxSite(p.x,p.z);
+   sprint137.tick(dt,p,r,!mode&&!site&&!walk&&!mount&&!gymActive110);
    tour135.tick(dt,p,distance,r,riding&&!gymActive110,!mode&&!site&&!walk&&!mount&&!gymActive110);
    window.tcFMX.show(riding&&!site?.stunt,garage.id,true);
    const airKeys=riding&&!drive.four&&!drive.mono&&!p.grounded;
@@ -6534,7 +6611,7 @@ const crossing=group();
    }
    $('lift').style.background=p.lift>.04?'#d74616':'';
    hudText121($('burst'),'Турбо '+Math.round(boost*100)+'%');
-   hudText121($('engine'),walk?'Пешком':!mode&&!fuel?'Резерв · Клуб → Заправка':!mode&&heat>.85?'Нагрев дисков '+Math.round(heat*100)+'%':(mode?types[mode.i]:escort?'Вместе':'Клуб')+'  ·  '+(walk?'':Math.round((1-wear)*100)+'%')+(window.tcFMX.score?' · '+window.tcFMX.score+' очк.':''));
+   hudText121($('engine'),walk?'Пешком':sprint137.running?'Спринт':!mode&&!fuel?'Резерв · Клуб → Заправка':!mode&&heat>.85?'Нагрев дисков '+Math.round(heat*100)+'%':(mode?types[mode.i]:escort?'Вместе':'Клуб')+'  ·  '+(walk?'':Math.round((1-wear)*100)+'%')+(window.tcFMX.score?' · '+window.tcFMX.score+' очк.':''));
    hudHide121($('view'),walk||site);
    yardUI110(riding,site);
    $('race').classList.toggle?.('pursuit',mode?.i===4);
@@ -6543,7 +6620,7 @@ const crossing=group();
    }
  }
  function closestService(o){return hypot(p.x-o.x,p.z-o.z)<10}
- function quick(){if(offer){const who=offer;meet=null;begin(0,who)}else service()}
+ function quick(){if(sprint137.running)return;if(offer){const who=offer;meet=null;begin(0,who)}else service()}
  $('challenge').onclick=quick;
  function cinemaTick(dt){
    const replayTime=review?.t??sim,q=filmFrame(dt);if(review)street(replayTime,q,nearest(q.x,q.z));if(!walk)followBike(dt,q);
@@ -7248,6 +7325,7 @@ const crossing=group();
  }
  $('club').onclick=()=>gymActive110?exitGym110():openPanel(0);$('resume').onclick=closePanel;
  $('recover').onclick=()=>{
+   if(sprint137.running){sprint137.restart();return}
    if(gymActive110){resetGym110();return}
    clearPads();if(walk){dock(true);reset();return}
    if(yard110){start110(yard110.site,yard110.bot);return}
@@ -7333,4 +7411,4 @@ async function run(){
  scenery128(route).catch(e=>console.warn('Districts',e));
 }
 run().catch(e=>{console.error(e);window.worldLoadError121('Не удалось запустить мир. Повтори попытку.')});
-/* tc-release-1136rally */
+/* tc-release-1137sector */

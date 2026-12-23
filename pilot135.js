@@ -32,6 +32,16 @@ window.tcPilot135=(()=>{
    const [floor,title]=ranks[i],next=ranks[i+1]?.[0];
    return {xp:total,title,level:i+1,next,progress:next?(total-floor)/(next-floor):1}
  }
+ function roam137(){
+   const atlas=read('tc:career:tour135',{})?.all||{},sprints=read('tc:career:sprint137',{})||{};
+   let roads=0,medals=0;
+   for(let i=0;i<40;i++){
+     if(Number(atlas[i])>=100)roads++;
+     const row=sprints[i];
+     if(row&&row.best>=1000&&row.times?.length===3&&row.times[2]===row.best)medals+=value(row.medal,3)
+   }
+   return {trails:roads*10,pace:medals*20}
+ }
  function profile(){
    let total=0,skill=0,done=0,stars=0;
    SETS.forEach(({season},idx)=>{
@@ -43,7 +53,8 @@ window.tcPilot135=(()=>{
        total+=xp(s,tricks);skill+=xp(s,tricks)-xp(s,0);done++;stars+=s
      }
    });
-   return {...level(total),skill,done,stars}
+   const {trails,pace}=roam137();
+   return {...level(total+trails+pace),skill,done,stars,trails,pace}
  }
  // The transaction records paid tiers beside the existing coin balance.
  // A reload, replay or retry cannot collect the same tier again.
@@ -96,8 +107,8 @@ window.tcPilot135=(()=>{
      <div class="pilotLine"><span>${p.xp.toLocaleString('ru-RU')} XP</span><span>${p.next?'Ещё '+(p.next-p.xp)+' XP до ур. '+(p.level+1):'Высший уровень'}</span></div>
      </div><button class="pilotGift" data-rewards135><i style="--ink:${reward?.[2]||'#f3ac32'};--tint:${reward?.[3]||'#fef2e4'}"></i><span>${reward?'Ур. '+reward[0]+' · '+reward[1]:'Все цвета открыты'} ›</span></button></div>
      <details class="pilotHelp"><summary>Как заработать XP и монеты</summary>
-     <p>На каждой из 50 трасс кампании первый финиш даёт 100 XP и 12 монет. Вторая и третья звёзды дают ещё по 40 XP и 6 монет. За каждые 5 очков в личном рекорде трюков получаешь 1 XP, до 50 XP на трассу. Повторы и тренировки наград не дают.</p><p>Открытый мир · до 54 монет за заказы дня. В атласе 40 дорог, за каждую новую отметку +5 монет и ещё +15 за каждую пятую.</p>
-     <p>Финиши и звёзды · ${p.xp-p.skill} XP　 Трюки · ${p.skill} XP</p></details>`
+     <p>На каждой из 50 трасс кампании первый финиш даёт 100 XP и 12 монет. Вторая и третья звёзды дают ещё по 40 XP и 6 монет. За каждые 5 очков в личном рекорде трюков получаешь 1 XP, до 50 XP на трассу. Повторы и тренировки наград не дают.</p><p>Открытый мир · до 54 монет за заказы дня. В атласе 40 дорог, за каждую новую отметку +10 XP и 5 монет, ещё 15 монет за каждую пятую. Бронза спринта даёт 20 XP, серебро 40 XP, золото 60 XP. Учитывается лучшая медаль каждой дороги.</p>
+     <p>Финиши и звёзды · ${p.xp-p.skill-p.trails-p.pace} XP　 Трюки · ${p.skill} XP　 Атлас · ${p.trails} XP　 Спринты · ${p.pace} XP</p></details>`
  }
  return {profile,level,xp,ranks,rewards,finish,card,summary,nextAim}
 })();
@@ -562,7 +573,7 @@ window.tcTour135=(()=>{
    return [
      ['Пробег',Math.min(d,Math.floor(a.distance)),d,' м',12,'Набери дистанцию в свободной езде'],
      ['Разведка',Math.min(n,count(a.roads)),n,' дороги',18,'По 100 м на разных дорогах'],
-     ['Шоу',a.win?points:Math.min(points,Math.floor(a.stunts)),points,' очк.',24,'Набери очки за трюки или выиграй заезд']
+     ['Шоу',a.win?points:Math.min(points,Math.floor(a.stunts)),points,' очк.',24,'Набери очки за трюки или победи соперника']
    ]
  }
  function reward(a,batch){
@@ -582,7 +593,7 @@ window.tcTour135=(()=>{
    });
    return {pay,names}
  }
- function attach({tracks,hud,freeze,showMap,ledger}){
+ function attach({tracks,hud,freeze,showMap,ledger,sprint}){
    const fresh=day=>({day,distance:0,roads:{},stunts:0,win:false});
    let day=today(),state=read(day)||clean(null,day),pending=fresh(day),clock=0,wall=0,writing=false;
    let last=null,retry=false,dirty=false,peek=null,toast=0,expanded=false;
@@ -691,21 +702,29 @@ window.tcTour135=(()=>{
    const name=m=>label(m)+'  '+m.name;
    function panel(first){
      const wallet=(()=>{try{return Math.max(0,Number(localStorage.getItem('gdq:coins'))||0)}catch{return 0}})();
+     const overall=sprint?.summary();
      const filled=count(state.all);
-     if(first||peek===null)peek=(tracks.find(m=>!(state.all[m.id]>=metres))||tracks[0]).id;
+     if(first||peek===null)peek=(tracks.find(m=>!(state.all[m.id]>=metres))||tracks.find(m=>!(sprint?.stats(m.id)?.medal>=3))||tracks[0]).id;
      box.innerHTML=`<header><b>Заказы дня</b><span>${retry?'Не удалось сохранить · повторим':wallet+' мон.'}</span><button data-dismiss>В путь ›</button></header>
       <main><section><h3>Сегодня　${total(state)} / 3</h3>${orders(state).map(([title,value,target,unit,price,help],i)=>{
         const paid=state.paid&(1<<i);
         return '<article><div><b>'+title+'</b><span>'+value+' / '+target+unit+'</span>'+(paid?'<em>✓ +':'<strong>+')+price+(paid?'</em>':'</strong>')+'</div><p>'+help+'</p><i style="--p:'+100*value/target+'%"></i></article>'
-      }).join('')}</section>
-      <section><h3>Атлас дорог　<em>${filled} / 40</em></h3><p>По 100 м на каждой дороге. За новую отметку <strong>+5</strong> монет, за каждую пятую ещё <strong>+15</strong>.</p>
-      <div class="tcStamp">${tracks.map(m=>'<button data-stamp="'+m.id+'" aria-pressed="'+(peek===m.id)+'" class="'+(state.all[m.id]>=metres?'visited':'')+'">'+label(m)+'</button>').join('')}</div>
-      <footer><b data-road></b><button data-map>На карте ›</button></footer></section></main>`;
+      }).join('')}<p class="rules137"><strong>Спринты</strong>　Трафик перекрыт. Выбери дорогу и пройди трое ворот. Бронза за финиш, серебро и золото за время. Награды 5, 10 и 18 монет. За улучшение получишь разницу.</p></section>
+      <section><h3>Атлас дорог　<em>${filled} / 40</em> <small>Спринты ${overall?.total||0} / 40　★ ${overall?.gold||0}</small></h3><p>По 100 м на каждой дороге. За отметку <strong>+10 XP</strong> и <strong>+5</strong> монет, за каждую пятую ещё <strong>+15</strong>.</p>
+      <div class="tcStamp">${tracks.map(m=>'<button data-level="'+(sprint?.stats(m.id)?.medal||0)+'" data-stamp="'+m.id+'" aria-pressed="'+(peek===m.id)+'" class="'+(state.all[m.id]>=metres?'visited':'')+'">'+label(m)+'</button>').join('')}</div>
+      <footer><b data-road></b><button data-map>На карте ›</button></footer>
+       <div class="trial137"><span><b data-sector137></b><small data-record137></small></span><button data-run137>На старт ›</button></div></section></main>`;
      for(const t of box.querySelectorAll('[data-stamp]'))t.title=name(tracks[+t.dataset.stamp]);
      info()
    }
    function info(){
      box.querySelector('[data-road]').textContent=name(tracks[peek])+' · '+(state.all[peek]>=metres?'✓':Math.floor(state.all[peek]||0)+' / 100 м');
+     if(sprint){
+       const state=sprint.info(peek);
+       box.querySelector('[data-sector137]').textContent=state.main;
+       box.querySelector('[data-record137]').textContent=state.hint;
+       box.querySelector('[data-run137]').setAttribute('aria-label','На старт · '+name(tracks[peek]))
+     }
      for(const t of box.querySelectorAll('[data-stamp]'))t.setAttribute('aria-pressed',+t.dataset.stamp===peek)
    }
    let go=false;
@@ -713,11 +732,11 @@ window.tcTour135=(()=>{
    box.addEventListener('click',e=>{
      const b=e.target.closest('button');if(!b)return;
      if('stamp' in b.dataset){peek=+b.dataset.stamp;info();return}
-     go='map' in b.dataset;box.close()
+     go='run137' in b.dataset?'run':'map' in b.dataset?'map':'';box.close()
    });
    box.addEventListener('close',()=>{
      expanded=false;freeze(false);last=null;
-     if(go)showMap(peek);
+     if(go==='run')sprint?.launch(peek);else if(go==='map')showMap(peek);
      go=false
    });
    button.addEventListener('click',()=>{
@@ -936,4 +955,235 @@ window.tcCard136=(()=>{
    }catch{blank()}
  }
  return {ask,cancel,frame,get pending(){return !!task},get visible(){return !!dialog?.open}}
+})();
+
+// Each route uses an actual segment of the road, measured along its centre line.
+// Every 2 m was checked at three lateral offsets against the world's own nearest().
+window.tcSprint137=(()=>{
+ 'use strict';
+ const sectors=[[2320,300,10.2],[2190,300,9.6],[1720,210,8.7],[330,330,10.1],[2010,390,11.2],[2140,300,9.7],[2580,300,9.6],[3350,210,9.2],[2720,330,10.1],[2210,390,12.1],[400,300,9.6],[2420,300,9.5],[1470,210,7.9],[2430,330,10],[230,390,11.3],[2410,300,9.6],[3320,300,9.5],[2030,210,7.6],[2790,330,10],[2680,390,11.1],[3230,300,9.4],[2770,300,9.4],[2520,210,7.4],[2980,330,9.9],[720,390,11],[3450,300,9.4],[3780,300,9.4],[3550,210,7.2],[620,330,9.9],[3260,390,11],[4540,300,9.3],[4870,300,9.2],[3910,210,7],[6910,330,9.7],[8220,390,11],[7510,300,9.3],[3460,300,9.2],[5310,210,7.3],[7900,330,9.7],[2140,390,11]], key='tc:career:sprint137', rewards=[0,5,10,18];
+ const labels=['Старт','Бронза','Серебро','Золото'];
+ function course(id){
+   if(!Number.isInteger(id)||id<0||id>=sectors.length)return null;
+   const [origin,length,target]=sectors[id];
+   const gold=Math.round(target*1000),silver=100*Math.ceil(gold*1.26/100);
+   return {id,origin,length,gold,silver,title:length===210?'Перевал':length===390?'Серпантин':length===330?'Связка':'Разгон'}
+ }
+ const format=ms=>(ms/1000).toFixed(2).replace('.',',')+' с';
+ const signed=ms=>(ms>0?'+':ms<0?'−':'±')+format(Math.abs(ms));
+ function grade(c,ms){return ms<=c.gold?3:ms<=c.silver?2:1}
+ function read(){
+   try{
+     const raw=localStorage.getItem(key);
+     if(raw===null)return {};
+     const rows=JSON.parse(raw);
+     if(!rows||typeof rows!=='object'||Array.isArray(rows))return null;
+     for(const id of Object.keys(rows)){
+       const c=course(+id),entry=rows[id];
+       if(!c||String(c.id)!==id||!entry||!Number.isSafeInteger(entry.best)||entry.best<1000||
+          !Number.isInteger(entry.medal)||entry.medal<1||entry.medal>3||
+          !Array.isArray(entry.times)||entry.times.length!==3||entry.times[2]!==entry.best||
+          !entry.times.every((t,i)=>Number.isSafeInteger(t)&&t>(i?entry.times[i-1]:0)))return null
+     }
+     return rows
+   }catch{return null}
+ }
+ function store(c,run,ledger,bike){
+   const rows=read();if(!rows||run.c!==c||!run.done||run.failed)return null;
+   const old=rows[c.id],time=run.times[2];
+   if(!Number.isSafeInteger(time)||time<1000||run.times.length!==3||
+      !run.times.every((v,i)=>Number.isSafeInteger(v)&&v>(i?run.times[i-1]:0)))return null;
+   const medal=grade(c,time),upgrade=Math.max(old?.medal||0,medal);
+   const coins=rewards[upgrade]-rewards[old?.medal||0];
+   const pb=!old||time<old.best;
+   if(pb||coins){
+     rows[c.id]=pb?{best:time,medal:upgrade,bike,times:run.times.slice()}:{...old,medal:upgrade};
+     if(coins){if(!ledger(coins,[[key,rows]]))return null}
+     else try{
+       const raw=JSON.stringify(rows);localStorage.setItem(key,raw);
+       if(localStorage.getItem(key)!==raw)return null
+     }catch{return null}
+   }
+   return {medal,coins,pb,gain:20*(upgrade-(old?.medal||0)),best:rows[c.id].best,previous:old?.best||0}
+ }
+ function begin(c,start){
+   return {c,last:start,elapsed:0,times:[],progress:0,off:0,done:false,failed:'',live:false}
+ }
+ function advance(run,dt,pose,r){
+   if(!run||run.done||!Number.isFinite(dt)||dt<=0)return;
+   const c=run.c,last=run.last;
+   function fail(reason){run.failed=reason;run.done=true}
+   if(dt>.2||!Number.isFinite(pose.x+pose.y+pose.z+pose.v)||!r||r.m?.id!==c.id||!Number.isFinite(r.dist+r.y+r.d))return fail('Съезд с трассы');
+   const moved=Math.hypot(pose.x-last.x,pose.z-last.z);
+   if(moved>Math.min(120,Math.max(Math.abs(pose.v),Math.abs(last.v))+6)*dt+.24)return fail('Заезд прерван у границы трассы');
+   run.last={x:pose.x,z:pose.z,v:pose.v};
+   const d=r.d-c.origin;
+   if(!run.live){
+     if(moved<.001&&Math.abs(pose.v)<.05&&Math.abs(d)<.18)return;
+     run.live=true
+   }
+   if(d< -4||run.progress-d>13)return fail('Поверни по ходу трассы');
+   if(d-run.progress>moved*1.5+.8)return fail('Пропущен участок трассы');
+   if(r.dist>7.68||pose.y<r.y-2||pose.y>r.y+(pose.grounded===false&&c.length===210?26:9))run.off+=dt;else run.off=0;
+   if(run.off>.52||r.dist>10.2)return fail('Выезд за обочину');
+   const before=run.elapsed;
+   run.elapsed+=dt*1000;
+   const goal=(run.times.length+1)*c.length/3;
+   if(d>=goal-.00001){
+     if(r.dist>7.68||run.off>0||d<run.progress)return fail('Ворота пропущены');
+     const fraction=Math.max(0,Math.min(1,(goal-run.progress)/Math.max(.0001,d-run.progress)));
+     const stamp=Math.round(before+dt*1000*fraction);run.times.push(stamp);
+     if(run.times.length===3){run.done=true;run.elapsed=stamp}
+   }
+   run.progress=Math.max(0,d)
+ }
+ function attach({tracks,hud,placeBike,hideCourse,pause,ledger,bike}){
+   let active=null,lastView='',closed=false,saving=false,settled=null;
+   const panel=document.createElement('div');panel.id='sprint137';panel.hidden=true;
+   panel.innerHTML='<div><b></b><span></span></div><strong></strong><i></i><button aria-label="Прервать спринт">×</button>';
+   hud.append(panel);
+   const q=selector=>panel.querySelector(selector),title=q('b'),counter=q('span'),detail=q('strong'),bar=q('i');
+   const result=document.createElement('dialog');result.id='sprintResult137';result.setAttribute('aria-label','Спринт');
+   document.body.append(result);
+   const style=document.createElement('style');style.textContent=`#tourSheet135 .trial137{color:#e3f8ff;background:linear-gradient(105deg,#172d40,#243348);border-radius:.5em;box-shadow:inset 3px 0 #ff782b;padding:.55em .62em;margin-top:.62em;align-items:center}
+#tourSheet135 [data-run137]{background:linear-gradient(125deg,#ff7a33,#ba2513);font-weight:850;white-space:nowrap;border-color:#ffac72}
+#tourSheet135 .trial137 small,#tourSheet135 .trial137 b{display:block;font-size:.94em}
+#tourSheet135 .trial137 b{font-weight:850;color:white;margin-bottom:.21em;font-size:1.05em}
+#tourSheet135 .trial137 small{color:#ffdc95}
+#tourSheet135 .tcStamp [data-level="3"]{box-shadow:inset 0 -3px #ffbe41}
+#tourSheet135 .tcStamp [data-level="2"]{box-shadow:inset 0 -3px #d9e8f1}
+#tourSheet135 .tcStamp [data-level="1"]{box-shadow:inset 0 -3px #cb7149}
+#tourSheet135 footer{padding-top:.42em;margin-top:.36em}
+#tourSheet135 button[data-map]{background:#263c55;border-color:#486789;white-space:nowrap}
+#tourSheet135 section h3 small{color:#f4bd64;float:right;font-weight:800;font-size:.86em}
+#tourSheet135 .tcStamp{margin:.47em 0}
+#tourSheet135 .tcStamp button{padding:.49em .04em}
+#tourSheet135 .rules137{line-height:1.32;color:#c3d4e3}
+#tourSheet135 .rules137 strong{font-weight:870}
+#hud.running137 :is(#guide,#challenge,#tour135,#tourCash135){display:none!important}
+#sprint137{position:absolute;z-index:4;left:50%;top:19%;transform:translateX(-50%);font:700 clamp(11px,min(1.62vw,3.25vh),17px)/1.15 system-ui;background:linear-gradient(115deg,#121b2df7,#162738eb);text-align:left;font-variant-numeric:tabular-nums;box-sizing:border-box;border:1px solid #a5cfdf70;border-radius:.68em;color:#f5fbff;width:min(34vw,19em);padding:.52em 3em .55em .76em;pointer-events:none;text-shadow:none;overflow:hidden}
+#sprint137[hidden]{display:none!important}
+#sprint137 div{display:flex;align-items:center;justify-content:space-between;gap:.42em}
+#sprint137 b{font-style:italic;font-weight:930;font-size:1.23em;white-space:nowrap}
+#sprint137 strong{color:#c2dfea;display:block;font-weight:720;font-size:.95em;margin-top:.21em}
+#sprint137 [data-state=warn]{color:#ffad68}
+#sprint137 [data-state=gain]{color:#78efd6}
+#sprint137 span{color:#ffbf72;font-size:1.02em;white-space:nowrap}
+#sprint137 button{position:absolute;pointer-events:auto;min-width:0;min-height:0;color:#ddd;top:0;height:100%;width:2.3em;right:0;background:#ffffff0d;border:0;box-shadow:none;border-left:1px solid #7b99b63b;border-radius:0;font-size:1.19em;line-height:1;padding:0;touch-action:manipulation}
+#sprint137 i{transform-origin:left;position:absolute;left:0;bottom:0;height:.25em;width:100%;background:linear-gradient(90deg,#ff6222,#fec64c)}
+#sprintResult137{width:min(510px,85vw);padding:1.18em;font:650 clamp(12px,min(3.5vh,2.4vw),17px)/1.28 system-ui;border:1px solid #587384;color:white;border-radius:1em;box-shadow:0 15px 74px #030913a8;box-sizing:border-box;background:linear-gradient(152deg,#243344,#101625 70%);max-height:92vh;overflow:auto;overscroll-behavior:contain;text-shadow:none;text-align:left;font-variant-numeric:tabular-nums}
+#sprintResult137::backdrop{background:#02152670;backdrop-filter:blur(3px)}
+#sprintResult137 header,#sprintResult137 footer,#sprintResult137 section{display:flex;gap:.46em;align-items:center;justify-content:space-between}
+#sprintResult137 header b{color:#ffcb6a}
+#sprintResult137 h2{margin:.17em 0 .06em;font:italic 1000 2.2em/1.14 system-ui;letter-spacing:-.04em}
+#sprintResult137 footer{margin-top:1em}
+#sprintResult137 p{margin:.29em 0 .8em;color:#8dfbdb}
+#sprintResult137 small{font-weight:600;color:#bfd4e1}
+#sprintResult137 section{margin:0 0 .78em}
+#sprintResult137 section div{background:#566e8527;flex:1;border:1px solid #a7cee225;border-radius:.46em;padding:.5em .65em}
+#sprintResult137 section strong{display:block;color:#fff;margin:.13em 0}
+#sprintResult137 button{min-width:0;min-height:36px;font:800 .95em/1.2 system-ui;letter-spacing:0;color:white;text-transform:none;border:1px solid #6182a1;background:#293747;flex:1;white-space:nowrap;border-radius:.5em;box-shadow:none;cursor:pointer;padding:.69em .41em;touch-action:manipulation}
+#sprintResult137 button:last-child{background:linear-gradient(135deg,#f96c1f,#cf310f);border-color:#ffa568}
+@media(max-height:400px){
+ #tourSheet135{font-size:clamp(10.5px,3.15vh,12px);padding:.65em .88em;width:95vw;max-width:95vw;max-height:96vh}
+ #tourSheet135 .trial137{padding:.4em .65em;margin-top:.43em}
+ #tourSheet135 .tcStamp button{padding:.39em .01em}
+ #tourSheet135 article{margin-top:.32em;padding:.4em .55em}
+ #tourSheet135 header{padding-bottom:.35em;margin-bottom:.47em}
+ #tourSheet135 footer{margin-top:.37em;padding-top:.35em}
+ #tourSheet135 main{gap:1.13em}
+ #sprint137{top:18%;width:32vw}
+}
+`;document.head.append(style);
+   const readName=id=>tracks[id].season+'.'+(tracks[id].index+1)+' · '+tracks[id].name;
+   function scorebook(){return read()||{}}
+   let records=scorebook();
+   function summary(){
+     records=scorebook();
+     return {gold:Object.values(records).filter(v=>v.medal===3).length,total:Object.keys(records).length}
+   }
+   function stats(id){return records[id]||null}
+   function info(id){
+     const c=course(id),row=stats(id);
+     const best=row?labels[row.medal]+' · '+format(row.best):'Финиш +5 мон.';
+     return {main:c.title+' · '+c.length+' м',hint:best+'　★ '+format(c.gold),gold:c.gold,silver:c.silver,medal:row?.medal||0}
+   }
+   function draw(){
+     if(!active||active.done)return;
+     const r=active,c=r.c,sec=Math.min(3,r.times.length+1),delta=r.reference?.times;
+     const meters=Math.max(0,Math.ceil(c.length-r.progress));
+     const text=!r.live?'Газ — старт':format(Math.floor(r.elapsed/10)*10);
+     const aim=sec===3?'Финиш':('Ворота '+sec+'/3');
+     const line=r.off?'Вернись на дорогу':!r.live?(r.reference?'Рекорд '+format(r.reference.best):'Золото '+format(c.gold)):
+       r.times.length&&delta?signed(r.times.at(-1)-delta[r.times.length-1])+' к рекорду':aim+' · '+Math.max(0,Math.ceil(sec*c.length/3-r.progress))+' м';
+     const key=meters+' '+text+line;if(key===lastView)return;lastView=key;
+     title.textContent=text;counter.textContent=meters+' м';detail.textContent=line;
+     detail.dataset.state=r.off?'warn':r.times.length&&delta?(r.times.at(-1)<=delta[r.times.length-1]?'gain':'warn'):'';
+     bar.style.transform='scaleX('+Math.max(0,Math.min(1,r.progress/c.length))+')'
+   }
+   function hide(){
+     active=null;lastView='';panel.hidden=true;hideCourse();hud.classList.remove('running137')
+   }
+   function cancel(){
+     if(!active||result.open||saving)return;
+     hide()
+   }
+   function launch(id){
+     const c=course(id);if(!c||result.open||saving)return false;
+     cancel();const pose=placeBike(c);if(!pose)return false;
+     active=begin(c,{x:pose.x,z:pose.z,v:pose.v});active.reference=read()?.[id];
+     panel.hidden=false;hud.classList.add('running137');settled=null;draw();
+     return true
+   }
+   function report(){
+     const run=active,c=run.c,stats=settled;
+     const best=stats?.previous,ms=run.times[2];
+     const missed=run.failed||'';
+     const state=missed?'Спринт':saving?'Сохраняю…':stats?labels[stats.medal]:'Результат не сохранён';
+     const finish=missed||format(ms);
+     const message=missed?'Проедь все ворота по порядку.':saving?'Проверяю рекорд':!stats?'Проверь доступ к хранилищу.':(stats.pb?best?'Новый рекорд · '+signed(ms-best):'Первый финиш':'До рекорда '+format(ms-best))+(stats.coins?'　+'+stats.coins+' мон. · +'+stats.gain+' XP':'');
+     const splits=run.times.map((t,i)=>'<div><small>'+(i+1)*c.length/3+' м</small><strong>'+format(t)+'</strong><small>'+(run.reference?signed(t-run.reference.times[i]):i===2?'Финиш':'Ворота '+(i+1))+'</small></div>').join('');
+     result.innerHTML='<header><span></span><b>'+state+'</b></header><h2>'+finish+'</h2><p role="status">'+message+'</p>'+
+       (splits?'<section>'+splits+'</section>':'')+
+       '<small>Серебро до '+format(c.silver)+'　·　Золото до '+format(c.gold)+'</small>'+
+       '<footer><button data-act="ride">В мир</button><button data-act="again">Ещё раз</button>'+
+       (missed||stats?'<button data-act="next">Следующий ›</button>':'<button data-act="save">Сохранить</button>')+'</footer>';
+     result.querySelector('header span').textContent=readName(c.id);
+     for(const b of result.querySelectorAll('button'))b.disabled=saving
+   }
+   function complete(){
+     const run=active;saving=true;report();
+     const write=()=>store(run.c,run,ledger,bike);
+     const done=value=>{saving=false;settled=value;summary();if(result.open)report()};
+     const locks=window.navigator?.locks;
+     try{if(locks?.request)locks.request('tilt-crest-purchase',write).then(done,()=>done(null));
+         else done(write())}catch{done(null)}
+   }
+   function tick(dt,p,r,eligible){
+     if(!active||active.done)return;
+     if(!eligible){cancel();return}
+     advance(active,dt,p,r);
+     if(!active.done){draw();return}
+     panel.hidden=true;pause(true);closed=false;report();result.showModal();
+     if(!active.failed)complete()
+   }
+   result.addEventListener('click',e=>{
+     const action=e.target.closest('button')?.dataset.act;
+     if(!action||!active||saving)return;
+     if(action==='save'){complete();return}
+     const id=active.c.id;
+     closed=true;result.close();hide();pause(false);
+     if(action==='again')launch(id);
+     if(action==='next'){
+       const rest=Array.from({length:tracks.length-1},(_,k)=>(id+1+k)%tracks.length);
+       launch(rest.find(k=>!records[k])??rest.find(k=>records[k]?.medal<3)??rest[0])
+     }
+   });
+   result.addEventListener('cancel',e=>{if(saving)e.preventDefault()});
+   result.addEventListener('close',()=>{if(!closed&&active?.done){hide();pause(false)}});
+   result.addEventListener('keydown',e=>e.stopPropagation());
+   q('button').addEventListener('click',cancel);
+   return {launch,cancel,tick,info,summary,stats,get running(){return !!active},restart(){if(active&&!active.done)launch(active.c.id)}}
+ }
+ return {attach}
 })();
