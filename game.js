@@ -68,7 +68,7 @@ window.tcNeed=function(src){
   const cache=window.tcNeed.cache||(window.tcNeed.cache={});
   if(!cache[src])cache[src]=new Promise((ok,bad)=>{
     const s=document.createElement('script');
-    s.src=src+'?v=1146finish';
+    s.src=src+'?v=1147flags';
     s.onload=()=>ok();
     s.onerror=()=>{delete cache[src];s.remove();bad(new Error(src))};
     document.head.appendChild(s);
@@ -78,7 +78,7 @@ window.tcNeed=function(src){
 window.tcLiteWait=function(on){let el=document.getElementById('tcLiteWait');if(!on){el&&el.remove();return}if(el)return;el=document.createElement('div');el.id='tcLiteWait';el.textContent='Загрузка…';el.style.cssText='position:fixed;left:50%;bottom:18%;transform:translateX(-50%);z-index:40;padding:10px 16px;border-radius:12px;background:#1b120fd9;color:#ffe7c4;font:700 16px system-ui;pointer-events:none';document.body.appendChild(el)};
 window.tcText=function(src){
   const cache=window.tcText.cache||(window.tcText.cache={});
-  if(!cache[src])cache[src]=fetch(src+'?v=1146finish').then(r=>{if(!r.ok)throw Error(src);return r.text()}).then(t=>t.trim()).catch(e=>{delete cache[src];throw e});
+  if(!cache[src])cache[src]=fetch(src+'?v=1147flags').then(r=>{if(!r.ok)throw Error(src);return r.text()}).then(t=>t.trim()).catch(e=>{delete cache[src];throw e});
   return cache[src];
 };
 window.tcBytes=function(src, opts){
@@ -87,7 +87,7 @@ window.tcBytes=function(src, opts){
   if(reload)delete cache[src];
   if(!cache[src])cache[src]=(async()=>{
     // A reload bypasses the cached response. Keep the last verified copy until replacement succeeds.
-    const r=await fetch(src+'?v=1146finish',{cache:reload?'reload':'default'});
+    const r=await fetch(src+'?v=1147flags',{cache:reload?'reload':'default'});
     if(!r.ok)throw Error(src+' '+r.status);
     const buf=await r.arrayBuffer();
     if(buf.byteLength<32)throw Error(src+' short');
@@ -9390,7 +9390,7 @@ const trafficStats=fin.training?null:window.tcRoads?.stats;const results=fin.tra
 #tcHome .tcWallet span.long128{font-size:.74em}
 .v6-set .st,.gdf-card button{overflow-wrap:anywhere}
 /* Paddock — one texture sheet made from the existing maps and cast. */
-#tcHome{--gap:min(1.46cqh,.74cqw);--rad:min(2.52cqh,1.14cqw);--pad:min(2cqh,1cqw);--cap:min(5.45cqh,2.83cqw);--note:min(3.22cqh,1.55cqw);--art136:url('./paddock136.webp?v=1146finish')}
+#tcHome{--gap:min(1.46cqh,.74cqw);--rad:min(2.52cqh,1.14cqw);--pad:min(2cqh,1cqw);--cap:min(5.45cqh,2.83cqw);--note:min(3.22cqh,1.55cqw);--art136:url('./paddock136.webp?v=1147flags')}
 #tcStage:after{background:linear-gradient(105deg,#080d1be6,#14122272 40%,transparent 66%),linear-gradient(180deg,#09091578,transparent 26%,transparent 61%,#060a1688)}
 #tcHome .tcChoice,#tcHome .tcLaunch{border:1px solid #d5e0fa36;box-sizing:border-box;box-shadow:0 .7cqh 1.4cqh #0608175e;background:#172533;padding-top:var(--pad)}
 #tcHome .tcChoice:before,#tcHome .tcLaunch:before,#tcHome .tcChoice[data-mode]:before{content:'';position:absolute;background:var(--art136) var(--pos136)/200% 400% no-repeat;inset:0;z-index:-3;filter:none;transition:transform .34s ease}
@@ -10096,27 +10096,88 @@ html.gd-pt .gdf-crashbar{top:calc(112px + var(--sat,0px))}
     const xs=points.map(m=>def.pts?m*ppm:sx+m*ppm).filter(x=>x>sx+10&&x<fx-10).sort((a,b)=>a-b);
     cpCache109={def,serial:window.tcRaceSerial,points,n:points.length,sx,fx,ppm,xs};return xs
   }
-  let flagsObj = null, flagsFor = null, flagMeshes = [];
-  function updateFlags() {
-    const R = g.R3(), T = g.THREE(); if (!R || !T) return;
-    const tv = safe(() => TV, null), def = g.def();
-    if (flagsFor !== tv || (flagsObj && flagsObj.userData.def !== def)) {
-      if (flagsObj) { R.scene.remove(flagsObj); flagsObj = null; }
-      flagsFor = tv; flagMeshes = [];
-      const xs = cpWorld(); if (!xs.length) return;
-      const grp = new T.Group(); grp.userData.gdf = 'flags'; grp.userData.def = def; const M = 1 / g.ppm();
-      const poleM = new T.MeshStandardMaterial({ color: 0xdddddd, roughness: 0.5, metalness: 0.4 });
-      xs.forEach((x, i) => {
-        const y = -g.terrainY(x) * M, f = new T.Group(); f.position.set(x * M, y, -1.1);
-        const pole = new T.Mesh(new T.CylinderGeometry(0.035, 0.045, 2.2, 8), poleM); pole.position.y = 1.1; pole.castShadow = true; f.add(pole);
-        const shape = new T.Shape(); shape.moveTo(0, 0); shape.lineTo(0.8, -0.25); shape.lineTo(0, -0.5); shape.lineTo(0, 0);
-        const flag = new T.Mesh(new T.ShapeGeometry(shape), new T.MeshStandardMaterial({ color: 0xff7a00, side: T.DoubleSide, roughness: 0.7 }));
-        flag.position.set(0.03, 2.15, 0); f.add(flag); f.userData.flag = flag; grp.add(f); flagMeshes.push(f);
-      });
-      R.scene.add(grp); flagsObj = grp;
+  // A single atlas holds this route's checkpoint numbers and a shape cue for saved gates.
+  function flagKit147(T,n){
+    const rows=Math.ceil((n+1)/4),cv=document.createElement('canvas');
+    cv.width=1024;cv.height=rows*128;
+    const c=cv.getContext('2d');
+    for(let k=0;k<=n;k++){
+      c.save();c.translate(k%4*256,Math.floor(k/4)*128);
+      const grad=c.createLinearGradient(0,0,235,68);
+      grad.addColorStop(0,k?'#ffb429':'#16db9b');grad.addColorStop(.64,k?'#ff6412':'#00a961');grad.addColorStop(1,k?'#ffad20':'#29e9af');
+      c.fillStyle=grad;c.fillRect(0,0,256,128);
+      c.fillStyle='#171a23';c.fillRect(0,0,44,128);
+      c.fillStyle='#f6eedb';
+      for(let y=0;y<7;y++)c.fillRect(y%2?5:23,y*19,18,19);
+      c.fillStyle='#1f2028';
+      for(let x=161;x<=195;x+=21){c.beginPath();c.moveTo(x,6);c.lineTo(x+13,6);c.lineTo(x-8,122);c.lineTo(x-21,122);c.fill()}
+      if(k){c.font='italic 900 82px Arial';c.textAlign='center';c.textBaseline='middle';c.fillText(String(k).padStart(2,'0'),96,69,88)}
+      else{c.lineWidth=15;c.strokeStyle='#101821';c.beginPath();c.moveTo(61,63);c.lineTo(90,90);c.lineTo(135,32);c.stroke()}
+      c.fillStyle='rgba(255,244,207,.75)';c.fillRect(0,5,256,3);c.fillRect(0,119,256,3);
+      c.fillStyle='rgba(255,255,255,.1)';for(let y=12;y<117;y+=4)c.fillRect(0,y,256,1);
+      c.restore()
     }
-    const idx = F.run.cpIdx; flagMeshes.forEach((f, i) => f.userData.flag.material.color.setHex(i <= idx ? 0x22cc22 : 0xff7a00));
+    const map=new T.CanvasTexture(cv);map.encoding=T.sRGBEncoding;map.anisotropy=2;
+    const cloth=new T.MeshBasicMaterial({map,side:T.DoubleSide,vertexColors:true});
+    const mast=new T.MeshStandardMaterial({color:0xe2e1d9,roughness:.5,metalness:.35,vertexColors:true});
+    const profile=[[0,.06,.15],[.16,.06,.15],[.16,.041,.9],[1.49,.032,.9],[1.49,.037,.15],[1.57,.037,.15],[1.57,.032,.9],[2.15,.032,.9],[2.15,.042,.15],[2.23,.042,.15],[2.25,.001,.15]];
+    const pole=new T.LatheGeometry(profile.map(([h,r])=>new T.Vector2(r,h)),10);
+    const tint=[];for(let i=0;i<pole.attributes.position.count;i++){const tone=profile[i%profile.length][2];tint.push(tone,tone,tone)}
+    pole.setAttribute('color',new T.Float32BufferAttribute(tint,3));
+    function make(f){
+      f.add(new T.Mesh(pole,mast));
+      const geo=new T.PlaneGeometry(1,.54,12,2),col=[];
+      for(let i=0;i<geo.attributes.position.count;i++){
+        const u=i%13/12,h=Math.floor(i/13),v=h/2;
+        const t=.82+.15*Math.cos(11*u-.6*v)+.03*v;col.push(t,t,t)
+      }
+      geo.setAttribute('color',new T.Float32BufferAttribute(col,3));
+      const flag=new T.Mesh(geo,cloth);flag.position.set(.025,2.16,0);flag.frustumCulled=true;
+      flag.userData.tile=-1;f.add(flag);f.userData.flag=flag;
+      geo.boundingSphere=new T.Sphere(new T.Vector3(.50,-.25,0),.72)
+    }
+    function update(f,i,idx,time){
+      const flag=f.userData.flag,tile=i<=idx?0:i+1,geo=flag.geometry,uv=geo.attributes.uv,p=geo.attributes.position;
+      const changed=flag.userData.tile!==tile;
+      if(!changed&&flag.userData.phase===time)return;
+      for(let j=0;j<=12;j++){
+        const u=j/12,a=u*7-time*4.8+i*2.2,z=u*(.072*Math.sin(a)+.032*Math.sin(a*1.8+.6));
+        const lift=u*(.045*Math.cos(a*.88)-.052);
+        for(let row=0;row<3;row++){
+          const k=row*13+j,v=row/2,x=u-(row===1?.18:0)*Math.max(0,(j-9)/3);
+          p.setXYZ(k,x,-v*(.55-.075*u)+lift,z+.018*v*u);
+          if(changed)uv.setXY(k,(tile%4+(4+x*248)/256)/4,1-(Math.floor(tile/4)+(4+120*v)/128)/rows)
+        }
+      }
+      if(changed){uv.needsUpdate=true;flag.userData.tile=tile}
+      p.needsUpdate=true;flag.userData.phase=time
+    }
+    return {make,update,dispose(){map.dispose();pole.dispose();mast.dispose();cloth.dispose()}}
   }
+  let flagsObj=null,flagsFor=null,flagMeshes=[],kit147=null,flagDef147;
+  function updateFlags(){
+    const R=g.R3(),T=g.THREE();if(!R||!T)return;
+    const tv=safe(()=>TV,null),def=g.def();
+    if(flagsFor!==tv||flagDef147!==def||(flagsObj&&flagsObj.parent!==R.scene)){
+      if(flagsObj){
+        flagsObj.parent?.remove(flagsObj);for(const f of flagMeshes)f.userData.flag.geometry.dispose();
+        kit147.dispose();flagsObj=null;kit147=null
+      }
+      flagsFor=tv;flagDef147=def;flagMeshes=[];
+      const xs=cpWorld();if(!xs.length)return;
+      const grp=new T.Group(),M=1/g.ppm();grp.userData.gdf='flags';grp.userData.def=def;
+      kit147=flagKit147(T,xs.length);
+      for(const x of xs){
+        const f=new T.Group();f.position.set(x*M,-g.terrainY(x)*M,-1.1);
+        kit147.make(f);grp.add(f);flagMeshes.push(f)
+      }
+      R.scene.add(grp);flagsObj=grp
+    }
+    const idx=F.run.cpIdx,t=Math.floor(g.raceTime()*30)/30;
+    for(let i=0;i<flagMeshes.length;i++)kit147.update(flagMeshes[i],i,idx,t)
+  }
+
+
   function checkCheckpoints() {
     if (g.mode() !== 'play') return;
     const xs = cpWorld(); if (!xs.length) return; const b = g.bike(), r = F.run;
@@ -11401,7 +11462,7 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
       releaseDrive109();layoutControls();openSettings()
     });
     // v8: качество графики и диагностика
-    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · VOREN studio · 1146finish</small></div>`);
+    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · VOREN studio · 1147flags</small></div>`);
     let vtm = null, dtm=null; const vOn = () => { dtm=setTimeout(()=>{dtm=null;window.tcDiag?.show()},900); vtm = setTimeout(() => { vtm = null; const on = !LSg('gdv6:unlockAll', false); LSs('gdv6:unlockAll', on); pop(on ? (tcTracks144.test()?'Режим тестера: всё открыто':'Режим тестера · транспорт') : 'Режим тестера выключен', on ? '#7dff7d' : '#ffd166'); setTimeout(() => location.reload(), 900); }, 10000); }, vOff = () => { if(dtm){clearTimeout(dtm);dtm=null} if (vtm) { clearTimeout(vtm); vtm = null; } };
     vr.addEventListener('pointerdown', vOn); ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => vr.addEventListener(ev, vOff)); c.append(vr); }
     { const cur = safe(() => R3.preset, 'auto'), names = [['auto', 'Авто'], ['high', 'Высокое'], ['med', 'Среднее'], ['low', 'Низкое']];
@@ -22298,4 +22359,4 @@ body #atFree:not([hidden]){border-left:4px solid #ff4e30!important}
 `;document.head.append(steelStyle)})();
 
 ;(()=>{const style=document.createElement('style');style.textContent="#gdf-modes .gdf-card .gdf-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:1.4vh}#gdf-modes .gdf-card button.gdf-mode{padding:1vh 5px;gap:1vh;align-items:center;min-height:25vh;font-size:clamp(11px,1.85vw,18px)}#gdf-modes .gdf-card button .mic{width:7vh;height:7vh;font-size:5vh}#gdf-modes .gdf-card button .mt{line-height:1.1;text-align:center}\n#tcWorks{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;background:#101016;color:white;touch-action:none;user-select:none;font:700 clamp(11px,1.8vw,20px) Arial;padding:0 4vw;pointer-events:auto}\n#tcWorks header,#tcWorks footer{position:relative;display:flex;align-items:center;justify-content:space-between;height:16vh;gap:1vw;z-index:1}\n#tcWorks b{font-size:1.2em;text-transform:uppercase;font-style:italic;border-left:.45em solid #ff4c1b;padding-left:.5em}\n#tcWorks span{color:#ffcf7e}#tcWorks canvas{position:relative;inset:auto;display:block;width:100%;flex:1;min-height:0;height:0;touch-action:none}\n#tcWorks button{border:none;background:linear-gradient(115deg,#393c45,#242630);border-bottom:2px solid #585c67;min-width:11vh;height:11vh;flex:1;color:white;font:inherit;touch-action:none;cursor:pointer;border-radius:5px;padding:0 .5em}\n#tcWorks button:disabled{opacity:.5}#tcWorks header button{flex:0;font-size:1.5em}#tcWorks #labRun{background:linear-gradient(115deg,#fb7514,#d62912);border-color:#ff9c33}#tcWorks button:active{filter:brightness(1.7)}\n#v7gar .tc-pit.paint .tcParts{grid-template-columns:repeat(4,1fr)}#v7gar .tc-pit.paint .tcParts button{font-size:clamp(9px,1.25vw,14px)}\n#v7gar .tc-pit.paint .touchTip{position:absolute;bottom:4%;right:4%;width:49%;font:700 clamp(10px,1.6vw,16px) Arial;pointer-events:none;text-align:center;background:#14141be6;padding:7px 0;border-left:4px solid #ff6320;color:white}\n\n#gdf-modes .gdf-card .gdf-grid{grid-template-columns:repeat(12,minmax(0,1fr))}\n#gdf-modes .gdf-card button.gdf-mode{grid-column:span 3;min-height:30vh}\n#gdf-modes .gdf-card button.gdf-mode:nth-child(n+5){grid-column:span 4}\n@media(max-height:345px){#gdf-modes .gdf-card button.gdf-mode{min-height:26vh}}\n";document.head.append(style)})();
-/* tc-release-1146finish */
+/* tc-release-1147flags */
