@@ -1331,6 +1331,7 @@ function wildMesh103(name){
     const up=(y-a.ground(l))/(d-l),ahead=(a.ground(r)-y)/(r-d);
     if(up>.46&&ahead<up-.4&&!freeway(d))lips.push(d)
   }
+  let bankHeight142;
   function ribbon(kind,material){
    const xs=kind?[-15,-11.8,-9.5,-5,-lane,lane,5,11,27,84]:low103?[-lane,-1.71,-1.15,-.61,0,.61,1.15,1.71,lane]:[-lane,-1.8,-1.56,-1.1,-.64,-.27,0,.27,.64,1.1,1.56,1.8,lane],n=xs.length;
    const len=rows.length*n,pos=new Float32Array(len*3),uv=new Float32Array(len*2),colors=new Float32Array(len*3);
@@ -1377,7 +1378,20 @@ function wildMesh103(name){
      }
     }
    }
-   first[rows.length]=ni;
+   // Sample the exact shoulder triangles, including the moving edge of the dirt road.
+  // The split of each quad runs from the first lower vertex to the last upper one.
+  if(kind)bankHeight142=function(x,d){
+   let a=0,b=rows.length-1;
+   while(b-a>1){const q=(a+b)>>1;if(rows[q]<d)a=q;else b=q}
+   const l=(a*n+(x<0?3:5))*3,h=l+3*n;
+   const t=Math.max(0,Math.min(1,(d-rows[a])/(rows[b]-rows[a])));
+   const diagonal=pos[l]+t*(pos[h+3]-pos[l]);
+   const y=pos[l+1]+t*(pos[h+4]-pos[l+1]);
+   const m=x<diagonal?h:l;
+   return y+(x-diagonal)*(pos[m+4]-pos[m+1])/(pos[m+3]-pos[m])
+  };
+
+  first[rows.length]=ni;
    const geo=new T.BufferGeometry();
    geo.setAttribute('position',new T.BufferAttribute(pos,3));geo.setAttribute('color',new T.BufferAttribute(colors,3));geo.setAttribute('uv',new T.BufferAttribute(uv,2));
    geo.setIndex(new T.BufferAttribute(idx.subarray(0,ni),1));geo.computeVertexNormals();
@@ -1449,7 +1463,6 @@ function wildMesh103(name){
   }
   const list={},signs=[],v=new T.Object3D(),color=new T.Color();
   // Sectors overlap by design. All placement and tint variation use world distance.
-  let height141;
   const wildBatches103=[],wildWind103={value:0},wildTime103={value:0};
   {
    const mud=theme==='mud',alpine=theme==='meadow-mountain',season=a.plan?.season||1,index=a.plan?.index||0;
@@ -1474,7 +1487,6 @@ function wildMesh103(name){
     const i=u<=5?lane:u<=11?5:11,j=u<=5?5:u<=11?11:27;
     return y+h(i)+(h(j)-h(i))*(u-i)/(j-i)
    }
-   height141=surfaceAt;
 function plant(name,k,side,dist,h,r,hue=neutral,angle=6.283*r,ratio=1,dy=0){
     const radius=wildCatalog103[name][2]*h*ratio+.002;
     const near=radius<.46;
@@ -1684,12 +1696,12 @@ if(rock)mat.color.setRGB(1.89,1.91,1.97);
   const fauna=[],map=window.tcTrailAtlas?.();
   if(map)for(let i=0;i<5;i++){
     const m=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map,transparent:true,alphaTest:.21,depthWrite:false,color:night?0x7886a3:0xb6aea0}));
-    const blob=new T.Mesh(new T.PlaneGeometry(1,1),new T.ShaderMaterial({
+    const blob=new T.Mesh(new T.PlaneGeometry(1,1,4,2),new T.ShaderMaterial({
  transparent:true,depthWrite:false,side:T.DoubleSide,
  uniforms:{opacity141:{value:0}},vertexShader:`varying vec2 pad141;void main(){pad141=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
  fragmentShader:`varying vec2 pad141;uniform float opacity141;void main(){gl_FragColor=vec4(.027,.024,.04,opacity141*(1.-smoothstep(.012,.99,dot(pad141,pad141))));}`
 }));
-blob.userData.own=true;blob.visible=false;s.add(blob);m.tcShadow141=blob;
+blob.renderOrder=-1;blob.userData.own=true;blob.visible=false;s.add(blob);m.tcShadow141=blob;
 
 m.userData.own=true;m.visible=false;s.add(m);fauna.push(m)
   }
@@ -1717,24 +1729,37 @@ m.userData.own=true;m.visible=false;s.add(m);fauna.push(m)
         for(let q=0;q<4;q++)uv.setXY(q,(frame+((q%2)^Number(flip)))/12,1-(id+(q>>1))/9);
         uv.needsUpdate=true;m.userData.cell122=cell122
       }
-      const side=i%3===1?-1:1,r=2.76+flee*(side<0?.59:1.33);
-    const h=bird?p.y+2.21+.42*Math.sin(t*3)+flee:height141(side*r,u);
+      // The left shoulder is a sheer drop. Keep ground animals on the meadow.
+    const side=bird&&i%3===1?-1:1,r=2.84+flee*1.31;
     const life141=bird?1:smooth((u-x-1.4)/3.75);
     if(life141<.018)continue;
-    const jump141=bird?0:.055*Math.abs(Math.sin(flee*9))*life141;
-    if(!bird&&u-x<32&&life141>.06){
-     const ax=side*r,b=m.tcShadow141,attr=b.geometry.attributes.position;
-     const rx=scale*54,rz=scale*31;
-     for(let n=0;n<4;n++){
-      const px=ax+(n%2?rx:-rx),dz=n>1?rz:-rz;
-      attr.setXYZ(n,px,height141(px,u-dz)+.019,p.z+dz)
+    if(bird){
+     m.quaternion.copy(cam.quaternion);
+     m.position.set(side*r,p.y+2.21+.42*Math.sin(t*3)+flee+45*scale,p.z)
+    }else{
+     const ax=side*r,half=scale*(id===4?14:26);
+     const low=bankHeight142(ax-half,u),high=bankHeight142(ax+half,u);
+     const angle=Math.max(-.66,Math.min(.66,Math.atan2(high-low,2*half)));
+     const cos=Math.cos(angle),sin=Math.sin(angle);
+     const floor=Math.max(bankHeight142(ax,u),low+half*sin/cos,high-half*sin/cos);
+     const jump=.048*Math.abs(Math.sin(flee*9))*life141;
+     // Anchor the paw line, not the billboard centre. Preserve all sprite proportions.
+     const dx=(id===4?-11:id===2?-5:4)*scale*(flip?-1:1);
+     m.rotation.set(0,0,angle);
+     m.position.set(ax-sin*45*scale-cos*dx,floor+cos*45*scale-sin*dx+.006+jump,p.z);
+     if(u-x<32&&life141>.06){
+      const b=m.tcShadow141,attr=b.geometry.attributes.position;
+      const rx=scale*(id===4?32:48)*cos,rz=scale*26;
+      for(let n=0;n<15;n++){
+       const px=ax+(n%5-2)*rx*.5,dz=(Math.floor(n/5)-1)*rz;
+       attr.setXYZ(n,px,bankHeight142(px,u-dz)+.013,p.z+dz)
+      }
+      attr.needsUpdate=true;b.frustumCulled=false;b.visible=true;
+      b.material.uniforms.opacity141.value=.59*life141*(1.-smooth((u-x-20)/12))
      }
-     attr.needsUpdate=true;b.frustumCulled=false;b.visible=true;
-     b.material.uniforms.opacity141.value=.48*life141*(1.-smooth((u-x-20)/12))
     }
-    m.position.set(side*r,h+45*scale+.009+jump141,p.z);
     m.material.opacity=life141;
-    m.scale.set(160*scale,120*scale,1);m.quaternion.copy(cam.quaternion);m.visible=true
+    m.scale.set(160*scale,120*scale,1);m.visible=true
     }
   };
  }
