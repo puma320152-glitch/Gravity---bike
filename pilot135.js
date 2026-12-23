@@ -160,7 +160,14 @@ window.tcStore135=(()=>{
    return n&&state.owned[slot+'-'+n]===true?item(slot,n):null
  }
  let cache=read();
- const get=(target,slot)=>pick(cache,target,slot);
+ let trying138=null;
+ const get=(target,slot)=>trying138&&trying138.target===target&&trying138.slot===slot?trying138.item:pick(cache,target,slot);
+ // Only synchronous drawing code can see a sample. Inventory and the wallet are untouched.
+ function sample138(target,slot,n,draw){
+   const before=trying138;
+   trying138={target,slot,item:n?item(slot,n):null};
+   try{return draw()}finally{trying138=before}
+ }
  function save(target,slot,n,agreed){
    const state=read(),part=item(slot,n);
    if(!state||!part||!/^[A-Za-z0-9_-]{1,40}$/.test(target)||['constructor','prototype','__proto__'].includes(target))return false;
@@ -213,6 +220,89 @@ window.tcStore135=(()=>{
    }
    return '<svg aria-hidden="true" viewBox="0 0 100 80">'+shape+'</svg>'
  }
+
+ function mirror138({rider,id,slot,parts,title,name,owned,equipped,preview,pick}){
+   const dlg=document.createElement('dialog');
+   dlg.id='mirror138';dlg.setAttribute('aria-label','Примерка без покупки');
+   const turn=slot==='suit'||slot==='helmet'||slot==='visor',bike=!turn&&!['clamp','glove'].includes(slot);
+   dlg.innerHTML=`<div class="bay138">
+   <header><small></small><button data-compare aria-pressed="false">Сравнить</button><button data-done aria-label="Выйти из примерки">×</button></header>
+   <section><canvas aria-label="Поверни модель перетаскиванием или стрелками клавиатуры" tabindex="0"></canvas>
+     <span class="loading138" role="status">Готовлю модель…</span>
+     <button data-back aria-label="Предыдущая расцветка">‹</button><button data-fwd aria-label="Следующая расцветка">›</button>
+     <label>↔&ensp;Вращение</label><button data-zoom aria-pressed="false">${bike?'Весь байк':turn?'Ближе':'Детали'}</button></section>
+   <footer><i></i><div aria-live="polite"><b></b><small></small></div><button data-pick>К выбору</button></footer>
+   </div>`;
+   const q=s=>dlg.querySelector(s),canvas=q('canvas'),msg=q('.loading138');
+   document.body.append(dlg);
+   let index=Math.max(0,parts.findIndex(p=>p.n===preview)),held=false,zoom=false,stage=null,chooseOnExit=0,queued=0,current=null;
+   let yaw=0,tilt=0;
+   const equippedItem=parts.find(p=>p.n===equipped)||parts[0];
+   q('header small').textContent=name+'   /   '+title;
+   const close=()=>{if(dlg.open)dlg.close()};
+   const paint=()=>{
+     queued=0;if(!dlg.open||!stage)return;
+     try{stage.draw(current,yaw,tilt,zoom);msg.hidden=true;dlg.dataset.model=slot+'-'+current.n}
+     catch(e){console.warn('Showroom',String(e));msg.textContent='Модель не загрузилась. Вернись в каталог.';msg.hidden=false}
+   };
+   const schedule=()=>{if(!queued)queued=requestAnimationFrame(paint)};
+   function refresh(){
+     const p=current=held?equippedItem:parts[index];
+     const on=p.n===equipped;
+     q('footer i').style.background='linear-gradient(120deg,'+p.base+' 60%,'+p.trim+' 60%)';
+     q('footer b').textContent=p.n?p.name:'Заводской';
+     q('footer small').textContent=(held?'Установлено':on?'Установлено':owned(p)?'В коллекции':p.cost+' мон. · примерка бесплатно')+'  ·  '+(held?parts.indexOf(p)+1:index+1)+' / '+parts.length;
+     q('[data-compare]').disabled=parts[index].n===equipped;
+     q('[data-compare]').setAttribute('aria-pressed',String(held));
+     q('[data-compare]').textContent=held?'К примерке':'Сравнить';
+     q('[data-pick]').textContent=on||held?'В каталог':'Выбрать';
+     q('[data-zoom]').setAttribute('aria-pressed',String(zoom));
+     q('[data-zoom]').textContent=zoom?(bike?'К детали':'Общий вид'):bike?'Весь байк':turn?'Ближе':'Детали';
+     schedule()
+   }
+   function move(n){index=(index+n+parts.length)%parts.length;held=false;refresh()}
+   q('[data-compare]').onclick=()=>{held=!held;refresh()};
+   q('[data-done]').onclick=close;
+   q('[data-back]').onclick=()=>move(-1);q('[data-fwd]').onclick=()=>move(1);
+   q('[data-zoom]').onclick=()=>{zoom=!zoom;refresh()};
+   q('[data-pick]').onclick=()=>{if(!held)chooseOnExit=1;close()};
+   let drag;
+   const norm=(x,n)=>Math.max(-n,Math.min(n,x));
+   canvas.onpointerdown=e=>{
+     if(e.button!==0||drag)return;
+     drag={id:e.pointerId,x:(window.gdPX?.(e)??e.clientX),y:(window.gdPY?.(e)??e.clientY),a:yaw,b:tilt};canvas.setPointerCapture(e.pointerId);
+   };
+   canvas.onpointermove=e=>{
+     if(!drag||drag.id!==e.pointerId)return;
+     yaw=drag.a-((window.gdPX?.(e)??e.clientX)-drag.x)*6.48/Math.max(270,Math.min(740,canvas.clientWidth));
+     tilt=norm(drag.b+((window.gdPY?.(e)??e.clientY)-drag.y)*1.95/canvas.clientHeight,.56);
+     schedule()
+   };
+   canvas.onpointercancel=canvas.onlostpointercapture=canvas.onpointerup=()=>{drag=null};
+   canvas.ondblclick=()=>{yaw=tilt=0;schedule()};
+   dlg.onkeydown=e=>{
+     e.stopPropagation();
+     if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+       e.preventDefault();const n=e.key==='ArrowRight'?1:-1;
+       if(e.target===canvas){yaw+=.24*n;schedule()}else move(n)
+     }
+     if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();tilt=norm(tilt+(e.key==='ArrowUp'?.13:-.13),.56);schedule()}
+   };
+   const handle=window.ResizeObserver?new ResizeObserver(schedule):null;
+   dlg.addEventListener('close',()=>{
+     cancelAnimationFrame(queued);handle?.disconnect();window.removeEventListener('resize',schedule);
+     stage?.close();dlg.remove();
+     if(chooseOnExit)pick(parts[index].n)
+   },{once:true});
+   dlg.showModal();handle?.observe(canvas);window.addEventListener('resize',schedule);refresh();
+   window.__GAR.fitting138({canvas,id,rider,slot}).then(o=>{
+     if(!dlg.open){o?.close();return}
+     stage=o;schedule()
+   }).catch(e=>{
+     msg.textContent='Модель недоступна. Вещь можно выбрать в каталоге.';console.warn('Showroom model',String(e))
+   })
+ }
+
 
 function show(rider=window.gdRC?.pilot||'A',id=window.gdRC?.current()||'moto140',initial=0,changed=()=>{}){
    if(document.getElementById('tcStore135'))return;
@@ -275,6 +365,44 @@ function show(rider=window.gdRC?.pilot||'A',id=window.gdRC?.current()||'moto140'
      #tcStore135 aside b{font-size:16px}
      #tcStore135 aside [data-buy]{min-height:34px}
    }
+   #tcStore135 aside [data-fit138]{flex:none;border-color:#75aaca;background:#1a3347;color:#d2f4ff;font-weight:800;min-height:36px;padding:4px 6px}
+   #tcStore135 aside [data-fit138]:hover{background:#234862}
+   #mirror138{--h:clamp(46px,10vmin,62px);--s:clamp(37px,9vmin,52px);--pd:clamp(9px,2vmin,19px);
+     position:fixed;inset:0;margin:auto;width:min(95vw,1072px);height:min(94dvh,718px);max-height:95dvh;max-width:97vw;padding:0;
+     background:#131a26;border:1px solid #5e728a;color:#f6f9ff;box-shadow:0 18px 80px #0007;border-radius:15px;font:650 clamp(13px,3vmin,17px)/1.2 GDText,system-ui;overflow:hidden}
+   #mirror138::backdrop{background:rgba(3,7,15,.86)}
+   #mirror138 *{box-sizing:border-box}
+   #mirror138 .bay138{display:grid;grid-template-rows:var(--h) minmax(0,1fr) calc(var(--h) + 9px);height:100%}
+   #mirror138 header,#mirror138 footer{display:flex;align-items:center;gap:var(--pd);padding:0 var(--pd);min-width:0}
+   #mirror138 header{background:#1d2636;border-bottom:1px solid #526378}
+   #mirror138 header small{min-width:0;flex:1;color:#d7e8f6}
+   #mirror138 footer{border-top:1px solid #526378;background:#151e2c}
+   #mirror138 footer div{min-width:0;flex:1}
+   #mirror138 footer i{width:var(--s);height:calc(var(--s)*.74);border-radius:7px;transform:skew(-8deg);border:1px solid #eee6}
+   #mirror138 footer b{display:block;color:white;font:italic 800 clamp(16px,4.45vmin,26px)/1.12 GDDisplay,system-ui}
+   #mirror138 footer small,#mirror138 header small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:clamp(11px,2.84vmin,15px)}
+   #mirror138 footer small{color:#ffd8a8;padding-top:2px}
+   #mirror138 button{color:#fff;border:1px solid #59718e;background:#212f42;border-radius:9px;font:inherit;padding:0 .84em;min-height:var(--s);cursor:pointer;touch-action:manipulation;transition:background .13s}
+   #mirror138 button:disabled{opacity:.48;cursor:default}
+   #mirror138 button[aria-pressed=true],#mirror138 button:hover:enabled{background:#375975;color:white}
+   #mirror138 button:active:enabled{background:#435e77}
+   #mirror138 button[data-pick]{background:linear-gradient(135deg,#ff722e,#de3212);box-shadow:inset 0 1px #ffd485;border-color:#ff9962;min-width:clamp(88px,22vw,174px)}
+   #mirror138 button[data-done]{width:var(--s);font:800 1.36em/1 system-ui;padding:0}
+   #mirror138 section{position:relative;isolation:isolate;min-height:0;min-width:0;overflow:hidden;background:radial-gradient(ellipse at 50% 32%,#536579,#2c3c50 52%,#0d1724)}
+   #mirror138 section::before{content:"";position:absolute;bottom:-75%;left:-15%;width:130%;height:100%;background:radial-gradient(ellipse at center top,#839ab4ae,#33465a44 52%,transparent 72%);border-radius:55%;z-index:-1}
+   #mirror138 canvas{position:absolute;inset:0;display:block;width:100%!important;height:100%!important;touch-action:none;cursor:grab}
+   #mirror138 canvas:active{cursor:grabbing}
+   #mirror138 section button{position:absolute;top:50%;transform:translateY(-50%);border-radius:50%;width:var(--s);padding:0;background:#131e2caa;line-height:1;font-size:1.67em}
+   #mirror138 section [data-back]{left:var(--pd)}
+   #mirror138 section [data-fwd]{right:var(--pd)}
+   #mirror138 section button[data-zoom]{width:auto;border-radius:9px;padding:0 .85em;top:auto;bottom:var(--pd);right:var(--pd);transform:none;font-size:.88em}
+   #mirror138 section label{position:absolute;bottom:calc(var(--pd) + .64em);left:var(--pd);font-size:.84em;color:#deebfa;pointer-events:none;text-shadow:1px 2px 3px #081725}
+   #mirror138 .loading138{position:absolute;width:66%;top:48%;left:17%;text-align:center;color:#fff;text-shadow:1px 2px 4px black;pointer-events:none}
+   #mirror138 :focus-visible{outline:3px solid #ffd176;outline-offset:-3px}
+   @media(max-height:352px){#tcStore135 aside [data-fit138]{min-height:30px}#tcStore135 aside [data-fit138]~small:last-of-type{display:none}}
+   @media(max-width:470px){#mirror138 footer i{display:none}#mirror138 header button{font-size:.9em}#mirror138 footer small{font-size:10.5px}}
+
+
    </style><main><header><strong>Мастерская</strong><span></span><button aria-label="Закрыть" data-exit>×</button></header><nav aria-label="Категории"></nav><section aria-label="Каталог"></section><aside></aside></main>`;
    document.body.appendChild(dialog);
    const el=s=>dialog.querySelector(s),slots=el('nav'),tiles=el('section'),detail=el('aside');
@@ -290,6 +418,15 @@ function show(rider=window.gdRC?.pilot||'A',id=window.gdRC?.current()||'moto140'
      const p=parts.find(o=>o.n===preview)||parts[0],cost=owned(p)?0:p.cost,equippedNow=preview===equipped;
      detail.innerHTML=`<small>${tab<4?pilots['ABCD'.indexOf(rider)]:car} · ${title}</small>${p.n?art(p):''}<b>${p.n?p.name:'Заводской'}</b><small>${desc}</small><small>${tab<4?'Для всех гонщиц':'Для совместимых моделей'} · покупка один раз</small><output role="status"></output><button data-buy ${(!cache||equippedNow||cost>balance)?'disabled':''}>${!cache?'Нет доступа к сохранениям':equippedNow?'✓ Установлено':cost>balance?'Нужно ещё '+(cost-balance)+' мон.':cost?'Купить и надеть · '+cost:'Установить'}</button>`;
      if(tab>=4&&cost<=balance&&cost)el('[data-buy]').textContent='Купить и поставить · '+cost;
+     if(window.__GAR?.fitting138){
+       const fit=document.createElement('button');fit.dataset.fit138='';fit.textContent='Примерить в 3D';
+       fit.onclick=()=>{
+         if(waiting||document.getElementById('mirror138'))return;
+         mirror138({rider,id,slot,parts,title,name:tab<4?pilots['ABCD'.indexOf(rider)]:car,owned,equipped,preview,
+           pick:value=>{preview=value;refresh();detail.scrollTop=0;el('[data-fit138]')?.focus({preventScroll:true})}})
+       };
+       detail.querySelector('svg')?.remove();detail.querySelector('b').after(fit)
+     }
      el('output').textContent=message;
      el('[data-buy]').onclick=async()=>{
        if(waiting)return;waiting=true;
@@ -332,7 +469,7 @@ function show(rider=window.gdRC?.pilot||'A',id=window.gdRC?.current()||'moto140'
    try{localStorage.setItem('tc:gear:'+rider,'true')}catch{return false}
    window.dispatchEvent(new CustomEvent('tcLoadout135',{detail:{rider,slot:'helmet'}}));return true
  }
- return {show,get,helmet,catalogue,item,equipGift}
+ return {show,get,helmet,catalogue,item,sample138,equipGift}
 })();
 
 // Local dimensions in metres, handlebar axis is X. Both cameras use one glove mesh per hand.
