@@ -133,6 +133,11 @@ window.tcStore135=(()=>{
  }
  function coins(){try{const n=JSON.parse(localStorage.getItem('gdq:coins')||'0');return Number.isSafeInteger(n)&&n>=0?n:0}catch{return 0}}
  function item(slot,n){
+   if(slot==='helmet'&&Number.isInteger(n)&&n>=13&&n<=17){
+     const i=n-13;
+     const [base,trim]=[['#102a34','#62ffd2'],['#e77023','#fff3aa'],['#5526c1','#f398ed'],['#f2ebd9','#fc3649'],['#111528','#ffbd45']][i];
+     return {n,slot,base,trim,name:window.tcCareer136.designs[i],cost:0,tag:slot+'-'+n,gift:true}
+   }
    const group=catalogue.find(a=>a[0]===slot);
    if(!group||!Number.isInteger(n)||n<0||n>group[2])return null;
    const i=catalogue.indexOf(group);
@@ -148,6 +153,10 @@ window.tcStore135=(()=>{
  function save(target,slot,n,agreed){
    const state=read(),part=item(slot,n);
    if(!state||!part||!/^[A-Za-z0-9_-]{1,40}$/.test(target)||['constructor','prototype','__proto__'].includes(target))return false;
+   if(part.gift){
+     if(!window.tcCareer136.prize(n-13))return false;
+     state.owned[part.tag]=true
+   }
    const price=state.owned[part.tag]===true?0:part.cost;
    if(price!==agreed||price>coins())return false;
    if(price)state.owned[part.tag]=true;
@@ -176,6 +185,20 @@ window.tcStore135=(()=>{
    else{
     const count=k==='spoke'?p.n+2:6;
     shape=`<circle cx="50" cy="40" r="31" fill="#171f2a" stroke="#0b0e13" stroke-width="9"/><circle cx="50" cy="40" r="28" fill="none" stroke="${a}" stroke-width="4"/>${Array.from({length:count},(_,j)=>'<path transform="rotate('+360*j/count+' 50 40)" d="M48 40 40 14 50 31 59 14 52 40Z" fill="'+(k==='spoke'?a:b)+'"/>').join('')}<circle cx="50" cy="40" r="9" fill="${a}" stroke="${b}" stroke-width="2"/><circle cx="50" cy="40" r="4" fill="#131820"/>`
+   }
+   if(k==='suit'){
+     const patterns=[
+        'M31 18 50 29 69 18 68 24 50 35 32 24',
+        'M31 27 50 18 69 27 69 35 50 25 31 35',
+        'M31 17 68 31 68 37 31 23',
+        'M31 32 69 16 69 24 31 40'
+     ];
+     shape+='<path d="'+patterns[(p.n-1)%4]+'Z" fill="'+b+'" stroke="#121c29" stroke-width="1.1"/><path d="M50 15v29" stroke="#ffffff99" stroke-width="1"/>'
+   }
+   if(k==='helmet'&&p.gift)shape+='<path d="M8 29 10 12 19 20 25 7 32 20 42 12 39 29Z" fill="#ffcc56" stroke="#352608" stroke-width="2"/>';
+   if(k==='helmet'&&!p.gift){
+      const art=['M15 31 31 11 42 21 58 12 69 18 59 16 42 27 32 19','M23 18 52 25 68 14 59 25 28 25','M25 17 52 10 39 17 67 14 26 28 43 20','M20 22h7v5h-7M27 17h7v5h-7M34 22h7v5h-7M41 17h7v5h-7'];
+      shape+='<path d="'+art[(p.n-1)%4]+'Z" stroke-width="1" stroke="#20283d" fill="#ffffff"/>'
    }
    return '<svg aria-hidden="true" viewBox="0 0 100 80">'+shape+'</svg>'
  }
@@ -218,6 +241,29 @@ function show(rider=window.gdRC?.pilot||'A',id=window.gdRC?.current()||'moto140'
    #tcStore135 output:empty{display:none}
    @media(max-height:450px){#tcStore135 main{grid-template-rows:44px 1fr}#tcStore135 section{grid-template-columns:repeat(auto-fill,minmax(89px,1fr))}#tcStore135 aside{gap:5px}#tcStore135 aside svg{height:47px;min-height:38px}#tcStore135 button{padding:6px;font-size:12px}}
    @media(max-width:540px){#tcStore135 main{grid-template-columns:101px 1fr;grid-template-rows:48px 1fr minmax(170px,30%);grid-template-areas:"head head" "cats tiles" "detail detail"}#tcStore135 section{grid-template-columns:repeat(2,minmax(0,1fr))}#tcStore135 aside svg{display:none}#tcStore135 header strong{font-size:15px}#tcStore135 header{gap:6px;padding:4px}#tcStore135 button{font-size:12px;padding:5px}}
+   #tcStore135 section{grid-auto-rows:max-content;--art136:clamp(45px,12.5vh,84px)}
+   #tcStore135 section button{height:auto;min-height:calc(var(--art136) + 60px);grid-template-rows:var(--art136) max-content max-content;align-content:start;gap:3px;white-space:normal;overflow-wrap:anywhere}
+   #tcStore135 section svg{width:100%;height:var(--art136)}
+   #tcStore135 section small{display:block;line-height:16px}
+   #tcStore135 [data-item]:hover{border-color:#eca55c}
+   #tcStore135 section [aria-pressed=true] small{color:#ffde99}
+   #tcStore135 aside:has(svg){background:radial-gradient(ellipse 85% 58% at 50% 23%,#455264,#191f2b)}
+   #tcStore135 nav button{flex:none;min-height:32px;padding:6px}
+   #tcStore135 [data-buy]:enabled{box-shadow:inset 0 1px #ffcd70,0 3px 8px #0c1019}
+   @media(max-height:450px){
+     #tcStore135 section button{min-height:calc(var(--art136) + 54px)}
+     #tcStore135 nav{gap:2px;padding:6px}
+     #tcStore135 nav button{min-height:28px;padding:5px}
+     #tcStore135 nav b{padding:3px}
+     #tcStore135 aside{padding:8px}
+     #tcStore135 aside [data-buy]{position:sticky;bottom:0;flex:none}
+   }
+   @media(max-height:340px){
+     #tcStore135 aside svg{height:42px;min-height:32px}
+     #tcStore135 aside small{font-size:11px}
+     #tcStore135 aside b{font-size:16px}
+     #tcStore135 aside [data-buy]{min-height:34px}
+   }
    </style><main><header><strong>Мастерская</strong><span></span><button aria-label="Закрыть" data-exit>×</button></header><nav aria-label="Категории"></nav><section aria-label="Каталог"></section><aside></aside></main>`;
    document.body.appendChild(dialog);
    const el=s=>dialog.querySelector(s),slots=el('nav'),tiles=el('section'),detail=el('aside');
@@ -227,9 +273,10 @@ function show(rider=window.gdRC?.pilot||'A',id=window.gdRC?.current()||'moto140'
      const equipped=get(target(),slot)?.n||0,balance=coins();
      el('header span').textContent=balance+' мон.';
      const parts=Array.from({length:amount+1},(_,n)=>item(slot,n));
-     const owned=p=>p.n===0||cache?.owned[p.tag]===true;
+     if(slot==='helmet')for(let i=0;i<5;i++)if(tcCareer136.prize(i)||cache?.owned['helmet-'+(i+13)])parts.push(item(slot,i+13));
+     const owned=p=>p.n===0||p.gift||cache?.owned[p.tag]===true;
      tiles.innerHTML=parts.map(p=>`<button data-item="${p.n}" aria-pressed="${preview===p.n}">${p.n?art(p):'<svg viewBox="0 0 100 80"><path d="M33 28a20 20 0 1 1 0 26M33 12v18h18" fill="none" stroke="#aab9ca" stroke-width="5"/></svg>'}<span>${p.n?p.name:'Заводской'}</span><small>${equipped===p.n?'✓ Выбрано':owned(p)?'В коллекции':p.cost+' мон.'}</small></button>`).join('');
-     const p=parts[preview],cost=owned(p)?0:p.cost,equippedNow=preview===equipped;
+     const p=parts.find(o=>o.n===preview)||parts[0],cost=owned(p)?0:p.cost,equippedNow=preview===equipped;
      detail.innerHTML=`<small>${tab<4?pilots['ABCD'.indexOf(rider)]:car} · ${title}</small>${p.n?art(p):''}<b>${p.n?p.name:'Заводской'}</b><small>${desc}</small><small>${tab<4?'Для всех гонщиц':'Для совместимых моделей'} · покупка один раз</small><output role="status"></output><button data-buy ${(!cache||equippedNow||cost>balance)?'disabled':''}>${!cache?'Нет доступа к сохранениям':equippedNow?'✓ Установлено':cost>balance?'Нужно ещё '+(cost-balance)+' мон.':cost?'Купить и надеть · '+cost:'Установить'}</button>`;
      if(tab>=4&&cost<=balance&&cost)el('[data-buy]').textContent='Купить и поставить · '+cost;
      el('output').textContent=message;
@@ -269,7 +316,12 @@ function show(rider=window.gdRC?.pilot||'A',id=window.gdRC?.current()||'moto140'
  function refresh(){cache=read()}
  window.addEventListener('pageshow',refresh);
  window.addEventListener('storage',e=>{if(e.key===key)refresh()});
- return {show,get,helmet,catalogue,item}
+ function equipGift(rider,index){
+   if(!/^[ABCD]$/.test(rider)||!tcCareer136.prize(index)||!save(rider,'helmet',13+index,0))return false;
+   try{localStorage.setItem('tc:gear:'+rider,'true')}catch{return false}
+   window.dispatchEvent(new CustomEvent('tcLoadout135',{detail:{rider,slot:'helmet'}}));return true
+ }
+ return {show,get,helmet,catalogue,item,equipGift}
 })();
 
 // Local dimensions in metres, handlebar axis is X. Both cameras use one glove mesh per hand.
@@ -676,4 +728,212 @@ window.tcTour135=(()=>{
    return {tick,win,trick}
  }
  return {attach}
+})();
+
+// Career roadbook. All objectives read the live campaign and respect its own unlock rules.
+window.tcCareer136=(()=>{
+ 'use strict';
+ const key='tc:career:contracts136',cleanKey='tc:career:clean136';
+ const seasons=['Первые горы','Пустыня и лёд','Чёрная гравитация','Шоссе','Крыши'];
+ const designs=['Тайга','Песчаная буря','Полярная ночь','Пит-лейн','Город огней'];
+ const tasks=[
+  [['finish',3],['clean',2],['trick',3,10],['cup',18]],
+  [['finish',4],['silver',4],['clean',4],['cup',19]],
+  [['finish',4],['trick',3,15],['gold',3],['cup',20]],
+  [['finish',5],['silver',5],['clean',5],['cup',21]],
+  [['finish',5],['trick',3,20],['gold',4],['cup',22]]
+ ];
+ const fees=[20,30,40,60];
+ const valid=x=>x&&typeof x==='object'&&!Array.isArray(x);
+ function read(k){
+   try{const raw=localStorage.getItem(k);if(raw===null)return {};
+      const data=JSON.parse(raw);return valid(data)?data:null}catch{return null}
+ }
+ function stamps(){return Object.values(read('tc:career:tour135')?.all||{}).filter(n=>n>=100).length}
+ function remember(fin){
+   if(!fin||fin.training||fin.respawns||!/^\d+-[0-9]$/.test(fin.key)||!fin.stars)return;
+   const i=+fin.key.split('-')[0];
+   if(!(SETS[i]?.season>=1&&SETS[i]?.season<=5))return;
+   function write(){
+     try{
+       if(!window.gdFeatures.getStars(fin.key))return false;
+       const q=read(cleanKey);if(!q)return false;
+       if(q[fin.key]===true)return true;
+       q[fin.key]=true;localStorage.setItem(cleanKey,JSON.stringify(q));return read(cleanKey)?.[fin.key]===true
+     }catch{return false}
+   }
+   if(!write())fin.queue126?.('чистый заезд',write)
+ }
+ function records(){
+   const clean=read(cleanKey),groups=[];
+   for(let s=1;s<=5;s++){
+     const set=SETS.findIndex(x=>x?.season===s),stages=[];
+     for(let index=0;index<10;index++){
+       const id=set+'-'+index,name=SETS[set]?.levels?.[index]?.name;
+       if(SETS[set]?.levels?.[index]==null)continue;
+       let score=0;
+       try{score=+localStorage.getItem('gdf:tricks:'+id)}catch{}
+       const stars=window.gdFeatures.getStars(id);
+       stages.push({set,index,season:s,stars,score:stars&&Number.isSafeInteger(score)&&score>0?score:0,
+        clean:!!stars&&clean?.[id]===true,available:!window.gdV6?.isLocked?.(set,index),
+        label:s+'.'+(index+1)+'  '+(name||seasons[s-1])})
+     }
+     groups.push(stages)
+   }
+   return groups
+ }
+ function target(rows){
+   if(!rows.length)return null;
+   const playable=rows.filter(s=>s.available);
+   const next=playable.find(s=>!s.stars);
+   if(next)return {...next,action:next.season===1&&next.index===0?'На старт':'Продолжить'};
+   const improve=playable.filter(s=>s.stars<3).sort((a,b)=>a.stars-b.stars)[0];
+   if(improve)return {...improve,action:'За '+(improve.stars+1)+' ★'};
+   const bonus=playable.slice().sort((a,b)=>a.score-b.score)[0];
+   return bonus?{...bonus,action:'На трюки'}:null
+ }
+ function route(){
+   const groups=records();
+   // Never jump past a season gate just because a later standalone series is open.
+   for(let idx=0;idx<groups.length;idx++){
+     const row=groups[idx];
+     if(!row.length||row.every(s=>s.stars))continue;
+     const next=target(row);
+     if(next)return next;
+     const prev=groups[idx-1];
+     if(prev?.some(s=>s.available&&s.stars&&s.stars<3))return target(prev)
+   }
+   for(const row of groups.slice().reverse())if(row.some(s=>s.available&&s.stars<3))return target(row);
+   return target(groups.flat())
+ }
+ function list(){
+   const groups=records(),paid=read(key)||{};
+   return groups.map((row,i)=>tasks[i].map(([kind,goal,threshold],j)=>{
+     const id=i+'-'+j;
+     const match=s=>kind==='finish'?s.stars>0:kind==='silver'?s.stars>=2:kind==='gold'?s.stars===3:
+         kind==='clean'?s.clean:kind==='trick'?s.score>=threshold:s.stars===3;
+     const count=row.filter(match).length,total=row.reduce((sum,x)=>sum+x.stars,0);
+     const title={finish:'Финиши на разных трассах',clean:'Без возврата к флагу',trick:'Трюки · от '+threshold+' очк.',silver:'Серебро или выше',gold:'Золото',cup:'Кубок и '+goal+' ★'}[kind];
+     const achieved=kind==='cup'?total>=goal&&row.filter(s=>s.stars).length===10:count>=goal;
+     const value=kind==='cup'?(row.every(s=>s.stars)?Math.min(total,goal)+' / '+goal+' ★':row.filter(s=>s.stars).length+' / 10 трасс'):Math.min(goal,count)+' / '+goal;
+     const next=target(row.filter(s=>!match(s)))||target(row);
+     return {id,title,achieved,paid:paid[id]===true,value,coins:fees[j],next}
+   }))
+ }
+ function ready(array=list()){return array.flat().reduce((sum,x)=>sum+(x.achieved&&!x.paid?x.coins:0),0)}
+ function claim(){
+   const paid=read(key),jobs=list(),delta=ready(jobs);
+   if(!paid||!delta)return 0;
+   for(const j of jobs.flat())if(j.achieved)paid[j.id]=true;
+   return tcLedger112(delta,[[key,paid]])?delta:0
+ }
+ function prize(i){
+   const paid=read(key);
+   return Number.isInteger(i)&&i>=0&&i<5&&tasks[i].every((_,j)=>paid?.[i+'-'+j]===true)
+ }
+ function overview(){
+   const jobs=list(),amount=ready(jobs),n=jobs.flat().filter(j=>j.paid).length;
+   const first=jobs.flat().find(q=>q.next&&!q.achieved);
+   return `<div class="league136"><div><strong>Контракты　${n} / 20</strong><small>${amount?'Готово к выплате · +'+amount+' монет':first?first.title+'　'+first.value:'Все этапы пройдены'}</small></div>${amount?'<button class="go" data-claim136>Забрать +'+amount+'</button>':''}<button data-page="5">Условия ›</button></div>`
+ }
+ function board(s){
+   const group=Math.max(0,Math.min(4,s-1))||0;
+   const jobs=list(),cards=jobs[group],amount=ready(jobs);
+   const n=cards.filter(j=>j.paid).length;
+   return `<div class="league136"><select aria-label="Сезон контрактов" id="clubTrack136">${seasons.map((v,k)=>'<option value="'+(k+1)+'" '+(group===k?'selected':'')+'>'+(k+1)+' · '+v+'</option>').join('')}</select>
+    <b class="gold">${n} / 4　·　${balance()} мон.</b>${amount?'<button data-claim136 class="go">Забрать +'+amount+'</button>':''}</div>
+    <section>${cards.map(q=>'<article class="deal136"><div><strong>'+q.title+'</strong><small>'+q.value+'　·　'+(q.paid?'✓ Получено':q.achieved?'Готово':q.next?'Дальше '+q.next.season+'.'+(q.next.index+1):'Открой сезон')+'</small></div>'+
+    (q.paid?'<em>✓</em>':q.achieved?'<b class="gold">+'+q.coins+'</b>':q.next?'<button data-stage136="'+q.next.index+'" data-season136="'+q.next.season+'">Старт ›<small>+'+q.coins+' мон.</small></button>':'<b class="gold">+'+q.coins+'</b>')+'</article>').join('')}</section>
+    <div class="league136"><div><strong>Шлем «${designs[group]}»</strong><small>${n===4?'Награда сезона · для любой гонщицы':'Забери награды за все четыре контракта сезона, чтобы открыть шлем.'}</small></div>${n===4?'<button data-prize136="'+group+'" class="go">Надеть ›</button>':''}</div>
+    <p>Каждая трасса засчитывается один раз в каждом контракте. «Без возврата» означает финиш без возрождения на чекпоинте. Заезды без возвратов учитываются с этого обновления. Кубок дают за все десять финишей.</p>`
+ }
+ function balance(){try{return Math.max(0,Number(localStorage.getItem('gdq:coins'))||0)}catch{return 0}}
+ return {list,ready,route,records,overview,board,claim,prize,remember,stamps,designs}
+})();
+
+// Photo export reads WebGL immediately after the paused replay draws.
+// It never enables preserveDrawingBuffer or reads pixels during gameplay.
+window.tcCard136=(()=>{
+ 'use strict';
+ let task=null,dialog=null,seq=0;
+ function cancel(){
+    task=null;seq++;
+    if(dialog?.open)dialog.close()
+ }
+ function ask(shot,button){
+   if(!shot||task||dialog?.open)return;
+   task={shot,button,serial:++seq};
+   button.textContent='Кадр…'
+ }
+ function picture(gl,data){
+   const card=document.createElement('canvas'),w=card.width=Math.min(2560,gl.width);
+   const imageH=Math.round(w*gl.height/gl.width),h=card.height=imageH+Math.ceil(w*.108);
+   const c=card.getContext('2d',{alpha:false});
+   c.fillStyle='#09111e';c.fillRect(0,0,w,h);
+   c.drawImage(gl,0,0,w,imageH);
+   c.save();c.translate(0,imageH);c.scale(w/1400,w/1400);
+   const tint=c.createLinearGradient(0,0,1400,0);
+   tint.addColorStop(0,'#202c3c');tint.addColorStop(.57,'#0b1522');tint.addColorStop(1,'#211420');
+   c.fillStyle=tint;c.fillRect(0,0,1400,154);
+   c.fillStyle='#ff631d';c.fillRect(0,0,1400,6);
+   c.save();c.transform(1,0,-.29,1,0,0);
+   for(let i=0;i<18;i++){c.fillStyle='rgba(255,140,60,'+(.018+i*.002)+')';c.fillRect(762+i*40,6,15,150)}
+   c.fillStyle='#ff601f';c.fillRect(1091,0,491,158);
+   c.fillStyle='#fff3d4';c.fillRect(1078,0,6,158);
+   c.restore();
+   function line(text,x,y,font,color,limit,align='left'){
+     c.font=font;c.fillStyle=color;c.textAlign=align;c.fillText(text,x,y,limit)
+   }
+   line(data.title,38,73,'italic 900 53px GDText,Arial','#fffaf3',770);
+   line(data.where,39,119,'700 30px GDText,Arial','#9ab5cb',770);
+   line(data.time,1003,77,'900 41px GDText,Arial','#ffffff',188,'right');
+   line(data.rider,1003,119,'700 27px GDText,Arial','#ffd087',185,'right');
+   line('TILT',1112,75,'italic 900 53px GDText,Arial','#1c1720',237);
+   line('CREST',1096,131,'italic 900 65px GDText,Arial','#fff8e9',270);
+   c.restore();return card
+ }
+ function preview(blob,data){
+   const url=URL.createObjectURL(blob),name='Tilt-Crest-'+Date.now()+'.jpg';
+   const box=dialog=document.createElement('dialog');box.id='raceCard136';box.setAttribute('aria-label','Снимок повтора');
+   box.innerHTML=`<style>
+   #raceCard136{width:max-content;height:max-content;margin:auto;inset:0;max-width:92vw;max-height:94vh;box-sizing:border-box;background:#121d2d;color:#fff;border:1px solid #77879d;border-radius:12px;padding:10px;overflow:auto;overscroll-behavior:contain}
+   #raceCard136::backdrop{background:rgba(3,7,14,.9)}
+   #raceCard136 img{width:auto;height:auto;max-width:86vw;max-height:68vh;display:block;margin:auto;object-fit:contain;-webkit-touch-callout:default;user-select:auto}
+   #raceCard136 div{margin-top:9px;display:flex;align-items:center;justify-content:center;gap:9px}
+   #raceCard136 :is(button,a){background:#28374c;color:white;padding:.72em 1.1em;text-decoration:none;border:1px solid #5b6b80;border-radius:8px;font:700 clamp(12px,3.2vh,16px) GDText,Arial;min-height:0;cursor:pointer}
+   #raceCard136 a{background:#e9521b;border-color:#ffae62}
+   </style><img alt="Кадр из заезда"><div><button data-exit>Назад</button><button data-post hidden>Поделиться</button><a>Скачать JPG</a></div>`;
+   const item=k=>box.querySelector(k);
+   item('img').src=url;item('a').download=name;item('a').href=url;
+   item('[data-exit]').onclick=()=>box.close();
+   const share=item('[data-post]');
+   try{
+     const msg={title:'Tilt Crest',files:[new File([blob],name,{type:'image/jpeg'})]};
+     if(navigator.canShare?.(msg)&&navigator.share){
+        share.hidden=false;share.onclick=async()=>{
+          try{await navigator.share(msg)}catch(e){if(e.name!=='AbortError')share.hidden=true}
+        }
+     }
+   }catch{}
+   box.addEventListener('close',()=>{URL.revokeObjectURL(url);box.remove();if(dialog===box)dialog=null},{once:true});
+   box.addEventListener('keydown',e=>e.stopPropagation());
+   document.body.append(box);
+   try{box.showModal()}catch{URL.revokeObjectURL(url);box.remove();dialog=null}
+ }
+ function frame(photo,clip,time,level){
+   const p=task;if(!p||p.shot!==photo||p.busy)return;
+   p.busy=true;
+   const blank=()=>{if(p.serial===seq){p.button.textContent='Повтори';task=null}};
+   try{
+     const gl=document.getElementById('gl');
+     const data={title:clip.label||'Мой заезд',where:level||'Трасса',rider:({A:'Alice',B:'Riley',C:'Zoe',D:'Suzanne'})[window.gdRC?.pilot]||'Пилот',time};
+     const card=picture(gl,data);
+     card.toBlob(file=>{
+       if(p.serial!==seq)return;
+       if(!file){blank();return}
+       p.button.textContent='Снимок';task=null;preview(file,data)
+     },'image/jpeg',.95)
+   }catch{blank()}
+ }
+ return {ask,cancel,frame,get pending(){return !!task},get visible(){return !!dialog?.open}}
 })();

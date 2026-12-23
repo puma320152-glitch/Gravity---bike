@@ -876,6 +876,7 @@ async function makeFour(model){
     const kit135=window.tcStore135?.helmet(id,crewKit[id])||crewKit[id],token=id+kit135.join('');
     if(helmetCache[token])return helmetCache[token].clone();
     const [paint,trim,dark,glass,num]=kit135,cv=document.createElement('canvas');
+    const clubPrint136=window.tcStore135?.get(id,'helmet')?.n||0;
     cv.width=512;cv.height=256;
     const c=cv.getContext('2d');
     const path=(pts,color)=>{c.fillStyle=color;c.beginPath();for(let i=0;i<pts.length;i+=2)c.lineTo(pts[i],pts[i+1]);c.closePath();c.fill()};
@@ -890,6 +891,45 @@ async function makeFour(model){
       path([0,53,133,64+h,168,44,87,110,0,97],dark);
       path([0,95,114,151,175,134,105,177,0,136],paint);
       path([0,155,122,191-h,201,161,188,175,117,211,0,174],trim);
+      if(clubPrint136){
+        const win=clubPrint136>=13;
+        // Four factory graphics and five championship helmets.
+        const cut=win?clubPrint136-13:(clubPrint136-1)%4;
+        if(cut===0){
+          for(let j=0;j<4;j++){
+             const x=j*39;
+             path([x,72,x+23,22,x+44,80,x+24,50,x+12,75],j%2?'#ffffff':trim)
+          }
+          path([0,15,134,3,196,24,157,42,111,21,0,37],dark)
+        }else if(cut===1){
+          for(let j=0;j<3;j++){
+            const y=23+13*j;
+            path([0,y+16,56,y+6,102,y+25,193,y-13,104,y+35,57,y+16,0,y+24],j===1?dark:trim)
+          }
+        }else if(cut===2){
+          path([0,10,117,5,88,28,151,20,28,80,73,42,0,59],'#eff7fe');
+          path([0,27,72,20,62,27,119,28,53,53,77,33,0,44],trim)
+        }else if(cut===3){
+          c.save();c.transform(1,.17,-.24,1,10,6);
+          for(let r=0;r<4;r++)for(let k=0;k<11;k++){c.fillStyle=(k+r)%2?trim:dark;c.fillRect(k*16,r*15,16.4,15.4)}
+          c.restore()
+        }else{
+          c.fillStyle='#0c1825';c.fillRect(0,0,156,89);
+          for(let i=0;i<17;i++){
+            const h=10+(i*47+i*i*11)%55;
+            c.fillStyle=i%4?trim:'#fff3bf';c.fillRect(i*9,88-h,6,h);
+            c.fillStyle=dark;for(let y=83;y>90-h;y-=6)c.fillRect(i*9+1,y,2.5,2)
+          }
+        }
+        c.strokeStyle=win?'#ffdc6b':'#0d182e';c.lineWidth=win?5:3;
+        c.beginPath();c.moveTo(0,168);c.lineTo(116,205);c.lineTo(182,173);c.stroke();
+        if(win){
+          const foil=c.createLinearGradient(0,105,0,227);
+          foil.addColorStop(0,'#744312');foil.addColorStop(.5,'#ffe691');foil.addColorStop(1,'#f7aa31');
+          path([0,195,118,219,130,209,200,189,130,226,32,221,0,210],foil);
+          path([13,92,94,92,104,109,84,142,12,145],dark)
+        }
+      }
       for(let k=0;k<3;k++){const x=180+12*k;path([x,194,x+8,191,x+3,209,x-6,211],'#0a101c')}
       c.fillStyle=dark;c.beginPath();c.arc(138,119,22,0,7);c.fill();
       c.fillStyle='#cbdae8';c.beginPath();c.arc(138,119,10,0,7);c.fill();
@@ -906,6 +946,13 @@ async function makeFour(model){
     c.fillStyle=trim;for(let i=0;i<3;i++)c.fillRect(236,196+i*6,40,2);
     c.font='italic 900 45px Arial';c.textAlign='center';c.fillStyle='#fff';
     for(const x of [59,453])c.fillText(num,x,133);
+    if(clubPrint136>=13){
+      c.textAlign='center';c.font='italic 900 16px Arial';c.fillStyle='#ffde85';
+      for(const x of [60,452])c.fillText('CUP  0'+(clubPrint136-12),x,159)
+    }
+    const gloss=c.createLinearGradient(0,1,0,252);
+    for(const [k,v] of [[0,'#fcffff77'],[.2,'#f1ffff11'],[.6,'#00000000'],[.8,'#15121c12'],[1,'#00000055']])gloss.addColorStop(k,v);
+    c.fillStyle=gloss;c.fillRect(0,0,512,256);
     const map=new T.CanvasTexture(cv);map.encoding=T.sRGBEncoding;map.anisotropy=2;
     // Rings specify height above neck, rear, chin and half-width.
     const rows=[[-.047,-.052,.098,.074],[-.038,-.075,.158,.094],[-.021,-.098,.175,.106],[.01,-.11,.17,.116],[.04,-.123,.156,.121],[.083,-.128,.157,.124],[.121,-.12,.147,.122],[.142,-.112,.145,.115],[.15,-.117,.158,.112],[.159,-.104,.133,.108],[.185,-.081,.103,.087],[.206,-.044,.064,.052],[.215,.006,.01,.002]];
@@ -1029,6 +1076,13 @@ async function makeFour(model){
                 if(bar<.022||abs(bar-.056)<.006)cloth=clubDetail*(.45+v*.61);
                 else if(bar<.052||abs(y-.933)<.028||abs(y-.516)<.048)cloth*=.31;
                 if(y>1.30&&x>.12)cloth=mix(cloth,clubDetail,.67);
+                if(abs(clubBind.z)<.016&&y>1.005&&clubBind.x>.01)cloth*=.49;
+                if(y<.73&&y>.43&&abs(clubBind.z)>.06)cloth*=.78+.17*step(.35,fract(37.*y));
+                if(y>1.136&&y<1.28&&clubBind.x<-.07&&x<.075){
+                  // Vertical dorsal reinforcement and twin reflective piping.
+                  cloth=mix(cloth,vec3(.025,.032,.045),.7);
+                  if(abs(x-.063)<.009||abs(y-1.23)<.011)cloth=clubDetail;
+                }
                 float seam=abs(fract(43.*trace)-.5);
                 if(seam<.14&&abs(bar-.073)<.004)cloth+=vec3(.16);
              }

@@ -177,9 +177,9 @@ sun.position.set(80,100,51);S.add(light,sun);
 const coverage98=phone98&&!!renderer.getContextAttributes()?.antialias;
 let renderScale=1;
 function ratio98(w,h,scale){
- const base=min(devicePixelRatio,1.5,1450/w);
- if(!phone98)return base*min(1,scale);
- const budget=min(1600/max(w,h),sqrt(1160000/(w*h)));
+ const base=min(devicePixelRatio,1.6,(phone98?1520:1920)/w);
+ if(!phone98)return min(base,sqrt(2150000/(w*h)))*min(1,scale);
+ const budget=min(1660/max(w,h),sqrt(1210000/(w*h)));
  return min(base*scale,devicePixelRatio,budget*min(1,scale))
 }
 function size(){
@@ -196,9 +196,14 @@ float noise2d(vec2 p){vec2 u=fract(p),i=floor(p);u=u*u*(3.-2.*u);return mix(mix(
 float octave(vec2 p){return noise2d(p)*.55+noise2d(2.18*p)*.28+noise2d(4.41*p)*.12+noise2d(8.9*p)*.05;}
 vec3 atmosphere(vec3 c,float dist){return mix(c,mist,smoothstep(39.,351.,dist));}
 `;
-const sky=new T.Mesh(new T.SphereGeometry(1150,48,20),new T.ShaderMaterial({uniforms:U,depthWrite:false,side:T.BackSide,
+// Panoramic alpine layer from the same valley the player sees in season I.
+const highland136={value:null},loaded136={value:0};
+new T.TextureLoader().load('../first-gas/valley.webp',tex=>{
+  highland136.value=tex;loaded136.value=1
+},undefined,()=>{loaded136.value=0});
+const sky=new T.Mesh(new T.SphereGeometry(1150,48,20),new T.ShaderMaterial({uniforms:{...U,highland136,loaded136},depthWrite:false,side:T.BackSide,
 vertexShader:`varying vec3 dir;void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-fragmentShader:util+`uniform vec3 solar; varying vec3 dir;void main(){
+fragmentShader:util+`uniform sampler2D highland136;uniform float loaded136;uniform vec3 solar; varying vec3 dir;void main(){
 vec3 q=normalize(dir);float h=max(0.,q.y),g=max(0.,dot(q,solar));
 vec3 c=mix(mist,mix(vec3(.082,.40,.71),vec3(.005,.012,.058),night),smoothstep(0.,.72,pow(h,.7)));
 vec2 coord=q.xz*2.5/(.16+h);
@@ -208,7 +213,7 @@ c+=vec3(1.,.77,.41)*(pow(g,10.)*.32+pow(g,240.)*.51+smoothstep(.9995,.9999,g))*(
 c+=night*step(.9986,hash(floor(q.xz*810.)))*smoothstep(.1,.25,h);
 for(int i=0;i<3;i++){
  float k=float(i);vec2 u=normalize(q.xz+vec2(.0001))*vec2(4.4,5.3)+k*8.;
- float edge=(.041+.416*octave(u)+.072*octave(10.*u))*(1.-.225*k)-.043;
+ float edge=(.061+.294*octave(u)+.062*octave(10.*u))*(1.-.185*k)-.036;
  vec3 cliff=mix(vec3(.145,.277,.31),vec3(.58,.31,.19),desert);
  float crag=octave(u*vec2(3.,4.)+q.y*vec2(19.,-25.));
  cliff=mix(cliff*(.5+crag),vec3(.65,.722,.79)*(.79+.41*crag),smoothstep(.216,.281,q.y+.095*crag-.17*desert+.061*snow));
@@ -219,7 +224,14 @@ for(int i=0;i<3;i++){
  cliff*=.86+.16*smoothstep(.40,.56,rib+.06*crag);
  c=mix(c,mix(cliff*(1.-.79*night),mist,.475-k*.122),1.-smoothstep(edge-.004,edge+.002,q.y));
 }
-c=mix(c,mist,1.-smoothstep(-.024,.112,q.y));gl_FragColor=vec4(c,1.);}`}));
+vec2 pano136=vec2(.5+.41*sin(2.*atan(q.x+.0001,q.z)+.27),clamp(.59+.93*q.y,.45,.995));
+vec3 backdrop136=texture2D(highland136,pano136).rgb;
+float band136=smoothstep(-.06,.022,q.y)*(1.-smoothstep(.24,.42,q.y));
+float fade136=loaded136*(1.-desert)*(1.-.78*snow)*band136;
+backdrop136=mix(backdrop136,backdrop136*vec3(.087,.134,.214),night);
+backdrop136=mix(backdrop136,mist,.17+.66*(1.-smoothstep(-.05,.19,q.y)));
+c=mix(c,backdrop136,fade136);
+c=mix(c,mist,1.-smoothstep(-.036,.108,q.y));gl_FragColor=vec4(c,1.);}`}));
 sky.renderOrder=-2;S.add(sky);
 const vertex=`attribute vec4 info;varying vec4 v;varying vec3 p;varying float dist;
 void main(){p=position;v=info;vec4 eye=modelViewMatrix*vec4(position,1.);dist=length(eye.xyz);gl_Position=projectionMatrix*eye;}`;
@@ -282,10 +294,17 @@ void main(){
  
  float strata=sin(p.y*3.4+p.x*.46-p.z*.32+noise2d(p.xz*.35)*3.);
  float a=octave(p.xz*.104),g=(noise2d(p.xz*1.75)-.5)*.13;
- vec3 grass=mix(vec3(.105,.237,.127),vec3(.588,.64,.273),smoothstep(.17,.83,a))+g;
+ float cover136=noise2d(p.xz*.58+p.y*.162);
+ float tuft136=noise2d(p.xz*3.64-p.y*.37);
+ float duff136=smoothstep(.14,.44,cover136*.56+.26*tuft136+.18*a);
+ vec3 grass=mix(vec3(.118,.218,.148),vec3(.575,.535,.287),smoothstep(.17,.83,a))+g;
+ grass=mix(vec3(.412,.346,.212)*(.72+.4*tuft136),grass,duff136);
+ grass*=.85+.25*cover136+.11*tuft136;
  grass=mix(grass,mix(vec3(.60,.267,.125),vec3(1.,.779,.448),a)+g,desert);
  vec3 rock=mix(vec3(.214,.229,.239),vec3(.543,.224,.111),desert);
- rock+=octave(p.xz*.46+vec2(p.y*.51))*vec3(.35,.32,.286)+strata*.042;
+ float vein136=abs(2.*noise2d(vec2(p.x+p.z,p.y*2.5)*.63+p.z*.12)-1.);
+ rock+=octave(p.xz*.46+vec2(p.y*.51))*vec3(.34,.316,.299)+strata*.029;
+ rock*=.77+.27*vein136+.13*tuft136;
  vec3 c=mix(rock,grass,smoothstep(.63,.89,n.y+.18*(a-.5)));
  c=mix(c,vec3(.87,.933,.995)+g,snow*smoothstep(.42,.94,n.y));
  float moss=smoothstep(.39,.64,a+g)*smoothstep(.45,.91,n.y)*(1.-snow)*(1.-desert);
@@ -324,11 +343,18 @@ void main(){
 const stonework=shader(`void main(){
  vec3 n=normalize(cross(dFdx(p),dFdy(p)));
  float light=.58+.49*max(0.,dot(n,normalize(vec3(.9,.8,.45))));
- float band=p.y*1.2+p.x*.19+p.z*.094+.48*noise2d(p.xz*.74);
+ vec2 bedding136=vec2(p.x+p.z*.765-p.y*.46,p.y+p.x*.205-p.z*.19);
+ float facet136=noise2d(bedding136*.39);
+ float deposit136=noise2d(bedding136*.83+vec2(facet136*.64,0.));
+ float band=p.y*.81+p.x*.23+p.z*.094+1.36*facet136+.41*deposit136;
  float grain=octave(p.xz*.68+vec2(p.y*1.05))-.44;
  vec3 c=mix(vec3(.46,.427,.388),vec3(.839,.376,.164),desert);
- c+=vec3(.19,.154,.107)*sin(band*2.25)+grain*.39;
- c*=v.x*(.71+.29*smoothstep(.005,.09,fract(band)));
+ c=mix(c,vec3(.296,.339,.347),(.23+.64*facet136)*(1.-desert));
+ float vein136=1.-smoothstep(.01,.105,abs(deposit136-.43));
+ c+=vec3(.032,.026,.024)*sin(band*2.25)+grain*.32;
+ c+=vec3(.097,.09,.082)*vein136*clamp(1.-dist/130.,.1,1.);
+ c*=v.x*(.72+.29*deposit136+.11*facet136);
+ c=mix(c,c*vec3(.69,.86,.57),smoothstep(.22,.81,n.y)*(1.-desert)*(1.-snow));
  c=mix(c,vec3(.873,.911,.971),snow*smoothstep(.39,.87,n.y));
  gl_FragColor=vec4(atmosphere(c*light*(1.-.765*night),dist),1.);
 }`);
@@ -353,7 +379,9 @@ const woods=shader(`uniform sampler2D atlas;
     float alpha98=1.;
   #endif
   
- vec3 c=t.rgb*v.z; c=mix(c,c*vec3(1.39,.845,.543),desert);
+ vec3 c=t.rgb*v.z*(vec3(.89,.94,.95)+.32*v.y);
+ c+=vec3(.062,.053,.024)*pow(v.y,3.)*max(0.,.69+.31*sin(p.x+p.z));
+ c=mix(c,c*vec3(1.39,.845,.543),desert);
  c=mix(c,vec3(.925,.951,.997),snow*.75*smoothstep(.21,.55,t.g));
  gl_FragColor=vec4(atmosphere(c*(1.-.79*night),dist),alpha98);}`,{atlas:{value:atlas}});
 if(coverage98){woods.alphaToCoverage=true;woods.defines.COVERAGE98=1}
@@ -390,19 +418,22 @@ function verge(m,i,j,g){
  const random=()=>((seed=(Math.imul(1664525,seed)+1013904223)|0)>>>0)/4294967296;
  for(let n=i;n<j;n++){
   const d=n*m.step,edge=min(d,m.L-d);
-  if(m.id===6&&abs(m.pz[n]-1480)<25||edge<33||asphalt(m,d)>.43)continue;
+  if(m.id===6&&abs(m.pz[n]-1480)<25||edge<33||cityAt(m.px[n],m.pz[n],175))continue;
+  const motorway136=asphalt(m,d)>.43;
+  if(motorway136&&n%3===1)continue;
   for(const s of [-1,1]){
    if(s>0&&m.services?.some(q=>abs(q.d-d)<16))continue;
    const density=.59+.34*sin(d*.248+s*17)+.23*cos(d*.137+1.18);
    for(let k=0;k<6;k++){
     if(random()>density)continue;
-    const width=8.11+random()*1.57,pt=sample(m,d+random()*m.step,s*width);
-    pt.y-=.045+min(.97,(width-7.52)*.492);
-    const hue=random(),r=.19+random()*.41,h=.27+random()*.59;
+    const width=(motorway136?8.51:8.11)+random()*1.57,pt=sample(m,d+random()*m.step,s*width);
+    if(motorway136)pt.y=land(pt.x,pt.z)-.12;
+    else pt.y-=.045+min(.97,(width-7.52)*.492);
+    const hue=random(),r=.19+random()*.41,h=(.29+random()*.51)*(motorway136?.78:.97);
     for(let blade=0;blade<5;blade++){
      const a=random()*TAU,dx=r*sin(a),dz=r*cos(a);
      const base={x:pt.x+dx*.57,y:pt.y,z:pt.z+dz*.57};
-     const t=grass.p.length/3,w=.046+.071*random();
+     const t=grass.p.length/3,w=.032+.056*random();
      grass.vertex(base,0,.084,.124,.036);
      grass.vertex({x:base.x+cos(a)*w,y:base.y,z:base.z-sin(a)*w},0,.19,.227,.045);
      grass.vertex({x:base.x+dx*.67,y:base.y,z:base.z+dz*.67},h*(.65+.52*random()),.25+.52*hue,.481+.31*hue,.088+.15*hue);
@@ -1614,7 +1645,7 @@ function tile(a,b){
   const x=(a+rand())*96,z=(b+rand())*96,r=nearest(x,z);
   if(fmxSite(x,z,20)||bridgeLink(x,z,33)||cityAt(x,z,158)||(x< -232&&z<1600)||r.m?.services?.some(q=>hypot(q.x-x,q.z-z)<12)||r.dist<14.2)continue;
   const urban=r.m&&asphalt(r.m,r.d)>.55&&r.dist<64;
-  if(urban&&r.dist<54)continue;
+  if(urban&&(r.dist<19.5||r.dist<35&&((i+3*a+b)%4===0)))continue;
   if(shore(x,z,r)>-.18)continue;
    const type=r.m?.theme,dry=type==='desert',ice=type==='snow';
    const copse=sin(x*.097+z*.026)+cos(z*.12-.038*x);
@@ -7302,4 +7333,4 @@ async function run(){
  scenery128(route).catch(e=>console.warn('Districts',e));
 }
 run().catch(e=>{console.error(e);window.worldLoadError121('Не удалось запустить мир. Повтори попытку.')});
-/* tc-release-1135forge */
+/* tc-release-1136rally */

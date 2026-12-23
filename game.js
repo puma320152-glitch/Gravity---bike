@@ -68,7 +68,7 @@ window.tcNeed=function(src){
   const cache=window.tcNeed.cache||(window.tcNeed.cache={});
   if(!cache[src])cache[src]=new Promise((ok,bad)=>{
     const s=document.createElement('script');
-    s.src=src+'?v=1135forge';
+    s.src=src+'?v=1136rally';
     s.onload=()=>ok();
     s.onerror=()=>{delete cache[src];s.remove();bad(new Error(src))};
     document.head.appendChild(s);
@@ -78,7 +78,7 @@ window.tcNeed=function(src){
 window.tcLiteWait=function(on){let el=document.getElementById('tcLiteWait');if(!on){el&&el.remove();return}if(el)return;el=document.createElement('div');el.id='tcLiteWait';el.textContent='Загрузка…';el.style.cssText='position:fixed;left:50%;bottom:18%;transform:translateX(-50%);z-index:40;padding:10px 16px;border-radius:12px;background:#1b120fd9;color:#ffe7c4;font:700 16px system-ui;pointer-events:none';document.body.appendChild(el)};
 window.tcText=function(src){
   const cache=window.tcText.cache||(window.tcText.cache={});
-  if(!cache[src])cache[src]=fetch(src+'?v=1135forge').then(r=>{if(!r.ok)throw Error(src);return r.text()}).then(t=>t.trim()).catch(e=>{delete cache[src];throw e});
+  if(!cache[src])cache[src]=fetch(src+'?v=1136rally').then(r=>{if(!r.ok)throw Error(src);return r.text()}).then(t=>t.trim()).catch(e=>{delete cache[src];throw e});
   return cache[src];
 };
 window.tcBytes=function(src, opts){
@@ -87,7 +87,7 @@ window.tcBytes=function(src, opts){
   if(reload)delete cache[src];
   if(!cache[src])cache[src]=(async()=>{
     // A reload bypasses the cached response. Keep the last verified copy until replacement succeeds.
-    const r=await fetch(src+'?v=1135forge',{cache:reload?'reload':'default'});
+    const r=await fetch(src+'?v=1136rally',{cache:reload?'reload':'default'});
     if(!r.ok)throw Error(src+' '+r.status);
     const buf=await r.arrayBuffer();
     if(buf.byteLength<32)throw Error(src+' short');
@@ -7045,7 +7045,7 @@ function crash() {
 function finish() {
   coachState128.reset();
   mode = 'finish'; finishTimer = 0; window.tcArcade?.finishGrid109?.();
-  try{window.tcYandex?.gameplayStop();window.tcYandex?.flush?.();window.tcYandex?.setLeaderboardScore?.(window.gdFeatures?.totalStars?.()||0);window.tcYandex?.showFullscreenAd()}catch (e) { window.tcDiag(6941, e, 0); }
+  try{window.tcYandex?.gameplayStop();window.tcYandex?.showFullscreenAd()}catch (e) { window.tcDiag(6941, e, 0); }
   if(window.tcReceipts128)window.tcReceipts128.prior=bestTime(lvl);
   newRank = addTime(lvl, Math.round(raceTime * 1000));
   newBest = newRank === 1;
@@ -8375,6 +8375,12 @@ window.tcReel=(()=>{
  @media(max-height:360px){#tcCinema nav{top:57px}#tcCinema nav button{min-height:34px}}
  #tcCinema b{color:#ffca63}
  body.tcMovie #game,body.tcMovie #gdf-root,body.tcMovie #atFree,body.tcMovie #flare95{visibility:hidden!important}
+ #tcCinema:not(.still) [data-snapshot]{display:none}
+ #tcCinema button[data-snapshot]{background:#d44a19;color:#fff;border-color:#ffa350}
+ @media(max-width:760px){
+   #tcCinema.still footer{gap:4px}
+   #tcCinema.still footer button{font-size:clamp(10px,2.1vw,14px);padding:.55em .78em;min-height:33px}
+ }
  #tcCinema header output{overflow-wrap:anywhere;font-size:clamp(14px,3.8vmin,23px)}
  #tcReelOpen{background:linear-gradient(110deg,#172534,#131920);border-color:#f9a844;border-radius:9px;box-shadow:inset 3px 0 #ff7427,0 3px 12px #0006}
  #tcCinema nav{display:flex;flex-wrap:wrap;gap:5px}
@@ -8383,7 +8389,7 @@ window.tcReel=(()=>{
  @media(orientation:landscape) and (max-width:680px){#tcReelOpen{font-size:12px;padding:9px;left:max(5px,env(safe-area-inset-left));max-width:24vw}}
  `;
  open.id='tcReelOpen';hud.id='tcCinema';open.hidden=hud.hidden=true;
- hud.innerHTML='<header><div><small></small><output></output></div><button data-close>Закрыть ×</button></header><nav aria-label="Метки повтора"></nav><footer><button data-view>Камера</button><button data-photo>Фото</button><button data-sub>−</button><button data-add>+</button><b></b><button data-next>Дальше ▸</button></footer><progress max="1" value="0"></progress>';
+ hud.innerHTML='<header><div><small></small><output></output></div><button data-close>Закрыть ×</button></header><nav aria-label="Метки повтора"></nav><footer><button data-view>Камера</button><button data-photo>Фото</button><button data-sub>−</button><button data-add>+</button><button data-snapshot>Снимок</button><b></b><button data-next>Дальше ▸</button></footer><progress max="1" value="0"></progress>';
  document.head.append(style);document.body.append(open,hud);
  const el=s=>hud.querySelector(s),reduce=window.matchMedia?.('(prefers-reduced-motion: reduce)');
  let serial=-1,ring=[],best=[],air=null,clock=0,crashAt=null,lastStats=0,clip=null,queue=[],part=0,at=0,angle=0,wait=0;
@@ -8498,12 +8504,14 @@ window.tcReel=(()=>{
  }
   let photo=null,drag=null;
  function framing(enabled){
+   tcCard136.cancel();el('[data-snapshot]').textContent='Снимок';
    photo=enabled?{x:0,y:0,z:1}:null;drag=null;
    if(!enabled)for(const b of el('nav').children)b.removeAttribute('aria-pressed');
    hud.classList.toggle('still',enabled);hud.classList.remove('clean');
    el('[data-photo]').textContent=enabled?'▶ Пуск':'Фото';
  }
  el('[data-photo]').onclick=()=>{if(!photo)at=Math.min(at,clip.seq.at(-1).t);framing(!photo)};
+ el('[data-snapshot]').onclick=e=>tcCard136.ask(photo,e.currentTarget);
  el('[data-add]').onclick=()=>{if(photo)photo.z=Math.min(2.5,photo.z*1.16)};
  el('[data-sub]').onclick=()=>{if(photo)photo.z=Math.max(.85,photo.z/1.16)};
  hud.addEventListener('pointerdown',e=>{
@@ -8590,7 +8598,7 @@ window.tcReel=(()=>{
  };
  el('[data-close]').onclick=stop;el('[data-next]').onclick=next;el('[data-view]').onclick=()=>{angle=1-angle};
  for(const e of [open,hud])for(const name of ['pointerdown','pointerup','touchstart','touchend','click'])e.addEventListener(name,event=>event.stopPropagation());
- window.addEventListener('keydown',e=>{if(!clip)return;e.preventDefault();e.stopImmediatePropagation();if(e.key==='Escape'){if(hud.classList.contains('clean'))hud.classList.remove('clean');else stop()}if(e.key==='ArrowRight')next() },true);
+ window.addEventListener('keydown',e=>{if(!clip||tcCard136.visible)return;e.preventDefault();e.stopImmediatePropagation();if(e.key==='Escape'){if(hud.classList.contains('clean'))hud.classList.remove('clean');else stop()}if(e.key==='ArrowRight')next() },true);
  const lerp=(a,b,u)=>a+(b-a)*u;
  function play(dt){
    if(serial!==window.tcRaceSerial||!['finish','crash'].includes(mode)){stop();return}
@@ -8615,6 +8623,7 @@ window.tcReel=(()=>{
      if(a.roof&&b.roof)shot.roof=Object.fromEntries(Object.keys(a.roof).map(k=>[k,f(a.roof[k],b.roof[k])]));
      if(a.road&&b.road)shot.road=a.road.map((v,i)=>f(v,b.road[i]));
      api.waiting=false;R3.replayRender();
+     if(photo&&!api.waiting&&tcCard136.pending)tcCard136.frame(photo,clip,formatTime(raceTime),LEVELS[lvl]?.name);
      if(api.waiting){wait+=dt;if(wait>5)at=end+.1}
      else{wait=0;if(!photo)at+=Math.min(.07,dt)*rate}
      el('b').textContent=api.waiting?'Загрузка…':rate.toFixed(2)+'×';
@@ -9302,6 +9311,67 @@ const trafficStats=fin.training?null:window.tcRoads?.stats;const results=fin.tra
 #tcHome .tcWallet b{font-variant-numeric:tabular-nums}
 #tcHome .tcWallet span.long128{font-size:.74em}
 .v6-set .st,.gdf-card button{overflow-wrap:anywhere}
+/* Paddock — one texture sheet made from the existing maps and cast. */
+#tcHome{--gap:min(1.46cqh,.74cqw);--rad:min(2.52cqh,1.14cqw);--pad:min(2cqh,1cqw);--cap:min(5.45cqh,2.83cqw);--note:min(3.22cqh,1.55cqw);--art136:url('./paddock136.webp?v=1136rally')}
+#tcStage:after{background:linear-gradient(105deg,#080d1be6,#14122272 40%,transparent 66%),linear-gradient(180deg,#09091578,transparent 26%,transparent 61%,#060a1688)}
+#tcHome .tcChoice,#tcHome .tcLaunch{border:1px solid #d5e0fa36;box-sizing:border-box;box-shadow:0 .7cqh 1.4cqh #0608175e;background:#172533;padding-top:var(--pad)}
+#tcHome .tcChoice:before,#tcHome .tcLaunch:before,#tcHome .tcChoice[data-mode]:before{content:'';position:absolute;background:var(--art136) var(--pos136)/200% 400% no-repeat;inset:0;z-index:-3;filter:none;transition:transform .34s ease}
+#tcHome .tcChoice[data-mode]:after,#tcHome .tcLaunch:after{content:'';position:absolute;inset:0;width:auto;height:auto;z-index:-1;pointer-events:none;transform:none;opacity:1;background:linear-gradient(158deg,#0a0e1dc7 0%,#0b121b12 51%,transparent 73%),linear-gradient(0deg,#070914b0,transparent 58%);border-radius:inherit}
+#tcHome .tcChoice strong,#tcHome .tcLaunch button b,#tcHome .machine b,#tcHome .distance{font:900 italic var(--cap)/1.12 GDText,Arial,sans-serif;letter-spacing:-.045em;transform:scaleX(.86);white-space:nowrap;text-shadow:0 .1em .18em #0007}
+#tcHome .tcChoice strong{position:relative;margin-left:var(--pad)}
+#tcHome .tcChoice small,#tcHome .machine span{display:flex;gap:1cqh;color:#ebf2ff;font:700 var(--note)/1.16 GDText,Arial,sans-serif;background:transparent;text-shadow:0 .1em .2em #010414b0;white-space:nowrap;margin-top:.45cqh;padding:.45cqh var(--pad)}
+#tcHome .tcChoice[data-mode=daily]{--pos136:0% 0%;background:#9c5224}
+#tcHome [data-mode=daily] strong{font-size:var(--cap)}
+#tcHome .tcChoice[data-mode=daily] small{bottom:var(--pad);left:var(--pad);right:auto;align-items:center;border-radius:2cqh;background:#131421df;color:#ffe2ac;border:1px solid #f9bc7299;font-variant-numeric:tabular-nums;font-size:calc(1.12 * var(--note));padding:.65cqh 1.65cqh}
+#tcHome [data-mode=daily] small svg{height:3.9cqh;width:3.9cqh}
+#tcHome .tcChoice[data-mode=world]{--pos136:100% 0%;background:#194662}
+#tcHome .tcChoice[data-mode=world] strong{font-size:calc(var(--cap)*.89)}
+#tcHome .tcChoice[data-mode=world] small{position:absolute;left:0;bottom:var(--pad);right:auto;text-align:left;font-weight:700;background:none;padding-left:var(--pad)}
+#tcHome .tcChoice[data-mode=world] i{display:none}
+#tcHome .tcChoice[data-mode=arcade]{--pos136:0% 33.333334%;background:#5c2336;justify-content:flex-end;padding-bottom:1.15cqh}
+#tcHome .tcChoice[data-mode=arcade]:after{background:linear-gradient(0deg,#0a0d1bf5,#190c20b9 31%,transparent 68%)}
+#tcHome .tcChoice[data-mode=garage]{--pos136:100% 33.333334%;background:repeating-linear-gradient(114deg,#dbecfd0b 0 1px,transparent 1px 5px),radial-gradient(ellipse farthest-corner at 92% 50%,#909998,#39423d 57%,#132326)}
+#tcHome .tcChoice[data-mode=garage]:before{inset:-12% -28% -4% 3%;filter:drop-shadow(0 1.2cqh .8cqh #0e1517ab)}
+#tcHome .tcChoice[data-mode=garage] small{margin-top:auto;margin-bottom:1.43cqh}
+#tcHome .tcChoice[data-mode=endless]{--pos136:0% 66.666667%;background:repeating-linear-gradient(164deg,#ffffff0f 0 .25cqh,transparent .4cqh 1.84cqh),radial-gradient(ellipse 58% 120% at 79% 10%,#ffc358,#df4213 54%,#801d18 75%,#251420)}
+#tcHome .tcChoice[data-mode=endless]:before{inset:-13% -4% -8% 30%;filter:drop-shadow(0 1.8cqh 1cqh #210b0b87)}
+#tcHome .tcChoice[data-mode=endless]:after{background:linear-gradient(108deg,#0b101e 1%,#10111c63 43%,transparent 62%)}
+#tcHome .tcChoice[data-mode=endless] small{transform:none;background:none;color:#ffe4b7}
+#tcHome .tcChoice[data-mode=endless] .distance{left:var(--pad);bottom:1.92cqh;font:700 italic calc(var(--cap)*.73)/1.14 GDText,Arial;color:#ffb550}
+#tcHome .tcChoice[data-mode=timeattack]{--pos136:100% 66.666667%;background:#402a53}
+#tcHome .tcChoice[data-mode=timeattack] small{position:absolute;bottom:1.4cqh}
+#tcHome .tcLaunch{--pos136:0% 100%;position:relative;padding:0;background:#455567}
+#tcHome .tcLaunch button b{font-size:calc(.95 * var(--cap))}
+#tcHome .tcLaunch button[data-mode=authored]{height:58%;padding:var(--pad);align-items:flex-start}
+#tcHome .tcLaunch button small{left:var(--pad);top:61%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;max-width:92%;font:700 var(--note)/1.17 GDText,Arial,sans-serif;letter-spacing:0;color:white}
+#tcHome .tcLaunch button[data-mode=go]{height:42%;align-items:center;justify-content:space-between;background:linear-gradient(120deg,#ff6521,#dc3014);border-top:1px solid #ffaf5d99;padding:0 var(--pad);z-index:1}
+#tcHome .tcLaunch [data-mode=go] b{transform:scaleX(.96);transform-origin:left center;font:900 italic calc(var(--cap)*.79)/1 GDText,Arial,sans-serif;letter-spacing:-.025em}
+#tcHome .tcLaunch [data-mode=go]:after{content:'';width:1.78cqh;height:1.78cqh;transform:rotate(45deg);border:solid white;border-width:.74cqh .74cqh 0 0}
+#tcHome .machine{padding:0 var(--pad) 1.2cqh;box-sizing:border-box;background:linear-gradient(0deg,#090f1ed4,#090f1e00 31%)}
+#tcHome .machine span{padding:0;margin:0}
+#tcHome .machine b{font-size:calc(var(--cap)*.83)}
+#tcHome .tcBrand{display:none}
+#tcHome .tcWallet{height:94%;margin-right:0;clip-path:none;border-radius:var(--rad);border:1px solid #ffd08472;background:linear-gradient(125deg,#281b20e6,#0b141fed 62%);padding:0 var(--pad);gap:1.36cqh}
+#tcHome .tcWallet b{font-size:min(3.9cqh,2.2cqw)}
+#tcHome .tcWallet:after{content:'Магазин';text-transform:uppercase;letter-spacing:.05em;color:#ffd893;order:-1;font:italic 900 var(--note)/1 GDText,Arial}
+#tcHome .tcWallet:focus-visible{outline:2px solid #ffcb77}
+#tcHome .careerLink136{position:absolute;bottom:1cqh;right:1cqh;padding:.91cqh 1.76cqh 1.45cqh;max-width:45%;border:1px solid #bfd4f94c;border-radius:1.1cqh;overflow:hidden;background:#071121d9;color:#f3f6ff;font:700 var(--note)/1.1 GDText,Arial;text-align:left;grid-area:1/3/3/5;box-shadow:0 2px 6px #0005}
+#tcHome .careerLink136 em{font-style:normal;color:#ffc96f}
+#tcHome .careerLink136:after{content:'';position:absolute;bottom:0;left:0;width:100%;height:.77cqh;background:linear-gradient(90deg,#ffad46 var(--rank136),#41526a var(--rank136))}
+#tcHome .tcChoice,#tcHome .tcLaunch,#tcHome .machine{transition:filter .2s ease}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){
+ #tcHome .tcChoice[data-mode]:hover:before{transform:scale(1.075)}
+ #tcHome .tcChoice:hover,#tcHome .tcLaunch button:hover,#tcHome .tcWallet:hover{filter:brightness(1.17)}
+}
+@media(max-aspect-ratio:8/5){
+ #tcHome{--cap:3.03cqw;--note:1.67cqw}
+ #tcHome .tcWallet:after{display:none}
+ #tcHome .tcChoice[data-mode=garage]:before{inset:2% -21% 2% -9%}
+ #tcHome .tcChoice[data-mode=endless]:before{inset:0 -4% 0 24%}
+ #tcHome .tcChoice[data-mode=world] strong{font-size:calc(var(--cap)*.83)}
+}
+@media(max-width:640px){#tcHome .tcWallet:after{display:none}}
+
 #v7gar :focus-visible,.gdf-modal :focus-visible,#tcHome :focus-visible{outline:3px solid #ffd253;outline-offset:-4px}
 #tcHome .tcLaunch button small{position:absolute;left:var(--pad);top:67%;font:400 calc(var(--note)*.85)/1.1 Arial;letter-spacing:0;text-transform:none}
 #tcHome .tcLaunch button:active{background:#004a5250}
@@ -9631,9 +9701,11 @@ html.gd-pt .gdf-crashbar{top:calc(112px + var(--sat,0px))}
       if(bestDist(idx126)<dist126)store.set(recKey('dist',idx126),dist126);
       return bestDist(idx126)>=dist126
     });
+    window.tcCareer136.remember(fin126);
     window.tcPilot135?.finish(fin126,window.tcReceipts128);
     if(fin126.unsaved)popup('Не сохранено · '+fin126.missing,'#ff856b','finish-save');
     emit('finish', F.lastFinish);
+    try{window.tcYandex?.flush?.();window.tcYandex?.setLeaderboardScore?.(totalStars())}catch(e){window.tcDiag('finish136',e,1)}
   }
 
   // звёзды на экране выбора уровня (канвас-меню игры): рисуем поверх кнопок уровней
@@ -10105,9 +10177,8 @@ function tcWorkshop19(){
       if(k==='world')launchWorld();
       else if(k==='garage')garageDoor();
       else if(k==='go'){
-        selectMode('authored');
-        if(!SETS[setIdx]?.season||lvl<0||lvl>9)return;
-        playNow()
+        const item=tcCareer136.route();
+        if(!item||!window.gdFeatures.startStage136(item.season,item.index))selectMode('authored')
       }
       else if(k==='arcade')pickSkill();
       else selectMode(k)
@@ -10166,6 +10237,7 @@ function tcWorkshop19(){
     launch.append(link('authored','<b>Кампания</b><small></small>'),link('go','<b>Продолжить</b>'));grid.append(launch);
     const bike=el('button','machine','<b></b><span></span>');
     bike.type='button';bike.setAttribute('aria-label','Посмотреть выбранную технику в гараже');bike.onclick=garageDoor;grid.append(bike);
+    const profile=el('button','careerLink136');profile.type='button';profile.onclick=()=>window.tcClub.open();grid.append(profile);
     for(const type of ['pointerdown','pointerup','touchstart','touchend','click'])home.addEventListener(type,e=>e.stopPropagation());
     refreshHome();setInterval(()=>{if(!home.hidden&&!document.hidden)dailyClock()},1000)
   }
@@ -10186,13 +10258,20 @@ function tcWorkshop19(){
       let mark=link.querySelector('.pilotLevel135');
       if(!mark){mark=document.createElement('span');mark.className='pilotLevel135';link.append(mark)}
       mark.textContent=p.level;link.dataset.level=p.level;link.title='Карьера · '+p.title+' · Ур. '+p.level+' · '+p.xp+' XP';
+      const profile=home.querySelector('.careerLink136'),prize=tcCareer136.ready();
+      profile.innerHTML='<em>Ур. '+p.level+'</em>　'+(prize?'+'+prize+' мон. ›':p.xp+' XP ›');
+      profile.title='Карьера · '+p.title;
+      profile.style.setProperty('--rank136',p.progress*100+'%');
+      profile.setAttribute('aria-label',profile.title+(prize?' · Забрать '+prize+' монет':' · '+p.xp+' XP'))
       link.setAttribute('aria-label',link.title)
     }
     const wallet=home.querySelectorAll('.tcWallet span');
     wallet[0].textContent=safe(()=>window.gdV6.coins(),0);wallet[1].textContent=safe(()=>totalStars(),0);wallet[0].classList.toggle('long128',wallet[0].textContent.length>=6);
-    const season=SETS[setIdx]?.season;
-    home.querySelector('[data-mode=authored] small').textContent=season&&lvl>=0&&lvl<10?'Сезон '+season+'  /  '+(lvl+1):'5 сезонов';
-    home.querySelector('[data-mode=go]').setAttribute('aria-label',season?'Продолжить кампанию, сезон '+season+', гонка '+(lvl+1):'Продолжить кампанию');
+    const more=tcCareer136.route();
+    const launch=home.querySelector('[data-mode=go]');
+    home.querySelector('[data-mode=authored] small').textContent=more?more.label:'Выбери трассу';
+    launch.querySelector('b').textContent=more?.action||'На старт';
+    launch.setAttribute('aria-label',more?more.action+' · '+more.label:'Выбрать сезон');
     const count=rc?.catalogue?.filter?.(v=>safe(()=>rc.unlocked(v.id),false)).length;
     if(count)home.querySelector('[data-mode=garage] small').textContent='Открыто  '+count+' / '+rc.catalogue.length;
     const best=LS.get('endless:best',0);
@@ -10286,7 +10365,8 @@ function tcWorkshop19(){
     updateLineup();
     const world=home.querySelector('[data-mode=world]');
     world.classList.remove('locked');
-    world.querySelector('small').textContent='Свободная езда · 224,8 км';
+    const book=tcCareer136.stamps();
+    world.querySelector('small').textContent=book?'Атлас · '+book+' / 40 дорог':'40 дорог · заказы дня';
     world.querySelector('i').innerHTML=ic('map');
     home.querySelector('.tcDrive span').textContent=CLASSIC?'Классика':'Лёгкий';
     const n=safe(()=>window.gdV6?.questsLeft?.(),0),tasks=home.querySelector('.tcTasks');tasks.classList.toggle('ready',!!n);tasks.dataset.count=n;const drive=home.querySelector('.tcDrive');drive.title='Управление · '+(CLASSIC?'Классика':'Лёгкий');drive.setAttribute('aria-label',drive.title)
@@ -10474,6 +10554,11 @@ function tcWorkshop19(){
 
   window.gdFeatures = {
     __loaded: true, version: VERSION,
+    startStage136(season,stage){
+      const index=SETS.findIndex(s=>s.season===season);
+      if(mode!=='menu'||!Number.isInteger(stage)||stage<0||stage>9||!SETS[index]?.levels[stage]||window.gdV6?.isLocked?.(index,stage))return false;
+      selectMode('authored');origFns.setSet(index,stage);playNow();return true
+    },
     startRound128(season,skill,stage){
       const index=SETS.findIndex(s=>s.season===season);
       if(!SETS[index]?.levels[stage]||window.gdV6?.isLocked?.(index,stage)||![0,1,2].includes(skill))return false;
@@ -11091,7 +11176,7 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
       releaseDrive109();layoutControls();openSettings()
     });
     // v8: качество графики и диагностика
-    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · VOREN studio · 1135forge</small></div>`);
+    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · VOREN studio · 1136rally</small></div>`);
     let vtm = null, dtm=null; const vOn = () => { dtm=setTimeout(()=>{dtm=null;window.tcDiag?.show()},900); vtm = setTimeout(() => { vtm = null; const on = !LSg('gdv6:unlockAll', false); LSs('gdv6:unlockAll', on); pop(on ? 'Режим тестера: всё открыто' : 'Режим тестера выключен', on ? '#7dff7d' : '#ffd166'); setTimeout(() => location.reload(), 900); }, 10000); }, vOff = () => { if(dtm){clearTimeout(dtm);dtm=null} if (vtm) { clearTimeout(vtm); vtm = null; } };
     vr.addEventListener('pointerdown', vOn); ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => vr.addEventListener(ev, vOff)); c.append(vr); }
     { const cur = safe(() => R3.preset, 'auto'), names = [['auto', 'Авто'], ['high', 'Высокое'], ['med', 'Среднее'], ['low', 'Низкое']];
@@ -17306,6 +17391,7 @@ async function makeFour(model){
     const kit135=window.tcStore135?.helmet(id,crewKit[id])||crewKit[id],token=id+kit135.join('');
     if(helmetCache[token])return helmetCache[token].clone();
     const [paint,trim,dark,glass,num]=kit135,cv=document.createElement('canvas');
+    const clubPrint136=window.tcStore135?.get(id,'helmet')?.n||0;
     cv.width=512;cv.height=256;
     const c=cv.getContext('2d');
     const path=(pts,color)=>{c.fillStyle=color;c.beginPath();for(let i=0;i<pts.length;i+=2)c.lineTo(pts[i],pts[i+1]);c.closePath();c.fill()};
@@ -17320,6 +17406,45 @@ async function makeFour(model){
       path([0,53,133,64+h,168,44,87,110,0,97],dark);
       path([0,95,114,151,175,134,105,177,0,136],paint);
       path([0,155,122,191-h,201,161,188,175,117,211,0,174],trim);
+      if(clubPrint136){
+        const win=clubPrint136>=13;
+        // Four factory graphics and five championship helmets.
+        const cut=win?clubPrint136-13:(clubPrint136-1)%4;
+        if(cut===0){
+          for(let j=0;j<4;j++){
+             const x=j*39;
+             path([x,72,x+23,22,x+44,80,x+24,50,x+12,75],j%2?'#ffffff':trim)
+          }
+          path([0,15,134,3,196,24,157,42,111,21,0,37],dark)
+        }else if(cut===1){
+          for(let j=0;j<3;j++){
+            const y=23+13*j;
+            path([0,y+16,56,y+6,102,y+25,193,y-13,104,y+35,57,y+16,0,y+24],j===1?dark:trim)
+          }
+        }else if(cut===2){
+          path([0,10,117,5,88,28,151,20,28,80,73,42,0,59],'#eff7fe');
+          path([0,27,72,20,62,27,119,28,53,53,77,33,0,44],trim)
+        }else if(cut===3){
+          c.save();c.transform(1,.17,-.24,1,10,6);
+          for(let r=0;r<4;r++)for(let k=0;k<11;k++){c.fillStyle=(k+r)%2?trim:dark;c.fillRect(k*16,r*15,16.4,15.4)}
+          c.restore()
+        }else{
+          c.fillStyle='#0c1825';c.fillRect(0,0,156,89);
+          for(let i=0;i<17;i++){
+            const h=10+(i*47+i*i*11)%55;
+            c.fillStyle=i%4?trim:'#fff3bf';c.fillRect(i*9,88-h,6,h);
+            c.fillStyle=dark;for(let y=83;y>90-h;y-=6)c.fillRect(i*9+1,y,2.5,2)
+          }
+        }
+        c.strokeStyle=win?'#ffdc6b':'#0d182e';c.lineWidth=win?5:3;
+        c.beginPath();c.moveTo(0,168);c.lineTo(116,205);c.lineTo(182,173);c.stroke();
+        if(win){
+          const foil=c.createLinearGradient(0,105,0,227);
+          foil.addColorStop(0,'#744312');foil.addColorStop(.5,'#ffe691');foil.addColorStop(1,'#f7aa31');
+          path([0,195,118,219,130,209,200,189,130,226,32,221,0,210],foil);
+          path([13,92,94,92,104,109,84,142,12,145],dark)
+        }
+      }
       for(let k=0;k<3;k++){const x=180+12*k;path([x,194,x+8,191,x+3,209,x-6,211],'#0a101c')}
       c.fillStyle=dark;c.beginPath();c.arc(138,119,22,0,7);c.fill();
       c.fillStyle='#cbdae8';c.beginPath();c.arc(138,119,10,0,7);c.fill();
@@ -17336,6 +17461,13 @@ async function makeFour(model){
     c.fillStyle=trim;for(let i=0;i<3;i++)c.fillRect(236,196+i*6,40,2);
     c.font='italic 900 45px Arial';c.textAlign='center';c.fillStyle='#fff';
     for(const x of [59,453])c.fillText(num,x,133);
+    if(clubPrint136>=13){
+      c.textAlign='center';c.font='italic 900 16px Arial';c.fillStyle='#ffde85';
+      for(const x of [60,452])c.fillText('CUP  0'+(clubPrint136-12),x,159)
+    }
+    const gloss=c.createLinearGradient(0,1,0,252);
+    for(const [k,v] of [[0,'#fcffff77'],[.2,'#f1ffff11'],[.6,'#00000000'],[.8,'#15121c12'],[1,'#00000055']])gloss.addColorStop(k,v);
+    c.fillStyle=gloss;c.fillRect(0,0,512,256);
     const map=new T.CanvasTexture(cv);map.encoding=T.sRGBEncoding;map.anisotropy=2;
     // Rings specify height above neck, rear, chin and half-width.
     const rows=[[-.047,-.052,.098,.074],[-.038,-.075,.158,.094],[-.021,-.098,.175,.106],[.01,-.11,.17,.116],[.04,-.123,.156,.121],[.083,-.128,.157,.124],[.121,-.12,.147,.122],[.142,-.112,.145,.115],[.15,-.117,.158,.112],[.159,-.104,.133,.108],[.185,-.081,.103,.087],[.206,-.044,.064,.052],[.215,.006,.01,.002]];
@@ -17450,6 +17582,13 @@ async function makeFour(model){
                 if(bar<.022||abs(bar-.056)<.006)cloth=clubDetail*(.45+v*.61);
                 else if(bar<.052||abs(y-.933)<.028||abs(y-.516)<.048)cloth*=.31;
                 if(y>1.30&&x>.12)cloth=mix(cloth,clubDetail,.67);
+                if(abs(clubBind.z)<.016&&y>1.005&&clubBind.x>.01)cloth*=.49;
+                if(y<.73&&y>.43&&abs(clubBind.z)>.06)cloth*=.78+.17*step(.35,fract(37.*y));
+                if(y>1.136&&y<1.28&&clubBind.x<-.07&&x<.075){
+                  // Vertical dorsal reinforcement and twin reflective piping.
+                  cloth=mix(cloth,vec3(.025,.032,.045),.7);
+                  if(abs(x-.063)<.009||abs(y-1.23)<.011)cloth=clubDetail;
+                }
                 float seam=abs(fract(43.*trace)-.5);
                 if(seam<.14&&abs(bar-.073)<.004)cloth+=vec3(.16);
              }
@@ -20934,6 +21073,20 @@ function extraTrack(i){
  #tcClub .pilotMeter i{display:block;height:100%;background:linear-gradient(90deg,#fd5321,#ffd16f)}
  #tcClub .pilotGift{background:#101621;padding:9px 14px;border:1px solid #67778d;font:700 13px GDText,system-ui}
  #tcClub .pilotGift i{display:block;background:linear-gradient(115deg,var(--ink) 45%,var(--tint) 46% 52%,var(--ink) 53% 57%,var(--tint) 58%);height:18px;margin-bottom:6px;border-radius:4px}
+ #tcClub .league136,#tcClub .deal136{display:flex;gap:9px;justify-content:space-between;align-items:center;text-align:left}
+ #tcClub .league136{padding:9px 12px;border:1px solid #558db957;background:linear-gradient(112deg,#133049,#151928);border-radius:12px;margin:9px 0}
+ #tcClub .league136 strong,#tcClub .deal136 strong{font:800 clamp(13px,2.1vw,17px)/1.2 GDText,system-ui}
+ #tcClub .deal136 button,#tcClub .league136 button{white-space:nowrap}
+ #tcClub .league136 div:first-child{flex:1}
+ #tcClub .deal136 small,#tcClub .league136 small{margin:2px 0 0}
+ #tcClub .deal136 em{font:800 22px GDText;color:#71e1ce}
+ #tcClub .deal136 button small{color:#ffd67b;font-size:11px}
+ #tcClub .deal136{background:#141f30}
+ @media(max-height:390px){
+   #tcClub button,#tcClub select{font-size:12px;padding:7px 9px}
+   #tcClub .league136{margin:4px 0;padding:5px 9px}
+   #tcClub .league136 button,#tcClub .deal136 button{padding:6px 9px;font-size:12px}
+ }
  #tcClub .pilotHelp{cursor:pointer;color:#ffc276;font-size:13px;margin-bottom:12px}
  #tcHome .tcWallet{pointer-events:auto;cursor:pointer}
  #tcHome .tcPilotLink .pilotLevel135{position:absolute;bottom:0;right:0;font:900 min(2.6cqh,1.5cqw)/1.35 Arial,sans-serif;min-width:1.5em;border-radius:5px;color:black;background:#ffc652;pointer-events:none;z-index:2}
@@ -20958,7 +21111,7 @@ function extraTrack(i){
  @media(max-height:450px){#tcClub{padding:9px 14px}#tcClub article{padding:7px 10px}#tcClub nav{padding:6px 0 9px}#tcClub small{margin:3px 0}}
  `;
  document.head.append(css);document.body.append(box);
- const tabs=['Кубки','Турнир','Трассы','Краски','Гонщицы'];
+ const tabs=['Кубки','Турнир','Трассы','Краски','Гонщицы','Контракты'];
  let tab=0,season=1,skill=1;
  const cup='<svg viewBox="0 0 32 32" fill="currentColor"><path d="M8 3h16v3h6c0 8-3 11-9 12-1 2-2 3-4 3v4h6v4H9v-4h6v-4c-2 0-3-1-4-3C5 17 2 14 2 6h6zm0 6H5q0 4 4 6zm16 0-1 6q4-2 4-6z"/><path fill="#24355b" d="m16 6 1.6 3.1 3.6.6-2.6 2.5.6 3.5-3.2-1.6-3.2 1.6.6-3.5-2.6-2.5 3.6-.6z"/></svg>';
  const needs=[0,1,3,6,10];
@@ -20969,6 +21122,8 @@ function extraTrack(i){
    let html='<header><strong>Карьера　<span class="gold">'+stars+' ★</span></strong><button class="close" aria-label="Закрыть карьеру" data-exit>×</button></header><nav>'+tabs.map((t,i)=>'<button aria-pressed="'+(tab===i)+'" data-page="'+i+'">'+t+'</button>').join('')+'</nav>';
    const pilot135=window.tcPilot135?.profile();
    if(pilot135&&tab===0)html+=window.tcPilot135.card(pilot135).replace('</button></div>','</button><button data-shop135>Магазин</button></div>');
+   if(tab===0)html+=tcCareer136.overview();
+   if(tab===5)html+=tcCareer136.board(season);
    if(tab===0){
      html+='<section>'+list.map(({name,n,total},i)=>'<article><strong style="color:'+(n===10?'#ffcc56':'#a6bcdb')+'">'+cup+name+'</strong><small>'+(n===10?'Кубок получен':n+' из 10 финишей')+'　·　'+total+' / 30 ★</small><div class="bar"><i style="width:'+n*10+'%"></i></div></article>').join('')+'</section><p>Кубок за 10 разных финишей сезона. В зачёте только звёзды кампании. Трасса дня и секретные трассы дают звёзды для красок.</p><button data-tasks>Задания дня</button>'
    }
@@ -21006,6 +21161,29 @@ function extraTrack(i){
    box.innerHTML=html;
    box.querySelectorAll('button').forEach(b=>b.onclick=()=>{
      const d=b.dataset;
+     if(d.stage136!=null){
+        if(window.gdFeatures.startStage136(+d.season136,+d.stage136))box.close();else render();
+        return
+     }
+     if(d.claim136!=null){
+        b.disabled=true;
+        Promise.resolve(shop126(tcCareer136.claim)).then(value=>{
+          window.tcHome?.updateLineup?.();if(!box.open)return;
+          render();const info=document.createElement('small');
+          info.setAttribute('role','status');info.className='gold';info.style.textAlign='left';
+          info.textContent=value?'Зачислено +'+value+' мон.  ·  В магазин можно зайти с главного экрана.':'Проверь баланс и повтори.';
+          box.querySelector('.league136')?.after(info);
+        },()=>{b.disabled=false});
+        return
+     }
+     if(d.prize136!=null){
+        const rider=window.gdRC?.pilot||'A';
+        Promise.resolve(shop126(()=>tcStore135.equipGift(rider,+d.prize136))).then(ok=>{
+          b.textContent=ok?'✓ Надето':'Повтори';
+          if(ok)window.tcHome?.updateLineup?.()
+        },()=>{b.textContent='Повтори'});
+        return
+     }
      if(d.shop135!=null){window.tcStore135.show();return}
      if(d.rewards135!=null){tab=3;render();box.querySelector('[data-paint="12"]')?.scrollIntoView({block:'nearest'});return}
      if(d.exit!=null)return box.close();
@@ -21017,6 +21195,7 @@ function extraTrack(i){
      if(d.stage!=null&&count>=needs[+d.stage]){box.close();window.gdFeatures.startExtra(extraTrack(+d.stage));return}
      if(d.paint!=null&&ok[+d.paint]){selectPaint(+d.paint);save();render()}
    });
+   if(tab===5)box.querySelector('#clubTrack136').onchange=e=>{season=+e.target.value;render()};
    if(tab===1){
      box.querySelector('#tcSeason').onchange=e=>{season=+e.target.value+1;render()};
      box.querySelector('#tcSkill').onchange=e=>{skill=+e.target.value;render()}
@@ -21083,4 +21262,4 @@ body #atFree:not([hidden]){border-left:4px solid #ff4e30!important}
 `;document.head.append(steelStyle)})();
 
 ;(()=>{const style=document.createElement('style');style.textContent="#gdf-modes .gdf-card .gdf-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:1.4vh}#gdf-modes .gdf-card button.gdf-mode{padding:1vh 5px;gap:1vh;align-items:center;min-height:25vh;font-size:clamp(11px,1.85vw,18px)}#gdf-modes .gdf-card button .mic{width:7vh;height:7vh;font-size:5vh}#gdf-modes .gdf-card button .mt{line-height:1.1;text-align:center}\n#tcWorks{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;background:#101016;color:white;touch-action:none;user-select:none;font:700 clamp(11px,1.8vw,20px) Arial;padding:0 4vw;pointer-events:auto}\n#tcWorks header,#tcWorks footer{position:relative;display:flex;align-items:center;justify-content:space-between;height:16vh;gap:1vw;z-index:1}\n#tcWorks b{font-size:1.2em;text-transform:uppercase;font-style:italic;border-left:.45em solid #ff4c1b;padding-left:.5em}\n#tcWorks span{color:#ffcf7e}#tcWorks canvas{position:relative;inset:auto;display:block;width:100%;flex:1;min-height:0;height:0;touch-action:none}\n#tcWorks button{border:none;background:linear-gradient(115deg,#393c45,#242630);border-bottom:2px solid #585c67;min-width:11vh;height:11vh;flex:1;color:white;font:inherit;touch-action:none;cursor:pointer;border-radius:5px;padding:0 .5em}\n#tcWorks button:disabled{opacity:.5}#tcWorks header button{flex:0;font-size:1.5em}#tcWorks #labRun{background:linear-gradient(115deg,#fb7514,#d62912);border-color:#ff9c33}#tcWorks button:active{filter:brightness(1.7)}\n#v7gar .tc-pit.paint .tcParts{grid-template-columns:repeat(4,1fr)}#v7gar .tc-pit.paint .tcParts button{font-size:clamp(9px,1.25vw,14px)}\n#v7gar .tc-pit.paint .touchTip{position:absolute;bottom:4%;right:4%;width:49%;font:700 clamp(10px,1.6vw,16px) Arial;pointer-events:none;text-align:center;background:#14141be6;padding:7px 0;border-left:4px solid #ff6320;color:white}\n\n#gdf-modes .gdf-card .gdf-grid{grid-template-columns:repeat(12,minmax(0,1fr))}\n#gdf-modes .gdf-card button.gdf-mode{grid-column:span 3;min-height:30vh}\n#gdf-modes .gdf-card button.gdf-mode:nth-child(n+5){grid-column:span 4}\n@media(max-height:345px){#gdf-modes .gdf-card button.gdf-mode{min-height:26vh}}\n";document.head.append(style)})();
-/* tc-release-1135forge */
+/* tc-release-1136rally */

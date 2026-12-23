@@ -33,6 +33,11 @@
     'html.gd-rot canvas{width:100%;height:100%}html.gd-rot{overflow:hidden}';
   css.textContent += 'html.gd-back body{position:fixed;inset:0;transform-origin:center;transform:rotate(180deg)}html.gd-rot.gd-up body{transform:translateY(var(--gd-rh)) rotate(-90deg)}';
   css.textContent += '@media (orientation:portrait) and (pointer:coarse){html:not(.gd-rot)::after{content:"Поверните телефон горизонтально";position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:99999;pointer-events:none;background:rgba(0,0,0,.72);color:#fff;font:600 15px system-ui,sans-serif;padding:9px 16px;border-radius:20px;white-space:nowrap}}';
+  css.textContent += 'html.gd-rot dialog:is(#tcStore135,#tcClub,#raceCard136):modal{position:fixed;inset:50% auto auto 50%;margin:0;transform-origin:center;transform:translate(-50%,-50%) rotate(90deg)}'+
+    'html.gd-rot.gd-up dialog:is(#tcStore135,#tcClub,#raceCard136):modal{transform:translate(-50%,-50%) rotate(-90deg)}'+
+    'html.gd-back dialog:is(#tcStore135,#tcClub,#raceCard136):modal{transform:rotate(180deg)}'+
+    'html.gd-rot dialog#tcClub:modal{max-width:96vmax;width:min(1100px,96vmax);min-height:91vmin;max-height:96vmin}'+
+    'html.gd-rot dialog#tcStore135:modal{width:min(940px,95vmax);max-width:96vmax;height:min(600px,94vmin);max-height:96vmin}';
   (document.head || root).appendChild(css);
   function apply() {
     var rw=rW(),rh=rH(),turn=phoneTurn(rw,rh),want=G.overridden&&rh>rw;
@@ -65,7 +70,7 @@
     if(el.textContent!==cssText)el.textContent=cssText
   }
   const syncStyles=()=>document.querySelectorAll('style').forEach(adapt);
-  new MutationObserver(list=>{for(const r of list)for(const el of r.addedNodes)if(el.nodeName==='STYLE')adapt(el)}).observe(document.documentElement,{subtree:true,childList:true});
+  new MutationObserver(list=>{for(const r of list)for(const el of r.addedNodes)if(el.nodeName==='STYLE')adapt(el);else if(el.nodeName==='DIALOG')el.querySelectorAll('style').forEach(adapt)}).observe(document.documentElement,{subtree:true,childList:true});
   syncStyles();window.addEventListener('resize',syncStyles);
   // реальные координаты указателя -> координаты игры
   window.gdPX = function (e) { if(G.turn===180)return G.rw-e.clientX;return G.on ? (CCW ? G.rh - e.clientY : e.clientY) : e.clientX; };
@@ -142,13 +147,13 @@
  },{once:true})
 })();
 </script>
-<script src="ysdk.js?v=1135forge"></script>
-<script src="pit-crew107.js?v=1135forge"></script>
-<script src="air110.js?v=1135forge"></script>
-<script src="moto134.js?v=1135forge"></script>
-<script src="pilot135.js?v=1135forge"></script>
-<script src="game.js?v=1135forge"></script>
-<script src="campaign-roads-v1.js?v=1135forge"></script>
+<script src="ysdk.js?v=1136rally"></script>
+<script src="pit-crew107.js?v=1136rally"></script>
+<script src="air110.js?v=1136rally"></script>
+<script src="moto134.js?v=1136rally"></script>
+<script src="pilot135.js?v=1136rally"></script>
+<script src="game.js?v=1136rally"></script>
+<script src="campaign-roads-v1.js?v=1136rally"></script>
 <script>
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
   window.addEventListener('load', function () {
@@ -161,7 +166,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
           if(document.hidden||window.__GAR?.isOpen?.()||window.tcReel?.active)return;
           window.tcApplyUpdate109=null;
           try{
-            const key='gd_sw_reload_1135forge';
+            const key='gd_sw_reload_1136rally';
             if(sessionStorage.getItem(key))return;
             sessionStorage.setItem(key,'1');location.reload()
           }catch{}
