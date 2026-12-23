@@ -7702,4 +7702,4 @@ async function run(){
  scenery128(route).catch(e=>console.warn('Districts',e));
 }
 run().catch(e=>{console.error(e);window.worldLoadError121('Не удалось запустить мир. Повтори попытку.')});
-/* tc-release-1142bank */
+/* tc-release-1143summit */
