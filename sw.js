@@ -1,11 +1,11 @@
 // Service worker для PWA «Tilt Crest»: всё берём из кэша, сеть — только если в кэше нет.
-// Имя кэша — оболочка tilt-crest-shell-1148route; при смене версии старые кэши удаляются.
-const VERSION = '1148route';
+// Имя кэша — оболочка tilt-crest-shell-1149hud; при смене версии старые кэши удаляются.
+const VERSION = '1149hud';
 const CACHE = 'gravity-bike-3d7-' + VERSION;
 // v7_6: models-core.bin (≈2 МБ) — в предзагрузке; полный models.bin (11 МБ) докачивается позже и кэшируется при первом запросе. v7_5: гараж с прокачкой. v7_3: игра разбита на game.js и models.bin — все файлы в списке, чтобы работали без сети.
 // Все пути относительные — работает и в подпапке GitHub Pages
-const SHELL = 'tilt-crest-shell-1148route';
-const previousShell126='tilt-crest-shell-1147flags';
+const SHELL = 'tilt-crest-shell-1149hud';
+const previousShell126='tilt-crest-shell-1148route';
 const required126={
   "./paddock136.webp": "c43727a8eaab239b36df0bcb4b9f4141dd8eb6af8681f7835f6a67d82c947001",
   "./pilot135.js": "621901b71e3838ebed98990f22839f21c9b50aa2b7a4c7cec5a54e640acd262d",
@@ -64,50 +64,50 @@ self.addEventListener('install', e=>{
    return r;
   };
   const moduleName='./campaign-roads-v1.js';
-  const [page,module,game,quad,buggy]=await Promise.all([get('./index.html?v=1148route'),get(moduleName+'?v=1148route'),get('./game.js?v=1148route'),get('./atv.dat'),get('./buggy.dat')]);
+  const [page,module,game,quad,buggy]=await Promise.all([get('./index.html?v=1149hud'),get(moduleName+'?v=1149hud'),get('./game.js?v=1149hud'),get('./atv.dat'),get('./buggy.dat')]);
   const html=await page.clone().text();
-  const air=await get('./air110.js?v=1148route');
-  if(!html.includes('air110.js?v=1148route')||!(await air.clone().text()).includes('mirror=ctl.gas.x<left'))throw Error('Missing air show');
+  const air=await get('./air110.js?v=1149hud');
+  if(!html.includes('air110.js?v=1149hud')||!(await air.clone().text()).includes('mirror=ctl.gas.x<left'))throw Error('Missing air show');
   if(!(await air.clone().text()).includes('coast139'))throw Error('Incomplete balance');
   await cache.put('./air110.js',air);
-  const crew=await get('./pit-crew107.js?v=1148route');
-  if(!html.includes('pit-crew107.js?v=1148route')||!(await crew.clone().text()).includes('function attachTablet120('))throw Error('Waiting for workshop');
+  const crew=await get('./pit-crew107.js?v=1149hud');
+  if(!html.includes('pit-crew107.js?v=1149hud')||!(await crew.clone().text()).includes('function attachTablet120('))throw Error('Waiting for workshop');
   await cache.put('./pit-crew107.js',crew);
   const gameText120=await game.clone().text();
   const helmetSrc=await module.clone().text();if(!helmetSrc.includes('const guide128=')||!helmetSrc.includes('function blendCity127(')||!helmetSrc.includes('function links125(')||!helmetSrc.includes('function trickFov123(')||!helmetSrc.includes('function refreshTrail122(')||!helmetSrc.includes('function warmRoad(')||!helmetSrc.includes('window.tcGap124=')||!helmetSrc.includes('!n.evFront.geometry.userData.section114'))throw Error('Waiting for tyres');
-  if(!gameText120.includes('daily125:true')||!gameText120.includes('track.ridge124')||!gameText120.includes('function drawBike123(')||!gameText120.includes('function resetLanding122(')||!gameText120.includes('dailyGen:F.dailyGen')||!html.includes('src="ysdk.js?v=1148route"')||!html.includes('src="game.js?v=1148route"')||!html.includes('src="campaign-roads-v1.js?v=1148route"')||!gameText120.includes("const move=window.tcFMX.style110(")||!gameText120.includes("if(st)releaseStand();")||!["const raw110=shot?.fmx","function contactGrid107(","const padTone=","function shutter105(","float grainPatch103=","function lightDeck103(","function housing103(","function visorStreet103(","function wildMesh103(","function skylineHelmet103("].every(marker=>helmetSrc.includes(marker)))throw Error('Waiting for checkpoint support');
+  if(!gameText120.includes('daily125:true')||!gameText120.includes('track.ridge124')||!gameText120.includes('function drawBike123(')||!gameText120.includes('function resetLanding122(')||!gameText120.includes('dailyGen:F.dailyGen')||!html.includes('src="ysdk.js?v=1149hud"')||!html.includes('src="game.js?v=1149hud"')||!html.includes('src="campaign-roads-v1.js?v=1149hud"')||!gameText120.includes("const move=window.tcFMX.style110(")||!gameText120.includes("if(st)releaseStand();")||!["const raw110=shot?.fmx","function contactGrid107(","const padTone=","function shutter105(","float grainPatch103=","function lightDeck103(","function housing103(","function visorStreet103(","function wildMesh103(","function skylineHelmet103("].every(marker=>helmetSrc.includes(marker)))throw Error('Waiting for checkpoint support');
   await Promise.all([cache.put('./game.js',game),cache.put('./atv.dat',quad),cache.put('./buggy.dat',buggy)]);
   if(!/javascript/i.test(module.headers.get('Content-Type')||''))throw Error('Incomplete rollout');
   await cache.put(moduleName,module);
-  const ysdkFile=await get('./ysdk.js?v=1148route');
+  const ysdkFile=await get('./ysdk.js?v=1149hud');
   if(!(await ysdkFile.clone().text()).includes('gdf:tricks:')||!(await ysdkFile.clone().text()).includes('showRewardedAd'))throw Error('Missing Yandex wrapper');
   await cache.put('./ysdk.js',ysdkFile);
-  const world=await get('./world/index.html?v=1148route');
+  const world=await get('./world/index.html?v=1149hud');
   if(!helmetSrc.includes('const drag139=')||!gameText120.includes('window.tcContact139='))throw Error('Incomplete traffic contact');
   if(!helmetSrc.includes('function field140(')||!gameText120.includes('function guide140('))throw Error('Incomplete arcade physics');
   const worldPage120=await world.clone().text();
-  if(!worldPage120.includes('id="retry121"')||!['ride55.js?v=1148route','garage62.js?v=1148route','pit-crew107.js?v=1148route'].every(p=>worldPage120.includes(p)))throw Error('World page is not current');
-  const ride=await get('./world/ride55.js?v=1148route');
+  if(!worldPage120.includes('id="retry121"')||!['ride55.js?v=1149hud','garage62.js?v=1149hud','pit-crew107.js?v=1149hud'].every(p=>worldPage120.includes(p)))throw Error('World page is not current');
+  const ride=await get('./world/ride55.js?v=1149hud');
   const worldSource116=await ride.clone().text();if(!['function steer122(','function signals122(','function simulate122(','function hudText121(','window.worldLoadError121(','m.trick=m.air=m.high=0','const nodes120=','let planted120=','ink[0]??ink.tank','function sampleClock116(','function parkFans116(','function floor116('].every(part=>worldSource116.includes(part)))throw Error('World controls are not current');
-  const rig=await get('./world/garage62.js?v=1148route');
+  const rig=await get('./world/garage62.js?v=1149hud');
   const rigSource119=await rig.clone().text();
   if(!rigSource119.includes('steering122')||!rigSource119.includes('function workshopPose120(')||!gameText120.includes('function workshopPose120(')||!gameText120.includes('function gridSupport120(')||!rigSource119.includes('chainMaterial118?.map?.clone()')||!rigSource119.includes('function stopStep119(')||!gameText120.includes('function stopStep119('))throw Error('Waiting for support leg update');
-  if(!gameText120.includes('/* tc-release-1148route */'))throw Error('Incomplete game.js');
-  if(!worldSource116.includes('/* tc-release-1148route */'))throw Error('Incomplete world/ride55.js');
+  if(!gameText120.includes('/* tc-release-1149hud */'))throw Error('Incomplete game.js');
+  if(!worldSource116.includes('/* tc-release-1149hud */'))throw Error('Incomplete world/ride55.js');
   if(!rigSource119.includes('tcStore135')||!helmetSrc.includes('tcCockpit135')||!worldSource116.includes('tcTour135')||!gameText120.includes('tcSurface135'))throw Error('Waiting for workshop');
-  if(!worldPage120.includes('pilot135.js?v=1148route')||!html.includes('pilot135.js?v=1148route')||!gameText120.includes('tcPilot135')||!rigSource119.includes('tcPilot135'))throw Error('Waiting for pilot profile');
+  if(!worldPage120.includes('pilot135.js?v=1149hud')||!html.includes('pilot135.js?v=1149hud')||!gameText120.includes('tcPilot135')||!rigSource119.includes('tcPilot135'))throw Error('Waiting for pilot profile');
   if(!gameText120.includes('tcCareer136')||!worldSource116.includes('highland136')||!helmetSrc.includes('tcNeedles136')||!rigSource119.includes('clubPrint136'))throw Error('Incomplete riding update');
   if(!worldSource116.includes('sprint137.tick')||!worldSource116.includes('showStage137'))throw Error('Incomplete sprint');
   if(!gameText120.includes('fitting138')||!worldSource116.includes('showStage137'))throw Error('Incomplete studio');
   if(!gameText120.includes('style139')||!worldSource116.includes('style139'))throw Error('Incomplete pilot traits');
   if(!worldSource116.includes('function packWorld140('))throw Error('Incomplete open road AI');
-  if(!worldSource116.includes('function blockades144(')||!gameText120.includes('function courseTicks148(')||!gameText120.includes('function flagKit147(')||!gameText120.includes('function finishRoute146(')||!gameText120.includes('function canStart144(')||!gameText120.includes('function timingHut143(')||!helmetSrc.includes('function tintTrail143(')||!helmetSrc.includes('function stake143(')||!helmetSrc.includes('bankHeight142=function(')||!helmetSrc.includes('function livery141(')||!helmetSrc.includes('function broad141(')||
+  if(!worldSource116.includes('function blockades144(')||!gameText120.includes('scoreObserver149')||!gameText120.includes('function courseTicks148(')||!gameText120.includes('function flagKit147(')||!gameText120.includes('function finishRoute146(')||!gameText120.includes('function canStart144(')||!gameText120.includes('function timingHut143(')||!helmetSrc.includes('function tintTrail143(')||!helmetSrc.includes('function stake143(')||!helmetSrc.includes('bankHeight142=function(')||!helmetSrc.includes('function livery141(')||!helmetSrc.includes('function broad141(')||
      ![gameText120,rigSource119].every(src=>src.includes('tcKit141.fabric')&&src.includes('clubNumber141'))||
      !worldSource116.includes('const sidewalk141='))throw Error('Incomplete track materials');
   await cache.put('./world/garage62.js',rig);
   await cache.put('./world/ride55.js',ride);
   await cache.put('./world/index.html',world);
-  if(!gameText120.includes('turbo134')||!['ember','seraph','kraken'].every(id=>rigSource119.includes(id)&&helmetSrc.includes(id+':')&&worldSource116.includes(id))||!gameText120.includes('rpmScale132')||!rigSource119.includes('tune132')||!helmetSrc.includes('vesper:')||!gameText120.includes('window.tcMoto131.load(name)')||!rigSource119.includes('tcMoto131.load(')||!helmetSrc.includes('roofRatios131(')||!worldPage120.includes('moto134.js?v=1148route')||!html.includes('moto134.js?v=1148route'))throw Error('Incomplete workshop');
+  if(!gameText120.includes('turbo134')||!['ember','seraph','kraken'].every(id=>rigSource119.includes(id)&&helmetSrc.includes(id+':')&&worldSource116.includes(id))||!gameText120.includes('rpmScale132')||!rigSource119.includes('tune132')||!helmetSrc.includes('vesper:')||!gameText120.includes('window.tcMoto131.load(name)')||!rigSource119.includes('tcMoto131.load(')||!helmetSrc.includes('roofRatios131(')||!worldPage120.includes('moto134.js?v=1149hud')||!html.includes('moto134.js?v=1149hud'))throw Error('Incomplete workshop');
   await Promise.all(["./paddock136.webp","./pilot135.js","./moto134.js","./world/ember134.dat","./world/seraph134.dat","./world/kraken134.dat","./world/onyx132.dat","./world/ronin132.dat","./world/mantis132.dat","./world/vesper132.dat","./world/solstice131.dat","./world/pulse131.dat","./world/jackal131.dat","./world/helios131.dat"].map(async name=>cache.put(name,await get(name))));
   for(const name of ['./models-core.bin','./world/three149.js','./world/profiles.js','./world/motor.js']){
     await cache.put(name,await get(name));
