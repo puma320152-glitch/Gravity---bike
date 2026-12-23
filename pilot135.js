@@ -747,20 +747,42 @@ function show(rider=window.gdRC?.pilot||'A',id=window.gdRC?.current()||'moto140'
 // Local dimensions in metres, handlebar axis is X. Both cameras use one glove mesh per hand.
 window.tcCockpit135=(()=>{
  'use strict';
- let fabric;
- function weave(T){
-   if(fabric)return fabric;
-   const tile=document.createElement('canvas');tile.width=tile.height=128;
-   const c=tile.getContext('2d');c.fillStyle='#c4c4c4';c.fillRect(0,0,128,128);
-   for(let y=-1;y<34;y++)for(let x=-1;x<34;x++){
-     const a=x*4,b=y*4;
-     c.fillStyle=(x+y)%2?'#dedede':'#f2f2f2';
-     c.fillRect(a,b,3,3);c.fillRect(a+1,b-1,2,1)
-   }
-   fabric=new T.CanvasTexture(tile);fabric.wrapS=fabric.wrapT=T.RepeatWrapping;
-   fabric.anisotropy=2;return fabric
+ // Woven twill and rubber, repeated in glove-local space to avoid crawl.
+let fabric,composite141;
+function weave(T){
+ if(fabric)return fabric;
+ const tile=document.createElement('canvas');tile.width=tile.height=128;
+ const c=tile.getContext('2d');c.fillStyle='#595e65';c.fillRect(0,0,128,128);
+ for(let y=-1;y<=16;y++)for(let x=-1;x<=16;x++){
+  c.save();c.translate(8*x+4,8*y+4);c.rotate(((x+y)&1?-.68:.89));
+  const g=c.createLinearGradient(-3,0,4,0);
+  g.addColorStop(0,'#898b8e');g.addColorStop(.27,'#e4e6e8');g.addColorStop(.56,'#fafafa');g.addColorStop(1,'#9a9da2');
+  c.fillStyle=g;c.fillRect(-3.6,-5,7.2,10);
+  c.fillStyle='#40434a4d';c.fillRect(-1.5,-5,.74,10);c.fillRect(1,-5,.66,10);
+  c.restore()
  }
- function glove(T,parent,s,x,y,z=0){
+ fabric=new T.CanvasTexture(tile);fabric.wrapS=fabric.wrapT=T.RepeatWrapping;
+ fabric.anisotropy=4;return fabric
+}
+function composite(T){
+ if(composite141)return composite141;
+ const cv=document.createElement('canvas');cv.width=cv.height=256;
+ const ctx=cv.getContext('2d');
+ ctx.fillStyle='#32373c';ctx.fillRect(0,0,256,256);
+ for(let j=-1;j<17;j++)for(let i=-1;i<17;i++){
+  ctx.save();ctx.translate(i*16+8,j*16+8);if((i+j)%2)ctx.rotate(Math.PI/2);
+  const g=ctx.createLinearGradient(-8,-8,-8,8);
+  g.addColorStop(0,'#46484e');g.addColorStop(.45,(i+j)%2?'#969ba2':'#d0d6da');g.addColorStop(1,'#5f6773');
+  ctx.fillStyle=g;ctx.fillRect(-8,-8,16,16);
+  ctx.fillStyle='#22283792';for(let n=-8;n<8;n+=4)ctx.fillRect(n,-8,1.35,16);
+  ctx.restore()
+ }
+ const map=new T.CanvasTexture(cv);map.wrapS=map.wrapT=T.RepeatWrapping;
+ map.repeat.set(9,9);map.rotation=.65;map.anisotropy=4;
+ return composite141=map
+}
+
+function glove(T,parent,s,x,y,z=0){
    const vertex=[],normals=[],uv=[],faces=[],colors=[],dyed=[];
    const graphite=0x1b202b,shadow=0x0b0d14,gun=0x353c49,pearl=0xa3b1ba,ink=0x515b6a;
    function loft(rows,col,n=12,sq=1){
@@ -774,7 +796,7 @@ window.tcCockpit135=(()=>{
          const t=j*Math.PI*2/n,c=pow(Math.cos(t)),d=pow(Math.sin(t));
          const u=r[0]+r[3]*c,v=r[1]-r[4]*d*tz/len,w=r[2]+r[4]*d*ty/len;
          vertex.push(s*(x+u),y+v,z+w);
-         uv.push(u*8,(v-w*.55)*6);
+         uv.push(u*6.45+(v-w*.55)*1.63,(v-w*.55)*4.1-u*.93);
          const shade=(r[5]||1)*(.78+.22*d);
          if(col===-1)dyed.push([colors.length,shade]);
          colors.push(color.r*shade,color.g*shade,color.b*shade);
@@ -810,12 +832,32 @@ window.tcCockpit135=(()=>{
      loft([[side*.013,-.036,.122,.004,.002],[side*.021,-.031,.121,.007,.003],[side*.04,-.009,.108,.007,.004],[side*.049,.004,.098,.004,.002]],-1,8);
      loft([[side*.007,-.019,.116,.004,.001],[side*.012,-.013,.114,.005,.002],[side*.027,.003,.102,.006,.003],[side*.028,.005,.101,.004,.002]],pearl,8);
    }
-   const mesh=new T.BufferGeometry();
+   // Sculpted protection panels, stitched thumb gusset and wraparound wrist closure.
+for(let side of [-1,1]){
+ loft([[side*.031,-.048,.112,.003,.002],[side*.046,-.032,.105,.005,.006],[side*.056,-.01,.091,.005,.006],[side*.059,.011,.071,.003,.002]],graphite,8,.68);
+ for(let j=0;j<6;j++){
+  const v=j/6,u=side*(.043+.015*v),h=-.039+.046*v,r=.111-.025*v;
+  loft([[u,h,r,.0016,.0014],[u+side*.0012,h+.004,r-.002,.0017,.0013]],j%2?ink:pearl,4)
+ }
+}
+for(let j=0;j<3;j++){
+ const y0=-.061+j*.008;
+ loft([[.004,y0,.124-j*.002,.024,.001],[.004,y0+.002,.125-j*.002,.032,.0023],[.004,y0+.004,.12-j*.002,.027,.001]],j===1?ink:shadow,10,.63)
+}
+loft([[-.043,-.044,.094,.004,.002],[-.057,-.026,.078,.006,.004],[-.069,-.012,.057,.004,.004],[-.077,-.012,.038,.003,.001]],-1,8);
+for(let i=0;i<4;i++){
+ const u=(i-1.5)*.031,t=[.005,.007,.003,-.006][i];
+ loft([[u,.01+t,.079,.009,.002],[u,.013+t,.078,.011,.004],[u,.02+t,.075,.009,.002]],graphite,8,.67);
+ loft([[u,.019+t,.076,.011,.001],[u,.0215+t,.075,.012,.0018],[u,.023+t,.074,.01,.001]],i===0?-1:ink,8,.67)
+}
+
+
+const mesh=new T.BufferGeometry();
    mesh.setAttribute('position',new T.Float32BufferAttribute(vertex,3));mesh.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
    mesh.setIndex(faces);mesh.computeVertexNormals();
    const tint=new T.Float32BufferAttribute(colors,3);
    mesh.setAttribute('color',tint);
-   const mat=new T.MeshStandardMaterial({map:weave(T),vertexColors:true,roughness:.66,metalness:.16,side:T.DoubleSide});
+   const mat=new T.MeshStandardMaterial({map:weave(T),bumpMap:weave(T),bumpScale:.00018,vertexColors:true,roughness:.57,metalness:.115,side:T.DoubleSide});
    const hand=new T.Mesh(mesh,mat);hand.name='TC | Enduro glove';parent.add(hand);
    let old;
    return color=>{
@@ -831,7 +873,7 @@ window.tcCockpit135=(()=>{
    shape.lineTo(w,h-.013);shape.lineTo(w-.013,h);shape.lineTo(-w+.013,h);shape.lineTo(-w,h-.013);
    shape.lineTo(-w,-h+.016);shape.closePath();
    const geo=new T.ExtrudeGeometry(shape,{depth:.023,bevelSegments:2,bevelSize:.003,bevelThickness:.004});
-   const housing=new T.Mesh(geo,new T.MeshStandardMaterial({color:0x161d27,metalness:.53,roughness:.38}));
+   const housing=new T.Mesh(geo,new T.MeshStandardMaterial({map:composite(T),color:0x344150,metalness:.43,roughness:.32}));
    housing.position.set(0,.021,.004);pod.add(housing);
    const metal=new T.MeshStandardMaterial({color:0x87909d,metalness:.72,roughness:.34});
    const bolt=new T.CylinderGeometry(.004,.004,.003,6).rotateX(Math.PI/2);
@@ -844,17 +886,30 @@ window.tcCockpit135=(()=>{
    const value=[speed,k,gear,!!shift,ev,hint,accent].join('/');
    if(tex.userData.last===value)return;
    tex.userData.last=value;
-   c.save();c.scale(2,2);c.fillStyle='#070c13';c.fillRect(0,0,256,108);
-   for(let i=0;i<25;i++){
-     c.fillStyle=i>=k?'#293544':i>20&&!ev?'#ff542b':accent;
-     const h=7+Math.min(8,i*.47);c.fillRect(8+i*9.65,20-h,7.4,h)
-   }
-   c.fillStyle=shift?'#fff':accent;c.fillRect(7,27,58,72);
-   c.textAlign='center';c.fillStyle='#080e17';c.font='900 italic '+(gear.length>1?32:55)+'px Arial';c.fillText(gear,35,82);
-   c.textAlign='right';c.fillStyle='white';c.font='italic 900 71px Arial';c.fillText(speed,197,89);
-   c.font='bold 15px Arial';c.fillStyle='#d1dce7';c.fillText('км/ч',247,86);
-   c.fillStyle=k>=22&&!ev?'#ff633c':accent;c.font='900 14px Arial';c.fillText(ev?'EV':shift?'▲':'TC',246,53);
-   if(hint){c.fillStyle='#ffbc36';c.fillRect(0,0,256,108);c.fillStyle='#151224';c.textAlign='center';c.font='900 46px Arial';c.fillText(hint,128,72)}
+    c.save();c.scale(2,2);
+ const screen=c.createLinearGradient(0,0,35,108);
+ screen.addColorStop(0,'#283746');screen.addColorStop(.54,'#0a131f');screen.addColorStop(1,'#04070d');
+ c.fillStyle=screen;c.fillRect(0,0,256,108);
+ const shape=(pts,col)=>{c.beginPath();c.moveTo(...pts[0]);for(let i=1;i<pts.length;i++)c.lineTo(...pts[i]);c.closePath();c.fillStyle=col;c.fill()};
+ const hot=!ev&&k>=22;
+ const gearColor=shift?'#fff':accent;
+ shape([[6,31],[69,31],[56,99],[6,99]],gearColor);
+ shape([[9,35],[26,35],[12,56],[9,56]],'#ffffff49');
+ shape([[57,98],[70,31],[75,31],[62,98]],'#daeafa77');
+ for(let i=0;i<25;i++){
+  const u=9.5+i*9.54,h=6+Math.min(12,.68*i);
+  shape([[u,23],[u+3,23-h],[u+10.5,23-h],[u+7.5,23]],i>=k?'#3b4a59':i>20&&!ev?'#ff572e':accent)
+ }
+ c.fillStyle='#ffffff29';c.fillRect(6,25,244,1);
+ c.textAlign='center';c.fillStyle='#081421';c.font='900 italic '+(gear.length>1?31:55)+'px Arial';c.fillText(gear,34,84,51);
+ c.textAlign='right';c.fillStyle='#f8feff';c.font='italic 900 70px Arial';c.fillText(speed,196,89,121);
+ c.font='bold 15px Arial';c.fillStyle='#d2e5f9';c.fillText('км/ч',246,85);
+ c.fillStyle=hot?'#ff7046':accent;c.font='italic 900 18px Arial';c.fillText(ev?'EV':shift?'▲':'TC',246,56);
+ c.fillStyle=hot?'#ff5622':'#6494ae';c.fillRect(203,61,42,2);
+ shape([[7,0],[160,0],[52,108],[7,108]],'#c4dfff0b');
+ c.fillStyle='#dcf9ff18';c.fillRect(0,1,256,2);
+
+if(hint){c.fillStyle='#ffbc36';c.fillRect(0,0,256,108);c.fillStyle='#151224';c.textAlign='center';c.font='900 46px Arial';c.fillText(hint,128,72)}
    c.restore();tex.needsUpdate=true
  }
  return {glove,face,draw}
@@ -896,23 +951,60 @@ window.tcSurface135=(()=>{
      const biome=['snow','mud','night','desert'].includes(theme)?theme:'loam';
      if(cache.has(biome))return cache.get(biome);
      const colors=({snow:['#fff','#c2d4df','#6f839b'],loam:['#e1b879','#875533','#37241e'],mud:['#b19671','#563e2b','#1f1d21'],night:['#90a6af','#454b56','#1c2633'],desert:['#ffdc99','#bd7844','#653d2e']})[biome];
-     const c=document.createElement('canvas');c.width=1024;c.height=96;
-     const ctx=c.getContext('2d'),g=ctx.createLinearGradient(0,0,0,96);
-     g.addColorStop(0,colors[0]+'00');g.addColorStop(.1,colors[0]+'ce');g.addColorStop(.18,colors[1]+'dd');
-     g.addColorStop(.35,colors[2]+'88');g.addColorStop(.83,colors[2]+'00');
-     ctx.fillStyle=g;ctx.fillRect(0,0,1024,96);
-     let seed=939;
-     const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
-     for(let i=0;i<3050;i++){
-       const x=rand()*1024,y=rand()**2*60+7,w=rand()**4*9+1,h=rand()*2+.6;
-       ctx.globalAlpha=(.2+rand()*.53)*(1-y/92);
-       ctx.fillStyle=colors[2];ctx.fillRect(x,y+1,w,h);ctx.fillStyle=colors[rand()>.36?0:1];ctx.fillRect(x+.3,y,.89*w,h*.65)
-     }
-     if(biome!=='snow')for(let i=0;i<165;i++){
-       const x=rand()*1024,y=rand()*14+10;ctx.globalAlpha=.52;ctx.strokeStyle=rand()<.5?colors[2]:colors[0];ctx.lineWidth=1;
-       ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+rand()*11-4,y-rand()*14);ctx.stroke()
-     }
-     const m=new T.CanvasTexture(c);m.encoding=T.sRGBEncoding;m.wrapS=T.RepeatWrapping;m.anisotropy=2;
+     // The lip follows the collision contour. Density falls away into the underlying terrain.
+const c=document.createElement('canvas');c.width=1024;c.height=160;
+const ctx=c.getContext('2d');
+let seed=939;
+const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+const ice=biome==='snow',arid=biome==='desert',wet=biome==='mud';
+const shade=biome==='night',dryGrass=arid||ice;
+const grass141=shade?['#202837','#425255','#566869']:dryGrass?['#7b5939','#baa266','#d8be88']:wet?['#312d22','#4a5429','#716836']:['#43431e','#696b2e','#aaa14b'];
+const ridge=x=>Math.sin(x*.01840777)+.41*Math.cos(x*.0552233)+.34*Math.sin(x*.085903);
+const g=ctx.createLinearGradient(0,0,0,160);
+for(const [n,v] of [[0,colors[0]+'00'],[.088,(ice?'#f9fdff':colors[0])+'00'],[.112,(ice?'#f9fdff':colors[0])+'be'],[.165,colors[1]+'be'],[.21,colors[2]+'9b'],[.45,colors[2]+'4b'],[1,colors[2]+'00']])g.addColorStop(n,v);
+ctx.fillStyle=g;ctx.fillRect(0,0,1024,160);
+function stroke141(x,y,a,b,k,c){
+ ctx.lineWidth=k;ctx.strokeStyle=c;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(a,b);ctx.stroke()
+}
+function face141(pts,color){
+ ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(...pts[0]);
+ for(let i=1;i<pts.length;i++)ctx.lineTo(...pts[i]);
+ ctx.closePath();ctx.fill()
+}
+for(let i=0;i<2950;i++){
+ const x=rand()*1024,y=rand()**2*105+17,w=rand()**4*11+.6,h=rand()*1.83+.56;
+ ctx.globalAlpha=(.24+rand()*.64)*(1-y/140);
+ ctx.fillStyle=colors[2];ctx.fillRect(x,y+1.25,w,h);
+ ctx.fillStyle=colors[rand()>.4?0:1];ctx.fillRect(x+.2,y,w*.85,h*.71)
+}
+for(let j=0;j<110;j++){
+ const x=rand()*1024,y=16+rand()*8;
+ ctx.globalAlpha=.13+rand()*.29;
+ stroke141(x,y,x+3+rand()*37,y+.63*rand(),.52+.97*rand(),colors[j%3])
+}
+for(let i=0;i<425;i++){
+ const x=rand()*1024,y=26+rand()**1.85*97+3*ridge(x);
+ const w=(1.12+rand()**3*(8+.17*(y-23)))*(.77+.15*ridge(x)),h=w*(.23+.47*rand());
+ const a=[x-w,y],b=[x-w*.57,y-.98*h],d=[x+.28*w,y-h*1.12],e=[x+.92*w,y-.38*h],f=[x+w*.72,y+.34*h],v=[x-.38*w,y+.44*h],q=[x-.18*w,y-.32*h];
+ const opacity=(.64+.36*rand())*(1-y/162);
+ ctx.globalAlpha=opacity;ctx.fillStyle=colors[2];ctx.beginPath();ctx.ellipse(x+.11*w,y+.39*h,1.12*w,.66*h,0,0,7);ctx.fill();
+ face141([a,b,d,e,f,v],colors[1]);face141([d,e,f,v,q],colors[2]);
+ ctx.globalAlpha=opacity*(.36+.44*rand());face141([a,b,d,q],colors[0]);face141([q,d,e],colors[1]);
+ ctx.globalAlpha=opacity*.79;stroke141(b[0],b[1],d[0],d[1],.6,colors[0])
+}
+for(let j=0;j<(ice?5:arid?17:45);j++){
+ const x=rand()*1024,band=43+11*ridge(x)+42*rand()**2;
+ const count=11+24*rand();
+ for(let k=0;k<count;k++){
+  const dx=x+rand()*35-17,y=band+rand()*10,len=Math.min(y-11,5+rand()**1.2*27),shift=rand()*17-9;
+  ctx.globalAlpha=(.5+.49*rand())*(1-y/150);const u=Math.min(2,Math.floor(rand()*3));
+  face141([[dx-1.7,y],[dx-1+shift*.26,y-len*.66],[dx+shift,y-len],[dx+1.42,y]],grass141[u]);
+  if(!dryGrass&&k%9===0)stroke141(dx+shift,y-len,dx+shift+1,y-len-2,2,shade?'#a2afbd':'#e5ce86')
+ }
+}
+ctx.globalAlpha=1;
+
+const m=new T.CanvasTexture(c);m.encoding=T.sRGBEncoding;m.wrapS=T.RepeatWrapping;m.anisotropy=2;
      cache.set(biome,m);return m
    }
    const shade=document.createElement('canvas');shade.width=128;shade.height=32;
@@ -931,7 +1023,7 @@ window.tcSurface135=(()=>{
        const start=Math.floor(cx/segment)-N/2;
        for(let i=0;i<=N;i++){
         const x=(start+i)*segment,y=ground(x);
-        p.setXYZ(2*i,x,y+.044,-1.28);p.setXYZ(2*i+1,x,y-.348,-1.28);
+        p.setXYZ(2*i,x,y+.114,-1.28);p.setXYZ(2*i+1,x,y-.911,-1.28);
         const meters=(start+i)/132-Math.floor(start/132);
         u.setXY(2*i,meters,1);u.setXY(2*i+1,meters,0)
        }
@@ -1595,4 +1687,77 @@ window.tcSprint137=(()=>{
    return {launch,cancel,tick,info,summary,stats,get running(){return !!active},restart(){if(active&&!active.done)launch(active.c.id)}}
  }
  return {attach}
+})();
+
+// Each rider uses the number already printed on her helmet. The decal is projected in
+// bind space, before skinning. Menu/garage and both race cameras read the same material.
+window.tcKit141=(()=>{
+ const sheets=new Map();
+ function badge(T,n){
+  if(sheets.has(n))return sheets.get(n);
+  const cv=document.createElement('canvas');cv.width=256;cv.height=256;
+  const c=cv.getContext('2d');
+  function shield(inset,color){
+   c.beginPath();c.moveTo(34+inset,25+inset);c.lineTo(222-inset,25+inset);
+   c.lineTo(245-inset,49+inset);c.lineTo(228-inset,188-inset);c.lineTo(128,233-inset);
+   c.lineTo(28+inset,188-inset);c.lineTo(11+inset,49+inset);c.closePath();c.fillStyle=color;c.fill()
+  }
+  shield(0,'#18212a');shield(4,'#e2e5db');shield(8,'#19242f');
+  c.save();c.clip();
+  c.globalAlpha=.16;c.strokeStyle='#647788';c.lineWidth=3;
+  for(let i=-95;i<435;i+=8){c.beginPath();c.moveTo(i,0);c.lineTo(i-140,256);c.stroke()}
+  c.restore();c.textAlign='center';
+  c.fillStyle='#eaf3f5';c.font='italic 900 22px Arial';c.fillText('T I L T   C R E S T',128,57);
+  c.save();c.translate(128,175);c.transform(.98,0,-.121,1.08,0,0);
+  c.font='900 143px Arial';c.fillStyle='#060d15';c.fillText(n,-3,4,177);c.fillStyle='#fffef1';c.fillText(n,-6,0,177);c.restore();
+  for(let j=0;j<3;j++){
+   c.fillStyle=j===2?'#f6f4ed':'#ff6037';
+   c.beginPath();const x=100+20*j;c.moveTo(x,203);c.lineTo(x+9,188);c.lineTo(x+22,188);c.lineTo(x+13,203);c.closePath();c.fill()
+  }
+  const t=new T.CanvasTexture(cv);t.anisotropy=4;t.encoding=T.sRGBEncoding;
+  t.name='TC · back number '+n;sheets.set(n,t);return t
+ }
+ // Shoulder caps, perforated side panels, reinforced knees and articulated boot gaiters.
+ const fabric=`
+   {
+    float z141=abs(clubBind.z),y141=clubBind.y,x141=clubBind.x;
+    float aa141=max(.0012,fwidth(y141)+.4*fwidth(z141));
+    float detail141=1.-smoothstep(.012,.039,aa141);
+    vec3 hard141=vec3(.013,.02,.029);
+    vec3 silver141=vec3(.54,.64,.71);
+    vec2 bib141=vec2(.5+clubBind.z/.251,(y141-1.071)/.265);
+    vec4 ink141=texture2D(clubNumber141,bib141);
+    float seam141=abs(z141-.117-.45*(y141-1.12));
+    float panels141=smoothstep(.083,.132,z141)*(1.-smoothstep(.13,.167,z141));
+    float body141=smoothstep(.86,.946,y141)*(1.-smoothstep(1.31,1.37,y141));
+    float gate141=panels141*body141;
+    cloth=mix(cloth,hard141,.69*gate141);
+    cloth+=vec3(.073)*gate141*detail141*(1.-smoothstep(.001,.005+aa141,seam141));
+    float ribs141=.5+.5*sin(181.*y141+39.*z141);
+    float cap141=smoothstep(.155,.183,z141)*smoothstep(1.135,1.2,y141)*(1.-smoothstep(1.3,1.36,y141));
+    float leather141=abs(y141-.522+.2*x141);
+    float knee141=(1.-smoothstep(.067,.105,leather141))*smoothstep(-.021,.018,x141);
+    cloth=mix(cloth,hard141+cloth*.177,.74*max(knee141,cap141));
+    float pip141=abs(y141+.38*z141-1.34);
+    float ring141=abs(leather141-.076);
+    float piping141=(1.-smoothstep(.003,.01+aa141,pip141))*smoothstep(.102,.177,z141);
+    piping141=max(piping141,(1.-smoothstep(.002,.008+aa141,ring141))*(1.-step(.137,z141))*knee141);
+    cloth=mix(cloth,silver141,.8*piping141*detail141);
+    if(y141>.17&&y141<.436){
+      float buckle141=abs(fract(.32+13.6*y141)-.5);
+      float strap141=1.-smoothstep(.09,.16+5.*aa141,buckle141);
+      cloth=mix(cloth,hard141,.61*strap141*detail141);
+    }
+    float weave141=.047*cos((clubBind.x+clubBind.z)*365.+y141*219.)+
+                  .074*sin(y141*484.-z141*232.);
+    float micro141=1.-smoothstep(.001,.008,aa141);
+    cloth*=.955+micro141*weave141-.14*(1.-ribs141)*detail141*max(knee141,cap141);
+    if(y141>.941&&y141<1.35&&x141>.04)
+      cloth*=.63+.37*smoothstep(.001,.009+aa141,z141);
+    float bibMask141=smoothstep(.034,.065,-x141)*
+       (1.-smoothstep(.112,.126,z141))*smoothstep(1.079,1.106,y141)*(1.-smoothstep(1.308,1.337,y141));
+    cloth=mix(cloth,ink141.rgb*(.89+.049*ribs141*micro141),ink141.a*bibMask141);
+   }
+ `;
+ return {fabric,badge}
 })();

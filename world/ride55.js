@@ -385,7 +385,44 @@ const woods=shader(`uniform sampler2D atlas;
  c=mix(c,vec3(.925,.951,.997),snow*.75*smoothstep(.21,.55,t.g));
  gl_FragColor=vec4(atmosphere(c*(1.-.79*night),dist),alpha98);}`,{atlas:{value:atlas}});
 if(coverage98){woods.alphaToCoverage=true;woods.defines.COVERAGE98=1}
-const reflect=shader(`void main(){vec3 c=v.xyz;if(p.y-floor(p.y)>.79)c*=1.09;gl_FragColor=vec4(atmosphere(c*(1.-night*.39),dist),1.);}`);
+const reflect=shader(`
+void main(){
+ vec3 c=v.xyz;
+ float near141=1.-smoothstep(20.,66.,dist);
+ if(v.w>7.5){
+  // Stone edge, drainage lip and flagstones mapped in road metres.
+  vec2 q=vec2(v.x*1.82,v.y*1.09);
+  float curb141=1.-smoothstep(.212,.254,v.x);
+  q.x+=.5*mod(floor(q.y),2.);
+  vec2 paver=abs(fract(q)-.5);
+  vec2 px=max(fwidth(q),vec2(.002));
+  vec2 line=smoothstep(vec2(.484)-px*.5,vec2(.494)+px*.5,paver);
+  float edge=mix(max(line.x,line.y),line.y,curb141);
+  float variation=hash(floor(q))*.063;
+  c=vec3(.387,.396,.398)+variation+(noise2d(p.xz*15.)-.5)*.069;
+  c+=.09*curb141;
+  c-=.14*edge*near141;
+  c-=.123*(1.-smoothstep(.014,.037+px.x,abs(v.x-.23)))*near141;
+  c*=.87+.13*smoothstep(.04,.69,v.x);
+ }else if(v.w>1.5){
+  float h=clamp(fract(v.w)*1.015,0.,1.);
+  float grain=(noise2d(p.xz*21.)-.5)*.065*near141;
+  if(v.w<3.5){
+   float rib=cos(12.56637*(h-.19));
+   c*=.67+.25*rib+.12*h;
+   c+=vec3(.245,.259,.268)*pow(max(.0,rib),9.)*near141;
+   c+=grain;
+  }else if(v.w<5.5){
+   float g=noise2d(vec2((p.x+p.z)*.55,h*9.));
+   c*=.74+.26*g+.075*sin(48.*h+5.1*g)*near141;c+=grain*.62;
+  }else{
+   c*=.74+.29*h;c+=grain;
+   c-=.1*near141*(1.-smoothstep(.005,.025,abs(fract((p.x+p.z)*.27)-.5)));
+  }
+ }
+ gl_FragColor=vec4(atmosphere(c*(1.-night*.39),dist),1.);
+}`);
+
 class Batch{
  constructor(){this.p=[];this.v=[];this.i=[]}
  vertex(p,y,u,v,w,b=0){this.p.push(p.x,p.y+y,p.z);this.v.push(u,v,w,b)}
@@ -426,7 +463,9 @@ function verge(m,i,j,g){
    const density=.59+.34*sin(d*.248+s*17)+.23*cos(d*.137+1.18);
    for(let k=0;k<6;k++){
     if(random()>density)continue;
-    const width=(motorway136?8.51:8.11)+random()*1.57,pt=sample(m,d+random()*m.step,s*width);
+    // Keep all five blade tips outside the 9.37 m paved shoulder.
+      const sidewalk141=isStreet(m,d)||isStreet(m,d-m.step)||isStreet(m,d+m.step);
+      const width=(sidewalk141?10.43:motorway136?8.51:8.11)+random()*1.57,pt=sample(m,d+random()*m.step,s*width);
     if(motorway136)pt.y=land(pt.x,pt.z)-.12;
     else pt.y-=.045+min(.97,(width-7.52)*.492);
     const hue=random(),r=.19+random()*.41,h=(.29+random()*.51)*(motorway136?.78:.97);
@@ -470,7 +509,7 @@ function releaseRails(group){
  }
  delete group.userData.rails
 }
-function guardBand(batch,g,a,b,style,mark,ox=0,oz=0){
+function guardBand(batch,g,a,b,style,mark,ox=0,oz=0,extraPost141=true){
  registerRail(g,a,b,ox,oz);
  const wood=style===1,city=style===2,lit=style===3;
  const body=wood?[.43,.257,.143]:city?[.45,.446,.446]:lit?[.12,.215,.27]:[.516,.578,.635];
@@ -479,7 +518,16 @@ function guardBand(batch,g,a,b,style,mark,ox=0,oz=0){
  const dx=b.x-a.x,dz=b.z-a.z,k=(city?.23:.135)/max(.001,hypot(dx,dz));
  const x=dz*k,z=-dx*k,bottom=city?-.095:.36;
  const edge={x:a.x+x,y:a.y,z:a.z+z},end={x:b.x+x,y:b.y,z:b.z+z};
- batch.quad(a,b,top,city?.12:.405,body);
+ const tag141=wood?4:city?6:2;
+  const rail141=batch.p.length/3;
+  for(const e of [0,1])for(const point of [a,b])batch.vertex(point,e?top:(city?.12:.405),...body,tag141+e*.985);
+  batch.join(rail141);
+  if(!city&&extraPost141){
+   const q=.061/max(.001,hypot(dx,dz));
+   const L={x:a.x-q*dx+x*.4,y:a.y,z:a.z-q*dz+z*.4},R={x:a.x+q*dx+x*.4,y:a.y,z:a.z+q*dz+z*.4};
+   batch.quad(L,R,.562,-.18,wood?[.29,.192,.119]:[.295,.325,.381]);
+   batch.quad(R,{x:R.x+x*.49,y:R.y,z:R.z+z*.49},.562,-.18,[.171,.18,.211]);
+  }
  batch.quad(a,b,top+.047,top,cap);
  batch.quad(a,b,city?.12:.405,bottom,wood?[.265,.162,.105]:[.18,.215,.259]);
  batch.quad(edge,end,top+.047,bottom,body.map(v=>v*.72));
@@ -544,7 +592,7 @@ function cityRails(g,o){
 function urbanPavement(batch,m,d,s,n){
  const a=sample(m,d,s*7.68),b=sample(m,d+m.step,s*7.68),c=sample(m,d,s*9.37),e=sample(m,d+m.step,s*9.37);
  const i=batch.p.length/3,shade=n%2?.32:.34;
- for(const p of [a,b,c,e])batch.vertex(p,.122,shade,shade+.04,shade+.065);
+ for(const p of [a,b,c,e])batch.vertex(p,.122,(p===a||p===b)?0:1.69,(p===a||p===c)?d:d+m.step,shade,8);
  batch.join(i);
  batch.quad(a,b,.122,-.24,[.18,.196,.22]);batch.quad(c,e,.122,-1.01,[.22,.237,.25]);
 }
@@ -568,7 +616,7 @@ function roadSegment(m,i,j){
     const a=sample(m,d,s*7.57),c=sample(m,d+m.step,s*7.57);
     const wood=pave<.43;
     if(urban)urbanPavement(posts,m,d,s,n);
-    guardBand(posts,g,a,c,wood?1:0,n%4===0);
+    guardBand(posts,g,a,c,wood?1:0,n%4===0,0,0,n%2!==0);
     if(n%2===0){
       const z=sample(m,d+.17,s*7.57),e=sample(m,d,s*7.78),h=n%4? .78:.99;
       for(const v of [z,e]){
@@ -7654,4 +7702,4 @@ async function run(){
  scenery128(route).catch(e=>console.warn('Districts',e));
 }
 run().catch(e=>{console.error(e);window.worldLoadError121('Не удалось запустить мир. Повтори попытку.')});
-/* tc-release-1140race */
+/* tc-release-1141alloy */

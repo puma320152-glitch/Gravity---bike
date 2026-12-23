@@ -1050,12 +1050,12 @@ async function makeFour(model){
       if(!o.isSkinnedMesh)return;
       const m=o.material,face=m.name==='Visage',suit=m.name==='Leathers';
       body.push(o);m.toneMapped=false;m.fog=false;
-      m.customProgramCacheKey=()=>'tc43-'+m.name;
+      m.customProgramCacheKey=()=>'tc141-'+m.name;
       m.onBeforeCompile=sh=>{
         if(suit){
-          Object.assign(sh.uniforms,{clubPaint:paint,clubTint:tint,clubCut:cut,clubDetail:detail135});
+          Object.assign(sh.uniforms,{clubNumber141:{value:tcKit141.badge(THREE,crewKit[id][4])},clubPaint:paint,clubTint:tint,clubCut:cut,clubDetail:detail135});
           sh.vertexShader='varying vec3 clubBind;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nclubBind=position;');
-          sh.fragmentShader='varying vec3 clubBind;uniform vec3 clubPaint,clubDetail;uniform float clubTint,clubCut;\n'+sh.fragmentShader
+          sh.fragmentShader='varying vec3 clubBind;uniform sampler2D clubNumber141;uniform vec3 clubPaint,clubDetail;uniform float clubTint,clubCut;\n'+sh.fragmentShader
         }
         const shade=face?
         'outgoingLight=diffuseColor.rgb*(.94+.06*max(normal.z,0.));':
@@ -1087,7 +1087,8 @@ async function makeFour(model){
                 if(seam<.14&&abs(bar-.073)<.004)cloth+=vec3(.16);
              }
            }
-         }`:''}
+         }
+         ${tcKit141.fabric}`:''}
          float key=max(0.,dot(normal,normalize(vec3(.28,.82,.58))));
          float edge=pow(1.-min(1.,abs(normal.z)),3.);
          outgoingLight=cloth*(.55+.47*key)+.17*min(outgoingLight,vec3(.88))+edge*vec3(.044,.054,.092);`;
