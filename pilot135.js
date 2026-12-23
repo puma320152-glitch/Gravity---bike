@@ -96,8 +96,584 @@ window.tcPilot135=(()=>{
      <div class="pilotLine"><span>${p.xp.toLocaleString('ru-RU')} XP</span><span>${p.next?'Ещё '+(p.next-p.xp)+' XP до ур. '+(p.level+1):'Высший уровень'}</span></div>
      </div><button class="pilotGift" data-rewards135><i style="--ink:${reward?.[2]||'#f3ac32'};--tint:${reward?.[3]||'#fef2e4'}"></i><span>${reward?'Ур. '+reward[0]+' · '+reward[1]:'Все цвета открыты'} ›</span></button></div>
      <details class="pilotHelp"><summary>Как заработать XP и монеты</summary>
-     <p>На каждой из 50 трасс кампании первый финиш даёт 100 XP и 12 монет. Вторая и третья звёзды дают ещё по 40 XP и 6 монет. За каждые 5 очков в личном рекорде трюков получаешь 1 XP, до 50 XP на трассу. Повторы и тренировки наград не дают.</p>
+     <p>На каждой из 50 трасс кампании первый финиш даёт 100 XP и 12 монет. Вторая и третья звёзды дают ещё по 40 XP и 6 монет. За каждые 5 очков в личном рекорде трюков получаешь 1 XP, до 50 XP на трассу. Повторы и тренировки наград не дают.</p><p>Открытый мир · до 54 монет за заказы дня. В атласе 40 дорог, за каждую новую отметку +5 монет и ещё +15 за каждую пятую.</p>
      <p>Финиши и звёзды · ${p.xp-p.skill} XP　 Трюки · ${p.skill} XP</p></details>`
  }
  return {profile,level,xp,ranks,rewards,finish,card,summary,nextAim}
+})();
+
+// Shared wearable/tuning catalogue. Items are bought once. Loadouts are per rider and vehicle.
+window.tcStore135=(()=>{
+ 'use strict';
+ const key='tc:career:store135';
+ const tone=[
+ ['Коралл','#ed4427','#ffc352'],['Шторм','#28468e','#8be9ff'],['Айсберг','#daf8ff','#1b6cc7'],
+ ['Азот','#53df94','#15334a'],['Ирис','#6c3ac6','#ffacce'],['Графит','#303846','#e1e7f3'],
+ ['Карбон','#191d26','#f0ad39'],['Фуксия','#d21f66','#ffe1ca'],['Манго','#fa9c19','#361c29'],
+ ['Север','#148989','#f2fffa'],['Бордо','#8b2640','#e2bc82'],['Неон','#c5ec23','#141c37']
+ ];
+ const catalogue=[
+ ['suit','Костюм',12,12,'Комбинезон, плечи и боковые вставки'],
+ ['helmet','Шлем',12,14,'Роспись скорлупы и номер гонщицы'],
+ ['visor','Визор',8,8,'Оттенок зеркального стекла шлема'],
+ ['glove','Перчатки',10,8,'Защита костяшек и манжеты от первого лица'],
+ ['rim','Обода',10,12,'Цветные ободья на обоих колёсах'],
+ ['spoke','Спицы',6,16,'От трёх до восьми парных лучей'],
+ ['hub','Ступицы',8,8,'Колпачки и крепёж на осях'],
+ ['line','Кант шин',8,10,'Тонкая кольцевая полоса по боковине'],
+ ['guard','Защита',8,12,'Декор вилки, на четырёх колёсах — защита бампера'],
+ ['clamp','Руль',8,10,'Анодированные зажимы руля от первого лица']
+ ];
+ const pilots=['Alice','Riley','Zoe','Suzanne'];
+ function read(){
+   let v;try{v=JSON.parse(localStorage.getItem(key))}catch{return null}
+   if(v===null)return {owned:{},loadouts:{}};
+   if(typeof v!=='object'||Array.isArray(v)||!v.owned||!v.loadouts||Array.isArray(v.owned)||Array.isArray(v.loadouts)||typeof v.owned!=='object'||typeof v.loadouts!=='object')return null;
+   return v
+ }
+ function coins(){try{const n=JSON.parse(localStorage.getItem('gdq:coins')||'0');return Number.isSafeInteger(n)&&n>=0?n:0}catch{return 0}}
+ function item(slot,n){
+   const group=catalogue.find(a=>a[0]===slot);
+   if(!group||!Number.isInteger(n)||n<0||n>group[2])return null;
+   const i=catalogue.indexOf(group);
+   const [name,base,trim]=n?tone[(n-1+i*2)%tone.length]:['Снять','#454d59','#c2c9d2'];
+   return {slot,n,name:n&&slot==='spoke'?(n+2)+' × 2 · '+name:name,base,trim,cost:n?group[3]+Math.floor((n-1)/3)*6:0,tag:slot+'-'+n}
+ }
+ function pick(state,target,slot){
+   const n=state?.loadouts?.[target]?.[slot];
+   return n&&state.owned[slot+'-'+n]===true?item(slot,n):null
+ }
+ let cache=read();
+ const get=(target,slot)=>pick(cache,target,slot);
+ function save(target,slot,n,agreed){
+   const state=read(),part=item(slot,n);
+   if(!state||!part||!/^[A-Za-z0-9_-]{1,40}$/.test(target)||['constructor','prototype','__proto__'].includes(target))return false;
+   const price=state.owned[part.tag]===true?0:part.cost;
+   if(price!==agreed||price>coins())return false;
+   if(price)state.owned[part.tag]=true;
+   state.loadouts[target]={...state.loadouts[target],[slot]:n};
+   if(price){
+     if(!tcLedger112(-price,[[key,state]]))return false;
+   }else try{
+      const raw=JSON.stringify(state);localStorage.setItem(key,raw);if(localStorage.getItem(key)!==raw)return false
+   }catch{return false}
+   cache=state;return true
+ }
+ // Vector thumbnails use the same paint pairs as the mesh.
+ function art(p){
+   const a=p.base,b=p.trim,k=p.slot;
+   let shape;
+   if(k==='suit')shape=`<path fill="${a}" d="M42 7 29 10 18 20 7 53 17 58 34 30 28 70 46 72 50 53 54 72 72 70 66 30 83 58 93 53 82 20 71 10 58 7 50 14Z"/>
+    <path fill="#131b29" d="M30 11 43 8 50 14 57 8 70 11 64 22 59 47 67 68 54 70 50 51 46 70 33 68 41 47 36 22Z"/>
+    <path fill="${b}" d="M23 18 29 13 49 28 49 35 15 41 18 34 36 29ZM77 18 71 13 51 28 51 35 85 41 82 34 64 29Z"/>
+    <path d="M50 16V45M35 41H65M33 46H67" stroke="#ccdcea" stroke-width="1.5"/>`;
+   else if(k==='visor'||k==='helmet')shape=`<path fill="${k==='visor'?'#596374':a}" d="M12 44Q11 8 49 6Q72 5 83 25L95 27 91 32 81 33 74 47 90 49 84 66 56 72 43 57 21 57Z"/>
+    <path d="M29 13 56 19 22 24 77 27 55 18 66 11 49 15 37 10M16 32 42 38 26 42 54 56 34 53 19 48" fill="${b}"/>
+    <path d="M42 29 85 30 74 50 50 46Z" fill="${k==='visor'?a:'#102239'}" stroke="#111620" stroke-width="4"/>
+    <path d="M51 33 80 33 54 38Z" fill="#edffff"/><circle cx="40" cy="37" r="4" fill="#ccdceb"/><path d="M64 56 83 54 78 60 67 61Z" fill="#111923"/>`;
+   else if(k==='glove')shape=`<path d="M31 71 26 51 13 31 17 25 29 35 26 13 32 10 39 26 39 6 46 4 50 25 54 6 61 8 60 27 70 13 76 17 67 48 61 69Z" fill="${a}"/><path d="M29 30 68 27 65 40 47 46 32 40Z" fill="#161e27"/><path d="M30 52 63 48 62 59 31 63Z" fill="${b}"/>`;
+   else if(k==='guard'||k==='clamp')shape=`<g transform="rotate(24 50 40)">${[35,65].map(x=>'<path stroke="#cad7df" stroke-width="9" d="M'+x+' 7v65"/><rect fill="'+a+'" x="'+(x-8)+'" y="17" width="16" height="43" rx="3"/><path stroke="'+b+'" stroke-width="5" d="M'+x+' 22v31"/>').join('')}<path stroke="#465563" stroke-width="8" d="M23 36h54"/><path stroke="${a}" stroke-width="4" d="M23 35h54"/></g>`;
+   else{
+    const count=k==='spoke'?p.n+2:6;
+    shape=`<circle cx="50" cy="40" r="31" fill="#171f2a" stroke="#0b0e13" stroke-width="9"/><circle cx="50" cy="40" r="28" fill="none" stroke="${a}" stroke-width="4"/>${Array.from({length:count},(_,j)=>'<path transform="rotate('+360*j/count+' 50 40)" d="M48 40 40 14 50 31 59 14 52 40Z" fill="'+(k==='spoke'?a:b)+'"/>').join('')}<circle cx="50" cy="40" r="9" fill="${a}" stroke="${b}" stroke-width="2"/><circle cx="50" cy="40" r="4" fill="#131820"/>`
+   }
+   return '<svg aria-hidden="true" viewBox="0 0 100 80">'+shape+'</svg>'
+ }
+
+function show(rider=window.gdRC?.pilot||'A',id=window.gdRC?.current()||'moto140',initial=0,changed=()=>{}){
+   if(document.getElementById('tcStore135'))return;
+   cache=read();
+   const dialog=document.createElement('dialog');dialog.id='tcStore135';dialog.setAttribute('aria-label','Магазин пилота');
+   const car=window.gdRC?.catalogue.find(t=>t.id===id)?.name||'Байк';
+   let tab=initial,preview=0,waiting=false;
+   const allowed=(index)=>index<4||id!=='unicycle'&&(index!==9||!['quad','buggy'].includes(id));
+   if(!allowed(tab))tab=0;
+   dialog.innerHTML=`<style>
+   #tcStore135{box-sizing:border-box;width:min(940px,95vw);height:min(600px,94dvh);max-width:96vw;max-height:96dvh;background:#10141d;color:#eef3f9;border:1px solid #596374;border-radius:16px;padding:0;box-shadow:0 18px 60px #070911bc;font:600 14px GDText,system-ui;touch-action:pan-y;overflow:hidden}
+   #tcStore135::backdrop{background:#050813cc}
+   #tcStore135 *{box-sizing:border-box}
+   #tcStore135 main{height:100%;display:grid;grid-template-columns:minmax(112px,17%) 1fr minmax(170px,26%);grid-template-rows:52px 1fr;grid-template-areas:"head head head" "cats tiles detail"}
+   #tcStore135 header{grid-area:head;display:flex;align-items:center;gap:14px;padding:6px 13px;background:linear-gradient(102deg,#30242a,#202737);border-bottom:1px solid #495160}
+   #tcStore135 header strong{font:italic 900 19px GDDisplay,system-ui;text-transform:uppercase}
+   #tcStore135 header span{margin-left:auto;color:#ffd478}
+   #tcStore135 button{cursor:pointer;line-height:1.25;min-width:0;min-height:35px;border:1px solid transparent;color:#eff4fc;font:bold 13px GDText,system-ui;background:#283140;border-radius:8px;padding:8px;touch-action:manipulation}
+   #tcStore135 [data-exit]{font-size:22px;line-height:1;width:40px}
+   #tcStore135 nav,#tcStore135 section,#tcStore135 aside{min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;padding:10px}
+   #tcStore135 nav{grid-area:cats;background:#181e29;display:flex;gap:5px;flex-direction:column}
+   #tcStore135 nav b{color:#8596ac;letter-spacing:.13em;font-size:10px;padding:5px}
+   #tcStore135 nav button{text-align:left;background:none}
+   #tcStore135 nav [aria-pressed=true]{background:#ff4a19;color:#fff}
+   #tcStore135 section{grid-area:tiles;display:grid;gap:7px;grid-template-columns:repeat(auto-fill,minmax(min(112px,100%),1fr));align-content:start}
+   #tcStore135 section button{display:grid;grid-template-rows:auto 1fr auto;gap:3px;text-align:left;background:linear-gradient(135deg,#262e3b,#1a202c);border-color:#343f52}
+   #tcStore135 section [aria-pressed=true]{border-color:#ff9035;background:linear-gradient(150deg,#45302b,#252735);box-shadow:inset 0 -2px #ff7331}
+   #tcStore135 small{font:600 12px/1.3 GDText,system-ui;color:#afc3da}
+   #tcStore135 section small{color:#ffcf6d}
+   #tcStore135 svg{display:block;margin:auto;width:100%;height:clamp(46px,13vh,92px);filter:drop-shadow(1px 3px 3px #050712bb)}
+   #tcStore135 aside{grid-area:detail;display:flex;gap:8px;flex-direction:column;background:radial-gradient(ellipse 90% 55% at top,#354052,#181e29)}
+   #tcStore135 aside b{font:italic 800 18px GDDisplay,system-ui}
+   #tcStore135 aside svg{min-height:57px;height:min(18vh,115px);margin:2px 0}
+   #tcStore135 [data-buy]{margin-top:auto;background:linear-gradient(105deg,#ff7425,#df3714);min-height:39px}
+   #tcStore135 [disabled]{opacity:.6;cursor:default}
+   #tcStore135 output{color:#74f1c5;font-size:12px}
+   #tcStore135 output:empty{display:none}
+   @media(max-height:450px){#tcStore135 main{grid-template-rows:44px 1fr}#tcStore135 section{grid-template-columns:repeat(auto-fill,minmax(89px,1fr))}#tcStore135 aside{gap:5px}#tcStore135 aside svg{height:47px;min-height:38px}#tcStore135 button{padding:6px;font-size:12px}}
+   @media(max-width:540px){#tcStore135 main{grid-template-columns:101px 1fr;grid-template-rows:48px 1fr minmax(170px,30%);grid-template-areas:"head head" "cats tiles" "detail detail"}#tcStore135 section{grid-template-columns:repeat(2,minmax(0,1fr))}#tcStore135 aside svg{display:none}#tcStore135 header strong{font-size:15px}#tcStore135 header{gap:6px;padding:4px}#tcStore135 button{font-size:12px;padding:5px}}
+   </style><main><header><strong>Мастерская</strong><span></span><button aria-label="Закрыть" data-exit>×</button></header><nav aria-label="Категории"></nav><section aria-label="Каталог"></section><aside></aside></main>`;
+   document.body.appendChild(dialog);
+   const el=s=>dialog.querySelector(s),slots=el('nav'),tiles=el('section'),detail=el('aside');
+   const target=()=>tab<4?rider:id;
+   function refresh(message=''){
+     const [slot,title,amount,,desc]=catalogue[tab];
+     const equipped=get(target(),slot)?.n||0,balance=coins();
+     el('header span').textContent=balance+' мон.';
+     const parts=Array.from({length:amount+1},(_,n)=>item(slot,n));
+     const owned=p=>p.n===0||cache?.owned[p.tag]===true;
+     tiles.innerHTML=parts.map(p=>`<button data-item="${p.n}" aria-pressed="${preview===p.n}">${p.n?art(p):'<svg viewBox="0 0 100 80"><path d="M33 28a20 20 0 1 1 0 26M33 12v18h18" fill="none" stroke="#aab9ca" stroke-width="5"/></svg>'}<span>${p.n?p.name:'Заводской'}</span><small>${equipped===p.n?'✓ Выбрано':owned(p)?'В коллекции':p.cost+' мон.'}</small></button>`).join('');
+     const p=parts[preview],cost=owned(p)?0:p.cost,equippedNow=preview===equipped;
+     detail.innerHTML=`<small>${tab<4?pilots['ABCD'.indexOf(rider)]:car} · ${title}</small>${p.n?art(p):''}<b>${p.n?p.name:'Заводской'}</b><small>${desc}</small><small>${tab<4?'Для всех гонщиц':'Для совместимых моделей'} · покупка один раз</small><output role="status"></output><button data-buy ${(!cache||equippedNow||cost>balance)?'disabled':''}>${!cache?'Нет доступа к сохранениям':equippedNow?'✓ Установлено':cost>balance?'Нужно ещё '+(cost-balance)+' мон.':cost?'Купить и надеть · '+cost:'Установить'}</button>`;
+     if(tab>=4&&cost<=balance&&cost)el('[data-buy]').textContent='Купить и поставить · '+cost;
+     el('output').textContent=message;
+     el('[data-buy]').onclick=async()=>{
+       if(waiting)return;waiting=true;
+       const group=target();
+       try{
+         const ok=await shop126(()=>save(group,slot,p.n,cost));
+         if(ok){
+           if((tab===1||tab===2)&&preview!==0)try{localStorage.setItem('tc:gear:'+rider,'true')}catch{}
+           window.dispatchEvent(new CustomEvent('tcLoadout135',{detail:{id,rider,slot}}));
+           changed();
+         }
+         cache=read();
+         refresh(ok?(cost?'Куплено · −'+cost+' мон.':'Готово'):'Не удалось сохранить. Проверь баланс и повтори.')
+       }catch{refresh('Ошибка сохранения. Попробуй снова.')}finally{waiting=false}
+     }
+   }
+   slots.innerHTML=catalogue.map((a,i)=>allowed(i)?(i===0?'<b>ПИЛОТ</b>':i===4?'<b>БАЙК</b>':'')+'<button data-cat="'+i+'">'+a[1]+'</button>':'').join('');
+   function switchTab(i){
+     tab=i;preview=get(target(),catalogue[i][0])?.n||0;
+     slots.querySelectorAll('[data-cat]').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.cat===i)));
+     refresh();tiles.scrollTop=0;detail.scrollTop=0
+   }
+   switchTab(tab);
+   slots.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest'});
+   tiles.onclick=e=>{const b=e.target.closest('[data-item]');if(b&&!waiting){preview=+b.dataset.item;refresh();detail.scrollTop=0}};
+   slots.onclick=e=>{const b=e.target.closest('[data-cat]');if(b&&!waiting)switchTab(+b.dataset.cat)};
+   el('[data-exit]').onclick=()=>{if(!waiting)dialog.close()};
+   dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape'&&waiting)e.preventDefault()});
+   dialog.showModal()
+ }
+ function helmet(id,kit){
+   const shell=get(id,'helmet'),visor=get(id,'visor');
+   return shell?[shell.base,shell.trim,'#101726',visor?.base||shell.trim,kit[4]]:[...kit.slice(0,3),visor?.base||kit[3],kit[4]]
+ }
+ function refresh(){cache=read()}
+ window.addEventListener('pageshow',refresh);
+ window.addEventListener('storage',e=>{if(e.key===key)refresh()});
+ return {show,get,helmet,catalogue,item}
+})();
+
+// Local dimensions in metres, handlebar axis is X. Both cameras use one glove mesh per hand.
+window.tcCockpit135=(()=>{
+ 'use strict';
+ let fabric;
+ function weave(T){
+   if(fabric)return fabric;
+   const tile=document.createElement('canvas');tile.width=tile.height=128;
+   const c=tile.getContext('2d');c.fillStyle='#c4c4c4';c.fillRect(0,0,128,128);
+   for(let y=-1;y<34;y++)for(let x=-1;x<34;x++){
+     const a=x*4,b=y*4;
+     c.fillStyle=(x+y)%2?'#dedede':'#f2f2f2';
+     c.fillRect(a,b,3,3);c.fillRect(a+1,b-1,2,1)
+   }
+   fabric=new T.CanvasTexture(tile);fabric.wrapS=fabric.wrapT=T.RepeatWrapping;
+   fabric.anisotropy=2;return fabric
+ }
+ function glove(T,parent,s,x,y,z=0){
+   const vertex=[],normals=[],uv=[],faces=[],colors=[],dyed=[];
+   const graphite=0x1b202b,shadow=0x0b0d14,gun=0x353c49,pearl=0xa3b1ba,ink=0x515b6a;
+   function loft(rows,col,n=12,sq=1){
+     const start=vertex.length/3;
+     const pow=v=>Math.sign(v)*Math.abs(v)**sq;
+     const color=new T.Color(col===-1?0x1a9ad0:col);
+     for(let i=0;i<rows.length;i++){
+       const r=rows[i],p=rows[i?i-1:i],q=rows[Math.min(i+1,rows.length-1)];
+       const ty=q[1]-p[1],tz=q[2]-p[2],len=Math.hypot(ty,tz)||1;
+       for(let j=0;j<n;j++){
+         const t=j*Math.PI*2/n,c=pow(Math.cos(t)),d=pow(Math.sin(t));
+         const u=r[0]+r[3]*c,v=r[1]-r[4]*d*tz/len,w=r[2]+r[4]*d*ty/len;
+         vertex.push(s*(x+u),y+v,z+w);
+         uv.push(u*8,(v-w*.55)*6);
+         const shade=(r[5]||1)*(.78+.22*d);
+         if(col===-1)dyed.push([colors.length,shade]);
+         colors.push(color.r*shade,color.g*shade,color.b*shade);
+         if(i){
+           const k=start+i*n+j,h=start+i*n+(j+1)%n;
+           if(s===1)faces.push(k-n,k,h-n,h-n,k,h);else faces.push(k-n,h-n,k,h-n,h,k)
+         }
+       }
+     }
+   }
+   const cuff=(a,b,w,d,color)=>loft([[.009,a-.002,.052-a*.59,w*.92,d*.89],[.009,a,.052-a*.59,w,d],[.009,b,.052-b*.59,w,d],[.009,b+.001,.052-b*.59,.047,.028]],color,14,.72);
+   loft([[.065,-.34,.234,.08,.07],[.044,-.231,.18,.068,.061],[.023,-.156,.146,.059,.048],[.016,-.133,.131,.061,.049,.8],[.015,-.126,.128,.058,.046],[.013,-.11,.118,.054,.041],[.01,-.072,.094,.045,.038]],graphite,16,.77);
+   cuff(-.119,-.11,.059,.049,-1);
+   cuff(-.105,-.101,.058,.047,pearl);
+   cuff(-.096,-.06,.057,.047,shadow);
+   cuff(-.095,-.069,.058,.048,gun);
+   cuff(-.087,-.084,.059,.048,ink);
+   loft([[.011,-.084,.102,.048,.036],[.009,-.066,.092,.05,.036],[.006,-.043,.078,.054,.035],[.003,-.018,.063,.062,.038],[.002,.003,.05,.066,.038],[.002,.021,.038,.067,.033],[.002,.034,.023,.064,.027],[0,.037,.007,.052,.015],[0,.031,.002,.009,.003]],graphite,16,.65);
+   // Thumb folds below the grip, fingers wrap forward in a descending knuckle arc.
+   loft([[-.031,-.048,.079,.017,.012],[-.05,-.028,.062,.025,.021],[-.062,-.013,.043,.021,.019],[-.068,-.008,.024,.018,.017],[-.069,-.009,.004,.015,.014],[-.062,-.016,-.011,.01,.008],[-.059,-.018,-.012,.004,.002]],gun);
+   for(let i=0;i<4;i++){
+     const l=(i-1.5)*.031,t=[.005,.007,.003,-.006][i],w=[.016,.0164,.0155,.0134][i];
+     const chain=[[l,.012+t,.052,.94*w,.014],[l,.034+t,.037,w,.017],[l,.042+t,.02,1.01*w,.016],[l,.043+t,.004,w,.015],[l,.036+t,-.015,w*.94,.013],[l,.027+t,-.026,.94*w,.013],[l,.014+t,-.036,w*.9,.012],[l,-.006+t,-.037,w*.85,.012],[l,-.018+t,-.023,.75*w,.011],[l,-.021+t,-.017,.004,.003]];
+     loft(chain,gun,10,.76);
+     loft([[l,.034+t,.037,.01,.004],[l,.045+t,.03,.014,.01],[l,.052+t,.014,.013,.009],[l,.052+t,.003,.012,.008],[l,.045+t,-.005,.008,.002]],i===0?-1:graphite,10,.65);
+     loft([[l,.022+t,.065,.011,.003],[l,.03+t,.06,.014,.011],[l,.041+t,.047,.014,.012],[l,.042+t,.036,.009,.005]],shadow,10,.66);
+     loft([[l,.025+t,.072,.009,.002],[l,.032+t,.068,.012,.006],[l,.04+t,.056,.012,.007],[l,.044+t,.047,.008,.003]],ink,10,.61);
+     loft([[l,.035+t,.069,.009,.001],[l,.038+t,.067,.008,.002]],pearl,8,.66)
+   }
+   loft([[.001,-.052,.113,.026,.002],[0,-.044,.11,.043,.009],[0,-.023,.099,.057,.011],[0,.007,.081,.061,.011],[0,.02,.072,.052,.004]],shadow,14,.67);
+   loft([[.002,-.045,.119,.03,.003],[0,-.035,.113,.041,.005],[0,-.015,.104,.055,.01],[0,.008,.089,.055,.008],[0,.016,.08,.048,.004]],gun,14,.68);
+   for(const side of [-1,1]){
+     loft([[side*.013,-.036,.122,.004,.002],[side*.021,-.031,.121,.007,.003],[side*.04,-.009,.108,.007,.004],[side*.049,.004,.098,.004,.002]],-1,8);
+     loft([[side*.007,-.019,.116,.004,.001],[side*.012,-.013,.114,.005,.002],[side*.027,.003,.102,.006,.003],[side*.028,.005,.101,.004,.002]],pearl,8);
+   }
+   const mesh=new T.BufferGeometry();
+   mesh.setAttribute('position',new T.Float32BufferAttribute(vertex,3));mesh.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+   mesh.setIndex(faces);mesh.computeVertexNormals();
+   const tint=new T.Float32BufferAttribute(colors,3);
+   mesh.setAttribute('color',tint);
+   const mat=new T.MeshStandardMaterial({map:weave(T),vertexColors:true,roughness:.66,metalness:.16,side:T.DoubleSide});
+   const hand=new T.Mesh(mesh,mat);hand.name='TC | Enduro glove';parent.add(hand);
+   let old;
+   return color=>{
+      if(old===color)return;old=color;
+      const c=new T.Color(color);
+      for(const [i,k]of dyed)tint.setXYZ(i/3,c.r*k,c.g*k,c.b*k);
+      tint.needsUpdate=true
+   }
+ }
+ function face(T,pod){
+   const shape=new T.Shape(),w=.139,h=.067;
+   shape.moveTo(-w+.016,-h);shape.lineTo(w-.016,-h);shape.lineTo(w,-h+.016);
+   shape.lineTo(w,h-.013);shape.lineTo(w-.013,h);shape.lineTo(-w+.013,h);shape.lineTo(-w,h-.013);
+   shape.lineTo(-w,-h+.016);shape.closePath();
+   const geo=new T.ExtrudeGeometry(shape,{depth:.023,bevelSegments:2,bevelSize:.003,bevelThickness:.004});
+   const housing=new T.Mesh(geo,new T.MeshStandardMaterial({color:0x161d27,metalness:.53,roughness:.38}));
+   housing.position.set(0,.021,.004);pod.add(housing);
+   const metal=new T.MeshStandardMaterial({color:0x87909d,metalness:.72,roughness:.34});
+   const bolt=new T.CylinderGeometry(.004,.004,.003,6).rotateX(Math.PI/2);
+   for(const x of [-.128,.128])for(const y of [-.042,.042]){
+     const screw=new T.Mesh(bolt,metal);screw.position.set(x,.022+y,.032);pod.add(screw)
+   }
+ }
+ function draw(c,tex,speed,rev,gear,shift,ev,hint,accent){
+   const k=Math.round(Math.min(1,Math.max(0,rev||0))*25);
+   const value=[speed,k,gear,!!shift,ev,hint,accent].join('/');
+   if(tex.userData.last===value)return;
+   tex.userData.last=value;
+   c.save();c.scale(2,2);c.fillStyle='#070c13';c.fillRect(0,0,256,108);
+   for(let i=0;i<25;i++){
+     c.fillStyle=i>=k?'#293544':i>20&&!ev?'#ff542b':accent;
+     const h=7+Math.min(8,i*.47);c.fillRect(8+i*9.65,20-h,7.4,h)
+   }
+   c.fillStyle=shift?'#fff':accent;c.fillRect(7,27,58,72);
+   c.textAlign='center';c.fillStyle='#080e17';c.font='900 italic '+(gear.length>1?32:55)+'px Arial';c.fillText(gear,35,82);
+   c.textAlign='right';c.fillStyle='white';c.font='italic 900 71px Arial';c.fillText(speed,197,89);
+   c.font='bold 15px Arial';c.fillStyle='#d1dce7';c.fillText('км/ч',247,86);
+   c.fillStyle=k>=22&&!ev?'#ff633c':accent;c.font='900 14px Arial';c.fillText(ev?'EV':shift?'▲':'TC',246,53);
+   if(hint){c.fillStyle='#ffbc36';c.fillRect(0,0,256,108);c.fillStyle='#151224';c.textAlign='center';c.font='900 46px Arial';c.fillText(hint,128,72)}
+   c.restore();tex.needsUpdate=true
+ }
+ return {glove,face,draw}
+})();
+
+// Side-view topsoil. The strip follows the exact physics spline. Texture coordinates
+// are in metres and never follow the camera. One cached ribbon and two feathered contacts.
+window.tcSurface135=(()=>{
+ 'use strict';
+ const cap=(x,a,b)=>Math.max(a,Math.min(b,x));
+ let serial=-1,motion=1,look=0,tip=0;
+ function framing(id,dt,v,ground,bx,by,slow){
+   const speed=cap(v/19,0,1),rise=cap(by-ground(bx)-.45,0,5);
+   const trend=ground(bx+4+4*speed)-ground(bx);
+   const air=cap((rise-.13)/2,0,1);
+   const spread=slow?1:.87+.145*speed+.095*air;
+   const lead=slow?0:cap((speed-.31)*1.36+air*.32,-.32,.95);
+   const aim=slow?0:cap(.25*trend-.14*rise,-.95,.62);
+   if(serial!==id||!Number.isFinite(motion+look+tip)){
+     serial=id;motion=spread;look=lead;tip=aim
+   }else{
+     const s=cap(dt,0,.075);
+     motion+=(spread-motion)*(1-Math.exp(-s*(motion>spread?2:4)));
+     look+=(lead-look)*(1-Math.exp(-s*4.4));tip+=(aim-tip)*(1-Math.exp(-s*3.2))
+   }
+   return {scale:motion,lead,tip}
+ }
+ function build(T){
+   const root=new T.Group(),N=448,segment=.08;
+   root.name='Trail | berm and wheel contacts';
+   const pos=new Float32Array((N+1)*6),uv=new Float32Array((N+1)*4),idx=[];
+   const geo=new T.BufferGeometry(),p=new T.BufferAttribute(pos,3),u=new T.BufferAttribute(uv,2);
+   for(let i=0;i<N;i++){const a=2*i;idx.push(a,a+1,a+2,a+2,a+1,a+3)}
+   geo.setAttribute('position',p);geo.setAttribute('uv',u);geo.setIndex(idx);
+   const mat=new T.MeshBasicMaterial({transparent:true,depthWrite:false,fog:false,toneMapped:false,side:T.DoubleSide});
+   const band=new T.Mesh(geo,mat);band.frustumCulled=false;band.renderOrder=-1985;root.add(band);
+   const cache=new Map();
+   function material(theme){
+     const biome=['snow','mud','night','desert'].includes(theme)?theme:'loam';
+     if(cache.has(biome))return cache.get(biome);
+     const colors=({snow:['#fff','#c2d4df','#6f839b'],loam:['#e1b879','#875533','#37241e'],mud:['#b19671','#563e2b','#1f1d21'],night:['#90a6af','#454b56','#1c2633'],desert:['#ffdc99','#bd7844','#653d2e']})[biome];
+     const c=document.createElement('canvas');c.width=1024;c.height=96;
+     const ctx=c.getContext('2d'),g=ctx.createLinearGradient(0,0,0,96);
+     g.addColorStop(0,colors[0]+'00');g.addColorStop(.1,colors[0]+'ce');g.addColorStop(.18,colors[1]+'dd');
+     g.addColorStop(.35,colors[2]+'88');g.addColorStop(.83,colors[2]+'00');
+     ctx.fillStyle=g;ctx.fillRect(0,0,1024,96);
+     let seed=939;
+     const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+     for(let i=0;i<3050;i++){
+       const x=rand()*1024,y=rand()**2*60+7,w=rand()**4*9+1,h=rand()*2+.6;
+       ctx.globalAlpha=(.2+rand()*.53)*(1-y/92);
+       ctx.fillStyle=colors[2];ctx.fillRect(x,y+1,w,h);ctx.fillStyle=colors[rand()>.36?0:1];ctx.fillRect(x+.3,y,.89*w,h*.65)
+     }
+     if(biome!=='snow')for(let i=0;i<165;i++){
+       const x=rand()*1024,y=rand()*14+10;ctx.globalAlpha=.52;ctx.strokeStyle=rand()<.5?colors[2]:colors[0];ctx.lineWidth=1;
+       ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+rand()*11-4,y-rand()*14);ctx.stroke()
+     }
+     const m=new T.CanvasTexture(c);m.encoding=T.sRGBEncoding;m.wrapS=T.RepeatWrapping;m.anisotropy=2;
+     cache.set(biome,m);return m
+   }
+   const shade=document.createElement('canvas');shade.width=128;shade.height=32;
+   const ctx=shade.getContext('2d');ctx.scale(1,.25);
+   const g=ctx.createRadialGradient(64,64,0,64,64,64);g.addColorStop(0,'#100c0bfa');g.addColorStop(.3,'#110c0ecf');g.addColorStop(1,'#0b0c1200');
+   ctx.fillStyle=g;ctx.fillRect(0,0,128,128);const shadow=new T.CanvasTexture(shade);
+   const sheet=new T.PlaneGeometry(1,1);
+   const pads=[-1,1].map(()=>{
+     const m=new T.Mesh(sheet,new T.MeshBasicMaterial({transparent:true,depthWrite:false,map:shadow,toneMapped:false,fog:false}));
+     root.add(m);m.renderOrder=-1970;return m
+   });
+   let lastX=NaN,prior;
+   function update(cx,ground,theme,key,wheels){
+     mat.map=material(theme);
+     if(prior!==key||!Number.isFinite(lastX)||Math.abs(cx-lastX)>3.9){
+       const start=Math.floor(cx/segment)-N/2;
+       for(let i=0;i<=N;i++){
+        const x=(start+i)*segment,y=ground(x);
+        p.setXYZ(2*i,x,y+.044,-1.28);p.setXYZ(2*i+1,x,y-.348,-1.28);
+        const meters=(start+i)/132-Math.floor(start/132);
+        u.setXY(2*i,meters,1);u.setXY(2*i+1,meters,0)
+       }
+       p.needsUpdate=u.needsUpdate=true;lastX=cx;prior=key
+     }
+     for(let i=0;i<2;i++){
+       const o=pads[i],w=wheels[i];if(!w){o.visible=false;continue}
+       const x=w[0],y=ground(x),gap=Math.max(0,w[1]-y-w[2]);
+       o.visible=gap<1.3;if(!o.visible)continue;
+       o.position.set(x,y-.017,-.64);o.rotation.z=Math.atan2(ground(x+.11)-ground(x-.11),.22);
+       o.scale.set(.80+gap*.45,.102+gap*.072,1);o.material.opacity=.85*Math.exp(-gap*2.7)
+     }
+   }
+   return {root,update}
+ }
+ return {framing,build}
+})();
+
+// Open world. One passport stamp per road, separate daily contracts.
+// Credit only distance emitted by the driving simulation, never a teleport or camera move.
+window.tcTour135=(()=>{
+ 'use strict';
+ const key='tc:career:tour135',metres=100;
+ const numeric=x=>typeof x==='number'&&Number.isFinite(x)&&x>=0?x:0;
+ const valid=id=>Number.isInteger(id)&&id>=0&&id<40;
+ const count=v=>Object.values(v).filter(x=>x>=metres).length;
+ const today=()=>{const t=new Date();return Math.round(Date.UTC(t.getFullYear(),t.getMonth(),t.getDate())/86400000)};
+ function clean(v,day){
+   const current=Number.isInteger(v?.day)&&v.day>=day;
+   function roads(o){
+     const dst={};
+     for(let i=0;i<40;i++)if(numeric(o?.[i]))dst[i]=Math.min(metres,o[i]);
+     return dst
+   }
+   return {day:current?v.day:day,all:roads(v?.all),roads:roads(current?v.roads:null),
+      distance:current?Math.min(2000,numeric(v.distance)):0,stunts:current?Math.min(250,numeric(v.stunts)):0,
+      win:current&&v.win===true,paid:current?numeric(v.paid)&7:0}
+ }
+ function read(day){
+   try{
+     const src=JSON.parse(localStorage.getItem(key));
+     if(src!==null&&(!src||typeof src!=='object'||Array.isArray(src)||!src.all||!src.roads))return null;
+     return clean(src,day)
+   }catch{return null}
+ }
+ function orders(a){
+   const d=[600,800,700,1000][a.day%4],n=2+a.day%2,points=[35,45,55][a.day%3];
+   return [
+     ['Пробег',Math.min(d,Math.floor(a.distance)),d,' м',12,'Набери дистанцию в свободной езде'],
+     ['Разведка',Math.min(n,count(a.roads)),n,' дороги',18,'По 100 м на разных дорогах'],
+     ['Шоу',a.win?points:Math.min(points,Math.floor(a.stunts)),points,' очк.',24,'Набери очки за трюки или выиграй заезд']
+   ]
+ }
+ function reward(a,batch){
+   const was=count(a.all);
+   for(const [road,delta] of Object.entries(batch.roads)){
+     if(!valid(+road))continue;
+     for(const obj of [a.all,a.roads])obj[road]=Math.min(metres,(obj[road]||0)+numeric(delta))
+   }
+   a.distance=Math.min(2000,a.distance+numeric(batch.distance));a.stunts=Math.min(250,a.stunts+numeric(batch.stunts));
+   if(batch.win)a.win=true;
+   const now=count(a.all),stamps=now-was;
+   let pay=5*stamps+15*(Math.floor(now/5)-Math.floor(was/5));
+   const names=[];
+   if(stamps)names.push('Атлас '+now+'/40');
+   orders(a).forEach(([name,x,target,,price],i)=>{
+     if(x>=target&&!(a.paid&(1<<i))){a.paid|=1<<i;pay+=price;names.push(name)}
+   });
+   return {pay,names}
+ }
+ function attach({tracks,hud,freeze,showMap,ledger}){
+   const fresh=day=>({day,distance:0,roads:{},stunts:0,win:false});
+   let day=today(),state=read(day)||clean(null,day),pending=fresh(day),clock=0,wall=0,writing=false;
+   let last=null,retry=false,dirty=false,peek=null,toast=0,expanded=false;
+   const button=document.createElement('button');button.id='tour135';hud.appendChild(button);
+   const note=document.createElement('output');note.id='tourCash135';note.hidden=true;hud.appendChild(note);
+   const total=a=>orders(a).filter((o,i)=>a.paid&(1<<i)).length;
+   function redraw(){
+     const text=retry?'!  Повторить':'Заказы  '+total(state)+'/3';
+     if(button.textContent!==text)button.textContent=text;
+     button.classList.toggle('done',state.paid===7);
+     if(expanded)panel(false)
+   }
+   function changed(){return pending.distance>0||pending.stunts>0||pending.win}
+   function combine(target,from){
+     if(from.day!==target.day)return;
+     target.distance+=from.distance;target.stunts+=from.stunts;target.win||=from.win;
+     for(const [id,v] of Object.entries(from.roads))target.roads[id]=(target.roads[id]||0)+v
+   }
+   function flush(force=false){
+     if(writing)return;
+     if(!changed()&&!dirty&&!retry&&!force)return;
+     clock=0;
+     const batch=pending;pending=fresh(day);writing=true;
+     const run=()=>{
+       const next=read(batch.day);
+       if(!next)return false;
+       const {pay,names}=reward(next,batch);
+       if(pay){if(!ledger(pay,[[key,next]]))return false}
+       else if(batch.distance||batch.stunts||batch.win){
+         try{localStorage.setItem(key,JSON.stringify(next))}catch{return false}
+       }
+       state=next;dirty=false;
+       if(pay){note.textContent=names.join(' · ')+'  +'+pay+' мон.';note.hidden=false;toast=3.6}
+       return true
+     };
+     function settled(ok){
+       writing=false;retry=!ok;if(!ok)combine(pending,batch);
+       if(day!==state.day){state=read(day)||clean(null,day)}
+       redraw()
+     }
+     const locks=window.navigator?.locks;
+     if(locks?.request&&!force)locks.request('tilt-crest-purchase',run).then(settled,()=>settled(false));
+     else settled(run())
+   }
+   function tick(dt,pose,odo,r,eligible,visible){
+     if(button.hidden===visible)button.hidden=!visible;
+     if(toast>0){toast-=dt;if(toast<=0)note.hidden=true}
+     clock+=dt;wall+=dt;
+     if(wall>=2){
+       wall=0;const t=today();
+       if(t!==day){flush(true);day=t;pending=fresh(day);state=read(day)||clean(null,day);redraw()}
+     }
+     if(eligible&&last&&dt>0&&dt<=.2){
+       const delta=odo-last.odo,span=Math.hypot(pose.x-last.x,pose.z-last.z);
+       if(delta>0&&span>.0001&&delta<dt*175+.3&&span<=delta+.04&&span>=delta*.60){
+         const id=r?.m?.id;
+         pending.distance+=delta;
+         if(valid(id)&&r.dist<=8.1&&pose.grounded&&Math.abs(pose.y-r.y)<2.4){
+           pending.roads[id]=(pending.roads[id]||0)+delta;
+           if(!retry&&((state.all[id]||0)<metres&&(state.all[id]||0)+pending.roads[id]>=metres||
+              (state.roads[id]||0)<metres&&(state.roads[id]||0)+pending.roads[id]>=metres))flush()
+         }
+       }
+     }
+     last=eligible?{odo,x:pose.x,z:pose.z}:null;
+     if(clock>=(retry?7:2.5)&&((changed()||dirty)||retry))flush()
+   }
+   function trick(n){if(n>0&&Number.isFinite(n)){pending.stunts+=n;if(!(state.paid&4)&&!retry)flush()}}
+   function win(){pending.win=true;flush()}
+   window.addEventListener('storage',e=>{if(e.key===key||!e.key){dirty=true;flush()}});
+   window.addEventListener('pagehide',()=>flush(true));
+   document.addEventListener('visibilitychange',()=>{if(document.hidden)flush(true);last=null});
+   const style=document.createElement('style');
+   style.textContent=`
+    #tour135,#tourCash135{position:absolute;top:40%;left:0;border:1px solid #76bfdc99;border-radius:.55em;font-size:clamp(11px,2.7vh,16px);color:#c2ecff;background:linear-gradient(120deg,#17364aee,#0f1a29ef);padding:.62em .86em;font-weight:850}
+    #tour135.done,#tourCash135{color:#82ffda;border-color:#4bffcb88;background:#0c2e2cee}
+    #tourCash135{top:51%;pointer-events:none;text-shadow:none}
+    @media(max-height:360px){#tour135{top:45%}#tourCash135{top:57%}}
+    #tourSheet135{position:fixed;inset:0;margin:auto;background:linear-gradient(130deg,#202b3a,#0e141e 65%);color:white;border:1px solid #4e6377;width:min(940px,91vw);max-width:91vw;box-sizing:border-box;max-height:94vh;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;font:650 clamp(11px,min(3.2vh,1.59vw),17px)/1.2 system-ui;text-align:left;padding:1.05em;border-radius:1.05em;text-shadow:none}
+    #tourSheet135::backdrop{background:#050912c9;backdrop-filter:blur(3px)}
+    #tourSheet135 header,#tourSheet135 footer,#tourSheet135 section div{display:flex;align-items:center;justify-content:space-between;gap:.5em}
+    #tourSheet135 header{margin:0 0 .87em;border-bottom:1px solid #60749355;padding-bottom:.58em}
+    #tourSheet135 header b{font-size:1.34em;font-weight:975;letter-spacing:-.04em;text-transform:uppercase;font-style:italic}
+    #tourSheet135 header span{color:#faca73;margin-left:auto;font-weight:860}
+    #tourSheet135 button{appearance:none;min-height:0;line-height:1.12;min-width:0;letter-spacing:0;padding:.55em .82em;font-family:inherit;font-size:1em;text-transform:none;cursor:pointer;border:1px solid #527594;color:#e5f4ff;background:#223749;box-shadow:none;touch-action:manipulation}
+    #tourSheet135 header button{padding:.42em .8em;font-weight:800}
+    #tourSheet135 main{display:grid;grid-template-columns:1fr 1.27fr;gap:1.3em}
+    #tourSheet135 article{border-radius:.5em;padding:.59em .76em;margin-top:.45em;background:#8099b013;border:1px solid #829ab72b}
+    #tourSheet135 h3{font-size:1.06em;margin:0 0 .48em;color:#c7d7e6;font-weight:790}
+    #tourSheet135 strong{color:#ffc66b}
+    #tourSheet135 em{color:#80ffdc;font-style:normal}
+    #tourSheet135 p{margin:.35em 0;font-size:.88em;color:#b7c6d3;font-weight:550}
+    #tourSheet135 i{height:.26em;border-radius:.15em;background:linear-gradient(to right,#ff7936 var(--p),#63718855 var(--p));display:block}
+    #tourSheet135 .tcStamp{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:.27em;margin:.7em 0}
+    #tourSheet135 .tcStamp button{padding:.65em .05em;border:1px solid #526178;background:#222d3e;border-radius:.34em;font-size:.9em;font-weight:760;color:#c9dbee}
+    #tourSheet135 .tcStamp button.visited{color:#7ef8d9;border-color:#347264;background:#143b38}
+    #tourSheet135 .tcStamp button[aria-pressed=true],#tourSheet135 button[data-map]{color:#fff6da;border-color:#ffad70;background:linear-gradient(135deg,#f86420,#b62310)}
+    #tourSheet135 footer{margin-top:.69em;border-top:1px solid #556f8288;padding-top:.7em}
+    #tourSheet135 footer button{white-space:nowrap}
+    #tourSheet135 button:hover{filter:brightness(1.25)}
+    @media(max-height:360px){#tourSheet135{padding:.7em .94em}#tourSheet135 article{padding:.41em .65em}#tourSheet135 header{margin-bottom:.53em}#tourSheet135 p{margin:.28em 0}#tourSheet135 .tcStamp button{padding:.48em .08em}}
+   `;
+   document.head.appendChild(style);
+   const box=document.createElement('dialog');box.id='tourSheet135';box.setAttribute('aria-label','Заказы и атлас дорог');document.body.append(box);
+   const label=m=>m.season+'.'+(m.index+1);
+   const name=m=>label(m)+'  '+m.name;
+   function panel(first){
+     const wallet=(()=>{try{return Math.max(0,Number(localStorage.getItem('gdq:coins'))||0)}catch{return 0}})();
+     const filled=count(state.all);
+     if(first||peek===null)peek=(tracks.find(m=>!(state.all[m.id]>=metres))||tracks[0]).id;
+     box.innerHTML=`<header><b>Заказы дня</b><span>${retry?'Не удалось сохранить · повторим':wallet+' мон.'}</span><button data-dismiss>В путь ›</button></header>
+      <main><section><h3>Сегодня　${total(state)} / 3</h3>${orders(state).map(([title,value,target,unit,price,help],i)=>{
+        const paid=state.paid&(1<<i);
+        return '<article><div><b>'+title+'</b><span>'+value+' / '+target+unit+'</span>'+(paid?'<em>✓ +':'<strong>+')+price+(paid?'</em>':'</strong>')+'</div><p>'+help+'</p><i style="--p:'+100*value/target+'%"></i></article>'
+      }).join('')}</section>
+      <section><h3>Атлас дорог　<em>${filled} / 40</em></h3><p>По 100 м на каждой дороге. За новую отметку <strong>+5</strong> монет, за каждую пятую ещё <strong>+15</strong>.</p>
+      <div class="tcStamp">${tracks.map(m=>'<button data-stamp="'+m.id+'" aria-pressed="'+(peek===m.id)+'" class="'+(state.all[m.id]>=metres?'visited':'')+'">'+label(m)+'</button>').join('')}</div>
+      <footer><b data-road></b><button data-map>На карте ›</button></footer></section></main>`;
+     for(const t of box.querySelectorAll('[data-stamp]'))t.title=name(tracks[+t.dataset.stamp]);
+     info()
+   }
+   function info(){
+     box.querySelector('[data-road]').textContent=name(tracks[peek])+' · '+(state.all[peek]>=metres?'✓':Math.floor(state.all[peek]||0)+' / 100 м');
+     for(const t of box.querySelectorAll('[data-stamp]'))t.setAttribute('aria-pressed',+t.dataset.stamp===peek)
+   }
+   let go=false;
+   box.addEventListener('keydown',e=>e.stopPropagation());
+   box.addEventListener('click',e=>{
+     const b=e.target.closest('button');if(!b)return;
+     if('stamp' in b.dataset){peek=+b.dataset.stamp;info();return}
+     go='map' in b.dataset;box.close()
+   });
+   box.addEventListener('close',()=>{
+     expanded=false;freeze(false);last=null;
+     if(go)showMap(peek);
+     go=false
+   });
+   button.addEventListener('click',()=>{
+     if(expanded||button.hidden||hud.hidden)return;
+     flush(true);panel(true);box.showModal();expanded=true;freeze(true)
+   });
+   redraw();
+   return {tick,win,trick}
+ }
+ return {attach}
 })();

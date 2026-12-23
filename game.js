@@ -68,7 +68,7 @@ window.tcNeed=function(src){
   const cache=window.tcNeed.cache||(window.tcNeed.cache={});
   if(!cache[src])cache[src]=new Promise((ok,bad)=>{
     const s=document.createElement('script');
-    s.src=src+'?v=1134apex';
+    s.src=src+'?v=1135forge';
     s.onload=()=>ok();
     s.onerror=()=>{delete cache[src];s.remove();bad(new Error(src))};
     document.head.appendChild(s);
@@ -78,7 +78,7 @@ window.tcNeed=function(src){
 window.tcLiteWait=function(on){let el=document.getElementById('tcLiteWait');if(!on){el&&el.remove();return}if(el)return;el=document.createElement('div');el.id='tcLiteWait';el.textContent='Загрузка…';el.style.cssText='position:fixed;left:50%;bottom:18%;transform:translateX(-50%);z-index:40;padding:10px 16px;border-radius:12px;background:#1b120fd9;color:#ffe7c4;font:700 16px system-ui;pointer-events:none';document.body.appendChild(el)};
 window.tcText=function(src){
   const cache=window.tcText.cache||(window.tcText.cache={});
-  if(!cache[src])cache[src]=fetch(src+'?v=1134apex').then(r=>{if(!r.ok)throw Error(src);return r.text()}).then(t=>t.trim()).catch(e=>{delete cache[src];throw e});
+  if(!cache[src])cache[src]=fetch(src+'?v=1135forge').then(r=>{if(!r.ok)throw Error(src);return r.text()}).then(t=>t.trim()).catch(e=>{delete cache[src];throw e});
   return cache[src];
 };
 window.tcBytes=function(src, opts){
@@ -87,7 +87,7 @@ window.tcBytes=function(src, opts){
   if(reload)delete cache[src];
   if(!cache[src])cache[src]=(async()=>{
     // A reload bypasses the cached response. Keep the last verified copy until replacement succeeds.
-    const r=await fetch(src+'?v=1134apex',{cache:reload?'reload':'default'});
+    const r=await fetch(src+'?v=1135forge',{cache:reload?'reload':'default'});
     if(!r.ok)throw Error(src+' '+r.status);
     const buf=await r.arrayBuffer();
     if(buf.byteLength<32)throw Error(src+' short');
@@ -1200,7 +1200,7 @@ function recoverPurchase126(){
  const key='tc:purchase:126',raw=localStorage.getItem(key);
  if(!raw)return;
  const [item,prior,next,before,after]=JSON.parse(raw);
- if(!['gdv6:bikes','gdv7:vehicles','gdv8:upg'].includes(item))throw Error('purchase');
+ if(!['gdv6:bikes','gdv7:vehicles','gdv8:upg','tc:career:store135'].includes(item))throw Error('purchase');
  const money=localStorage.getItem('gdq:coins'),now=localStorage.getItem(item);
  if(money===before&&now===next){
    if(prior===null)localStorage.removeItem(item);else localStorage.setItem(item,prior);
@@ -6008,7 +6008,8 @@ const tcKit=(()=>{
   }
   function build(a){
    for(const m of mounts){m.userData.batch?.dispose();m.parent?.remove(m)}mounts.length=0;
-   if(mx&&window.tcClub)window.tcClub.job(id).u.tcWing.value=a[2];if(!a.some(Boolean))return;
+   if(mx&&window.tcClub)window.tcClub.job(id).u.tcWing.value=a[2];const part135=k=>window.tcStore135?.get(id,k),rim135=part135('rim'),spoke135=part135('spoke'),hub135=part135('hub'),line135=part135('line'),guard135=part135('guard');
+   if(!a.some(Boolean)&&!(rim135||spoke135||hub135||line135||guard135))return;
    const body=attach(one?anchor('cockpit')||root:root);
    if(one){
     if(a[0]){let rim=attach(anchor('ring')||root);for(const s of [-1,1])ring(rim,a[0]===1?steel:blue,.813,.019,s*.161)}
@@ -6026,13 +6027,28 @@ const tcKit=(()=>{
     const width131=window.tcMoto131?.has(id)?pivot.geometry?.userData.section114?.[2]?.[1]:0;
     const wide132=width131&&['onyx','ronin','mantis','vesper','ember','seraph','kraken'].includes(id);
     const wall132=id==='kraken'?width131-.003:wide132&&id==='vesper'&&sign<0?width131-.005:width131;
-    if(a[0]||a[1])for(const side of [-1,1]){
+    if(a[0]||a[1]||rim135||line135||spoke135||hub135)for(const side of [-1,1]){
      const rotor=four?pivot.children.find(o=>o.isGroup&&o.position.z*side>0):pivot;
      if(!rotor)continue;
      // The stock wheel covers sit proud of the tyre wall on the turbine and hubless rims.
      const offset132=id==='ember'?.028:id==='seraph'&&sign>0?.033:id==='kraken'?.016:id==='vesper'?.018:id==='onyx'?.004:id==='mantis'&&sign>0?.009:wide132?.002:0;
      const face131=width131?width131+(id==='solstice'?.015:id==='pulse'?.011:offset132):.068;
      const p=attach(rotor,mx),z=four?.177:side*face131,R=rad*(four?.445:.68),s=four?1:side;
+     const face135=z+s*.016;
+     if(rim135)ring(p,rim135.base,R*.96,.009,face135);
+     if(line135)ring(p,line135.base,rad*(four?.80:.817),.005,z+s*.002);
+     if(hub135){
+       ring(p,hub135.base,R*.23,.012,face135+s*.007);
+       const cap=geo('hub135'+R,()=>new T.CylinderGeometry(R*.185,R*.185,.016,8).rotateX(Math.PI/2));
+       add(p,cap,hub135.trim,0,0,face135+s*.008)
+     }
+     if(spoke135){
+       const N=spoke135.n+2;
+       for(let i=0;i<N;i++){
+         const t=i*Math.PI*2/N,rt=R*.95;
+         for(const skew of [-.18,.18])pipe(p,spoke135.base,[R*.18*Math.cos(t),R*.18*Math.sin(t),face135],[rt*Math.cos(t+skew),rt*Math.sin(t+skew),face135],.0055)
+       }
+     }
      if(a[0]){
       const color=a[0]===1?steel:gold,N=a[0]===1?5:10;
       ring(p,color,R,.012,z);
@@ -6090,6 +6106,18 @@ const tcKit=(()=>{
 
     }
    }
+   if(guard135){
+     if(four){
+       for(const h of [.13,.185])pipe(body,guard135.base,[L+.327,h,-.51],[L+.327,h,.51],.028);
+       for(const z of [-.41,.41])pipe(body,guard135.trim,[L-.15,.31,z],[L+.331,.14,z],.025)
+     }else for(const s of [-1,1]){
+       const z=s*(id==='kraken'?.165:id==='ember'||id==='seraph'?.134:.108);
+       const top=tall?.845:id==='kraken'?.65:mx?.683:.6;
+       const pt=u=>[.579-.214*u,.145+(top-.145)*u,z];
+       pipe(body,guard135.base,pt(.24),pt(.78),.035);
+       for(const u of [.25,.32,.74])pipe(body,guard135.trim,pt(u),pt(u+.036),.036)
+     }
+   }
    if(a[4]){
     const c=a[4]===1?steel:gold;
     if(four){for(let s of [-1,1])pipe(body,c,[L-.28,.36,s*.55],[L+.33,.12,s*.5],.043);
@@ -6104,6 +6132,7 @@ const tcKit=(()=>{
   if(!live.has(id))live.set(id,[]);
   const update=a=>{build(a);mounts.forEach(batch)};live.get(id).push(update);update(read(id))
  }
+ window.addEventListener('tcLoadout135',e=>{const id=e.detail.id;apply(id,read(id))});
  return {read,apply,mount,options}
 })();
 
@@ -9007,7 +9036,7 @@ const trafficStats=fin.training?null:window.tcRoads?.stats;const results=fin.tra
           ctx.save(); ctx.translate(sx, sy); ctx.scale(Math.max(0.001, sc), Math.max(0.001, sc)); star(0, 0, R * (i === 1 ? 1.2 : 1), i < nStars); ctx.restore(); }
         const tsz = cp ? (tight128?26:30) : 34, ts = formatTime(raceTime), ty = y + (cp ? (tight128?53:70) : 88) * U, tww = tw(ts, tsz, true);
         icon('timer', cx - tww / 2 - 20 * U, ty, 24 * U, { color: C.or2, lw: 2.6 }); txt(ts, cx + 8 * U, ty + 1, { d: 1, size: tsz, align: 'center', color: '#fff', shadow: 2.5 });
-        const rk = window.tcPractice128?window.tcPractice128.result:fin.unsaved&&fin.missing?'Не сохранено · '+fin.missing:trafficStats?((results?('Победа — '+results[0].name+' · '):'')+trafficStats.score+' очк. за трафик'):results?(window.tcArcade.rank===1?'ПОБЕДА!':'Победа — '+results[0].name):newRank===null?'Время не сохранено':fin.unsaved?'Сохранено частично':newRank === 1 ? 'НОВЫЙ РЕКОРД!' : newRank ? `${newRank} место в топ-5` : `рекорд уровня ${formatTime(bt / 1000)}`;
+        const rk = window.tcPractice128?window.tcPractice128.result:fin.unsaved&&fin.missing?'Не сохранено · '+fin.missing:trafficStats?((results?('Победа — '+results[0].name+' · '):'')+trafficStats.score+' очк. за заезд'):results?(window.tcArcade.rank===1?'ПОБЕДА!':'Победа — '+results[0].name):newRank===null?'Время не сохранено':fin.unsaved?'Сохранено частично':newRank === 1 ? 'НОВЫЙ РЕКОРД!' : newRank ? `${newRank} место в топ-5` : `рекорд уровня ${formatTime(bt / 1000)}`;
         const size126=(fin.unsaved||window.tcPractice128)?fitSize(rk,pw-52*U,13,true):13,rw = tw(rk, size126, true) + 40 * U, ry = y + (cp ? (tight128?73:92) : 112) * U; ctx.fillStyle = newRank === 1 ? 'rgba(255,170,30,.95)' : 'rgba(255,255,255,.12)'; rr(cx - rw / 2, ry, rw, 26 * U, 13 * U); ctx.fill();
         icon(newRank === 1 ? 'trophy' : 'medal', cx - rw / 2 + 16 * U, ry + 13 * U, 15 * U, { color: newRank === 1 ? '#fff' : C.yel, fill: newRank === 1, lw: 2.4 }); txt(rk, cx + 10 * U, ry + 14 * U, { d: 1, size: size126, align: 'center', color: newRank === 1 ? '#fff' : '#dbe6ff', shadow: newRank === 1 ? 1.2 : 0 });
         if(receipt128)receipt128.forEach((line,i)=>txt(line,cx,ry+(35+i*15)*U,{size:fitSize(line,pw-22*U,12,true),d:1,align:'center',color:i?'#ffe188':'#fff'}));
@@ -10110,6 +10139,10 @@ function tcWorkshop19(){
       b.title=name;b.setAttribute('aria-label',name);top.append(b)
     }
     top.append(el('b','tcBrand','T<em>C</em>'),el('div','tcWallet','<b><span></span>'+pitIcon('coins')+'</b><b><span></span>'+pitIcon('star')+'</b>'));
+    const wallet135=top.querySelector('.tcWallet');
+    wallet135.role='button';wallet135.tabIndex=0;wallet135.title='Магазин';wallet135.setAttribute('aria-label','Магазин');
+    wallet135.onclick=()=>window.tcStore135.show();
+    wallet135.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();wallet135.click()}};
     home.append(top,grid);
     const panels=[
       ['daily','Трасса дня',ic('clock')+'<time></time>'],
@@ -10150,7 +10183,9 @@ function tcWorkshop19(){
     const link=home.querySelector('.tcPilotLink');
     if(link&&window.tcPilot135){
       const p=tcPilot135.profile();
-      link.dataset.level=p.level;link.title='Карьера · '+p.title+' · Ур. '+p.level+' · '+p.xp+' XP';
+      let mark=link.querySelector('.pilotLevel135');
+      if(!mark){mark=document.createElement('span');mark.className='pilotLevel135';link.append(mark)}
+      mark.textContent=p.level;link.dataset.level=p.level;link.title='Карьера · '+p.title+' · Ур. '+p.level+' · '+p.xp+' XP';
       link.setAttribute('aria-label',link.title)
     }
     const wallet=home.querySelectorAll('.tcWallet span');
@@ -11056,7 +11091,7 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
       releaseDrive109();layoutControls();openSettings()
     });
     // v8: качество графики и диагностика
-    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · VOREN studio · 1134apex</small></div>`);
+    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · VOREN studio · 1135forge</small></div>`);
     let vtm = null, dtm=null; const vOn = () => { dtm=setTimeout(()=>{dtm=null;window.tcDiag?.show()},900); vtm = setTimeout(() => { vtm = null; const on = !LSg('gdv6:unlockAll', false); LSs('gdv6:unlockAll', on); pop(on ? 'Режим тестера: всё открыто' : 'Режим тестера выключен', on ? '#7dff7d' : '#ffd166'); setTimeout(() => location.reload(), 900); }, 10000); }, vOff = () => { if(dtm){clearTimeout(dtm);dtm=null} if (vtm) { clearTimeout(vtm); vtm = null; } };
     vr.addEventListener('pointerdown', vOn); ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => vr.addEventListener(ev, vOff)); c.append(vr); }
     { const cur = safe(() => R3.preset, 'auto'), names = [['auto', 'Авто'], ['high', 'Высокое'], ['med', 'Среднее'], ['low', 'Низкое']];
@@ -17268,8 +17303,9 @@ async function makeFour(model){
   const gearOn=id=>LSg('tc:gear:'+id,false)!==false;
   function makeHelmet(id){
     const T=THREE;
-    if(helmetCache[id])return helmetCache[id].clone();
-    const [paint,trim,dark,glass,num]=crewKit[id],cv=document.createElement('canvas');
+    const kit135=window.tcStore135?.helmet(id,crewKit[id])||crewKit[id],token=id+kit135.join('');
+    if(helmetCache[token])return helmetCache[token].clone();
+    const [paint,trim,dark,glass,num]=kit135,cv=document.createElement('canvas');
     cv.width=512;cv.height=256;
     const c=cv.getContext('2d');
     const path=(pts,color)=>{c.fillStyle=color;c.beginPath();for(let i=0;i<pts.length;i+=2)c.lineTo(pts[i],pts[i+1]);c.closePath();c.fill()};
@@ -17319,7 +17355,8 @@ async function makeFour(model){
     cap.name='TC Helmet '+num;
     const collar=new T.Mesh(new T.CylinderGeometry(.079,.061,.116,18),new T.MeshBasicMaterial({color:0x232a40,toneMapped:false}));
     collar.position.set(-.007,-.048,0);cap.add(collar);
-    helmetCache[id]=cap;return cap.clone()
+    for(const old in helmetCache)if(old[0]===id&&old!==token){const stale=helmetCache[old];stale.material.map.dispose();delete helmetCache[old]}
+    helmetCache[token]=cap;return cap.clone()
   }
   function dressRider(root,b,id){
     const kit=crewKit[id],uniform={value:1},hair=[];
@@ -17382,7 +17419,7 @@ async function makeFour(model){
   }
   const clubEnds={head:[0,1,0],foot_L:[1,-.21,0],foot_R:[1,-.21,0],hand_L:[.08,-1,.025],hand_R:[.08,-1,-.025]};
   function clubDress(root,b,id){
-    const body=[],paint={value:new THREE.Color()},tint={value:0},cut={value:0};
+    const body=[],detail135={value:new THREE.Color()},paint={value:new THREE.Color()},tint={value:0},cut={value:0};
     root.traverse(o=>{
       if(!o.isSkinnedMesh)return;
       const m=o.material,face=m.name==='Visage',suit=m.name==='Leathers';
@@ -17390,9 +17427,9 @@ async function makeFour(model){
       m.customProgramCacheKey=()=>'tc43-'+m.name;
       m.onBeforeCompile=sh=>{
         if(suit){
-          Object.assign(sh.uniforms,{clubPaint:paint,clubTint:tint,clubCut:cut});
+          Object.assign(sh.uniforms,{clubPaint:paint,clubTint:tint,clubCut:cut,clubDetail:detail135});
           sh.vertexShader='varying vec3 clubBind;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nclubBind=position;');
-          sh.fragmentShader='varying vec3 clubBind;uniform vec3 clubPaint;uniform float clubTint,clubCut;\n'+sh.fragmentShader
+          sh.fragmentShader='varying vec3 clubBind;uniform vec3 clubPaint,clubDetail;uniform float clubTint,clubCut;\n'+sh.fragmentShader
         }
         const shade=face?
         'outgoingLight=diffuseColor.rgb*(.94+.06*max(normal.z,0.));':
@@ -17402,7 +17439,21 @@ async function makeFour(model){
            float band=clubBind.y-.29*abs(clubBind.z);
            if(clubTint>.5&&v>.065)cloth=mix(cloth,clubPaint*(.22+.89*v),.85);
            if(clubCut>.5&&clubCut<1.5&&abs(band-1.17)<.028)cloth=vec3(.85,.89,.97);
-           if(clubCut>1.5&&clubBind.y>.93&&fract(7.*band)<.33)cloth*=.34;
+           if(clubCut>1.5&&clubCut<2.5&&clubBind.y>.93&&fract(7.*band)<.33)cloth*=.34;
+           if(clubCut>2.5){
+             float x=abs(clubBind.z),y=clubBind.y;
+             float motif=mod(clubCut-3.,4.);
+             float trace=motif<.5?band:motif<1.5?y+.47*x:motif<2.5?y-.73*abs(clubBind.x):y+.88*clubBind.z;
+             float bar=abs(trace-1.18);
+             if(y<.945&&y>.28)bar=abs(abs(clubBind.x)-.072)+.018*sin(18.*y);
+             if(y>.27&&v>.048){
+                if(bar<.022||abs(bar-.056)<.006)cloth=clubDetail*(.45+v*.61);
+                else if(bar<.052||abs(y-.933)<.028||abs(y-.516)<.048)cloth*=.31;
+                if(y>1.30&&x>.12)cloth=mix(cloth,clubDetail,.67);
+                float seam=abs(fract(43.*trace)-.5);
+                if(seam<.14&&abs(bar-.073)<.004)cloth+=vec3(.16);
+             }
+           }
          }`:''}
          float key=max(0.,dot(normal,normalize(vec3(.28,.82,.58))));
          float edge=pow(1.-min(1.,abs(normal.z)),3.);
@@ -17415,7 +17466,11 @@ async function makeFour(model){
     helmet.position.set(.003,.016,0).applyQuaternion(helmet.quaternion);
     b.head.add(helmet);
     return (on,dye,pattern=0)=>{
-      const color=dye||LSg('tc:suit:'+id,null);
+      const selection=window.tcStore135?.get(id,'suit');
+      const color=selection?.base||dye||LSg('tc:suit:'+id,null);
+      if(selection){pattern=3+(selection.n-1)%4;detail135.value.set(selection.trim).convertSRGBToLinear()}
+      const surface=makeHelmet(id).material.map;
+      if(helmet.material.map!==surface){helmet.material.map=helmet.material.emissiveMap=surface;helmet.material.needsUpdate=true}
       tint.value=color?1:0;paint.value.set(color||crewKit[id][0]).convertSRGBToLinear();cut.value=pattern;
       helmet.visible=!!on;
       for(const o of body){
@@ -18324,7 +18379,8 @@ function pitPanel(id,page='setup'){
  const kitBefore=tcKit.read(id),draft=[...kitBefore];
  function parts(){
   const rows=tcKit.options(id);
-  frame('Детали · '+car.name,rows.map(([title,a,b],i)=>'<div class="modrow"><strong>'+title+'</strong><div>'+['Сток',a,b].map((text,k)=>'<button data-slot="'+i+'" data-choice="'+k+'" aria-pressed="'+(draft[i]===k)+'">'+text+'</button>').join('')+'</div></div>').join(''),'<footer><button data-cancel>Отмена</button><button class="hot" data-fit>Установить</button></footer>');
+  frame('Детали · '+car.name,rows.map(([title,a,b],i)=>'<div class="modrow"><strong>'+title+'</strong><div>'+['Сток',a,b].map((text,k)=>'<button data-slot="'+i+'" data-choice="'+k+'" aria-pressed="'+(draft[i]===k)+'">'+text+'</button>').join('')+'</div></div>').join(''),'<footer><button data-mod135>Тюнинг</button><button data-cancel>Отмена</button><button class="hot" data-fit>Установить</button></footer>');
+  q('[data-mod135]').onclick=()=>tcStore135.show(DRV_ID,id,4,()=>tcKit.apply(id,draft));
   p.querySelectorAll('[data-slot]').forEach(b=>b.onclick=()=>{draft[+b.dataset.slot]=+b.dataset.choice;tcKit.apply(id,draft);parts()});
   q('[data-x]').onclick=q('[data-cancel]').onclick=()=>{tcKit.apply(id,kitBefore);close()};
   q('[data-fit]').onclick=()=>{tcKit.apply(id,draft,true);close()};
@@ -18407,6 +18463,7 @@ function pitPanel(id,page='setup'){
     sw.disabled=window.gdFeatures.totalStars()<need;sw.textContent=sw.disabled?need+'★':current===costColor?'✓':'';
     sw.onclick=()=>{LSs('tc:suit:'+DRV_ID,costColor);LSs('tc:gear:'+DRV_ID,true);seatDrivers();label();riders()};swatches.append(sw)
    }
+   const shop=document.createElement('button');shop.textContent='Магазин';shop.onclick=()=>tcStore135.show(DRV_ID,id,0,()=>{seatDrivers();label();riders()});q('footer').insertBefore(shop,q('[data-done]'));
    q('footer').insertBefore(swatches,q('[data-done]'));
    p.querySelectorAll('[data-who]').forEach(b=>b.onclick=()=>{DRV_ID='ABCD'[+b.dataset.who];LSs('gdv7:driver',DRV_ID);seatDrivers();label();riders()});
    q('[data-kit]').onclick=()=>{LSs('tc:gear:'+DRV_ID,!gear);seatDrivers();label();riders()};q('[data-done]').onclick=close
@@ -18643,6 +18700,7 @@ function pitPanel(id,page='setup'){
       await seatDrivers();
       document.getElementById('v7gl').style.display = 'none'; window.__garReady = true;
     }
+    window.addEventListener('tcLoadout135',()=>{seatDrivers();if(el&&!el.hidden)label()});
     async function seatDrivers() {
       // The garage displays only vehicles. Load the selected rider once in the race.
       window.__garDrv = DRV_ID;
@@ -20053,6 +20111,7 @@ window.firstGasMaster = (() => {
   const preferHD = new URLSearchParams(location.search).get('detail') !== '36';
   const zoom = 1.135;
   const view = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 90);
+  let trail135=null;
   const group = new T.Group(), cache = new Map(), unavailable = new Set();
   const loader = new T.TextureLoader();
   const valley = 'valley';
@@ -20498,11 +20557,14 @@ window.firstGasMaster = (() => {
       const wideWidth = Math.min(26, 15 * a, Math.max(a * 10.8, a < 1 ? 9 : 18)) / zoom;
       const shot=window.tcReel?.shot;
       const trick123=shot?0:window.tcSide123||0;
-      const width = (window.tcZoomRail||1)*2 / (1 / classicWidth + 1 / wideWidth) * (shot?((shot.angle?.87:.67)-shot.push*.115)/(shot.photo?.z||1):1-(window.tcArrival||0)*.53+((SETS[setIdx]?.season||LEVELS[lvl]?.daily125)?.06*trick123:-.146*(window.tcLens||0)));
+      const active135=mode==='play'&&!shot&&!extension&&!route?.loops&&!route?.passes?.ridgeGaps124?.length&&route?.highway?.season!==5;
+      const adj135=active135?tcSurface135.framing(window.tcRaceSerial,paused?0:frameSeconds123,
+        Math.abs(bike.vx/PX_PER_M),ground,bike.x/PX_PER_M,-bike.y/PX_PER_M,window.tcCalm128):{scale:1,lead:0,tip:0};
+      const width = adj135.scale*(window.tcZoomRail||1)*2 / (1 / classicWidth + 1 / wideWidth) * (shot?((shot.angle?.87:.67)-shot.push*.115)/(shot.photo?.z||1):1-(window.tcArrival||0)*.53+((SETS[setIdx]?.season||LEVELS[lvl]?.daily125)?.06*trick123:-.146*(window.tcLens||0)));
       const offsetY = width * (.075 / classicWidth + .39 / wideWidth);
       const height = width / a;
-      const cx = Math.min(generated||extension?Infinity:42*course.tiles.length-16-width/2,Math.max(width/2-16,camLook.x-.42*trick123+camera.position.x-camPos.x+(mode==="menu" && a>1 ? width*.105 : 0)));
-      const cy = Math.max(current===0 ? height/2-12.45 : -Infinity,camLook.y+offsetY-.24*trick123+camera.position.y-camPos.y);
+      const cx = Math.min(generated||extension?Infinity:42*course.tiles.length-16-width/2,Math.max(width/2-16,camLook.x+adj135.lead-.42*trick123+camera.position.x-camPos.x+(mode==="menu" && a>1 ? width*.105 : 0)));
+      const cy = Math.max(current===0 ? height/2-12.45 : -Infinity,camLook.y+adj135.tip+offsetY-.24*trick123+camera.position.y-camPos.y);
       view.position.set(cx, cy, 16);
       view.left = -width / 2; view.right = width / 2;
       view.top = height / 2; view.bottom = -height / 2;
@@ -20520,6 +20582,16 @@ window.firstGasMaster = (() => {
       if(!shot&&!LEVELS[lvl]?.loops)hillside(cx,width,ground,finishX/PX_PER_M,generated?biome:current);
       else {visitors.visible=false;flock();for(const rock of stones)rock.visible=false}
       if(!shot&&route?.highway?.season!==5)roadside(cx,width,ground,quality,finishX/PX_PER_M,generated?biome:current);
+      if(active135){
+        if(!trail135){trail135=tcSurface135.build(T);group.add(trail135.root)}
+        const wheels=[-1,1].map(sign=>{
+          const w=wheelDrawPos(sign);
+          return [w.x/PX_PER_M,-w.y/PX_PER_M,WHEEL_R/PX_PER_M]
+        });
+        const soil=route?.infinite?({10:'desert',4:'snow',20:'night'}[biome]):LEVELS[lvl]?.theme;
+        trail135.update(cx,ground,soil,xs,wheels)
+      }
+      if(trail135)trail135.root.visible=active135;
       scene.add(group);
       renderer.render(scene, view);
       reveal();
@@ -20591,7 +20663,7 @@ window.firstGasMaster = (() => {
   requestAnimationFrame(tick);
   const mono=GD_VEHICLE==='unicycle'&&gdVeh?.stats?.();
   const box=gdSim?.transmission||(mono?{electric:true,road:bike.vx/PX_PER_M,load:mono.throttle||0}:null);
-  hud.hidden=mode!=='play'||paused||!box;
+  hud.hidden=mode!=='play'||paused||!box||!!(window.tcDash135&&window.tcHelmet?.on());
   if(hud.hidden || t-last<45)return;
   last=t;
   hud.querySelector('.values span').textContent=window.tcRide131?({ember:'EMB • AT5',seraph:'SRP • AT6',kraken:'KRK • AT5',onyx:'ONX • AT5',ronin:'RON • AT5',mantis:'MNT • AT6',vesper:'VSP • AT4',solstice:'SOL • AT5',jackal:'JKL • AT4',helios:'HEL • AT6',pulse:'PULSE EV'})[window.tcRide131]:mono?'MONO':window.tcFour?(window.tcFour==='quad'?'ATV 4×4':'V8 4×4'):box.electric?(window.tcElectric==='naked'?'NAKED EV':window.tcElectric==='trail'?'E-TRAIL':'E-MOTO'):window.tcYellow?'YL • AT4':[140,175,220][GD_LEAGUE]+' • AT4';
@@ -20863,6 +20935,10 @@ function extraTrack(i){
  #tcClub .pilotGift{background:#101621;padding:9px 14px;border:1px solid #67778d;font:700 13px GDText,system-ui}
  #tcClub .pilotGift i{display:block;background:linear-gradient(115deg,var(--ink) 45%,var(--tint) 46% 52%,var(--ink) 53% 57%,var(--tint) 58%);height:18px;margin-bottom:6px;border-radius:4px}
  #tcClub .pilotHelp{cursor:pointer;color:#ffc276;font-size:13px;margin-bottom:12px}
+ #tcHome .tcWallet{pointer-events:auto;cursor:pointer}
+ #tcHome .tcPilotLink .pilotLevel135{position:absolute;bottom:0;right:0;font:900 min(2.6cqh,1.5cqw)/1.35 Arial,sans-serif;min-width:1.5em;border-radius:5px;color:black;background:#ffc652;pointer-events:none;z-index:2}
+ #tcHome .tcPilotLink[data-level]::after{content:none}
+ #tcClub button[data-shop135]{background:#e55d21;border-color:#ffac49}
  #tcClub article strong,#tcClub header strong{font-size:18px}
  #tcClub small,#tcClub p{font:600 13px/1.4 GDText,system-ui;color:#bfd1ee;margin:6px 0;display:block}
  #tcClub button,#tcClub select,.tcEntry{border:1px solid #698cca;background:#233e74;color:white;padding:9px 12px;border-radius:12px;font:700 14px GDText,system-ui;cursor:pointer;white-space:nowrap;min-height:37px;touch-action:manipulation}
@@ -20892,7 +20968,7 @@ function extraTrack(i){
    const ok=[true,count>=1,stars>=12,won>0],rules=['Базовое покрытие','Финиш на одной трассе','12 звёзд кампании','Кубок любого сезона'];
    let html='<header><strong>Карьера　<span class="gold">'+stars+' ★</span></strong><button class="close" aria-label="Закрыть карьеру" data-exit>×</button></header><nav>'+tabs.map((t,i)=>'<button aria-pressed="'+(tab===i)+'" data-page="'+i+'">'+t+'</button>').join('')+'</nav>';
    const pilot135=window.tcPilot135?.profile();
-   if(pilot135&&tab===0)html+=window.tcPilot135.card(pilot135);
+   if(pilot135&&tab===0)html+=window.tcPilot135.card(pilot135).replace('</button></div>','</button><button data-shop135>Магазин</button></div>');
    if(tab===0){
      html+='<section>'+list.map(({name,n,total},i)=>'<article><strong style="color:'+(n===10?'#ffcc56':'#a6bcdb')+'">'+cup+name+'</strong><small>'+(n===10?'Кубок получен':n+' из 10 финишей')+'　·　'+total+' / 30 ★</small><div class="bar"><i style="width:'+n*10+'%"></i></div></article>').join('')+'</section><p>Кубок за 10 разных финишей сезона. В зачёте только звёзды кампании. Трасса дня и секретные трассы дают звёзды для красок.</p><button data-tasks>Задания дня</button>'
    }
@@ -20930,6 +21006,7 @@ function extraTrack(i){
    box.innerHTML=html;
    box.querySelectorAll('button').forEach(b=>b.onclick=()=>{
      const d=b.dataset;
+     if(d.shop135!=null){window.tcStore135.show();return}
      if(d.rewards135!=null){tab=3;render();box.querySelector('[data-paint="12"]')?.scrollIntoView({block:'nearest'});return}
      if(d.exit!=null)return box.close();
      if(d.page!=null){if(+d.page!==3&&document.getElementById('v7gx')?.offsetWidth)document.getElementById('v7gx').click();tab=+d.page;render();return}
@@ -21006,4 +21083,4 @@ body #atFree:not([hidden]){border-left:4px solid #ff4e30!important}
 `;document.head.append(steelStyle)})();
 
 ;(()=>{const style=document.createElement('style');style.textContent="#gdf-modes .gdf-card .gdf-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:1.4vh}#gdf-modes .gdf-card button.gdf-mode{padding:1vh 5px;gap:1vh;align-items:center;min-height:25vh;font-size:clamp(11px,1.85vw,18px)}#gdf-modes .gdf-card button .mic{width:7vh;height:7vh;font-size:5vh}#gdf-modes .gdf-card button .mt{line-height:1.1;text-align:center}\n#tcWorks{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;background:#101016;color:white;touch-action:none;user-select:none;font:700 clamp(11px,1.8vw,20px) Arial;padding:0 4vw;pointer-events:auto}\n#tcWorks header,#tcWorks footer{position:relative;display:flex;align-items:center;justify-content:space-between;height:16vh;gap:1vw;z-index:1}\n#tcWorks b{font-size:1.2em;text-transform:uppercase;font-style:italic;border-left:.45em solid #ff4c1b;padding-left:.5em}\n#tcWorks span{color:#ffcf7e}#tcWorks canvas{position:relative;inset:auto;display:block;width:100%;flex:1;min-height:0;height:0;touch-action:none}\n#tcWorks button{border:none;background:linear-gradient(115deg,#393c45,#242630);border-bottom:2px solid #585c67;min-width:11vh;height:11vh;flex:1;color:white;font:inherit;touch-action:none;cursor:pointer;border-radius:5px;padding:0 .5em}\n#tcWorks button:disabled{opacity:.5}#tcWorks header button{flex:0;font-size:1.5em}#tcWorks #labRun{background:linear-gradient(115deg,#fb7514,#d62912);border-color:#ff9c33}#tcWorks button:active{filter:brightness(1.7)}\n#v7gar .tc-pit.paint .tcParts{grid-template-columns:repeat(4,1fr)}#v7gar .tc-pit.paint .tcParts button{font-size:clamp(9px,1.25vw,14px)}\n#v7gar .tc-pit.paint .touchTip{position:absolute;bottom:4%;right:4%;width:49%;font:700 clamp(10px,1.6vw,16px) Arial;pointer-events:none;text-align:center;background:#14141be6;padding:7px 0;border-left:4px solid #ff6320;color:white}\n\n#gdf-modes .gdf-card .gdf-grid{grid-template-columns:repeat(12,minmax(0,1fr))}\n#gdf-modes .gdf-card button.gdf-mode{grid-column:span 3;min-height:30vh}\n#gdf-modes .gdf-card button.gdf-mode:nth-child(n+5){grid-column:span 4}\n@media(max-height:345px){#gdf-modes .gdf-card button.gdf-mode{min-height:26vh}}\n";document.head.append(style)})();
-/* tc-release-1134apex */
+/* tc-release-1135forge */

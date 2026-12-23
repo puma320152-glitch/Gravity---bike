@@ -172,7 +172,8 @@ const tcKit=(()=>{
   }
   function build(a){
    for(const m of mounts){m.userData.batch?.dispose();m.parent?.remove(m)}mounts.length=0;
-   if(mx&&window.tcClub)window.tcClub.job(id).u.tcWing.value=a[2];if(!a.some(Boolean))return;
+   if(mx&&window.tcClub)window.tcClub.job(id).u.tcWing.value=a[2];const part135=k=>window.tcStore135?.get(id,k),rim135=part135('rim'),spoke135=part135('spoke'),hub135=part135('hub'),line135=part135('line'),guard135=part135('guard');
+   if(!a.some(Boolean)&&!(rim135||spoke135||hub135||line135||guard135))return;
    const body=attach(one?anchor('cockpit')||root:root);
    if(one){
     if(a[0]){let rim=attach(anchor('ring')||root);for(const s of [-1,1])ring(rim,a[0]===1?steel:blue,.813,.019,s*.161)}
@@ -190,13 +191,28 @@ const tcKit=(()=>{
     const width131=window.tcMoto131?.has(id)?pivot.geometry?.userData.section114?.[2]?.[1]:0;
     const wide132=width131&&['onyx','ronin','mantis','vesper','ember','seraph','kraken'].includes(id);
     const wall132=id==='kraken'?width131-.003:wide132&&id==='vesper'&&sign<0?width131-.005:width131;
-    if(a[0]||a[1])for(const side of [-1,1]){
+    if(a[0]||a[1]||rim135||line135||spoke135||hub135)for(const side of [-1,1]){
      const rotor=four?pivot.children.find(o=>o.isGroup&&o.position.z*side>0):pivot;
      if(!rotor)continue;
      // The stock wheel covers sit proud of the tyre wall on the turbine and hubless rims.
      const offset132=id==='ember'?.028:id==='seraph'&&sign>0?.033:id==='kraken'?.016:id==='vesper'?.018:id==='onyx'?.004:id==='mantis'&&sign>0?.009:wide132?.002:0;
      const face131=width131?width131+(id==='solstice'?.015:id==='pulse'?.011:offset132):.068;
      const p=attach(rotor,mx),z=four?.177:side*face131,R=rad*(four?.445:.68),s=four?1:side;
+     const face135=z+s*.016;
+     if(rim135)ring(p,rim135.base,R*.96,.009,face135);
+     if(line135)ring(p,line135.base,rad*(four?.80:.817),.005,z+s*.002);
+     if(hub135){
+       ring(p,hub135.base,R*.23,.012,face135+s*.007);
+       const cap=geo('hub135'+R,()=>new T.CylinderGeometry(R*.185,R*.185,.016,8).rotateX(Math.PI/2));
+       add(p,cap,hub135.trim,0,0,face135+s*.008)
+     }
+     if(spoke135){
+       const N=spoke135.n+2;
+       for(let i=0;i<N;i++){
+         const t=i*Math.PI*2/N,rt=R*.95;
+         for(const skew of [-.18,.18])pipe(p,spoke135.base,[R*.18*Math.cos(t),R*.18*Math.sin(t),face135],[rt*Math.cos(t+skew),rt*Math.sin(t+skew),face135],.0055)
+       }
+     }
      if(a[0]){
       const color=a[0]===1?steel:gold,N=a[0]===1?5:10;
       ring(p,color,R,.012,z);
@@ -254,6 +270,18 @@ const tcKit=(()=>{
 
     }
    }
+   if(guard135){
+     if(four){
+       for(const h of [.13,.185])pipe(body,guard135.base,[L+.327,h,-.51],[L+.327,h,.51],.028);
+       for(const z of [-.41,.41])pipe(body,guard135.trim,[L-.15,.31,z],[L+.331,.14,z],.025)
+     }else for(const s of [-1,1]){
+       const z=s*(id==='kraken'?.165:id==='ember'||id==='seraph'?.134:.108);
+       const top=tall?.845:id==='kraken'?.65:mx?.683:.6;
+       const pt=u=>[.579-.214*u,.145+(top-.145)*u,z];
+       pipe(body,guard135.base,pt(.24),pt(.78),.035);
+       for(const u of [.25,.32,.74])pipe(body,guard135.trim,pt(u),pt(u+.036),.036)
+     }
+   }
    if(a[4]){
     const c=a[4]===1?steel:gold;
     if(four){for(let s of [-1,1])pipe(body,c,[L-.28,.36,s*.55],[L+.33,.12,s*.5],.043);
@@ -268,6 +296,7 @@ const tcKit=(()=>{
   if(!live.has(id))live.set(id,[]);
   const update=a=>{build(a);mounts.forEach(batch)};live.get(id).push(update);update(read(id))
  }
+ window.addEventListener('tcLoadout135',e=>{const id=e.detail.id;apply(id,read(id))});
  return {read,apply,mount,options}
 })();
 
@@ -844,8 +873,9 @@ async function makeFour(model){
   const gearOn=id=>LSg('tc:gear:'+id,false)!==false;
   function makeHelmet(id){
     const T=THREE;
-    if(helmetCache[id])return helmetCache[id].clone();
-    const [paint,trim,dark,glass,num]=crewKit[id],cv=document.createElement('canvas');
+    const kit135=window.tcStore135?.helmet(id,crewKit[id])||crewKit[id],token=id+kit135.join('');
+    if(helmetCache[token])return helmetCache[token].clone();
+    const [paint,trim,dark,glass,num]=kit135,cv=document.createElement('canvas');
     cv.width=512;cv.height=256;
     const c=cv.getContext('2d');
     const path=(pts,color)=>{c.fillStyle=color;c.beginPath();for(let i=0;i<pts.length;i+=2)c.lineTo(pts[i],pts[i+1]);c.closePath();c.fill()};
@@ -895,7 +925,8 @@ async function makeFour(model){
     cap.name='TC Helmet '+num;
     const collar=new T.Mesh(new T.CylinderGeometry(.079,.061,.116,18),new T.MeshBasicMaterial({color:0x232a40,toneMapped:false}));
     collar.position.set(-.007,-.048,0);cap.add(collar);
-    helmetCache[id]=cap;return cap.clone()
+    for(const old in helmetCache)if(old[0]===id&&old!==token){const stale=helmetCache[old];stale.material.map.dispose();delete helmetCache[old]}
+    helmetCache[token]=cap;return cap.clone()
   }
   function dressRider(root,b,id){
     const kit=crewKit[id],uniform={value:1},capOn={value:1},pattern={value:0},hair=[];
@@ -967,7 +998,7 @@ async function makeFour(model){
   }
   const clubEnds={head:[0,1,0],foot_L:[1,-.21,0],foot_R:[1,-.21,0],hand_L:[.08,-1,.025],hand_R:[.08,-1,-.025]};
   function clubDress(root,b,id){
-    const body=[],paint={value:new THREE.Color()},tint={value:0},cut={value:0};
+    const body=[],detail135={value:new THREE.Color()},paint={value:new THREE.Color()},tint={value:0},cut={value:0};
     root.traverse(o=>{
       if(!o.isSkinnedMesh)return;
       const m=o.material,face=m.name==='Visage',suit=m.name==='Leathers';
@@ -975,9 +1006,9 @@ async function makeFour(model){
       m.customProgramCacheKey=()=>'tc43-'+m.name;
       m.onBeforeCompile=sh=>{
         if(suit){
-          Object.assign(sh.uniforms,{clubPaint:paint,clubTint:tint,clubCut:cut});
+          Object.assign(sh.uniforms,{clubPaint:paint,clubTint:tint,clubCut:cut,clubDetail:detail135});
           sh.vertexShader='varying vec3 clubBind;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nclubBind=position;');
-          sh.fragmentShader='varying vec3 clubBind;uniform vec3 clubPaint;uniform float clubTint,clubCut;\n'+sh.fragmentShader
+          sh.fragmentShader='varying vec3 clubBind;uniform vec3 clubPaint,clubDetail;uniform float clubTint,clubCut;\n'+sh.fragmentShader
         }
         const shade=face?
         'outgoingLight=diffuseColor.rgb*(.94+.06*max(normal.z,0.));':
@@ -987,7 +1018,21 @@ async function makeFour(model){
            float band=clubBind.y-.29*abs(clubBind.z);
            if(clubTint>.5&&v>.065)cloth=mix(cloth,clubPaint*(.22+.89*v),.85);
            if(clubCut>.5&&clubCut<1.5&&abs(band-1.17)<.028)cloth=vec3(.85,.89,.97);
-           if(clubCut>1.5&&clubBind.y>.93&&fract(7.*band)<.33)cloth*=.34;
+           if(clubCut>1.5&&clubCut<2.5&&clubBind.y>.93&&fract(7.*band)<.33)cloth*=.34;
+           if(clubCut>2.5){
+             float x=abs(clubBind.z),y=clubBind.y;
+             float motif=mod(clubCut-3.,4.);
+             float trace=motif<.5?band:motif<1.5?y+.47*x:motif<2.5?y-.73*abs(clubBind.x):y+.88*clubBind.z;
+             float bar=abs(trace-1.18);
+             if(y<.945&&y>.28)bar=abs(abs(clubBind.x)-.072)+.018*sin(18.*y);
+             if(y>.27&&v>.048){
+                if(bar<.022||abs(bar-.056)<.006)cloth=clubDetail*(.45+v*.61);
+                else if(bar<.052||abs(y-.933)<.028||abs(y-.516)<.048)cloth*=.31;
+                if(y>1.30&&x>.12)cloth=mix(cloth,clubDetail,.67);
+                float seam=abs(fract(43.*trace)-.5);
+                if(seam<.14&&abs(bar-.073)<.004)cloth+=vec3(.16);
+             }
+           }
          }`:''}
          float key=max(0.,dot(normal,normalize(vec3(.28,.82,.58))));
          float edge=pow(1.-min(1.,abs(normal.z)),3.);
@@ -1000,7 +1045,11 @@ async function makeFour(model){
     helmet.position.set(.003,.016,0).applyQuaternion(helmet.quaternion);
     b.head.add(helmet);
     return (on,dye,pattern=0)=>{
-      const color=dye||LSg('tc:suit:'+id,null);
+      const selection=window.tcStore135?.get(id,'suit');
+      const color=selection?.base||dye||LSg('tc:suit:'+id,null);
+      if(selection){pattern=3+(selection.n-1)%4;detail135.value.set(selection.trim).convertSRGBToLinear()}
+      const surface=makeHelmet(id).material.map;
+      if(helmet.material.map!==surface){helmet.material.map=helmet.material.emissiveMap=surface;helmet.material.needsUpdate=true}
       tint.value=color?1:0;paint.value.set(color||crewKit[id][0]).convertSRGBToLinear();cut.value=pattern;
       helmet.visible=!!on;
       for(const o of body){
@@ -2078,7 +2127,7 @@ const bun=new T.Group();D.b.head.add(bun);
 const shade=new T.MeshStandardMaterial({color:[0xdfb697,0x4f2d38,0xa83214,0x234166]['ABCD'.indexOf(pilot)],roughness:.66});
 for(let j=0;j<6;j++){let b=new T.Mesh(new T.SphereGeometry(1,9,7),shade);b.scale.set(.055-j*.004,.061-j*.004,.055-j*.004);bun.add(b)}
 function style(indoor=false){
- const look=read('tc:roam:look'+pilot,{})||{},hair=look.hair||0,hat=!indoor&&(look.hat??gearOn(pilot));
+ const look=read('tc:roam:look'+pilot,{})||{},hair=look.hair||0,hat=!indoor&&(window.tcStore135?.get(pilot,"helmet")?gearOn(pilot):look.hat??gearOn(pilot));
  D.dress(hat,hues[look.dye],look.cut);bun.visible=!!hair&&!hat;
  for(let i=0;i<6;i++){
    const b=bun.children[i];b.visible=hair===1||i<2;
@@ -2086,7 +2135,7 @@ function style(indoor=false){
    if(hair===2){b.scale.setScalar(.064);b.position.set(-.047,.136,i?.097:-.097)}
  }
  const cover=D.helmet.children.find(t=>t.material?.color)||D.helmet;
- if(cover.material?.color)cover.material.color.set(hues[look.tint]||0xffffff);
+ if(cover.material?.color)cover.material.color.set(window.tcStore135?.get(pilot,"helmet")?0xffffff:hues[look.tint]||0xffffff);
 }
 style();
 let stride=0;

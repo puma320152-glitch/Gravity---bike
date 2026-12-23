@@ -211,7 +211,7 @@ em{color:#ff773a}#controls p{margin:0;color:#b6cfdb;font-weight:500;font-size:.9
 <div><a href="map.png" target="_blank">Обзор</a>　<a href="models.html" target="_blank">3D-макеты</a>　<a href="districts.html" target="_blank">Авторы</a>　<a href="../">Главное меню</a></div>
 </div></div>
 <section id="back112" hidden role="dialog" aria-modal="true" aria-labelledby="leave112"><strong id="leave112">Пауза</strong><button id="carry112">Продолжить ›</button><a href="../">В главное меню</a></section>
-<div id="wait" class="full"><h1>TILT <em>CREST</em></h1><b>ОТКРЫТЫЙ МИР</b><div id="bar"><i></i></div><div id="loadingActions121"><button id="retry121" hidden>Повторить</button><a id="menu" href="../">В главное меню</a></div><div id="status" role="status">Проверяем кубки…</div></div><div id="portrait">Поверни телефон горизонтально</div>
+<div id="wait" class="full"><h1>TILT <em>CREST</em></h1><b>ОТКРЫТЫЙ МИР</b><div id="bar"><i></i></div><div id="loadingActions121"><button id="retry121" hidden>Повторить</button><a id="menu" href="../">В главное меню</a></div><div id="status" role="status">Открываем карту…</div></div><div id="portrait">Поверни телефон горизонтально</div>
 <script>
 (()=>{
  const status=document.getElementById('status'),back=document.getElementById('menu'),bar=document.getElementById('bar');
@@ -233,8 +233,8 @@ em{color:#ff773a}#controls p{margin:0;color:#b6cfdb;font-weight:500;font-size:.9
  };
  function fail(){window.worldLoadError121('Не удалось загрузить мир. Проверь соединение и повтори попытку.')}
  window.addEventListener('error',fail,{once:true});
- for(const url of ['three149.js','profiles.js','motor.js','../pit-crew107.js?v=1134apex','../air110.js?v=1134apex','../moto134.js?v=1134apex','../pilot135.js?v=1134apex',
-'garage62.js?v=1134apex','ride55.js?v=1134apex']){
+ for(const url of ['three149.js','profiles.js','motor.js','../pit-crew107.js?v=1135forge','../air110.js?v=1135forge','../moto134.js?v=1135forge','../pilot135.js?v=1135forge',
+'garage62.js?v=1135forge','ride55.js?v=1135forge']){
    const file=document.createElement('script');file.async=false;file.src=url;file.onerror=fail;document.body.append(file)
  }
 })();</script></body></html>

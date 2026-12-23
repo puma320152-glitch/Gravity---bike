@@ -198,12 +198,23 @@ window.tcHelmet=(()=>{
       fit.top.rotation.y=Math.PI/2+(steerTrial?0:steer*.11);
     }
   }
-  const canvas=document.createElement('canvas');canvas.width=256;canvas.height=108;
+  const hands135=[];
+  const canvas=document.createElement('canvas');canvas.width=512;canvas.height=216;
   const dial=new T.CanvasTexture(canvas);dial.encoding=T.sRGBEncoding;dial.minFilter=T.LinearFilter;dial.generateMipmaps=false;
   const pod=new T.Group();deck.add(pod);
-  box(pod,carbon,0,.018,.001,.246,.124,.055);
-  box(pod,0x465267,0,.022,.031,.221,.106,.012);
-  add(pod,new T.PlaneGeometry(.21,.091),new T.MeshBasicMaterial({map:dial,toneMapped:false}),0,.022,.038);
+  tcCockpit135.face(T,pod);
+  const anodized135=new T.MeshStandardMaterial({color:0x586675,roughness:.36,metalness:.49});
+  for(const s of [-1,1]){
+   const mount=new T.Group();deck.add(mount);mount.position.set(.165*s,.014,.027);mount.rotation.z=-s*.12;
+   box(mount,anodized135,0,0,.004,.042,.084,.042);
+   for(const h of [-.026,.026]){
+     tube(mount,steel,[0,h,.023],[0,h,.029],.009);
+     tube(mount,carbon,[0,h,.029],[0,h,.031],.004)
+   }
+   const wire=new T.CatmullRomCurve3([new T.Vector3(.278*s,.073,0),new T.Vector3(.238*s,.118,-.008),new T.Vector3(.168*s,.091,.001),new T.Vector3(.12*s,-.01,.005)]);
+   add(mount,new T.TubeGeometry(wire,14,.004,5,false),carbon,-.165*s,-.014,-.027)
+  }
+  add(pod,new T.PlaneGeometry(.24,.105),new T.MeshBasicMaterial({map:dial,toneMapped:false}),0,.022,.038);
   for(const s of [-1,1]){
    tube(spare,steel,[s*.075,-.05,0],[s*.287,.058,.014],.019);
    tube(spare,carbon,[s*.264,.049,.012],[s*.5,.056,.028],.023);
@@ -216,18 +227,7 @@ window.tcHelmet=(()=>{
    for(const parent of [wheel,bars]){
      const group=new T.Group();parent.add(group);group.userData.handSide=s;
      const x=parent===bars?.372:.314,y=parent===bars?.066:.091;
-     tube(group,carbon,[s*x,y,.055],[s*(x+.053),-.19,.17],.061);
-     tube(group,gloves,[s*x,y,.05],[s*(x+.017),y-.076,.095],.064);
-     tube(group,trim,[s*(x+.016),y-.069,.092],[s*(x+.019),y-.081,.097],.066);
-     add(group,sphere,gloves,s*x,y,.05).scale.set(.089,.065,.076);
-     add(group,sphere,carbon,s*x,y+.019,.106).scale.set(.066,.039,.027);
-     add(group,sphere,gloves,s*(x-.064),y-.021,.077).scale.set(.034,.046,.041);
-     for(let i=0;i<4;i++){
-       const f=s*(x-.052+i*.034);
-       add(group,sphere,carbon,f,y+.049,.037).scale.set(.018,.029,.046);
-       add(group,sphere,trim,f,y+.054,.078).scale.set(.014,.015,.012)
-     }
-     for(let i=0;i<2;i++)box(group,trim,s*(x+.005),y-.011-i*.016,.129,.056,.007,.008).rotation.z=-s*.32;
+     hands135.push(tcCockpit135.glove(T,group,s,x,y));
    }
    tube(wheel,steel,[s*.09,-.046,0],[s*.32,.083,-.011],.04)
   }
@@ -260,17 +260,7 @@ window.tcHelmet=(()=>{
    }
    function hand(p,s,x,y,z,twist){
     const palm=new T.Group();p.add(palm);palm.position.set(s*x,y,z);palm.rotation.z=s*twist;
-    const shape=(m,a,b,c,w,h,d)=>{const o=add(palm,sphere,m,s*a,b,c);o.scale.set(w,h,d);return o};
-    tube(palm,carbon,[0,-.016,.029],[s*.069,-.275,.21],.061);
-    tube(palm,gloves,[0,0,.024],[s*.024,-.09,.09],.058);
-    tube(palm,trim,[s*.021,-.075,.078],[s*.023,-.085,.086],.059);
-    shape(gloves,0,.01,.021,.081,.055,.066);shape(black,.001,.015,.066,.065,.04,.022);
-    shape(gloves,-.055,-.011,.045,.032,.043,.033).rotation.z=-s*.54;
-    for(let i=0;i<4;i++){
-     let d=(i-1.5)*.031;
-     shape(rubber,d,.037,-.013,.018,.029,.041);shape(trim,d,.047,.035,.011,.011,.013)
-    }
-    for(let n=0;n<2;n++)box(palm,trim,s*.006,-.025-n*.014,.096,.052,.005,.006).rotation.z=-s*.29
+    hands135.push(tcCockpit135.glove(T,palm,s,0,0,-.022))
    }
    const face=new T.Group();dash.add(face);
    face.position.set(0,buggy?-.219:mono?-.25:-.223,buggy?-.963:-.94);
@@ -579,8 +569,9 @@ window.tcHelmet=(()=>{
    if(steerTrial){bars.rotation.y=-steer*.245;wheel.rotation.z=-steer*.74}
    if(actual!==id){
      id=actual;bars.visible=!wide;wheel.visible=wide;
-     const deep={onyx:.181,ronin:.123,mantis:.19,vesper:.138,solstice:.19,pulse:.254,jackal:.135,helios:.184,electric:.276,trail:.185,yellow:.174,naked:.106}[id]||0;
-     pod.scale.setScalar(1-deep);pod.position.set(0,.026*deep,deep);
+     // Float the cluster in front of the vehicle fairing, matching its projected footprint.
+     const deep=actual==='seraph'||actual==='kraken'?.371:.323;
+     pod.scale.setScalar(1-deep);pod.position.set(0,.228*deep,deep);
    }
    const ink=window.tcClub.job(id).spec;
    const paint=ink.tank||ink.all;
@@ -588,14 +579,17 @@ window.tcHelmet=(()=>{
    accent.color.set(paint&&window.tcClub.paints[paint]?.[1]||({ember:'#ff851e',seraph:'#c298ff',kraken:'#1ddddd',onyx:'#ff840a',ronin:'#d31427',mantis:'#aaff13',vesper:'#8429de',solstice:'#f45b39',pulse:'#63e9fa',jackal:'#ff8426',helios:'#da232b',moto140:'#ec4824',moto175:'#d33813',moto220:'#ed2839',trail:'#1f72ed',electric:'#eb4141',naked:'#b7e621',yellow:'#ffd032'})[id]||'#e74621');
    crown.scale.x=id==='trail'?.74:id==='naked'||id==='yellow'||id==='solstice'||id==='helios'||id==='mantis'||id==='onyx'?1.25:id==='vesper'?.91:1;
    const hint=args.flying&&Math.abs(args.balance)>.29?(args.balance>0?"ВПЕРЁД":"НАЗАД"):"";
-   const label=Math.round(speed*3.6),val=hint+label+'/'+id+'/'+gasVis;
-   if(val!==prev){
-    prev=val;const c=canvas.getContext('2d');c.fillStyle='#110f0e';c.fillRect(0,0,256,108);
-    for(let i=0;i<22;i++){c.fillStyle=i>speed*.55?'#223340':i>16?'#ff5221':'#50ffcd';c.fillRect(8+i*11,8,8,12)}
-    c.font='italic 900 68px Arial';c.fillStyle='white';c.textAlign='right';c.fillText(label,148,86);
-    c.font='bold 20px Arial';c.fillStyle='#ff9f49';c.fillText('KM/H',232,85);
-    c.fillStyle='#98d7fa';c.fillText(({ember:'EMB',seraph:'SRP',kraken:'KRK',onyx:'ONX',ronin:'RON',mantis:'MNT',vesper:'VSP',solstice:'SOL',pulse:'PULSE',jackal:'JKL',helios:'HEL',moto140:'MX140',moto175:'MX175',moto220:'MX220',yellow:'YL',naked:'N-EV',electric:'EVO',trail:'TRAIL',buggy:'V8',quad:'4×4',unicycle:'MONO'})[id]||'TC',232,51);if(hint){c.fillStyle='#ffb44d';c.fillRect(0,0,256,108);c.fillStyle='#151224';c.font='900 47px Arial';c.textAlign='center';c.fillText(hint,128,72)}dial.needsUpdate=true
-   }
+   const tx=gdSim?.transmission;
+   const ev=id==='unicycle'||!!tx?.electric;
+   const gear=tx?.reverse||tx?.gear===-1?'R':ev?'E':String(tx?.gear||1);
+   const rev=ev?tx?.load||0:(tx?.inputRPM132??tx?.rpm??0)/10500,shift=tx?.shift>0;
+   window.tcDash135=!hint&&args.camera.aspect>1.24&&Math.max(innerWidth,innerHeight)>=645&&!window.tcFMX?.pose&&Math.abs(air)<.67;
+   const tint=tcStore135.get(pilot,'glove')?.base||tcStore135.get(pilot,'suit')?.trim||'#fd713c';
+   for(const update of hands135)update(tint);
+   const bar=tcStore135.get(id,'clamp');
+   anodized135.color.set(bar?.base||0x546171);
+   const skin=bar?.trim||(ev?'#4eeada':'#ffad4c');
+   tcCockpit135.draw(canvas.getContext('2d'),dial,Math.round(speed*3.6),rev,gear,shift,ev,hint,skin);
   }
   return {scene,cam,deck,draw}
  }
@@ -604,8 +598,8 @@ window.tcHelmet=(()=>{
    const r=args.renderer,{scene,cam,deck,draw}=rig,v=Math.abs(bike.vx/PX_PER_M);
    const aspect=args.camera.aspect;
    cam.aspect=aspect;cam.fov=2*Math.atan(Math.max(.435,.75/aspect))*180/Math.PI;cam.updateProjectionMatrix();
-   const touchLift=args.touchDeck?.061:0;deck.scale.x=args.touchDeck?.85:1;
-   draw(v,args,steer,air);deck.position.set(-steer*.009,touchLift-Math.max(.435,.75/aspect)*.704+.018*Math.sin(raceTime*8)*Math.min(.32,v*.026)+air*.086,-1+.065*air);
+   const touchLift=args.touchDeck?.053:.011;deck.scale.x=args.touchDeck?.842:.96;
+   draw(v,args,steer,air);deck.position.set(-steer*.009,touchLift-Math.max(.435,.75/aspect)*.704+.009*Math.sin(raceTime*8)*Math.min(.32,v*.026)+air*.065,-1+.065*air);
    deck.rotation.set(air*.26,steerTrial?0:steer*.055,-steer*.063);
    if(window.tcFMX?.pose){
      const f=window.tcFMX.resolve110(window.tcFMX.pose),i=f.id,v=f.v,t=v*Math.sin(f.u*tau);
@@ -1089,10 +1083,13 @@ window.tcHelmet=(()=>{
        colors[k]=shade2*pigment[0];colors[k+1]=shade2*pigment[1];colors[k+2]=shade2*pigment[2]
      }else{
        const tire=far>1.79?.54:far>1.52?.73:far<.25?1.02:1;
-       const tone=tire*(.91+.12*grains)*shade*(snow?.86:mud?1.24:1.09);
+       const tread=far-.61-.073*Math.sin(.31*d)-.04*Math.cos(.44*d+u);
+       const wear=Math.exp(-13*tread*tread)*(.14+.086*Math.cos(d*.28+u));
+       const tone=tire*(.98+.1*grains-wear)*shade*(snow?.86:mud?1.24:1.09);
        colors[k]=tone;colors[k+1]=tone*(1+.07*(1-cover));colors[k+2]=tone*(1+.25*(1-cover))
      }
-     uv[j*2]=d/(kind?3.7:4.7);uv[j*2+1]=kind?u/4:.5+u/(lane*2);
+     uv[j*2]=kind?d/3.7:d/4.28+.035*Math.sin(d*.62+u*.7);
+     uv[j*2+1]=kind?u/4:.5+u/(lane*2)+.038*Math.sin(d*.41);
      if(draw&&i&&!(kind&&i===5)){
        idx[ni++]=j-n-1;idx[ni++]=j-n;idx[ni++]=j;idx[ni++]=j-n-1;idx[ni++]=j;idx[ni++]=j-1
      }
@@ -1304,7 +1301,7 @@ window.tcHelmet=(()=>{
       apply(road,pool.gravel);road.color.setHex(0xffffff);
       const relief=low103?null:pool.relief||null;
       if(road.normalMap!==relief){road.normalMap=relief;road.needsUpdate=true}
-      road.normalScale.setScalar(snow?.39:theme==='mud'?.88:.69);
+      road.normalScale.setScalar(snow?.32:theme==='mud'?.75:.59);
       road.roughness=theme==='mud'?.46:snow?.74:.91;
       if(snow)shoulder103.color.setScalar(.42)
     }
