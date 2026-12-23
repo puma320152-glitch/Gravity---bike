@@ -215,7 +215,7 @@ em{color:#ff773a}#controls p{margin:0;color:#b6cfdb;font-weight:500;font-size:.9
 <div id="sheet" class="full" hidden>
 <canvas id="map" width="720" height="854"></canvas>
 <div id="controls">
-<h1>TILT <em>CREST</em></h1><p><span id="garageLabel">Открытый мир</span> · 40 трасс</p>
+<h1>TILT <em>CREST</em></h1><p><span id="garageLabel">Открытый мир</span> · <span id="routeCount144">Дороги</span></p>
 <div class="picker"><button id="prevTrack" aria-label="Предыдущая трасса">‹</button><select id="track" aria-label="Трасса"></select><button id="nextTrack" aria-label="Следующая трасса">›</button></div>
 <div class="picker"><button id="prevPoint" aria-label="Предыдущая точка">‹</button><select id="sector" aria-label="Участок"></select><button id="nextPoint" aria-label="Следующая точка">›</button></div>
 <div class="cities"><button id="district0">Неон-Сити</button><button id="district1">Зона пепла</button><button id="district2">Высотки</button><button id="district3">Сити-Блок</button><button id="district4">Нью-Йорк</button></div><p id="target" aria-live="polite"></p>
@@ -246,8 +246,8 @@ em{color:#ff773a}#controls p{margin:0;color:#b6cfdb;font-weight:500;font-size:.9
  };
  function fail(){window.worldLoadError121('Не удалось загрузить мир. Проверь соединение и повтори попытку.')}
  window.addEventListener('error',fail,{once:true});
- for(const url of ['three149.js','profiles.js','motor.js','../pit-crew107.js?v=1143summit','../air110.js?v=1143summit','../moto134.js?v=1143summit','../pilot135.js?v=1143summit',
-'garage62.js?v=1143summit','ride55.js?v=1143summit']){
+ for(const url of ['three149.js','profiles.js','motor.js','../pit-crew107.js?v=1144career','../air110.js?v=1144career','../moto134.js?v=1144career','../pilot135.js?v=1144career',
+'garage62.js?v=1144career','ride55.js?v=1144career']){
    const file=document.createElement('script');file.async=false;file.src=url;file.onerror=fail;document.body.append(file)
  }
 })();</script></body></html>

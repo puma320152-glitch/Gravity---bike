@@ -1,3 +1,42 @@
+// Numbered tracks use one progression in both entry points. The old set 4 is challenges.
+window.tcTracks144=(()=>{
+ 'use strict';
+ const sets=[null,1,2,3,5,6],starsNeeded=[0,0,18,20,0,0],finalNeeded=[0,0,15,18,0,0];
+ const valid=(s,i)=>Number.isInteger(s)&&s>=1&&s<=5&&Number.isInteger(i)&&i>=0&&i<10;
+ function number(k){
+   try{const n=JSON.parse(localStorage.getItem(k));return Number.isInteger(n)&&n>0&&n<=3?n:0}catch{return 0}
+ }
+ function stars(s,i){return valid(s,i)?number('gdf:stars:'+sets[s]+'-'+i):0}
+ function best(key){return Math.max(number('gdf:stars:'+key),number('tc:career:medals144:'+key))}
+ function total(s){let n=0;for(let i=0;i<10;i++)n+=stars(s,i);return n}
+ // Local development switch. An old test flag in a normal player's save must not skip the career.
+ function test(){
+   try{return /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)&&localStorage.getItem('gdv6:unlockAll')==='true'}catch{return false}
+ }
+ function season(s){
+   if(!Number.isInteger(s)||s<1||s>5)return 'Нет такого сезона';
+   if(s===1||test())return '';
+   const n=starsNeeded[s],prev=s-1,sum=n?total(prev):0;
+   if(!stars(prev,9))return 'Пройди в карьере '+prev+'.10'+(n?' и набери '+n+' ★ за сезон '+prev:'');
+   if(sum<n)return 'Набери в карьере '+n+' ★ за сезон '+prev+' · сейчас '+sum+' ★';
+   return ''
+ }
+ function reason(s,i){
+   if(!valid(s,i))return 'Нет такой трассы';
+   // Pre-update finishes remain playable even if earned out of sequence.
+   if(test()||stars(s,i))return '';
+   const blocked=season(s);if(blocked)return blocked;
+   if(i&&!stars(s,i-1))return 'Пройди в карьере '+s+'.'+i;
+   if(i===9&&finalNeeded[s]){
+     const n=total(s);if(n<finalNeeded[s])return 'Набери в карьере '+finalNeeded[s]+' ★ за сезон '+s+' · сейчас '+n+' ★'
+   }
+   return ''
+ }
+ function world(m){return !!m&&!reason(m.season,m.index)}
+ return Object.freeze({stars,reason,season,world,best,test,total})
+})();
+
+
 // The same four specialities drive both the campaign and the open world.
 // A milestone is earned by a completed manoeuvre. No spend, no effect from the showroom.
 window.tcCrew139=(()=>{
@@ -315,7 +354,7 @@ window.tcPilot135=(()=>{
    SETS.forEach(({season},idx)=>{
      if(!(season>=1&&season<=5))return;
      for(let j=0;j<10;j++){
-       const key=idx+'-'+j,s=value(read('gdf:stars:'+key),3);
+       const key=idx+'-'+j,s=tcTracks144.best(key);
        if(!s)continue;
        const tricks=value(read('gdf:tricks:'+key),1e9);
        total+=xp(s,tricks);skill+=xp(s,tricks)-xp(s,0);done++;stars+=s
@@ -329,10 +368,10 @@ window.tcPilot135=(()=>{
  // A reload, replay or retry cannot collect the same tier again.
  function finish(fin,receipt){
    if(!fin||fin.training||!active(fin.key)||!receipt)return;
-   const key=fin.key,before=value(fin.prev,3),target=value(fin.stars,3),old=value(fin.bestTricks,1e9);
+   const key=fin.key,before=value(fin.past144??fin.prev,3),target=value(fin.stars,3),old=value(fin.bestTricks,1e9);
    const initial=xp(before,old);
    function settle(){
-     const s=value(read('gdf:stars:'+key),3),trick=value(read('gdf:tricks:'+key),1e9);
+     const s=tcTracks144.best(key),trick=value(read('gdf:tricks:'+key),1e9);
      const now=profile(),gain=Math.max(0,xp(s,trick)-initial),from=level(now.xp-gain).level;
      const unlock=rewards.filter(([i])=>i>from&&i<=now.level);
      fin.pilot={...now,gain,from,reward:unlock.at(-1)?.[1]};
@@ -1070,10 +1109,10 @@ window.tcTour135=(()=>{
    }catch{return null}
  }
  function orders(a){
-   const d=[600,800,700,1000][a.day%4],n=2+a.day%2,points=[35,45,55][a.day%3];
+   const d=[600,800,700,1000][a.day%4],n=Math.min(2+a.day%2,tcTracks144.world({season:1,index:1})?(tcTracks144.world({season:1,index:2})?3:2):1),points=[35,45,55][a.day%3];
    return [
      ['Пробег',Math.min(d,Math.floor(a.distance)),d,' м',12,'Набери дистанцию в свободной езде'],
-     ['Разведка',Math.min(n,count(a.roads)),n,' дороги',18,'По 100 м на разных дорогах'],
+     ['Разведка',Math.min(n,count(a.roads)),n,n===1?' дорога':' дороги',18,n===1?'Проедь 100 м по первой дороге':'По 100 м на разных дорогах'],
      ['Шоу',a.win?points:Math.min(points,Math.floor(a.stunts)),points,' очк.',24,'Набери очки за трюки или победи соперника']
    ]
  }
@@ -1094,7 +1133,7 @@ window.tcTour135=(()=>{
    });
    return {pay,names}
  }
- function attach({tracks,hud,freeze,showMap,ledger,sprint}){
+ function attach({tracks,hud,freeze,showMap,ledger,sprint,allowed=tcTracks144.world}){
    const fresh=day=>({day,distance:0,roads:{},stunts:0,win:false});
    let day=today(),state=read(day)||clean(null,day),pending=fresh(day),clock=0,wall=0,writing=false;
    let last=null,retry=false,dirty=false,peek=null,toast=0,expanded=false;
@@ -1152,7 +1191,7 @@ window.tcTour135=(()=>{
        if(delta>0&&span>.0001&&delta<dt*175+.3&&span<=delta+.04&&span>=delta*.60){
          const id=r?.m?.id;
          pending.distance+=delta;
-         if(valid(id)&&r.dist<=8.1&&pose.grounded&&Math.abs(pose.y-r.y)<2.4){
+         if(valid(id)&&allowed(r.m)&&r.dist<=8.1&&pose.grounded&&Math.abs(pose.y-r.y)<2.4){
            pending.roads[id]=(pending.roads[id]||0)+delta;
            if(!retry&&((state.all[id]||0)<metres&&(state.all[id]||0)+pending.roads[id]>=metres||
               (state.roads[id]||0)<metres&&(state.roads[id]||0)+pending.roads[id]>=metres))flush()
@@ -1205,25 +1244,33 @@ window.tcTour135=(()=>{
      const wallet=(()=>{try{return Math.max(0,Number(localStorage.getItem('gdq:coins'))||0)}catch{return 0}})();
      const overall=sprint?.summary();
      const filled=count(state.all);
-     if(first||peek===null)peek=(tracks.find(m=>!(state.all[m.id]>=metres))||tracks.find(m=>!(sprint?.stats(m.id)?.medal>=3))||tracks[0]).id;
+     const active=tracks.filter(allowed);
+     if(first||peek===null)peek=(active.find(m=>!(state.all[m.id]>=metres))||active.find(m=>!(sprint?.stats(m.id)?.medal>=3))||active[0]||tracks[0]).id;
      box.innerHTML=`<header><b>Заказы дня</b><span>${retry?'Не удалось сохранить · повторим':wallet+' мон.'}</span><button data-dismiss>В путь ›</button></header>
       <main><section><h3>Сегодня　${total(state)} / 3</h3>${orders(state).map(([title,value,target,unit,price,help],i)=>{
         const paid=state.paid&(1<<i);
         return '<article><div><b>'+title+'</b><span>'+value+' / '+target+unit+'</span>'+(paid?'<em>✓ +':'<strong>+')+price+(paid?'</em>':'</strong>')+'</div><p>'+help+'</p><i style="--p:'+100*value/target+'%"></i></article>'
       }).join('')}<p class="rules137"><strong>Спринты</strong>　Трафик перекрыт. Выбери дорогу и пройди трое ворот. Бронза за финиш, серебро и золото за время. Награды 5, 10 и 18 монет. За улучшение получишь разницу.</p></section>
-      <section><h3>Атлас дорог　<em>${filled} / 40</em> <small>Спринты ${overall?.total||0} / 40　★ ${overall?.gold||0}</small></h3><p>По 100 м на каждой дороге. За отметку <strong>+10 XP</strong> и <strong>+5</strong> монет, за каждую пятую ещё <strong>+15</strong>.</p>
+      <section><h3>Атлас дорог　<em>${filled} / 40</em> <small>Спринты ${overall?.total||0} / 40　★ ${overall?.gold||0}</small></h3><p>Открыто ${active.length} из 40. Проедь по 100 м. За отметку <strong>+10 XP</strong> и <strong>+5</strong> монет, за каждую пятую ещё <strong>+15</strong>.</p>
       <div class="tcStamp">${tracks.map(m=>'<button data-level="'+(sprint?.stats(m.id)?.medal||0)+'" data-stamp="'+m.id+'" aria-pressed="'+(peek===m.id)+'" class="'+(state.all[m.id]>=metres?'visited':'')+'">'+label(m)+'</button>').join('')}</div>
       <footer><b data-road></b><button data-map>На карте ›</button></footer>
        <div class="trial137"><span><b data-sector137></b><small data-record137></small></span><button data-run137>На старт ›</button></div></section></main>`;
-     for(const t of box.querySelectorAll('[data-stamp]'))t.title=name(tracks[+t.dataset.stamp]);
+     for(const t of box.querySelectorAll('[data-stamp]')){
+       const m=tracks[+t.dataset.stamp],off=!allowed(m);
+       t.title=name(m)+(off?' · '+tcTracks144.reason(m.season,m.index):'');
+       t.setAttribute('aria-label',t.title);
+       if(off){t.style.opacity='.53';t.style.background='#222b3b';t.style.borderStyle='dashed'}
+     }
      info()
    }
    function info(){
-     box.querySelector('[data-road]').textContent=name(tracks[peek])+' · '+(state.all[peek]>=metres?'✓':Math.floor(state.all[peek]||0)+' / 100 м');
+     const off=!allowed(tracks[peek]);
+     for(const q of ['[data-map]','[data-run137]']){const b=box.querySelector(q);b.disabled=off;b.style.opacity=off?'.45':'1'}
+     box.querySelector('[data-road]').textContent=off?name(tracks[peek])+' · закрыто':name(tracks[peek])+' · '+(state.all[peek]>=metres?'✓':Math.floor(state.all[peek]||0)+' / 100 м');
      if(sprint){
        const state=sprint.info(peek);
-       box.querySelector('[data-sector137]').textContent=state.main;
-       box.querySelector('[data-record137]').textContent=state.hint;
+       box.querySelector('[data-sector137]').textContent=off?tcTracks144.reason(tracks[peek].season,tracks[peek].index):state.main;
+       box.querySelector('[data-record137]').textContent=off?'Выбери открытую дорогу':state.hint;
        box.querySelector('[data-run137]').setAttribute('aria-label','На старт · '+name(tracks[peek]))
      }
      for(const t of box.querySelectorAll('[data-stamp]'))t.setAttribute('aria-pressed',+t.dataset.stamp===peek)
@@ -1237,7 +1284,7 @@ window.tcTour135=(()=>{
    });
    box.addEventListener('close',()=>{
      expanded=false;freeze(false);last=null;
-     if(go==='run')sprint?.launch(peek);else if(go==='map')showMap(peek);
+     if(allowed(tracks[peek])){if(go==='run')sprint?.launch(peek);else if(go==='map')showMap(peek)}
      go=false
    });
    button.addEventListener('click',()=>{
@@ -1630,7 +1677,7 @@ window.tcSprint137=(()=>{
      hide()
    }
    function launch(id){
-     const c=course(id);if(!c||result.open||saving)return false;
+     const c=course(id);if(!c||!tcTracks144.world(tracks[id])||result.open||saving)return false;
      cancel();const pose=placeBike(c);if(!pose)return false;
      active=begin(c,{x:pose.x,z:pose.z,v:pose.v});active.reference=read()?.[id];
      panel.hidden=false;hud.classList.add('running137');settled=null;draw();
@@ -1648,7 +1695,7 @@ window.tcSprint137=(()=>{
        (splits?'<section>'+splits+'</section>':'')+
        '<small>Серебро до '+format(c.silver)+'　·　Золото до '+format(c.gold)+'</small>'+
        '<footer><button data-act="ride">В мир</button><button data-act="again">Ещё раз</button>'+
-       (missed||stats?'<button data-act="next">Следующий ›</button>':'<button data-act="save">Сохранить</button>')+'</footer>';
+       (missed||stats?(tracks.some(m=>m.id!==c.id&&tcTracks144.world(m))?'<button data-act="next">Следующий ›</button>':''):'<button data-act="save">Сохранить</button>')+'</footer>';
      result.querySelector('header span').textContent=readName(c.id);
      for(const b of result.querySelectorAll('button'))b.disabled=saving
    }
@@ -1676,7 +1723,7 @@ window.tcSprint137=(()=>{
      closed=true;result.close();hide();pause(false);
      if(action==='again')launch(id);
      if(action==='next'){
-       const rest=Array.from({length:tracks.length-1},(_,k)=>(id+1+k)%tracks.length);
+       const rest=Array.from({length:tracks.length-1},(_,k)=>(id+1+k)%tracks.length).filter(k=>tcTracks144.world(tracks[k]));if(!rest.length)return;
        launch(rest.find(k=>!records[k])??rest.find(k=>records[k]?.medal<3)??rest[0])
      }
    });
