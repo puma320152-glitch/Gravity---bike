@@ -68,7 +68,7 @@ window.tcNeed=function(src){
   const cache=window.tcNeed.cache||(window.tcNeed.cache={});
   if(!cache[src])cache[src]=new Promise((ok,bad)=>{
     const s=document.createElement('script');
-    s.src=src+'?v=1147flags';
+    s.src=src+'?v=1148route';
     s.onload=()=>ok();
     s.onerror=()=>{delete cache[src];s.remove();bad(new Error(src))};
     document.head.appendChild(s);
@@ -78,7 +78,7 @@ window.tcNeed=function(src){
 window.tcLiteWait=function(on){let el=document.getElementById('tcLiteWait');if(!on){el&&el.remove();return}if(el)return;el=document.createElement('div');el.id='tcLiteWait';el.textContent='Загрузка…';el.style.cssText='position:fixed;left:50%;bottom:18%;transform:translateX(-50%);z-index:40;padding:10px 16px;border-radius:12px;background:#1b120fd9;color:#ffe7c4;font:700 16px system-ui;pointer-events:none';document.body.appendChild(el)};
 window.tcText=function(src){
   const cache=window.tcText.cache||(window.tcText.cache={});
-  if(!cache[src])cache[src]=fetch(src+'?v=1147flags').then(r=>{if(!r.ok)throw Error(src);return r.text()}).then(t=>t.trim()).catch(e=>{delete cache[src];throw e});
+  if(!cache[src])cache[src]=fetch(src+'?v=1148route').then(r=>{if(!r.ok)throw Error(src);return r.text()}).then(t=>t.trim()).catch(e=>{delete cache[src];throw e});
   return cache[src];
 };
 window.tcBytes=function(src, opts){
@@ -87,7 +87,7 @@ window.tcBytes=function(src, opts){
   if(reload)delete cache[src];
   if(!cache[src])cache[src]=(async()=>{
     // A reload bypasses the cached response. Keep the last verified copy until replacement succeeds.
-    const r=await fetch(src+'?v=1147flags',{cache:reload?'reload':'default'});
+    const r=await fetch(src+'?v=1148route',{cache:reload?'reload':'default'});
     if(!r.ok)throw Error(src+' '+r.status);
     const buf=await r.arrayBuffer();
     if(buf.byteLength<32)throw Error(src+' short');
@@ -8937,6 +8937,36 @@ window.__game = {
   window.addEventListener('pointerup', press0); window.addEventListener('pointercancel', press0);
   // ---------- HUD ----------
   function dMetrics() { const pad = 12 * U; return { pl: Math.max(pad, SAI.l + 2 * U), pr: Math.max(pad, SAI.r + 2 * U), pt: Math.max(pad, SAI.t + 4 * U), pb: SAI.b }; }
+  // Use the exact checkpoint positions used for respawns, including offset starts.
+  function courseTicks148(x0,x1,y,marker){
+    if(LEVELS[lvl]?.infinite||!(finishX>startX))return;
+    const hooks=window.gdFeatures?._internal;if(!hooks?.cpWorld)return;
+    const points=hooks.cpWorld(),idx=hooks.F.run.cpIdx;
+    if(!points.length)return;
+    const span=(x1-x0)/(finishX-startX),at=i=>x0+(points[i]-startX)*span,next=idx+1;
+    const active=next<points.length?at(next):Infinity;
+    ctx.save();ctx.lineJoin='round';ctx.lineCap='round';
+    let last=x0;
+    for(let i=0;i<points.length;i++){
+      const x=at(i),current=i===next,done=i<=idx;
+      if(x<x0+6*U||x>x1-15*U||Math.abs(x-marker)<10*U)continue;
+      if(!current&&(Math.abs(x-active)<15*U||x-last<11*U))continue;
+      last=x;
+      if(current||done){
+        const d=U*(current?7.8:6.6);
+        ctx.fillStyle=current?'#ffb22c':'#37e7a7';ctx.strokeStyle='#161f29';ctx.lineWidth=1.9*U;
+        ctx.beginPath();ctx.moveTo(x,y-d);ctx.lineTo(x+d,y);ctx.lineTo(x,y+d);ctx.lineTo(x-d,y);ctx.closePath();ctx.fill();ctx.stroke();
+        ctx.beginPath();
+        if(done){ctx.moveTo(x-2.6*U,y);ctx.lineTo(x-.5*U,y+2*U);ctx.lineTo(x+2.7*U,y-1.9*U)}
+        else{ctx.moveTo(x-1.3*U,y-3*U);ctx.lineTo(x+1.7*U,y);ctx.lineTo(x-1.3*U,y+3*U)}
+        ctx.stroke()
+      }else{
+        ctx.fillStyle='#f6eee4';ctx.fillRect(x-1.5*U,y-3.5*U,3*U,7*U)
+      }
+    }
+    ctx.restore()
+  }
+
   function drawHUD2() {
     syncCss(); const m = dMetrics(), pl = m.pl, pr = m.pr, pt = m.pt, pb = m.pb;
     const bw = Math.max(48, 42 * U), gap = 8 * U, dist = Math.floor(distance), bt = safe(() => bestTime(lvl), 0);
@@ -8987,7 +9017,7 @@ window.__game = {
     ctx.fillStyle = 'rgba(0,4,22,.5)'; rr(x0, ty, x1 - x0, th, th / 2); ctx.fill(); ctx.lineWidth = 1.2 * U; ctx.strokeStyle = 'rgba(255,255,255,.28)'; rr(x0 + .5, ty + .5, x1 - x0 - 1, th - 1, th / 2); ctx.stroke();
     const fw = Math.max(th, (x1 - x0) * prog); ctx.fillStyle = lg(x0, 0, x1, 0, [[0, '#eb2310'], [1, '#ff9c4e']]); rr(x0, ty, fw, th, th / 2); ctx.fill();
     ctx.fillStyle = 'rgba(255,255,255,.4)'; rr(x0 + 2 * U, ty + 1.5 * U, Math.max(0, fw - 4 * U), th * 0.3, th * 0.15); ctx.fill();
-    const mx = x0 + fw; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(mx, ty + th / 2, 7 * U, 0, 7); ctx.fill(); ctx.fillStyle = C.or1; ctx.beginPath(); ctx.arc(mx, ty + th / 2, 4.2 * U, 0, 7); ctx.fill();
+    const mx = x0 + fw; courseTicks148(x0,x1,ty+th/2,mx); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(mx, ty + th / 2, 7 * U, 0, 7); ctx.fill(); ctx.fillStyle = C.or1; ctx.beginPath(); ctx.arc(mx, ty + th / 2, 4.2 * U, 0, 7); ctx.fill();
     if(LEVELS[lvl]?.infinite){txt('∞',x1,ty+th/2,{size:20,align:'center',color:'#ffca47',shadow:1})}else{    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x1, ty + th / 2, 10 * U, 0, 7); ctx.fill(); icon('flag', x1, ty + th / 2, 13 * U, { color: C.navy1, fill: true, lw: 2.4, shadow: false });}
     const ts = formatTime(raceTime), tsz = 22; ctx.font = fD(tsz); const tW = ctx.measureText(ts).width, tpw = tW + 48 * U, tph = 32 * U, tpy = (window.__rcPadTop != null && mode === 'play' && !paused) ? Math.min(ty - 10 * U - tph, window.__rcPadTop - 12 * U - tph) : (showTouch && mode === 'play' && !paused && ctl.gas) ? Math.min(ty - 10 * U - tph, ctl.gas.y - 12 * U - tph) : ty - 10 * U - tph, tpx = x1 - tpw;
     glass(tpx, tpy, tpw, tph, tph / 2, { a: 0.7 }); icon('timer', tpx + 20 * U, tpy + tph / 2, 17 * U, { color: C.or2, lw: 2.6 });
@@ -9390,7 +9420,7 @@ const trafficStats=fin.training?null:window.tcRoads?.stats;const results=fin.tra
 #tcHome .tcWallet span.long128{font-size:.74em}
 .v6-set .st,.gdf-card button{overflow-wrap:anywhere}
 /* Paddock — one texture sheet made from the existing maps and cast. */
-#tcHome{--gap:min(1.46cqh,.74cqw);--rad:min(2.52cqh,1.14cqw);--pad:min(2cqh,1cqw);--cap:min(5.45cqh,2.83cqw);--note:min(3.22cqh,1.55cqw);--art136:url('./paddock136.webp?v=1147flags')}
+#tcHome{--gap:min(1.46cqh,.74cqw);--rad:min(2.52cqh,1.14cqw);--pad:min(2cqh,1cqw);--cap:min(5.45cqh,2.83cqw);--note:min(3.22cqh,1.55cqw);--art136:url('./paddock136.webp?v=1148route')}
 #tcStage:after{background:linear-gradient(105deg,#080d1be6,#14122272 40%,transparent 66%),linear-gradient(180deg,#09091578,transparent 26%,transparent 61%,#060a1688)}
 #tcHome .tcChoice,#tcHome .tcLaunch{border:1px solid #d5e0fa36;box-sizing:border-box;box-shadow:0 .7cqh 1.4cqh #0608175e;background:#172533;padding-top:var(--pad)}
 #tcHome .tcChoice:before,#tcHome .tcLaunch:before,#tcHome .tcChoice[data-mode]:before{content:'';position:absolute;background:var(--art136) var(--pos136)/200% 400% no-repeat;inset:0;z-index:-3;filter:none;transition:transform .34s ease}
@@ -10870,7 +10900,7 @@ function tcWorkshop19(){
     emitTrick(ev) { onTrick(ev); },
     respawn,
     get state() { return { kind: F.kind, dailyGen:F.dailyGen, ghostOn: F.ghostOn, run: { frames: F.run.rec.length, score: F.run.score, combo: F.run.combo, cpIdx: F.run.cpIdx, respawns: F.run.respawns }, lastFinish: F.lastFinish || null, tricksReal: realTricks(), hookedRender }; },
-    _internal: { F, LS, packGhost, unpackGhost, ghostData, ghost: () => ghostObj, flags: () => flagMeshes, mats: () => mats, origFns }
+    _internal: { F, LS, cpWorld, packGhost, unpackGhost, ghostData, ghost: () => ghostObj, flags: () => flagMeshes, mats: () => mats, origFns }
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();
@@ -11462,7 +11492,7 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
       releaseDrive109();layoutControls();openSettings()
     });
     // v8: качество графики и диагностика
-    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · VOREN studio · 1147flags</small></div>`);
+    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · VOREN studio · 1148route</small></div>`);
     let vtm = null, dtm=null; const vOn = () => { dtm=setTimeout(()=>{dtm=null;window.tcDiag?.show()},900); vtm = setTimeout(() => { vtm = null; const on = !LSg('gdv6:unlockAll', false); LSs('gdv6:unlockAll', on); pop(on ? (tcTracks144.test()?'Режим тестера: всё открыто':'Режим тестера · транспорт') : 'Режим тестера выключен', on ? '#7dff7d' : '#ffd166'); setTimeout(() => location.reload(), 900); }, 10000); }, vOff = () => { if(dtm){clearTimeout(dtm);dtm=null} if (vtm) { clearTimeout(vtm); vtm = null; } };
     vr.addEventListener('pointerdown', vOn); ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => vr.addEventListener(ev, vOff)); c.append(vr); }
     { const cur = safe(() => R3.preset, 'auto'), names = [['auto', 'Авто'], ['high', 'Высокое'], ['med', 'Среднее'], ['low', 'Низкое']];
@@ -22359,4 +22389,4 @@ body #atFree:not([hidden]){border-left:4px solid #ff4e30!important}
 `;document.head.append(steelStyle)})();
 
 ;(()=>{const style=document.createElement('style');style.textContent="#gdf-modes .gdf-card .gdf-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:1.4vh}#gdf-modes .gdf-card button.gdf-mode{padding:1vh 5px;gap:1vh;align-items:center;min-height:25vh;font-size:clamp(11px,1.85vw,18px)}#gdf-modes .gdf-card button .mic{width:7vh;height:7vh;font-size:5vh}#gdf-modes .gdf-card button .mt{line-height:1.1;text-align:center}\n#tcWorks{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;background:#101016;color:white;touch-action:none;user-select:none;font:700 clamp(11px,1.8vw,20px) Arial;padding:0 4vw;pointer-events:auto}\n#tcWorks header,#tcWorks footer{position:relative;display:flex;align-items:center;justify-content:space-between;height:16vh;gap:1vw;z-index:1}\n#tcWorks b{font-size:1.2em;text-transform:uppercase;font-style:italic;border-left:.45em solid #ff4c1b;padding-left:.5em}\n#tcWorks span{color:#ffcf7e}#tcWorks canvas{position:relative;inset:auto;display:block;width:100%;flex:1;min-height:0;height:0;touch-action:none}\n#tcWorks button{border:none;background:linear-gradient(115deg,#393c45,#242630);border-bottom:2px solid #585c67;min-width:11vh;height:11vh;flex:1;color:white;font:inherit;touch-action:none;cursor:pointer;border-radius:5px;padding:0 .5em}\n#tcWorks button:disabled{opacity:.5}#tcWorks header button{flex:0;font-size:1.5em}#tcWorks #labRun{background:linear-gradient(115deg,#fb7514,#d62912);border-color:#ff9c33}#tcWorks button:active{filter:brightness(1.7)}\n#v7gar .tc-pit.paint .tcParts{grid-template-columns:repeat(4,1fr)}#v7gar .tc-pit.paint .tcParts button{font-size:clamp(9px,1.25vw,14px)}\n#v7gar .tc-pit.paint .touchTip{position:absolute;bottom:4%;right:4%;width:49%;font:700 clamp(10px,1.6vw,16px) Arial;pointer-events:none;text-align:center;background:#14141be6;padding:7px 0;border-left:4px solid #ff6320;color:white}\n\n#gdf-modes .gdf-card .gdf-grid{grid-template-columns:repeat(12,minmax(0,1fr))}\n#gdf-modes .gdf-card button.gdf-mode{grid-column:span 3;min-height:30vh}\n#gdf-modes .gdf-card button.gdf-mode:nth-child(n+5){grid-column:span 4}\n@media(max-height:345px){#gdf-modes .gdf-card button.gdf-mode{min-height:26vh}}\n";document.head.append(style)})();
-/* tc-release-1147flags */
+/* tc-release-1148route */
