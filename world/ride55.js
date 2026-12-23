@@ -4972,7 +4972,7 @@ const crossing=group();
    if(guest110>=0){
      q.front105=q.spin;
      q.grade=lerp(a.grade,b.grade,k);q.road=lerp(a.road,b.road,k)
-   }else if(review&&yard110&&frames===film)playRivals110(t0,a,t1,b,t);
+   }else if(review&&frames===film)playRivals110(t0,a,t1,b,t);
    if(!a.grounded&&!b.grounded)q.flipAngle=lerp(a.flipAngle||0,b.flipAngle||0,k);q.a=a.a+wrap(b.a-a.a)*k;return q
  }
  function home(){
@@ -4982,7 +4982,7 @@ const crossing=group();
    sprint137.cancel();
    style139.reset(garage.pilot);styleRoad139=null;
    reset110();window.tcFMX.reset();p.fmx=null;street.clearImpact();mount=0;window.tcArrival=0;
-   film=[];streak=[];frameAt=lag=cool=0;offer=null;near=null;chase.reset=true;p.lift=0;orbit=0;
+   film=[];streak=[];frameAt=lag=cool=0;offer=null;near=null;meet=null;group140.length=vehicles140.length=0;chase.reset=true;p.lift=0;orbit=0;
    for(let b of mates)b.rig.setVisible(false)
  }
  function end(){
@@ -5101,7 +5101,7 @@ const crossing=group();
    const road=q.road??q.y,solve=sim-b.last>(q.fmx||b.yardPose110?.025:.08);
    b.rig.pose({x:q.x,y:q.y,z:q.z,v,spin:b.spin,bank:q.bank||0,a:q.a,fork:q.fork||0,lift:q.lift||0,street110:q.street110,grounded:q.grounded!==false,fmx:q.fmx||null,flipAngle:q.flipAngle||0},q.grade||0,.02,road,max(0,q.y-road),solve);
    if(solve){b.last=sim;b.yardPose110=!!q.fmx}
-   if(yard110&&!review){
+   if(!review){
      const frame=film[film.length-1];
      if(frame&&frame[0]===sim){
        const guests=frame[1].guests110??=[];
@@ -5290,35 +5290,207 @@ const crossing=group();
    }
    return true
  }
+ // All live visitors use the same road samples, traffic poses and rail capsules as the player.
+ const vehicles140=[],group140=[],stopBars140=[];
+ const heading140=(m,u,d,side=0)=>{
+   if(!m.m)return {x:m.x+side,y:.012,z:u,a:0};
+   const q=sample(m.m,d*u,d*side);
+   if(d<0)q.a+=PI;
+   return q
+ };
+ function guest140(b,course,dir,u,side,v){
+   const traits=window.tcCrew139.create(true,null,true);
+   traits.reset('ABCD'[b.ix]);
+   return {b,course,dir,u,side,v,traits,turn:0,bank:0,aim:side,think:0,clock:0,dist:0,roll:0,pose:null}
+ }
+ // Project full vehicle footprints, including cross traffic, into the rider's moving road frame.
+ function sense140(s,q,active){
+   const objects=[],fx=sin(q.a),fz=cos(q.a);
+   function add(o,w,l,speed=0,me=false){
+     const x=o.x-q.x,z=o.z-q.z;
+     if(abs(x)>87||abs(z)>87||abs(o.y-q.y)>2.45&&x*x+z*z<100)return;
+     const cs=cos(o.a-q.a),sn=sin(o.a-q.a),a=abs(cs),b=abs(sn);
+     const gap=x*fx+z*fz,side=x*fz-z*fx;
+     if(gap< -13||gap>max(21,2.64*(s.v-speed*cs)+13)||abs(side)>17)return;
+     objects.push({gap,side,v:speed*cs,rate:speed*sn,r:.47+w*a+l*b,size:1.08+l*a+w*b,me})
+   }
+   if(!s.course.race)for(const item of vehicles140)add(item.q,item.w,item.l,item.v);
+   if(!walk)add(p,drive.four?(garage.id==='buggy'?1.05:.84):.43,drive.mono?.62:drive.base*.5+drive.radius,p.v,true);
+   for(const o of active)if(o&&o!==s&&o.pose)add(o.pose,.43,1.02,o.v);
+   return objects
+ }
+ function packWorld140(s,frame,home,wanted,other){
+   const {course:c,dir:d,traits:r,b}=s,dt=clamp(frame,0,.15),race=!!c.race;
+   const q=heading140(c,s.u,d),objects=sense140(s,q,other);
+   const edge=race?7.8:asphalt(c.m,s.u*d)>.42?5.04:4.24;
+   const peek=clamp(6+s.v*.82,6,25),ahead=heading140(c,s.u+peek,d);
+   const bend=wrap(ahead.a-q.a)/peek;
+   const traction=race||edge>4.3?1:r.traction;
+   let goal=min(wanted,sqrt(7.1*traction/max(.001,abs(bend))));
+   const dv=b.ix===3?10.1:9.7;
+   if(!race){
+     goal=max(0,goal-3.2*(ahead.y-q.y)/peek);
+     goal=min(goal,sqrt(15*max(0,(d>0?c.m.L:0)-s.u-1)));
+     for(const line of stopBars140){
+       if(cos(q.a-line.a)<.94)continue;
+       const dx=line.x-q.x,dz=line.z-q.z;
+       if(abs(dx*cos(q.a)-dz*sin(q.a))>6.6)continue;
+       const dist=dx*sin(q.a)+dz*cos(q.a)-1.37;
+       if(dist<-.28||dist>64||line.phase===1&&dist<s.v*.22+s.v*s.v/13)continue;
+       goal=min(goal,sqrt(12.7*max(0,dist)),2.85*max(0,dist))
+     }
+     if(cityAt(ahead.x,ahead.z)&&!cityRoad(ahead.x,ahead.z))goal=min(goal,5)
+   }
+   s.clock+=dt;
+   if(s.clock>=s.think){
+     s.think=s.clock+.075;
+     let best=Infinity,pick=clamp(home,-edge,edge);
+     for(const k of [home,s.aim,0,1.08,-1.08,2.18,-2.18,edge,-edge,3.8,-3.8]){
+       const lane=clamp(k,-edge,edge);
+       const delta=abs(s.side-lane);
+       let cost=.69*abs(home-lane)+.26*delta+.34*abs(s.aim-lane);
+       if(!race){
+         for(const step of [2.5,peek]){
+           const v=heading140(c,s.u+step,d,lane);
+           if(cityHit(v.x,v.z,.61))cost+=158
+         }
+       }
+       for(const o of objects){
+         const space=o.gap-o.size,rel=max(4,s.v)-o.v;
+         if(o.gap< -o.size-.75&&rel>=0)continue;
+         if(space>max(9,rel*2.26))continue;
+         const t=rel>.05?clamp(space/rel,0,2):0,side=o.side+o.rate*t;
+         if(abs(lane-side)<o.r+.24)cost+=(o.v<0?202:92)*(1-.24*t);
+         if(abs(lane-o.side)<o.r+.24&&space<5&&o.gap>=-o.size-1)cost+=78;
+         if((s.side-o.side)*(lane-side)<0&&o.gap>=-o.size-.5&&space<max(0,rel)*(.28+delta/3.6)+1.2)cost+=140
+       }
+       if(cost<best){best=cost;pick=lane}
+     }
+     s.aim=pick
+   }
+   for(const o of objects){
+     const gap=o.gap-o.size,side=abs(s.side-o.side);
+     if(gap<-.1||side>o.r+.23||o.v< -1.1)continue;
+     const exit=abs(s.aim-o.side)>o.r+.18;
+     if(exit&&gap>(s.v-o.v)*(.23+(o.r+.2-side)/3.6)+2.1)continue;
+     const margin=exit?.75:1.52+s.v*.23;
+     const next=max(0,o.v);
+     goal=min(goal,sqrt(max(0,next*next+2*dv*max(0,gap-margin))),max(0,next+1.56*(gap-margin)))
+   }
+   const n=max(1,Math.ceil(dt*90)),h=dt/n,old=s.u,was=s.v;
+   for(let j=1;j<=n;j++){
+     const f=(j-n)*h;
+     const brake=s.v>goal+.12;
+     const power=r.throttle*traction*(race?drive.force*b.pull:5.62);
+     s.v=max(0,s.v+clamp(goal-s.v,-h*dv*r.brake,h*power));
+     const limit=min(4.15,.48+s.v*.46);
+     s.turn+=clamp(clamp((s.aim-s.side)*4.5,-limit,limit)-s.turn,-h*13.7,h*13.7);
+     s.side=clamp(s.side+s.turn*h,-edge,edge);
+     s.u+=s.v*h;
+     // Keep the stop line ahead of the front wheel, even at a low frame rate.
+     for(let pass=0;pass<2;pass++){
+       let clear=true;
+       for(const o of objects){
+         const x=o.side+o.rate*f,z=old+o.gap+o.v*f,gap=z-s.u,space=s.side-x;
+         if(abs(gap)>=o.size||abs(space)>=o.r)continue;
+         clear=false;
+         if(o.v>=-.1&&gap>o.size-.45){
+           s.u=z-o.size-.01;s.v=min(s.v,max(0,o.v));s.think=0
+         }else if(gap< -o.size+.31&&o.v>s.v){
+           if(o.me&&p.v>0){p.v=min(p.v,s.v);const push=o.size+gap+.01;p.x-=sin(q.a)*push;p.z-=cos(q.a)*push;o.gap-=push;o.v=p.v}
+           else s.u=z+o.size+.01;
+           s.think=0
+         }else{
+           let sign=space<0?-1:1;
+           if(abs(x+sign*(o.r+.01))>edge)sign*=-1;
+           s.side=clamp(x+sign*(o.r+.01),-edge,edge);
+           s.turn=0;s.think=0;
+           if(j===1&&o.me&&abs(space)<o.r-.1){s.v*=.89;p.v*=.92}
+         }
+       }
+       if(clear)break
+     }
+     const lift=b.ix===1&&race&&s.u>9&&s.u<28?.25*soft((s.u-9)/4)*soft((28-s.u)/6):0;
+     s.roll=lift;
+     r.sample(h,{speed:s.v,ground:true,air:false,front:lift<.04,rear:true,lift,path:s.u,lateral:abs(s.side),
+       brake,gas:!brake&&goal>1,safe:true})
+   }
+   const a=heading140(c,s.u,d,s.side),prev=s.pose;
+   a.a+=atan2(s.turn,max(4.5,s.v));
+   if(!race){
+     a.v=s.v;a.grounded=true;a.fork=a.bank=0;
+     const hit=holdRoad(a,prev?.x??a.x,prev?.z??a.z,.49);
+     if(hit||cityHit(a.x,a.z,.44)){
+       if(!hit&&prev){a.x=prev.x;a.z=prev.z;s.u=old;s.v=0}
+       else s.v=max(0,a.v);
+       const t=heading140(c,s.u,d);
+       s.side=(a.x-t.x)*cos(t.a)-(a.z-t.z)*sin(t.a);s.aim=0;s.think=s.clock+.45
+     }
+     a.y=rideY(a.x,a.z)
+   }
+   const grade=race?0:atan2(heading140(c,s.u+.7,d,s.side).y-heading140(c,s.u-.7,d,s.side).y,1.4);
+   const lean=clamp(-atan2(bend*s.v*s.v,11)-.102*s.turn,-.55,.55);
+   s.bank+=clamp(lean-s.bank,-dt*2.3,dt*2.3);
+   a.v=s.v;a.bank=s.bank;a.grade=grade;a.fork=clamp(bend*1.28+s.turn*.044,-.38,.38);
+   a.lift=s.roll-.026*clamp((was-s.v)*3);a.road=a.y;
+   s.pose=a;s.dist+=max(0,s.u-old);
+   return a
+ }
+
+
  let meet=null;
  function riders(dt,r){
    if(!mates.length)return;
    for(const b of mates)b.rig.setVisible(false);
    offer=null;cool-=dt;
-   if(sprint137.running){meet=null;return}
-   if(yardRiders110(dt)){meet=null;return}
-   if(mode||walk||review||!r.m||r.dist>25){meet=null;return}
-   if(escort){
-     if(!streak.length||hypot(streak[0].x-p.x,streak[0].z-p.z)>.8)streak.unshift(stamp());
-     if(streak.length>40)streak.pop();
-     mates.forEach((b,i)=>{
-       let k=(i+1)*6,old=streak[k],d=old?0:k*.95,source=old||p,side=(i%2?1:-1)*2.1;
-       const q={x:source.x-d*sin(source.a)+side*cos(source.a),z:source.z-d*cos(source.a)-side*sin(source.a),a:source.a,bank:source.bank,v:p.v};
-       q.y=rideY(q.x,q.z);showMate(b,q,dt)
-     });return
-   }
+   if(sprint137.running){meet=null;group140.length=0;return}
+   if(yardRiders110(dt)){meet=null;group140.length=0;return}
+   if(mode||walk||review||!r.m||r.dist>25){meet=null;group140.length=0;return}
    const sign=cos(p.a-sample(r.m,r.d).a)>=0?1:-1;
-   if(!meet||meet.m!==r.m||meet.sign!==sign||abs(meet.s-r.d)>175){
-     if(cool>0)return;
-     meet={m:r.m,s:r.d+sign*98,sign,b:mates[(floor(sim/8)+r.m.id)%mates.length]}
+   const open=r.m;
+   if(escort){
+     meet=null;
+     if(streak.length&&streak[0].m!==open)group140.length=0;
+     streak[0]={m:open};
+     const u=sign*r.d;
+     for(let j=0;j<mates.length;j++){
+       const b=mates[j],offset=7.4+6.7*j,target=u-offset;
+       let s=group140[j];
+       if(!s||s.b!==b||s.course.m!==open||s.dir!==sign||abs(u-s.u)>157){
+         group140[j]=s=null;
+         if(target*sign<1||target*sign>=open.L-1)continue;
+         const home=j%2?1.65:-1.65;
+         for(const side of [home,0,-home,3.87,-3.87]){
+           const q=heading140({m:open},target,sign,side);
+           if(cityHit(q.x,q.z,.7)||vehicles140.some(k=>hypot(q.x-k.q.x,q.z-k.q.z)<k.l+2.24))continue;
+           s=guest140(b,{m:open},sign,target,side,abs(p.v));s.pose=q;group140[j]=s;break
+         }
+         if(!s)continue
+       }
+       const speed=clamp(abs(p.v)+.93*(target-s.u),0,max(22,drive.max*(.91+b.pull*.12)));
+       const a=packWorld140(s,dt,j%2?1.65:-1.65,speed,group140);
+       showMate(b,a,dt)
+     }
+     return
    }
-   const b=meet.b;meet.s-=sign*dt*(7+1.4*b.ix);
+   group140.length=0;
+   if(!meet||meet.m!==open||meet.sign!==sign||abs(meet.s-r.d)>175){
+     if(cool>0)return;
+     const at=r.d+sign*98;
+     if(at<1||at>open.L-1){meet=null;return}
+     const b=mates[(floor(sim/8)+open.id)%mates.length];
+     const side=-3.93;
+     const nav=guest140(b,{m:open},-sign,-sign*at,side,7+1.4*b.ix);
+     const q=heading140(nav.course,nav.u,-sign,side);
+     if(cityHit(q.x,q.z,.7)||vehicles140.some(k=>hypot(q.x-k.q.x,q.z-k.q.z)<k.l+3.1))return;
+     meet={m:open,s:at,sign,b,nav}
+   }
+   const {b,nav}=meet;
+   const q=packWorld140(nav,dt,-3.97,7+1.4*b.ix,group140);meet.s=-sign*nav.u;
    const d=(meet.s-r.d)*sign;
-   if(d< -66||meet.s<0||meet.s>r.m.L){meet=null;cool=10;return}
-   const q=sample(r.m,meet.s,(4+1.48*asphalt(r.m,meet.s))*sign);
-   q.a+=sign>0?PI:0;q.v=8+1.4*b.ix;
-   q.grade=-sign*Math.atan((sample(r.m,meet.s+1).y-sample(r.m,meet.s-1).y)*.5);
+   if(d< -66||meet.s<=1||meet.s>=open.L-1){meet=null;cool=10;return}
    showMate(b,q,dt);if(d<74)offer=b
+
  }
 
 
@@ -6201,6 +6373,18 @@ const crossing=group();
            desired=min(desired,along<.15&&ahead<half+3.25?0:max(0,along+.85*(ahead-half-2.65-v*.65)))
          }
        }
+       if(!c.hidden&&!mount&&(escort||meet)){
+         const follow=nav=>{
+           const a=nav?.pose;
+           if(!a||abs(a.x-q.x)>44||abs(a.z-q.z)>44||abs(a.y-q.y)>1.92)return;
+           const x=a.x-q.x,z=a.z-q.z,f=sin(q.a),l=cos(q.a),d=x*f+z*l;
+           if(d<=0||abs(x*l-z*f)>vehicle(c.seed).spec[0]+.63||lane.hub&&d>19||cos(a.a-q.a)<-.49)return;
+           const speed=max(0,a.v*cos(a.a-q.a));
+           space=min(space,d-half-2.2+speed*speed/10);
+           desired=min(desired,max(0,speed+.85*(d-half-2.2-v*.62)))
+         };
+         if(escort){for(const o of group140)follow(o)}else follow(meet?.nav)
+       }
        const safe=sqrt(2*3.45*max(0,space-.16*v));
        const goal=min(desired,safe);
        const rate=goal<v?(space<v*v/9?8:4.1):2.65;
@@ -6254,7 +6438,13 @@ const crossing=group();
    }
    function flow(b,j,t,who){
      const q=locate(b,j,t),dist=hypot(q.x-who.x,q.z-who.z);
-     if(!q.hidden&&dist<=226)auto(q,q.grade,q.seed,dist,q.indicator,q.slow,t)
+     if(!q.hidden&&dist<=226){
+       if(!review&&dist<187&&mates.length){
+         const [w,l]=vehicle(q.seed).spec;
+         vehicles140.push({q,w:w+.05,l:l+.08,v:b.cars[j].v})
+       }
+       auto(q,q.grade,q.seed,dist,q.indicator,q.slow,t)
+     }
    }
 
    function signals122(b,t,who){
@@ -6267,6 +6457,7 @@ const crossing=group();
          const at=light.walk?sample(b.m,light.at+(i?d:-d)):light;
          origin(at,angle);
          const z=light.walk?0:-d;
+         if(phase!==2&&mates.length&&!review)stopBars140.push({x:at.x+sin(angle)*z,z:at.z+cos(angle)*z,a:angle,phase});
          draw(box,0xfff5db,side*3.26,.061,z,6.18,.022,.31);
          draw(limb,0x293545,pole,2.67,z,.165,5.34,.165);
          draw(box,0x364250,(pole+side*3.1)*.5,5.27,z,abs(pole)-2.94,.14,.15);
@@ -6486,6 +6677,7 @@ const crossing=group();
      }
    }
    function streets(t,who,r){
+     vehicles140.length=stopBars140.length=0;
      crowd.length=0;for(const g of pools)g.count=0;
      root.visible=!mode&&!station&&!sprint137.running;
      if(!root.visible)return;
@@ -7261,17 +7453,15 @@ const crossing=group();
     m.gap=max(0,Math.round(gap));return true
  }
  function duel(m,t,dt,x,z){
-    const b=m.vs,k=b.ix,dist=m.limit-m.lead;
+    const b=m.vs,k=b.ix;
     const reacted=max(0,t-[.14,.07,.21,.1][k]);
-    const power=[.97,1.06,.99,1.03][k],burst=(k===1&&t<3.4||k===3&&dist<137||k===2&&t>4.5&&t<7.6);
-    const req=drive.max*min(1.042,b.top*power+(burst?.079:0))*Math.tanh(reacted*drive.force*b.pull/drive.max);
-    m.rv=lerp(m.rv||0,req,1-Math.exp(-dt*7.5));
-    m.lead+=m.rv*dt;
-    const near=abs(m.lead-z)<6;
-    const avoid=near&&x<.4?(x< -3.5?1.56:-5.4):-2.08;
-    const goal=avoid+sin(t*(k+1)*.62)*.46;
-    m.rx=lerp(m.rx??-2,goal,1-Math.exp(-dt*3.35));
-    showMate(b,{x:m.x+m.rx,y:0,z:m.lead,a:.057*(goal-m.rx),bank:clamp((m.rx-goal)*.15,-.39,.39),v:m.rv},dt);
+    const power=[.97,1.06,.99,1.03][k];
+    const s=m.bot140??=guest140(b,{x:m.x,race:true},1,0,-2.04,0);
+    const vmax=drive.max*min(1.042,b.top*power);
+    const req=reacted>0?min(vmax,s.v+max(0,.16+dt*drive.force*b.pull*s.traits.throttle)*(1-.88*(s.v/vmax)**2)):0;
+    const q=packWorld140(s,t?dt:0,k===2?-1.41:-2.04,req,[]);
+    m.lead=s.u;m.rx=s.side;m.rv=s.v;
+    showMate(b,q,dt);
     if(m.lead>=m.limit&&z<m.limit){result(false,b.name+' быстрее');return false}
     return true
  }
@@ -7464,4 +7654,4 @@ async function run(){
  scenery128(route).catch(e=>console.warn('Districts',e));
 }
 run().catch(e=>{console.error(e);window.worldLoadError121('Не удалось запустить мир. Повтори попытку.')});
-/* tc-release-1139crew */
+/* tc-release-1140race */

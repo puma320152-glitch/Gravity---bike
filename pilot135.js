@@ -62,19 +62,19 @@ window.tcCrew139=(()=>{
  }
  const skinReady=(id,n)=>skin(n)?.owner===id&&state(id).level===4;
 
- function create(world,notify){
+ function create(world,notify,opponent=false){
    let id='',data,choice=-1,master=false,air=0,hand=0,held=0,impact=false,combo=false;
    let line=0,gap=0,prev=null,prevPath=null;
    let charge=0,left=0,period=0,power=1,lock=0,timer=0,stamp='',tint=0,pct=0,note='';
    let hud=null,last='';
    function reset(who=window.gdRC?.pilot||'A'){
-      data=state(who);id=data.def.id;choice=data.branch;master=data.level>=3;
+      data=opponent?{def:index(who),branch:-1,level:0,count:0,rankXp:0,ok:true}:state(who);id=data.def.id;choice=data.branch;master=data.level>=3;
       air=hand=held=line=gap=charge=left=period=lock=timer=pct=0;
       stamp=note='';power=1;prev=prevPath=null;combo=impact=false;
       if(hud)hud.hidden=true;last=''
    }
    function success(what,points=0){
-     const row=mark(id);
+     const row=opponent?{...data,count:data.count+1,gain:0}:mark(id);
      if(row){data=row;choice=data.branch;master=data.level>=3}
      const n=row?.gain;
      stamp=what+(points?'  +'+points:'');

@@ -6987,7 +6987,7 @@ function tourFlow(templates,rand){
   patrol={car,red,blue}
  }
 }
-function laneAt(f,t,z){
+function laneAt(f,t,z,quiet140=false){
  let lane=f.lane;
  if(!full)return lane;
  if(f.shift!=null||f.race!=null){
@@ -6995,8 +6995,8 @@ function laneAt(f,t,z){
    const u=duel?Math.abs(Math.sin(a)):Math.sin(a),side=duel?-Math.sign(Math.sin(2*a)):Math.sign(Math.cos(a));
    const k=duel?ease((u-.68)/.31):ease((u+.47)/.94);
    const sign=side*(lane? -1:1);
-   f.blink.position.x=.77*sign;
-   f.blink.visible=(duel?u>.48:Math.abs(u)<.76)&&Math.sin(t*11)>0;
+   if(!quiet140)f.blink.position.x=.77*sign;
+   if(!quiet140)f.blink.visible=(duel?u>.48:Math.abs(u)<.76)&&Math.sin(t*11)>0;
    lane=mix(lane,3.62-lane,k)
  }
  if(fences.length&&lane>0){
@@ -7055,8 +7055,20 @@ function eventsAt(d,lat){
   }
   if(patrol){
    if(!chase&&alerts<card[3]&&d>260+alerts*(N-680)/card[3]){
-     alerts++;chase={start:d,lead:11,side:lat>0?-1:1,clock:t};
+     let side=lat>0?-1:1;
+     const safe=s=>{
+       const lane=offset+s*2.67;
+       if(Math.abs(lane)>4.61||window.tcArcade?.clearPatrol140?.(A+d-2.385,lane)===false)return false;
+       return !flow.some(f=>{
+         const z=f.z+trafficTime*f.v+(f.race!=null?9.2*Math.sin(.35*t+f.race):0);
+         return Math.abs(z-(d-2.385))<(f.truck?8.1:f.ramp?16.5:4.65)&&Math.abs(laneAt(f,t,z,true)-lane)<2.23
+       })
+     };
+     if(!safe(side))side=safe(-side)?-side:0;
+     if(side){
+     alerts++;chase={start:d,lead:11,side,clock:t};
      gdFeatures.popup('Погоня! Удержи отрыв','#ffcb87','patrol')
+     }
    }
    if(chase){
     chase.lead+=dt*(Math.abs(bike.vx/PX_PER_M)-(index===6?17:19)+Math.sin(t)*1.5);
@@ -7195,6 +7207,37 @@ function positionItem(car,x,z,reverse){
  if(reverse)car.rotateY(Math.PI)
 }
 // Sweep the rider against moving lane rectangles, including vehicles already overtaken.
+// Road occupancy uses the same longitudinal clock, positions and extents as the traffic meshes.
+function field140(t,lo,hi){
+ if(!flow.length||hi<A+16||lo>A+N+16)return null;
+ const d=dNow(),moving=started&&!paused&&mode==='play'&&d>=55&&d<N-55;
+ const clock=trafficTime+(moving?Math.max(-.15,Math.min(.1,t-prev)):0);
+ const items=[];
+ for(let k=0;k<flow.length;k++){
+   const f=flow[k],z=f.z+clock*f.v+(f.race!=null?9.2*Math.sin(.35*t+f.race):0);
+   if(A+z<lo-34||A+z>hi+132||z<=(full?55:60)||z>=N-(full?62:69))continue;
+   if((f.ramp||f.payload)&&(f.payload||f).z+clock*f.v>N-112&&!f.taken&&!f.payload?.taken)continue;
+   const v=moving?f.v+(f.race!=null?3.22*Math.cos(.35*t+f.race):0):0;
+   const l=laneAt(f,t,z,true);
+   const l1=laneAt(f,t+.65,z+.65*v,true),l2=laneAt(f,t+1.65,z+1.65*v,true);
+   const kind=f.ramp?'ramp':f.truck?'truck':f.payload?'payload':'car';
+   items.push({key:k,carrier:f.payload?flow.indexOf(f.payload):-1,x:A+z,l,l1,l2,v,kind,left:f.ramp?1.18:f.truck?6.82:3.27,right:f.ramp?15.58:f.truck?6.82:3.27,
+     w:f.ramp?2.04:f.truck?1.89:1.48,top:f.truck?2.67:1.72})
+ }
+ for(let j=0;j<fences.length;j++){
+   const f=fences[j];
+   if(f.burst==null&&A+f.z>=lo-25&&A+f.z<=hi+90)items.push({key:-j-1,x:A+f.z,l:4.42,l1:4.42,l2:4.42,v:0,
+    kind:'fence',left:1.38,right:1.38,w:1.93,top:1.29})
+ }
+ if(typeof chase!=='undefined'&&chase?.side&&moving){
+   const l=Math.max(-4.61,Math.min(4.61,offset+chase.side*2.67));
+   const x=A+d-1.45-clamp(chase.lead/40)*3.4;
+   const v=Math.max(0,bike.vx/PX_PER_M),s=clamp(Math.abs(sideSpeed)*.4)*Math.sign(sideSpeed);
+   items.push({key:-9000,kind:'patrol',x,l,l1:l+s,l2:l+s,v,left:3.29,right:3.29,w:1.53,top:1.72})
+ }
+ return {A,N,t,items}
+}
+
 function roadImpact(f,delta,lane,lat,limit,d){
  const long=f.arcade?(window.tcFour==='buggy'?2.52:2.01):(f.truck?5.75:2.18)+(window.tcFour?1.33:1.05);
  const lateral=lat-lane;
@@ -7260,7 +7303,7 @@ function highwayTraffic(d,lat){
   if((f.ramp||f.payload)&&(f.payload||f).z+f.v*trafficTime>N-112&&!f.taken&&!f.payload?.taken){car.visible=false;continue}
   const lane=laneAt(f,raceTime,z),gap=Math.abs(lat-lane),limit=(window.tcFour?1.84:1.18)+(f.truck?.36:0);
   if(f.ramp){positionItem(car,lane,z,false);continue}
-  if(d>=55&&d<=N-55)window.tcArcade?.traffic107?.(A,z,lane,f);
+  // Rider traffic contacts are integrated before drawing either camera.
   if(!window.tcReel?.shot&&started&&mode==='play'&&!paused&&d>57&&d<N-57&&Math.abs(delta)<13){
    if(roadImpact(f,delta,lane,lat,limit,d)){f.decided=true}
    if(!f.decided&&delta<(f.truck?7:5)&&delta>-4&&d>lastD&&!launch){
@@ -7519,7 +7562,9 @@ function renderStage(args,scene,view,d,shift){
   sky.position.copy(city.position);
   highwayTraffic(d,travel);flight(d,ground,orbit);
   shade.visible=nearGate>0;shade.material.opacity=.39/(1+jump)*ease(nearGate/1.8);shade.position.set(travel+.05,ground+.024,-d);shade.rotation.x=-Math.PI/2+pitch;
-  r.render(S,city);
+  const layer140=nearGate>=24&&window.tcArcade?.roadLayer140;
+  if(layer140)window.tcArcade.visor(S,()=>r.render(S,city),null,{A,N,position:positionItem,behind:true,d});
+  else r.render(S,city);
   r.autoClear=false;r.clearDepth();scene.background=null;
   if(nearGate<24){r.render(scene,view);window.tcWeather.camera(view,0,d>=0&&d<N);return}
   // Same rig and wheels in both passes. Move the viewpoint into the original physics coordinate system.
@@ -7533,7 +7578,9 @@ function renderStage(args,scene,view,d,shift){
   riderView.updateMatrixWorld(true);
   if(nearGate<40)blendCity127(view,riderView,nearGate);
   if(!window.tcReel?.shot)window.tcArcade?.highway(roadToGame,A,N,wheelAt,d,orbit,travel,positionItem);
-  r.render(scene,riderView);window.tcWeather.camera(riderView,orbit,true);
+  if(layer140)window.tcArcade.withoutPack140(()=>r.render(scene,riderView));
+  else r.render(scene,riderView);
+  window.tcWeather.camera(riderView,orbit,true);
  }finally{
   terrain.visible=wasVisible;terrain.position.copy(pos);view.position.x=vx;
   if(sign?.parent)scene.remove(sign);
@@ -7666,7 +7713,7 @@ async function prepare(){
   ready=true
 }
 const roofReady=season===5?roofMaterials(T,plan,()=>!cancelled):null;const task=prepare();
-return {saveTraffic109,restoreTraffic109,get pitch(){return tilt},get rate(){return launch?.turnRate||0},get hang(){const v=launch?.v||0;return launch?.air!=null?Math.max(0,(v+Math.sqrt(v*v+57.2))/10.4-(raceTime-launch.air)):0},get flying(){return launch?.air!=null&&flightY>0},fmxCredit(n){score+=n},get nitro(){return full&&raceTime<boostEnd},get jumping(){return !!launch},snapshot:()=>{const values=full?[offset,sideSpeed,trafficTime,flightY,tilt,chase?.side||0,chase?.lead||0,clamp((boostEnd-raceTime)*2),raceTime-signalAt<.15&&jumps?1:0]:[offset,sideSpeed,trafficTime];if(physicalSteer())values.push(bearing,fork,bank);return values},get stats(){if(plan.action)return roadStats();return full||(dNow()>24&&dNow()<N-24)?{passes,hits,score,closeCalls,...(full?{jumps,boosts,broken,escaped,gateHits}:{} )}:null},get slowed(){return raceTime>0&&raceTime<slowUntil},plan,render,readSteering,drawSteering,release,task,get ready(){return ready},get fallback(){return simple}}
+return {field140,saveTraffic109,restoreTraffic109,get pitch(){return tilt},get rate(){return launch?.turnRate||0},get hang(){const v=launch?.v||0;return launch?.air!=null?Math.max(0,(v+Math.sqrt(v*v+57.2))/10.4-(raceTime-launch.air)):0},get flying(){return launch?.air!=null&&flightY>0},fmxCredit(n){score+=n},get nitro(){return full&&raceTime<boostEnd},get jumping(){return !!launch},snapshot:()=>{const values=full?[offset,sideSpeed,trafficTime,flightY,tilt,chase?.side||0,chase?.lead||0,clamp((boostEnd-raceTime)*2),raceTime-signalAt<.15&&jumps?1:0]:[offset,sideSpeed,trafficTime];if(physicalSteer())values.push(bearing,fork,bank);return values},get stats(){if(plan.action)return roadStats();return full||(dNow()>24&&dNow()<N-24)?{passes,hits,score,closeCalls,...(full?{jumps,boosts,broken,escaped,gateHits}:{} )}:null},get slowed(){return raceTime>0&&raceTime<slowUntil},plan,render,readSteering,drawSteering,release,task,get ready(){return ready},get fallback(){return simple}}
 }
 // A tag owns its payload even if the player changes stages while a request is in flight.
 window.rideZone=window.mountRoute=(...args)=>document.currentScript?.onPacket?.(...args);
@@ -7709,6 +7756,6 @@ function restoreRoad109(c){
    hit:new Set(c.ridge.hit),won:new Set(c.ridge.won),active:null,chain:0}:null;
  active.restoreTraffic109?.(c.traffic)
 }
-window.tcRoads={saveRoad109,restoreRoad109,runLeg,version:'3.7',get pitch(){return active?.pitch||0},get rate(){return active?.rate||0},get hang(){return active?.hang||0},get flying(){return !!active?.flying},fmxCredit:n=>{if(n>0&&beaconRun?.active&&beaconRun?.p===active?.plan)beaconRun.fmx++;active?.fmxCredit(n)},snapshot:()=>active?.snapshot(),get stats(){return active?.stats},get arcadePlan(){return currentPlan()},get route(){return currentPlan()?.label},get ready(){return !!active?.ready}};
+window.tcRoads={field140:(t,lo,hi)=>active?.field140?.(t,lo,hi),saveRoad109,restoreRoad109,runLeg,version:'3.7',get pitch(){return active?.pitch||0},get rate(){return active?.rate||0},get hang(){return active?.hang||0},get flying(){return !!active?.flying},fmxCredit:n=>{if(n>0&&beaconRun?.active&&beaconRun?.p===active?.plan)beaconRun.fmx++;active?.fmxCredit(n)},snapshot:()=>active?.snapshot(),get stats(){return active?.stats},get arcadePlan(){return currentPlan()},get route(){return currentPlan()?.label},get ready(){return !!active?.ready}};
 if(mode==='menu'&&currentPlan()){gdSim=null;gdCur=null;gdLevelKey='';loadLevel(lvl)}
 })();
