@@ -153,7 +153,7 @@
     }).catch(function () { return false; });
   }
   function progressKey(k) {
-    return /^(gdq:coins|gdq:streak|gdq:day:|gdv6:|gdv7:|gdv8:|gdf:stars:|gdf:class|gravity-(top|dist|set)|tc:career|tc:parts:|tilt:setup|tc:gear:|tc:suit:|tc:left:|tc:help:|tc:calm:|gravity-sound-)/.test(k)
+    return /^(gdq:coins|gdq:streak|gdq:day:|gdv6:|gdv7:|gdv8:|gdf:stars:|gdf:tricks:|gdf:class|gravity-(top|dist|set)|tc:career|tc:parts:|tilt:setup|tc:gear:|tc:suit:|tc:left:|tc:help:|tc:calm:|gravity-sound-)/.test(k)
       && k !== 'gdv6:unlockAll' && k !== 'tc:purchase:126';
   }
   function snapshot() {
@@ -187,7 +187,7 @@
   function better(key, local, cloud) {
     if (local == null) return cloud;
     if (cloud == null) return local;
-    if (key === 'gdq:coins' || key.indexOf('gravity-dist') === 0 || key.indexOf('gdf:stars:') === 0) {
+    if (key === 'gdq:coins' || key.indexOf('gravity-dist') === 0 || key.indexOf('gdf:stars:') === 0 || key.indexOf('gdf:tricks:') === 0) {
       var na = num(local), nb = num(cloud);
       if (Number.isFinite(na) && Number.isFinite(nb)) return JSON.stringify(Math.max(na, nb));
     }

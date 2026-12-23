@@ -42,6 +42,7 @@ window.gdV7={getPose:()=>({monowheel:{cockpit:{swing}}})};
  const data=Object.assign({results:{},stats:{},paint:0},read(key,{}));
  const paints=[['Заводская','#a3b4ce','#c9d9e9'],['Янтарь','#ff891d','#fff291'],['Полярное сияние','#15efde','#6549ff'],['Чёрное золото','#241c36','#ffd959']];
  paints.push(...PLASTIC.map(([name,c])=>[name,c,c]));
+paints.push(...(window.tcPilot135?.rewards||[]).map(([,name,base,glint])=>[name,base,glint]));
  const jobs=new Map(),current=()=>window.gdRC?.current()||'moto140';
  if(!data.liveries){data.liveries={[current()]:{all:data.paint||0}}}
  function job(id){
