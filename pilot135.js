@@ -1,3 +1,271 @@
+// The same four specialities drive both the campaign and the open world.
+// A milestone is earned by a completed manoeuvre. No spend, no effect from the showroom.
+window.tcCrew139=(()=>{
+ 'use strict';
+ const all=[
+ {id:'A',name:'Alice',color:'#ff90ba',title:'Мягкая посадка',job:'Прыжки',passive:'Гасит отскок подвески на 14% сильнее',
+  quote:'«Отпусти газ. Остальное поймаю я».',verb:'Смягчи жёсткую посадку',unit:'мягких посадок',min:[1,3,7,12],
+  tip:'На спуске после прыжка отпусти газ до касания. Если байк идёт на колёса, Alice погасит 35% удара.',
+  choices:[['Подстраховка','Работает и с газом в момент касания.'],['Амортизация','Без газа гасит 55% удара.']],
+  master:'Гашение удара до 45% или 65%.',suit:['Рассвет','#4e234e','#ffbfb0']},
+ {id:'B',name:'Riley',color:'#ffb854',title:'Вилли в прыжок',job:'Трюки',passive:'Держит баланс ещё 0,3 с при сбросе газа',
+  quote:'«На двух колёсах тут слишком просто».',verb:'Свяжи вилли и прыжок',unit:'связок',min:[1,2,4,7],
+  tip:'На ходу нажми «Поднять». Продержись полсекунды, взлети в течение 1,6 с и приземлись. Связка даёт 24 очка трюков.',
+  choices:[['Разбег','Между вилли и вылетом можно ехать до 3 с.'],['Ва-банк','36 очков за связку за те же 1,6 с.']],
+  master:'Ещё 8 очков за каждую связку.',suit:['Комета','#ee591f','#16314a']},
+ {id:'C',name:'Zoe',color:'#65e4f7',title:'Точная линия',job:'Траектория',passive:'На рыхлом покрытии сцепление выше на 8%',
+  quote:'«Смотри на выход из поворота».',verb:'Пройди чистый отрезок',unit:'чистых отрезков',min:[1,4,9,16],
+  tip:'Держи скорость от 18 км/ч. В мире следуй за голубой линией 60 м. В карьере держи оба колеса на рельефе 35 м. Тяга +13% на 2 с.',
+  choices:[['Коридор','В мире допустимо отклонение 2,5 м. В карьере можно сильнее наклоняться.'],['Темп','До разгона хватит 45 м в мире или 25 м в карьере.']],
+  master:'Разгон длится на секунду дольше.',suit:['Бирюзовый лёд','#153963','#49eddf']},
+ {id:'D',name:'Suzanne',color:'#bcf675',title:'Поздний тормоз',job:'Разгон',passive:'Тормозное усилие выше на 12%',
+  quote:'«Поворот ещё не кончился, а я уже на газу».',verb:'Заряди и используй рывок',unit:'рывков',min:[1,4,9,16],
+  tip:'Тормози без газа на колёсах. Сбрось суммарно 22 км/ч. Отпусти тормоз и нажми газ. На 1,5 с тяга вырастет на 24%.',
+  choices:[['Импульс','Сильный короткий рывок. Тяга +36% на 1,2 с.'],['Затяжной','Для длинной прямой. Тяга +20% на 2,4 с.']],
+  master:'На заряд нужно сбросить всего 16 км/ч.',suit:['Разряд','#304132','#cee94b']}
+ ];
+ const stages=['Дебют','Развилка','Мастерство','Свой цвет'];
+ const index=id=>all.find(q=>q.id===id)||all[0];
+ const key=id=>'tc:career:style139:'+id,earned=[0,15,45,90,150];
+ function state(id){
+   const def=index(id);let raw=null,ok=true;
+   try{const source=localStorage.getItem(key(def.id));if(source!==null){
+     raw=JSON.parse(source);
+     if(!raw||raw.v!==1||!Number.isSafeInteger(raw.count)||raw.count<0||![0,1].includes(raw.branch))throw Error('bad pilot data')
+   }}catch{ok=false;raw=null}
+   const count=raw?.count||0,level=def.min.filter(n=>n<=count).length;
+   return {count,level,ok,rankXp:earned[level],branch:level>=2?raw.branch:-1,def}
+ }
+ function put(o,count,branch){
+   if(!o.ok)return false;
+   try{
+     const raw=JSON.stringify({v:1,count,branch});
+     localStorage.setItem(key(o.def.id),raw);
+     return localStorage.getItem(key(o.def.id))===raw
+   }catch{return false}
+ }
+ function change(id,b){
+   const s=state(id);
+   return s.def.id===id&&s.level>=2&&(b===0||b===1)&&put(s,s.count,b)
+ }
+ function mark(id){
+   const s=state(id);
+   if(s.def.id!==id||!put(s,Math.min(999999,s.count+1),Math.max(0,s.branch)))return null;
+   const u=state(id);
+   return {...u,gain:u.rankXp-s.rankXp}
+ }
+ const xp=()=>all.reduce((n,d)=>n+state(d.id).rankXp,0);
+ function skin(n){
+   if(!Number.isInteger(n)||n<13||n>16)return null;
+   const who=all[n-13],[name,base,trim]=who.suit;
+   return {n,name,base,trim,owner:who.id,slot:'suit',gift:true,tag:'suit-'+n,cost:0}
+ }
+ const skinReady=(id,n)=>skin(n)?.owner===id&&state(id).level===4;
+
+ function create(world,notify){
+   let id='',data,choice=-1,master=false,air=0,hand=0,held=0,impact=false,combo=false;
+   let line=0,gap=0,prev=null,prevPath=null;
+   let charge=0,left=0,period=0,power=1,lock=0,timer=0,stamp='',tint=0,pct=0,note='';
+   let hud=null,last='';
+   function reset(who=window.gdRC?.pilot||'A'){
+      data=state(who);id=data.def.id;choice=data.branch;master=data.level>=3;
+      air=hand=held=line=gap=charge=left=period=lock=timer=pct=0;
+      stamp=note='';power=1;prev=prevPath=null;combo=impact=false;
+      if(hud)hud.hidden=true;last=''
+   }
+   function success(what,points=0){
+     const row=mark(id);
+     if(row){data=row;choice=data.branch;master=data.level>=3}
+     const n=row?.gain;
+     stamp=what+(points?'  +'+points:'');
+     if(n)stamp=(row.level===4?'Костюм открыт':row.level===2?'Выбери усиление':stages[row.level-1])+'  +'+n+' XP';
+     else if(!row)stamp='Без сохранения';
+     timer=n?(left?1.08:2.2):left?.57:1.14;lock=.56;
+     notify?.({id,points,text:what,count:data.count,gain:n||0,level:data.level})
+   }
+   function cushion(speed,level,gas){
+     if(id!=='A'||impact||lock>0||speed<2.75||level<.45||air<.19||(gas&&choice!==0))return 0;
+     impact=true;
+     return (choice===1?.55:.35)+(master?.1:0)
+   }
+   function turbo(amount,seconds){power=amount;left=period=seconds}
+   function sample(dt,v){
+     if(!Number.isFinite(dt+v.speed)||dt<=0||dt>.21)return;
+     if(v.failed||v.jumpCut){if(prev!==null||note||impact||air)reset(id);return}
+     if(!id)reset();
+     const gas=!!v.gas,brake=!!v.brake,fast=v.speed>=5,ride=v.ground&&!v.air;
+     const slow=prev==null?0:Math.min(Math.max(0,prev-Math.max(0,v.speed)),25*dt);
+     prev=v.speed;
+     lock=Math.max(0,lock-dt);left=Math.max(0,left-dt);timer=Math.max(0,timer-dt);
+     note='';pct=0;tint=0;
+     const airborne=v.air?air+dt:0;
+     if(id==='A'){
+       if(v.air&&airborne>=.19){
+         note=gas&&choice!==0?'Отпусти газ':'Подхват готов';pct=gas&&choice!==0?.22:1
+       }
+       if(impact&&ride){
+         if(v.safe!==false&&v.speed>1.1)success('Мягкая посадка');
+         impact=false
+       }
+       if(!v.air&&air>0)impact=false
+     }else if(id==='B'){
+       const windowSec=choice===0?3:1.6;
+       if(ride&&v.rear&&v.lift>.167&&!brake&&v.speed>1.8){
+         held+=dt;
+         if(held>=.48)hand=windowSec;
+         note=hand?'Прыгай с вилли':'Удержи вилли';pct=Math.min(1,held/.48)
+       }else{
+         held=0;
+         if(brake&&!v.air)hand=0;
+         if(air===0&&v.air)combo=hand>0;
+         if(hand&&!v.air){hand=Math.max(0,hand-dt);note='Прыжок · '+hand.toFixed(1).replace('.',',')+' с';pct=hand/windowSec}
+       }
+       if(v.air&&combo){note='Приземлись';pct=1}
+       if(!v.air&&air>0){
+         if(combo&&air>=.175&&v.safe!==false&&ride&&v.speed>1.4&&!lock){
+           const points=(choice===1?36:24)+(master?8:0);
+           hand=0;success('Вилли в прыжок',points)
+         }
+         combo=false
+       }
+     }else if(id==='C'){
+       const hit=world?Math.abs(v.lateral)<=(choice===0?2.5:1.65):Math.abs(v.tilt)<=(choice===0?.37:.23)&&v.front&&v.rear;
+       const path=v.path,meters=prevPath===null?0:Math.abs(path-prevPath);
+       prevPath=path;
+       const distance=world?(choice===1?45:60):(choice===1?25:35);
+       if(!Number.isFinite(meters)||v.switched||meters>Math.max(.85,dt*(Math.abs(v.speed)+6)*1.9)){line=gap=0}
+       else if(fast&&ride&&hit&&!brake&&!left){
+         line+=Math.min(meters,dt*Math.abs(v.speed)*1.22);gap=0
+       }else if((gap+=dt)>(world?.18:.34))line=0;
+       if(line>=distance&&!left&&!lock){
+         line=0;turbo(.13,master?3:2);success('Точная линия')
+       }
+       if(fast||line){
+         note=(world?'Линия ':'Баланс ')+Math.floor(line)+'/'+distance+' м';pct=line/distance;
+         if(!hit){
+           tint=1;
+           if(world&&v.lateral<=13&&v.correction)note=(v.correction<0?'← Левее':'Правее →')+'  '+v.lateral.toFixed(1).replace('.',',')+' м';
+           else if(world)note='';
+           else if(!ride)note='Приземлись на колёса'
+         }
+       }
+     }else if(id==='D'){
+       const need=(master?16:22)/3.6;
+       if(ride&&brake&&!gas&&v.speed>=0&&!left&&!lock)charge=Math.min(need,charge+slow);
+       if(charge>=need&&gas&&!brake&&ride&&!left&&!lock){
+         charge=0;turbo(choice===0?.36:choice===1?.20:.24,choice===0?1.2:choice===1?2.4:1.5);
+         success('Рывок')
+       }
+       if(charge>0){note=charge>=need?'Заряд готов · газ':'Заряд '+Math.floor(charge*100/need)+'%';pct=charge/need}
+     }
+     air=airborne;
+     if(left>0){note='Тяга +'+Math.round(power*100)+'%';pct=left/period}
+     if(timer>0){note=stamp;if(!left)pct=1;tint=0}
+   }
+   function show(visible,host){
+     if(!visible||!note||!host){if(hud)hud.hidden=true;return}
+     if(!hud){
+       hud=document.createElement('div');hud.id='tcMove139';
+       hud.className=world?'roam139':'side139';
+       hud.innerHTML='<i></i><b></b><span></span>';
+       host.append(hud)
+     }
+     hud.hidden=false;
+     const fill=Math.max(0,Math.min(100,Math.round(pct*100)));
+     const key=note+fill+'/'+id+'/'+tint;
+     if(last===key)return;
+     last=key;hud.style.setProperty('--pilot139',tint?'#ffbf72':data.def.color);
+     hud.children[0].style.backgroundPosition=(all.indexOf(data.def)%2*100)+'% '+('CD'.includes(id)?100:0)+'%';
+     hud.children[1].textContent=note;
+     hud.children[2].style.transform='scaleX('+fill/100+')'
+   }
+   return {reset,cushion,sample,show,get id(){return id},get data(){return data},get text(){return note},get progress(){return pct},
+     get rebound(){return id==='A'?1.14:1},get traction(){return id==='C'?1.08:1},
+     get throttle(){return left>0?1+power:1},get brake(){return id==='D'?1.12:1}}
+ }
+
+ function advice(s){
+   const a=s.def;
+   if(s.level<2)return a.tip;
+   const first=s.branch===0,pro=s.level>=3;
+   if(a.id==='A')return (first?'Можешь держать газ.':'Перед касанием отпусти газ.')+' Приземлись на колёса после прыжка. Alice погасит '+((first?35:55)+(pro?10:0))+'% удара.';
+   if(a.id==='B')return 'Нажми «Поднять» на ходу и удержи вилли полсекунды. Взлети за '+(first?'3 с':'1,6 с')+' и приземлись. Награда за связку — '+((first?24:36)+(pro?8:0))+' очк.';
+   if(a.id==='C')return 'От 18 км/ч следуй по голубой линии '+(first?'60 м в коридоре ±2,5 м':'45 м')+'. В карьере держи оба колеса на трассе '+(first?'35':'25')+' м. Тяга +13% на '+(pro?3:2)+' с.';
+   return 'Тормози без газа, касаясь трассы. Сбрось суммарно '+(pro?16:22)+' км/ч. Отпусти тормоз и нажми газ. Тяга '+(first?'+36% на 1,2 с.':'+20% на 2,4 с.')
+ }
+ function open(initial,changed=()=>{}){
+   if(document.getElementById('talent139'))return;
+   const d=document.createElement('dialog');
+   d.id='talent139';d.setAttribute('aria-label','Развитие гонщиц');
+   let selected=index(initial||window.gdRC?.pilot).id;
+   d.innerHTML=`<div class="driverBay139">
+     <header><strong>Гонщицы</strong><small>Четыре стиля езды</small><button data-close139 aria-label="Закрыть">×</button></header>
+     <nav aria-label="Выбери гонщицу"></nav>
+     <main><section></section><aside></aside></main>
+     <footer><span role="status"></span><button data-play139></button></footer>
+   </div>`;
+   const q=s=>d.querySelector(s),teams=q('nav'),card=q('section'),route=q('aside'),action=q('[data-play139]');
+   document.body.append(d);
+   function paint(message=''){
+     const current=window.gdRC?.pilot||'A';
+     const s=state(selected),a=s.def,on=current===a.id,lev=s.level,next=a.min[lev];
+     d.style.setProperty('--pilot139',a.color);
+     teams.innerHTML=all.map((b,i)=>{
+       const rank=state(b.id);
+       return `<button data-pilot139="${b.id}" aria-pressed="${b.id===a.id}" style="--paint:${b.color}"><i style="background-position:${i%2*100}% ${i>1?100:0}%"></i><span><strong>${b.name}${b.id===current?' ✓':''}</strong><small>${b.job}</small></span><em>${rank.level}/4</em></button>`
+     }).join('');
+     card.innerHTML=`<div class="head139"><h2>${a.title}</h2><small>${a.quote}</small></div>
+       <div class="pass139">${a.passive}</div><p>${advice(s)}</p>
+       <div class="branchTitle139">${lev>=2?'Выбери усиление · смена бесплатна':'Выбор усиления · '+s.count+' из '+a.min[1]}</div>
+       <div class="styles139">${a.choices.map(([name,info],i)=>`<button data-way139="${i}" ${lev<2?'disabled':''} aria-pressed="${s.branch===i}"><b>${s.branch===i?'✓ ':''}${name}</b><small>${info}</small></button>`).join('')}</div>`;
+     const lines=['Освой приём · +15 XP',(lev>=2?a.choices[s.branch][0]:'Выбери усиление')+' · +30 XP',a.master+' +45 XP','Костюм «'+a.suit[0]+'» · +60 XP'];
+     route.innerHTML=`<div class="progress139"><strong>${a.verb}</strong><b>${next?s.count+' / '+next:'✓ '+s.count}</b></div>
+       <div class="rail139"><i style="width:${next?s.count*100/next:100}%"></i></div>
+       <ol>${a.min.map((goal,i)=>`<li class="${lev>i?'won139':lev===i?'now139':''}"><i>${lev>i?'✓':goal}</i><span><b>${stages[i]}</b><small>${lines[i]}</small></span></li>`).join('')}</ol>
+       ${lev===4?'<button data-suit139>Именной костюм ›</button>':''}`;
+     action.textContent=(on?'Готово · ':'Выбрать ')+a.name;
+     q('[role=status]').textContent=!s.ok?'Прогресс недоступен. Проверь память.':message||(s.branch>=0?'Усиление · '+a.choices[s.branch][0]:a.name+'  ·  '+s.rankXp+' XP в общий уровень')
+   }
+   d.onclick=e=>{
+     const b=e.target.closest('button');if(!b)return;
+     if(b.hasAttribute('data-close139')){d.close();return}
+     if(b.dataset.pilot139){
+       selected=b.dataset.pilot139;
+       paint();card.scrollTop=route.scrollTop=0;
+       q('[data-pilot139="'+selected+'"]').focus({preventScroll:true});return
+     }
+     if(b.dataset.way139!==undefined){
+       const n=Number(b.dataset.way139),ok=change(selected,n);
+       paint(ok?'Включено · '+index(selected).choices[n][0]:'Не удалось сохранить выбор');
+       q('[data-way139="'+n+'"]')?.focus({preventScroll:true});
+       changed();return
+     }
+     if(b.hasAttribute('data-suit139')){
+       window.tcStore135.show(selected,window.gdRC.current(),0,changed);
+       const n=all.indexOf(index(selected))+13;
+       const sw=document.querySelector('#tcStore135 [data-item="'+n+'"]');
+       sw?.click();sw?.scrollIntoView({block:'nearest'});return
+     }
+     if(b===action){
+       const ok=window.gdRC.choose139(selected);
+       if(ok){changed();d.close()}else paint('Выбор не записан. Проверь память.')
+     }
+   };
+   d.onkeydown=e=>{
+     e.stopPropagation();
+     if(e.key==='ArrowRight'||e.key==='ArrowLeft'){
+       const i=(all.indexOf(index(selected))+(e.key==='ArrowRight'?1:3))%4;
+       e.preventDefault();q('[data-pilot139="'+all[i].id+'"]').click()
+     }
+   };
+   d.onclose=()=>{d.remove();window.tcHome?.updateLineup?.()};
+   paint();d.showModal()
+ }
+
+ return {all,state,change,create,skin,skinReady,xp,open,stages}
+})();
+
+
 // Tilt Crest | pilot career. Rebuild XP from permanent personal bests.
 // No polling, no incrementing a counter per display frame or per replay.
 window.tcPilot135=(()=>{
@@ -54,7 +322,8 @@ window.tcPilot135=(()=>{
      }
    });
    const {trails,pace}=roam137();
-   return {...level(total+trails+pace),skill,done,stars,trails,pace}
+   const talent=window.tcCrew139.xp();
+   return {...level(total+trails+pace+talent),skill,done,stars,trails,pace,talent}
  }
  // The transaction records paid tiers beside the existing coin balance.
  // A reload, replay or retry cannot collect the same tier again.
@@ -108,7 +377,7 @@ window.tcPilot135=(()=>{
      </div><button class="pilotGift" data-rewards135><i style="--ink:${reward?.[2]||'#f3ac32'};--tint:${reward?.[3]||'#fef2e4'}"></i><span>${reward?'Ур. '+reward[0]+' · '+reward[1]:'Все цвета открыты'} ›</span></button></div>
      <details class="pilotHelp"><summary>Как заработать XP и монеты</summary>
      <p>На каждой из 50 трасс кампании первый финиш даёт 100 XP и 12 монет. Вторая и третья звёзды дают ещё по 40 XP и 6 монет. За каждые 5 очков в личном рекорде трюков получаешь 1 XP, до 50 XP на трассу. Повторы и тренировки наград не дают.</p><p>Открытый мир · до 54 монет за заказы дня. В атласе 40 дорог, за каждую новую отметку +10 XP и 5 монет, ещё 15 монет за каждую пятую. Бронза спринта даёт 20 XP, серебро 40 XP, золото 60 XP. Учитывается лучшая медаль каждой дороги.</p>
-     <p>Финиши и звёзды · ${p.xp-p.skill-p.trails-p.pace} XP　 Трюки · ${p.skill} XP　 Атлас · ${p.trails} XP　 Спринты · ${p.pace} XP</p></details>`
+     <p>Финиши и звёзды · ${p.xp-p.skill-p.trails-p.pace-p.talent} XP　 Трюки · ${p.skill} XP　 Атлас · ${p.trails} XP　 Спринты · ${p.pace} XP　 Гонщицы · ${p.talent} XP</p></details>`
  }
  return {profile,level,xp,ranks,rewards,finish,card,summary,nextAim}
 })();
@@ -144,6 +413,7 @@ window.tcStore135=(()=>{
  }
  function coins(){try{const n=JSON.parse(localStorage.getItem('gdq:coins')||'0');return Number.isSafeInteger(n)&&n>=0?n:0}catch{return 0}}
  function item(slot,n){
+   if(slot==='suit'&&n>=13)return window.tcCrew139.skin(n);
    if(slot==='helmet'&&Number.isInteger(n)&&n>=13&&n<=17){
      const i=n-13;
      const [base,trim]=[['#102a34','#62ffd2'],['#e77023','#fff3aa'],['#5526c1','#f398ed'],['#f2ebd9','#fc3649'],['#111528','#ffbd45']][i];
@@ -172,7 +442,7 @@ window.tcStore135=(()=>{
    const state=read(),part=item(slot,n);
    if(!state||!part||!/^[A-Za-z0-9_-]{1,40}$/.test(target)||['constructor','prototype','__proto__'].includes(target))return false;
    if(part.gift){
-     if(!window.tcCareer136.prize(n-13))return false;
+     if(part.owner?!window.tcCrew139.skinReady(target,n):!window.tcCareer136.prize(n-13))return false;
      state.owned[part.tag]=true
    }
    const price=state.owned[part.tag]===true?0:part.cost;
@@ -413,10 +683,12 @@ function show(rider=window.gdRC?.pilot||'A',id=window.gdRC?.current()||'moto140'
      el('header span').textContent=balance+' мон.';
      const parts=Array.from({length:amount+1},(_,n)=>item(slot,n));
      if(slot==='helmet')for(let i=0;i<5;i++)if(tcCareer136.prize(i)||cache?.owned['helmet-'+(i+13)])parts.push(item(slot,i+13));
+     const own139=13+'ABCD'.indexOf(rider);
+     if(slot==='suit'&&own139>=13&&window.tcCrew139.skinReady(rider,own139))parts.push(item('suit',own139));
      const owned=p=>p.n===0||p.gift||cache?.owned[p.tag]===true;
      tiles.innerHTML=parts.map(p=>`<button data-item="${p.n}" aria-pressed="${preview===p.n}">${p.n?art(p):'<svg viewBox="0 0 100 80"><path d="M33 28a20 20 0 1 1 0 26M33 12v18h18" fill="none" stroke="#aab9ca" stroke-width="5"/></svg>'}<span>${p.n?p.name:'Заводской'}</span><small>${equipped===p.n?'✓ Выбрано':owned(p)?'В коллекции':p.cost+' мон.'}</small></button>`).join('');
      const p=parts.find(o=>o.n===preview)||parts[0],cost=owned(p)?0:p.cost,equippedNow=preview===equipped;
-     detail.innerHTML=`<small>${tab<4?pilots['ABCD'.indexOf(rider)]:car} · ${title}</small>${p.n?art(p):''}<b>${p.n?p.name:'Заводской'}</b><small>${desc}</small><small>${tab<4?'Для всех гонщиц':'Для совместимых моделей'} · покупка один раз</small><output role="status"></output><button data-buy ${(!cache||equippedNow||cost>balance)?'disabled':''}>${!cache?'Нет доступа к сохранениям':equippedNow?'✓ Установлено':cost>balance?'Нужно ещё '+(cost-balance)+' мон.':cost?'Купить и надеть · '+cost:'Установить'}</button>`;
+     detail.innerHTML=`<small>${tab<4?pilots['ABCD'.indexOf(rider)]:car} · ${title}</small>${p.n?art(p):''}<b>${p.n?p.name:'Заводской'}</b><small>${desc}</small><small>${p.owner?'Именной костюм за мастерство':(tab<4?'Для всех гонщиц':'Для совместимых моделей')+' · покупка один раз'}</small><output role="status"></output><button data-buy ${(!cache||equippedNow||cost>balance)?'disabled':''}>${!cache?'Нет доступа к сохранениям':equippedNow?'✓ Установлено':cost>balance?'Нужно ещё '+(cost-balance)+' мон.':cost?'Купить и надеть · '+cost:'Установить'}</button>`;
      if(tab>=4&&cost<=balance&&cost)el('[data-buy]').textContent='Купить и поставить · '+cost;
      if(window.__GAR?.fitting138){
        const fit=document.createElement('button');fit.dataset.fit138='';fit.textContent='Примерить в 3D';

@@ -7138,6 +7138,7 @@ function restoreTraffic109(c,reverse=false){
  flow.forEach((f,i)=>{if(c.cars[i])[f.decided,f.gap]=c.cars[i]});
 }
 function resetFlow(){
+ window.tcContact139?.clear();
  clearAction();flowRun=gdFeatures._internal.F.run;
  lastD=-1;chain=closeCalls=passes=hits=score=0;lastPass=-9;slowUntil=-1;
  for(const f of flow){f.decided=false;f.lastHit=0;f.contactSample=null;f.gap=Infinity}
@@ -7207,6 +7208,10 @@ function roadImpact(f,delta,lane,lat,limit,d){
    entry=Math.max(entry,Math.min(i,j));exit=Math.min(exit,Math.max(i,j));return entry<exit
  };
  const od=sample?.delta??delta,os=sample?.lateral??lateral;
+ if(!f.arcade&&delta>long&&!launch){
+    const drag139=window.tcContact139?.tail(f,delta-long,bike.vx/PX_PER_M,f.v,lateral,limit);
+    if(drag139>0)arcImpulse107(-drag139,0)
+ }
  if(!clip(od,delta,long)||!clip(os,lateral,limit))return false;
  const sign=os>0?1:os<0?-1:lane>0?-1:1;
  const speed=bike.vx/PX_PER_M,other=f.v+(f.race!=null?3.22*Math.cos(.35*raceTime+f.race):0);
@@ -7228,8 +7233,10 @@ function roadImpact(f,delta,lane,lat,limit,d){
  }
  if(f.arcade&&f.lastHit!=null&&raceTime-f.lastHit<.72)dv=0;
  arcImpulse107(dv,dx);
- if(!f.lastHit||raceTime-f.lastHit>.72){
-   if(closing>1||glance){
+ const inLine139=!f.arcade&&front&&!glance&&!opposed;
+ const repeated139=window.tcContact139?.hit(f,inLine139);
+ if(!repeated139&&(!f.lastHit||raceTime-f.lastHit>.72)){
+   if((closing>1||glance)&&(!inLine139||!f.lastHit||raceTime-f.lastHit>3)){
      hits++;chain=0;slowUntil=raceTime+(glance?.19:.31);f.lastHit=raceTime;
      const hard=front&&!glance&&opposed&&closing>22;
      if(hard)gdSim.setCrash('traffic');

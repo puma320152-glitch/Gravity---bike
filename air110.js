@@ -48,7 +48,7 @@ window.tcFMX=(()=>{
  }
  let series=0,flight=0,stamp='',flash=0;
  const compact=[...compactSeed,...compact110];
- let release=0,lift=0,arm=0,up=0,time=0,score=0,air=0,ground=0,queue=0,life=0,id=0,age=0,pose=null,favorite=0;
+ let coast139=0,release=0,lift=0,arm=0,up=0,time=0,score=0,air=0,ground=0,queue=0,life=0,id=0,age=0,pose=null,favorite=0;
  const mask=new Set(),pending=new Set(),valid=new Set();
  let box,layout='',buttons=[],visible=false,four=false,model='',prev='',world=false;
  const flipOnly=i=>flipSet.has(i);
@@ -123,7 +123,7 @@ window.tcFMX=(()=>{
  }
  function reset(){
    window.tcLens=0;hold=wheelShot=0;
-   clearFlight();series=flight=flash=0;stamp="";release=lift=arm=up=time=air=ground=queue=life=id=age=0;mask.clear();pending.clear();pose=null
+   clearFlight();series=flight=flash=0;stamp="";coast139=release=lift=arm=up=time=air=ground=queue=life=id=age=0;mask.clear();pending.clear();pose=null
  }
  function press(i){
    if(!i){if(world&&window.riotLift110?.())return;if(!up&&!lift&&air<.04)arm=1.4;return}
@@ -209,7 +209,8 @@ window.tcFMX=(()=>{
      time+=dt;
      if(v.brake||v.speed<.93||air>.074||time>.34&&!v.gas&&lift<.135)up=0
    }
-   const demand=up?(four?(model==='buggy'?.33:.41):.55)*(.51+.49*cap((v.speed-1)/7))*(v.gas?1:time<.32?.82:0):0;
+   coast139=!up||v.brake||!v.rear?0:v.gas&&window.gdRC?.pilot==='B'?.30:Math.max(0,coast139-dt);
+   const demand=up?(four?(model==='buggy'?.33:.41):.55)*(.51+.49*cap((v.speed-1)/7))*(v.gas?1:coast139>0?.88:time<.32?.82:0):0;
    if(time>0&&time<=dt+.00001&&up&&lift<.06)wheelShot=.46;
    lift+=(demand-lift)*(1-Math.exp(-dt*(v.brake?11:demand>lift?6.2:4.9)));
    if(!up&&lift<.012)lift=0;

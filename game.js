@@ -68,7 +68,7 @@ window.tcNeed=function(src){
   const cache=window.tcNeed.cache||(window.tcNeed.cache={});
   if(!cache[src])cache[src]=new Promise((ok,bad)=>{
     const s=document.createElement('script');
-    s.src=src+'?v=1138studio';
+    s.src=src+'?v=1139crew';
     s.onload=()=>ok();
     s.onerror=()=>{delete cache[src];s.remove();bad(new Error(src))};
     document.head.appendChild(s);
@@ -78,7 +78,7 @@ window.tcNeed=function(src){
 window.tcLiteWait=function(on){let el=document.getElementById('tcLiteWait');if(!on){el&&el.remove();return}if(el)return;el=document.createElement('div');el.id='tcLiteWait';el.textContent='Загрузка…';el.style.cssText='position:fixed;left:50%;bottom:18%;transform:translateX(-50%);z-index:40;padding:10px 16px;border-radius:12px;background:#1b120fd9;color:#ffe7c4;font:700 16px system-ui;pointer-events:none';document.body.appendChild(el)};
 window.tcText=function(src){
   const cache=window.tcText.cache||(window.tcText.cache={});
-  if(!cache[src])cache[src]=fetch(src+'?v=1138studio').then(r=>{if(!r.ok)throw Error(src);return r.text()}).then(t=>t.trim()).catch(e=>{delete cache[src];throw e});
+  if(!cache[src])cache[src]=fetch(src+'?v=1139crew').then(r=>{if(!r.ok)throw Error(src);return r.text()}).then(t=>t.trim()).catch(e=>{delete cache[src];throw e});
   return cache[src];
 };
 window.tcBytes=function(src, opts){
@@ -87,7 +87,7 @@ window.tcBytes=function(src, opts){
   if(reload)delete cache[src];
   if(!cache[src])cache[src]=(async()=>{
     // A reload bypasses the cached response. Keep the last verified copy until replacement succeeds.
-    const r=await fetch(src+'?v=1138studio',{cache:reload?'reload':'default'});
+    const r=await fetch(src+'?v=1139crew',{cache:reload?'reload':'default'});
     if(!r.ok)throw Error(src+' '+r.status);
     const buf=await r.arrayBuffer();
     if(buf.byteLength<32)throw Error(src+' short');
@@ -5735,7 +5735,7 @@ let gdWorld = GDObjects.createWorld(), gdLevelKey = null, gdLevelCbs = [], gdLea
         const len = -along;                                 // длина пружины
         const vrx = st.wvx[i] - (st.vx - st.w * (m.y - st.y)), vry = st.wvy[i] - (st.vy + st.w * (m.x - st.x));
         const lv = -(vrx * m.ux + vry * m.uy);              // скорость удлинения
-        const rate=P.springK*(i?21200:24800)/24000, damping=P.springC*(i?1550:1770)/1800*(lv>0?1.22:1);
+        const rate=P.springK*(i?21200:24800)/24000, damping=P.springC*(i?1550:1770)/1800*(lv>0?1.22*(input.trait139?.rebound||1):1);
         let fs = rate * (P.restLen - len) - damping * lv;   // сжатие даёт толчок вверх по корпусу
         // ограничитель хода
         if (len < P.restLen - P.travel) fs += P.springK * 6 * ((P.restLen - P.travel) - len);
@@ -5763,6 +5763,15 @@ if(!cnt){
 
         if (cnt) {
           const nx = cnt.nx, ny = cnt.ny, tx = ny, ty = -nx;       // касательная
+          if(input.trait139?.id==='A'&&ny>.5&&st.vx>1.2){
+            const down=-st.vy*ny-st.vx*nx;
+            const assist=input.trait139.cushion(down,Math.cos(st.a-Math.atan2(-nx,ny)),gas);
+            if(assist>0){
+              const delta=down*assist;
+              st.vx+=delta*nx;st.vy+=delta*ny;st.w*=1-assist;
+              for(let j=0;j<2;j++){st.wvx[j]+=delta*nx;st.wvy[j]+=delta*ny}
+            }
+          }
           const rvx=st.wvx[i]-(cnt.ux||0),rvy=st.wvy[i]-(cnt.uy||0);const vn = rvx*nx+rvy*ny;
           const vt = rvx*tx+rvy*ty;
           let Fn = P.tireK * cnt.depth + (vn < 0 ? -P.tireC * vn : 0);
@@ -5770,7 +5779,7 @@ if(!cnt){
           // скорость точки контакта по касательной: vt + ww*R (знак: колесо катится вперёд при ww<0)
           const slip = vt + st.ww[i] * P.wheelRadius;
 
-const mu=P.friction*(skin?.mu??1);
+const mu=P.friction*(skin?.mu??1)*(skin?.soil>0?(input.trait139?.traction||1):1);
 const drag=(skin?.rolling||0)*Math.tanh(vt*1.7);
 let Ft=-Fn*(mu*Math.tanh(slip*(skin?.slip||6))+drag);
 tyre.nx=nx;tyre.ny=ny;
@@ -5808,6 +5817,7 @@ if(gas&&!brake&&!rev&&st.onGround[0]&&P.dirtTrack&&st.tyres[0].surface!=='asphal
  const roll=Math.max(0,1-Math.abs(st.vx)/8);
  tqRear*=1-Math.min(.26,loose*.8)*roll*(1-.93*climb);
 }
+if(gas&&!brake&&!rev&&tqRear<0)tqRear*=input.trait139?.throttle||1;
 if(st.damage>0&&gas&&!brake&&!rev)tqRear*=1-st.damage;
 if(st.box&&gas&&st.box.torque>0)st.box.torque=-tqRear;
       if(P.axle4){
@@ -5816,7 +5826,7 @@ if(st.box&&gas&&st.box.torque>0)st.box.torque=-tqRear;
         tqW[0]+=tqRear*(1-front);tqW[1]+=tqRear*front;
       }else tqW[0] += tqRear;
       if (brake) {
-        for (let i = 0; i < 2; i++) { const b = -Math.sign(st.ww[i]) * Math.min(P.brakeTorque*(1+(i?1:-1)*(P.brakeBias||0)), Math.abs(st.ww[i]) * P.wheelInertia / dt); tqW[i] += b; }
+        for (let i = 0; i < 2; i++) { const b = -Math.sign(st.ww[i]) * Math.min(P.brakeTorque*(input.trait139?.brake||1)*(1+(i?1:-1)*(P.brakeBias||0)), Math.abs(st.ww[i]) * P.wheelInertia / dt); tqW[i] += b; }
         st.motor *= 0.9;
       }
       if(mx){
@@ -6155,6 +6165,45 @@ const tcPit=(()=>{
  }
  return {get,put}
 })();
+const style139=window.tcCrew139.create(false,e=>{
+ if(e.points)window.gdFeatures?.emitTrick({type:'riley139',value:e.points,mult:1})
+});
+// A bumper collision is not a wheelie. Reject score from recoil until the bike clears the car.
+const traffic139=window.tcContact139=(()=>{
+ let at=-10,last=null,coach=-10,combo=-10;
+ return {
+  clear(){at=coach=combo=-10;last=null},
+  get blocked(){return raceTime>=at&&raceTime-at<.82},
+  get prompt(){return raceTime>=coach&&raceTime-coach<2.2},
+  tail(car,gap,speed,other,side,limit){
+    if(car!==last||raceTime<at||raceTime-at>.85||gap<=0||gap>1.1||other<=.05||Math.abs(side)>limit*.9)return 0;
+    at=raceTime;
+    if(gap>.44||speed<=other||Math.abs(side)>limit*.72)return 0;
+    return Math.min(speed-other,Math.max(0,speed-other-Math.max(0,gap-.08)*2.7))
+  },
+  hit(car,queue){
+    const again=queue&&last===car&&raceTime>=at&&raceTime-at<1.28;
+    if(raceTime<at||raceTime-at>.82){
+      GDTricks.detector.reset();window.tcFMX?.reset();style139.reset()
+    }
+    if(again&&raceTime-coach>=7||queue&&(!again||raceTime<coach))coach=raceTime;
+    at=raceTime;last=queue?car:null;
+    if(again&&raceTime>=combo&&raceTime-combo<2.2)return true;
+    combo=raceTime;return false
+  }
+ }
+})();
+
+function feed139(s,ground,input,flying){
+ if(mode!=='play'||window.tcReel?.shot||window.tcArrival>0||gdVeh)return;
+ if(style139.id!==window.gdRC?.pilot)style139.reset();
+ const f=!flying&&!!ground[1],b=!flying&&!!ground[2],tilt=Math.atan2(s.y[1]-s.y[2],s.x[1]-s.x[2])-gdSim.groundAngle((s.x[1]+s.x[2])*.5);
+ style139.sample(gdSim.params.tick/GD_TIME_SCALE,{
+   speed:s.vx[0]*GD_S*GD_TIME_SCALE/PX_PER_M,gas:!!input.gas,brake:!!(input.brake||input.reverse),
+   ground:b||f,air:!b&&!f,rear:b,front:f,lift:window.tcFMX.lift,
+   tilt,path:s.x[0]*GD_S/PX_PER_M,safe:Math.cos(tilt)>.28,failed:gdSim.crashed()
+ })
+}
 function tcSurfaceSetup(P,setup){
  const level=LEVELS[lvl]||{},plan=level.highway||window.tcRoads?.arcadePlan;
  const ground=level.v7id?['meadow','desert','snow','meadow'][lvl%4]:level.theme;
@@ -6312,7 +6361,7 @@ const wear=s.damage,dust=s.dust;        best=(window.tcRecovery124?.(best*GD_S/K
       tick(inp) {
         inp = inp || {}; if (forced) return;
         if(world?.count())world.step(bike.P.dt*TS,objectDt);
-        bike.step({ lift:inp.fmxLift, gas: !!inp.gas, brake: !!inp.brake, reverse: !!inp.reverse, lean: -(inp.lean || 0) });
+        bike.step({ trait139:mode==='play'&&!gdVeh&&!window.tcReel?.shot?style139:null, lift:inp.fmxLift, gas: !!inp.gas, brake: !!inp.brake, reverse: !!inp.reverse, lean: -(inp.lean || 0) });
       },
       crashed() { return !!(bike.state.crashed || forced); },
       setCrash(r) { forced = r || 'crash'; bike.state.crashed = true; },
@@ -6418,6 +6467,7 @@ function resetLanding122(){
   gdHAir=gdHFall=0
 }
 function gdReset() {
+  traffic139.clear();style139.reset();
   resetLanding122();
   if(LEVELS[lvl]?.highway?.roofOnly){LEVELS[lvl].highway.drive=null;LEVELS[lvl].highway.claimed=null;}
   window.tcFMX.reset();
@@ -6487,11 +6537,16 @@ function fmxHorizon(){
 function gdFeedTricks(input) {                             // один отсчёт детектора на тик физики
   const s = gdSim.state(), g = gdSim.flags().ground;
   const flying=window.tcRoads?.flying;
+  if(traffic139.blocked){
+    gdFeedHaptics(gdSim.params.tick / GD_TIME_SCALE,g,s);
+    return
+  }
   if(!gdVeh)window.tcFMX.tick(gdSim.params.tick/GD_TIME_SCALE,{
     speed:s.vx[0]*GD_S*GD_TIME_SCALE/PX_PER_M,gas:input.gas,brake:input.brake||input.reverse,
     hang:fmxHorizon,pitch:flying?window.tcRoads.pitch:s.ang[0],spin:flying?window.tcRoads.rate:s.om[0],
     rear:!flying&&g[2],air:flying||(!g[1]&&!g[2]),crash:gdSim.crashed(),safe:flying||Math.cos(s.ang[0])>.14
   },(type,value)=>window.gdFeatures?.emitTrick({type,value}));
+  feed139(s,g,input,flying);
   gdFeedHaptics(gdSim.params.tick / GD_TIME_SCALE, g, s);
   GDTricks.detector.update({ dt: gdSim.params.tick / GD_TIME_SCALE, rear: g[2], front: g[1], angle: Math.atan2(s.y[1] - s.y[2], s.x[1] - s.x[2]),
     groundAngle: gdSim.groundAngle((s.x[1] + s.x[2]) / 2), crashed: gdSim.crashed() });
@@ -8336,6 +8391,7 @@ const R3 = (function () {
 })();
 
 function draw() {
+  style139.show(mode==='play'&&!paused&&!gdVeh&&!window.tcReel?.shot&&!(window.tcArrival>0),document.body);
   window.tcWeather?.begin();
   uiBtns.length = 0;
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
@@ -9286,7 +9342,7 @@ const trafficStats=fin.training?null:window.tcRoads?.stats;const results=fin.tra
 #tcHome .tcChoice,#tcHome .tcLaunch{display:flex;flex-direction:column;justify-content:flex-start;align-items:flex-start;isolation:isolate;text-align:left;overflow:hidden;border-radius:var(--rad);background:linear-gradient(165deg,var(--accent) 0 56%,var(--shade) 56.45%);box-shadow:0 .35cqh .5cqh #0c10201c;padding:var(--pad) 0 0}
 #tcHome .tcChoice strong,#tcHome .tcLaunch button,#tcHome .machine b,#tcHome .distance{display:block;text-align:left;color:white;font:700 var(--cap)/1.04 Arial,sans-serif;text-transform:uppercase;white-space:nowrap;transform-origin:left center;transform:scaleX(.59);letter-spacing:-.043em;text-shadow:0 .04em .055em #15101e42}
 #tcHome .tcChoice strong{margin-left:var(--pad);flex:none}
-#tcHome .tcChoice small,#tcHome .machine span{background:#090a1f51;padding:.43cqh var(--pad) .58cqh;text-align:left;font:400 var(--note)/1.08 Arial,sans-serif;margin-top:.7cqh;color:white}
+#tcHome .tcChoice small,#tcHome .machine .pick139{background:#090a1f51;padding:.43cqh var(--pad) .58cqh;text-align:left;font:400 var(--note)/1.08 Arial,sans-serif;margin-top:.7cqh;color:white}
 #tcHome .tcChoice i{display:none}
 #tcHome .tcChoice[data-mode=daily]{grid-area:1/1;--accent:#009964;--shade:#d18318;background:linear-gradient(165deg,var(--accent) 0 48%,var(--shade) 48.5%)}
 #tcHome [data-mode=daily] strong{font-size:calc(var(--cap)*1.19)}
@@ -9315,14 +9371,14 @@ const trafficStats=fin.training?null:window.tcRoads?.stats;const results=fin.tra
 #tcHome .tcWallet span.long128{font-size:.74em}
 .v6-set .st,.gdf-card button{overflow-wrap:anywhere}
 /* Paddock — one texture sheet made from the existing maps and cast. */
-#tcHome{--gap:min(1.46cqh,.74cqw);--rad:min(2.52cqh,1.14cqw);--pad:min(2cqh,1cqw);--cap:min(5.45cqh,2.83cqw);--note:min(3.22cqh,1.55cqw);--art136:url('./paddock136.webp?v=1138studio')}
+#tcHome{--gap:min(1.46cqh,.74cqw);--rad:min(2.52cqh,1.14cqw);--pad:min(2cqh,1cqw);--cap:min(5.45cqh,2.83cqw);--note:min(3.22cqh,1.55cqw);--art136:url('./paddock136.webp?v=1139crew')}
 #tcStage:after{background:linear-gradient(105deg,#080d1be6,#14122272 40%,transparent 66%),linear-gradient(180deg,#09091578,transparent 26%,transparent 61%,#060a1688)}
 #tcHome .tcChoice,#tcHome .tcLaunch{border:1px solid #d5e0fa36;box-sizing:border-box;box-shadow:0 .7cqh 1.4cqh #0608175e;background:#172533;padding-top:var(--pad)}
 #tcHome .tcChoice:before,#tcHome .tcLaunch:before,#tcHome .tcChoice[data-mode]:before{content:'';position:absolute;background:var(--art136) var(--pos136)/200% 400% no-repeat;inset:0;z-index:-3;filter:none;transition:transform .34s ease}
 #tcHome .tcChoice[data-mode]:after,#tcHome .tcLaunch:after{content:'';position:absolute;inset:0;width:auto;height:auto;z-index:-1;pointer-events:none;transform:none;opacity:1;background:linear-gradient(158deg,#0a0e1dc7 0%,#0b121b12 51%,transparent 73%),linear-gradient(0deg,#070914b0,transparent 58%);border-radius:inherit}
 #tcHome .tcChoice strong,#tcHome .tcLaunch button b,#tcHome .machine b,#tcHome .distance{font:900 italic var(--cap)/1.12 GDText,Arial,sans-serif;letter-spacing:-.045em;transform:scaleX(.86);white-space:nowrap;text-shadow:0 .1em .18em #0007}
 #tcHome .tcChoice strong{position:relative;margin-left:var(--pad)}
-#tcHome .tcChoice small,#tcHome .machine span{display:flex;gap:1cqh;color:#ebf2ff;font:700 var(--note)/1.16 GDText,Arial,sans-serif;background:transparent;text-shadow:0 .1em .2em #010414b0;white-space:nowrap;margin-top:.45cqh;padding:.45cqh var(--pad)}
+#tcHome .tcChoice small,#tcHome .machine .pick139{display:flex;gap:1cqh;color:#ebf2ff;font:700 var(--note)/1.16 GDText,Arial,sans-serif;background:transparent;text-shadow:0 .1em .2em #010414b0;white-space:nowrap;margin-top:.45cqh;padding:.45cqh var(--pad)}
 #tcHome .tcChoice[data-mode=daily]{--pos136:0% 0%;background:#9c5224}
 #tcHome [data-mode=daily] strong{font-size:var(--cap)}
 #tcHome .tcChoice[data-mode=daily] small{bottom:var(--pad);left:var(--pad);right:auto;align-items:center;border-radius:2cqh;background:#131421df;color:#ffe2ac;border:1px solid #f9bc7299;font-variant-numeric:tabular-nums;font-size:calc(1.12 * var(--note));padding:.65cqh 1.65cqh}
@@ -9351,7 +9407,7 @@ const trafficStats=fin.training?null:window.tcRoads?.stats;const results=fin.tra
 #tcHome .tcLaunch [data-mode=go] b{transform:scaleX(.96);transform-origin:left center;font:900 italic calc(var(--cap)*.79)/1 GDText,Arial,sans-serif;letter-spacing:-.025em}
 #tcHome .tcLaunch [data-mode=go]:after{content:'';width:1.78cqh;height:1.78cqh;transform:rotate(45deg);border:solid white;border-width:.74cqh .74cqh 0 0}
 #tcHome .machine{padding:0 var(--pad) 1.2cqh;box-sizing:border-box;background:linear-gradient(0deg,#090f1ed4,#090f1e00 31%)}
-#tcHome .machine span{padding:0;margin:0}
+#tcHome .machine .pick139{padding:0;margin:0}
 #tcHome .machine b{font-size:calc(var(--cap)*.83)}
 #tcHome .tcBrand{display:none}
 #tcHome .tcWallet{height:94%;margin-right:0;clip-path:none;border-radius:var(--rad);border:1px solid #ffd08472;background:linear-gradient(125deg,#281b20e6,#0b141fed 62%);padding:0 var(--pad);gap:1.36cqh}
@@ -9402,12 +9458,109 @@ const trafficStats=fin.training?null:window.tcRoads?.stats;const results=fin.tra
 @media(max-width:590px) and (orientation:landscape),(max-height:590px) and (orientation:portrait){#v7gar .tc-pit.setup footer .stash137 span{display:none}}
 
 
+
+#talent139{--gut:clamp(7px,2.18vmin,19px);--round:clamp(6px,1.85vmin,12px);
+ box-sizing:border-box;position:fixed;inset:0;margin:auto;width:min(97vw,1088px);max-width:98vw;height:min(96dvh,670px);max-height:98dvh;overflow:hidden;
+ background:radial-gradient(ellipse at -15% -100%,#38455a 0%,#161e2c 57%,#0c121d);color:#f7f8fc;
+ border:1px solid #536274;border-radius:14px;font:650 clamp(12px,min(1.72vmax,3.33vmin),17px)/1.17 GDText,system-ui;touch-action:manipulation;padding:0;box-shadow:0 15px 60px #0009}
+#talent139::backdrop{background:#030813da}
+#talent139 *{box-sizing:border-box}
+#talent139 .driverBay139{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;height:100%;padding:calc(var(--gut)*.64) var(--gut);gap:calc(var(--gut)*.71)}
+#talent139 header,#talent139 nav,#talent139 footer,#talent139 .progress139,#talent139 .head139{display:flex;align-items:center;gap:var(--gut)}
+#talent139 header strong,#talent139 h2{font:italic 850 clamp(17px,5.3vmin,31px)/1.07 GDDisplay,system-ui;margin:0}
+#talent139 header strong{font-size:clamp(15px,4.45vmin,27px);text-transform:uppercase}
+#talent139 button{padding:0 .83em;font:inherit;color:inherit;border-radius:var(--round);border:1px solid #4d6179;background:#242f40;min-height:clamp(31px,8.3vmin,46px);cursor:pointer;touch-action:manipulation}
+#talent139 button:focus-visible{outline:2px solid #ffca7c;outline-offset:-3px}
+#talent139 header button{margin-left:auto;padding:0;width:clamp(32px,8.3vmin,46px);font:800 1.5em/1 system-ui}
+#talent139 small{font-size:.86em;color:#bfcddd}
+#talent139 nav{gap:.64em}
+#talent139 nav button{flex:1 0 0;display:flex;align-items:center;gap:.68em;min-width:0;min-height:0;padding:.36em .55em;text-align:left;background:#1c2737;border-color:#394659}
+#talent139 nav button i,#tcMove139 i{background:url('./living/roster.jpg') center/200% 200%;width:clamp(35px,11.35vmin,70px);aspect-ratio:1;border-radius:calc(var(--round)*.7);flex-shrink:0;box-shadow:0 0 0 1px #ffffff22}
+#talent139 nav span,#talent139 nav small,#talent139 aside small,#talent139 .styles139 small{display:block}
+#talent139 nav span{min-width:0}
+#talent139 nav strong{font:italic 850 1.12em/1.2 GDDisplay,system-ui;white-space:nowrap}
+#talent139 nav em{margin-left:auto;color:#b6c8d9;font:.85em GDText,system-ui}
+#talent139 nav [aria-pressed=true]{background:linear-gradient(125deg,#35445b,#192536);border-color:var(--paint);box-shadow:inset 0 -3px var(--paint)}
+#talent139 nav [aria-pressed=true] strong,#talent139 nav [aria-pressed=true] em{color:var(--paint)}
+#talent139 main{display:grid;grid-template-columns:1.29fr 1fr;gap:var(--gut);min-height:0}
+#talent139 section,#talent139 aside{background:linear-gradient(123deg,#273244,#1a2433);border-radius:var(--round);overscroll-behavior:contain;touch-action:pan-y;overflow:auto;min-height:0;min-width:0;padding:var(--gut)}
+#talent139 section{border-left:4px solid var(--pilot139)}
+#talent139 h2,#talent139 .progress139 b,#talent139 .now139 b{color:var(--pilot139)}
+#talent139 .head139{flex-wrap:wrap;row-gap:.4em}
+#talent139 .head139 small{font-style:italic}
+#talent139 .pass139{font-size:.93em;line-height:1.19;color:#ffe6ba;margin:.77em 0}
+#talent139 p{font-weight:550;line-height:1.37;margin:0;max-width:45em}
+#talent139 .branchTitle139{margin:1.04em 0 .44em;font-size:.87em;color:#c5d2e3}
+#talent139 .styles139{display:grid;gap:.59em;grid-template-columns:1fr 1fr}
+#talent139 .styles139 button{text-align:left;align-self:stretch;background:#111c2a;padding:.7em .79em}
+#talent139 .styles139 small{line-height:1.23;margin-top:.38em}
+#talent139 .styles139 [disabled]{border:1px dashed #525e6d;cursor:default;background:#111c2a77}
+#talent139 .styles139 [aria-pressed=true]{border:1px solid var(--pilot139);background:#34465b}
+#talent139 .styles139 [aria-pressed=true] b,#talent139 .won139 i{color:var(--pilot139)}
+#talent139 .progress139{justify-content:space-between;font-size:1.04em}
+#talent139 .progress139 b{white-space:nowrap}
+#talent139 .rail139{height:.38em;overflow:hidden;background:#111a28;margin:.72em 0 .94em;border-radius:.8em}
+#talent139 .rail139 i{display:block;height:100%;background:var(--pilot139)}
+#talent139 ol{list-style:none;margin:0;padding:0}
+#talent139 li{position:relative;display:flex;align-items:center;gap:1em;margin-top:.89em}
+#talent139 li i{font-style:normal;width:2.24em;height:2.24em;border-radius:50%;display:grid;place-items:center;background:#131c2a;border:1px solid #718096;flex:none;z-index:1}
+#talent139 li:not(:last-child):after{content:"";height:100%;width:2px;position:absolute;left:1.12em;top:85%;background:#64718a}
+#talent139 li.now139 i{background:var(--pilot139);color:#141c29;border-color:transparent}
+#talent139 li.won139 i{border-color:var(--pilot139)}
+#talent139 li small{margin-top:.22em}
+#talent139 button[data-suit139]{display:block;width:100%;margin-top:.75em}
+#talent139 footer span{font-size:.94em;color:#d6e3ef}
+#talent139 footer button{margin-left:auto;white-space:nowrap;min-width:26%;background:linear-gradient(110deg,#ff7529,#e23b17);border-color:#ffbd7a;font:italic 850 1.15em GDDisplay,system-ui}
+#talent139 button:hover:enabled{filter:brightness(1.14)}
+#tcClub [data-ability139]{margin-top:.38em;background:#263855;border:1px solid #91abc9;color:white;width:100%}
+#v7gar .tc-pit [data-ability139]{margin:1.1vmin 0;display:block;width:100%;height:auto;min-height:clamp(33px,8.4vmin,52px);padding:.27em;line-height:1.14;color:#ffc082;border-color:#be764d;background:#282433}
+#tcHome .machine button.bike139{display:flex;align-items:flex-end;width:100%;flex:1;background:transparent;padding:0 0 .61cqh}
+#tcHome .machine button.pick139[data-driver139]{display:flex;align-items:center;background:linear-gradient(105deg,#0b1528d9,#182338c4);border-left-color:var(--accent139);min-height:clamp(25px,6.2cqh,48px);border-radius:1cqh;margin-bottom:.4cqh;padding:.2em .63em;text-shadow:none;box-shadow:inset 0 0 0 1px #c8e0ff35}
+#tcHome .machine button.pick139:before{content:'';width:1.55em;aspect-ratio:1;background:url('./living/roster.jpg') 0% 0% / 200% 200%;border-radius:30%}
+#tcHome .machine button.pick139[data-driver139=B]:before{background-position:100% 0%}
+#tcHome .machine button.pick139[data-driver139=C]:before{background-position:0% 100%}
+#tcHome .machine button.pick139[data-driver139=D]:before{background-position:100% 100%}
+#tcHome .machine .pick139[data-driver139]{pointer-events:auto;color:#fff4df;line-height:1.14;background:#0d1425a8;border-left:3px solid #ffa357;border-radius:0 .27em .27em 0;padding:.23em .53em;cursor:pointer}
+@media (max-width:810px),(max-height:420px){
+ #talent139 .head139 small,#talent139 nav em{display:none}
+ #talent139{--gut:clamp(6px,1.87vmin,10px)}
+ #talent139 nav{gap:.48em}#talent139 nav button{gap:.53em;padding:.31em .43em}
+ #talent139 nav button i{width:clamp(31px,9.8vmin,45px)}
+ #talent139 .pass139,#talent139 .branchTitle139{margin:.49em 0}
+ #talent139 li{gap:.67em;margin-top:.54em}
+ #talent139 .rail139{margin:.54em 0}
+ #talent139 .styles139 button{padding:.44em .47em}
+ #talent139 p{line-height:1.24}
+ #talent139 .styles139 small{line-height:1.17}
+}
+@media (max-height:360px),(orientation:portrait) and (max-width:440px){
+ #talent139{font-size:clamp(10.5px,3.28vmin,12px)}
+ #talent139 section,#talent139 aside{padding:1.55vmin 2vmin}
+ #talent139 .pass139,#talent139 .branchTitle139{margin:.3em 0}
+ #talent139 nav button{padding:.25em .36em}
+ #talent139 nav button i{width:28px}
+}
+
+
+
+#tcMove139{position:absolute;box-sizing:border-box;z-index:22;pointer-events:none;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:.47em;white-space:nowrap;padding:.22em .75em .36em .31em;border:1px solid #9fb2cf59;border-radius:.51em;background:#0d1729dd;color:#f4fbff;overflow:hidden;font:800 clamp(10px,min(1.4vw,3vmin),16px)/1.13 GDText,system-ui}
+#tcMove139[hidden]{display:none}
+#tcMove139 b{font-weight:800}
+#tcMove139 i{width:2em;aspect-ratio:1;border-radius:.33em;background-size:200% 200%;flex-shrink:0}
+#tcMove139 span{position:absolute;left:0;bottom:0;height:.25em;width:100%;transform-origin:left center;background:var(--pilot139)}
+#tcMove139.side139{top:13.45%;background-image:linear-gradient(0deg,#14213a,#192535b3)}
+#tcMove139.roam139{bottom:3.1%;z-index:3}
+#tcMove139.roam139 i{background-image:url('../living/roster.jpg')}
+#tcMove139.side139 i{background-image:url('./living/roster.jpg')}
+@media(max-height:370px){#tcMove139{font-size:10px}#tcMove139.side139{top:15.4%}}
+
+
 #v7gar :focus-visible,.gdf-modal :focus-visible,#tcHome :focus-visible{outline:3px solid #ffd253;outline-offset:-4px}
 #tcHome .tcLaunch button small{position:absolute;left:var(--pad);top:67%;font:400 calc(var(--note)*.85)/1.1 Arial;letter-spacing:0;text-transform:none}
 #tcHome .tcLaunch button:active{background:#004a5250}
-#tcHome .machine{grid-area:1/3/3/5;justify-self:stretch;align-self:stretch;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;background:transparent;text-align:left;overflow:hidden;padding:0 0 .52cqh .52cqh}
+#tcHome .machine{position:relative;grid-area:1/3/3/5;justify-self:stretch;align-self:stretch;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;background:transparent;text-align:left;overflow:hidden;padding:0 0 .52cqh .52cqh}
 #tcHome .machine b{font-size:calc(var(--cap)*.84);text-shadow:0 .05em .17em #080814}
-#tcHome .machine span{background:transparent;text-shadow:0 1px 3px black;padding:0}
+#tcHome .machine .pick139{background:transparent;text-shadow:0 1px 3px black;padding:0}
 @media(max-aspect-ratio:8/5){#tcHome{--cap:3.35cqw;--note:1.86cqw}#tcHome .tcWallet{gap:1cqh;padding:0 1cqh 0 2.6cqh}#tcHome .tcBrand{display:none}}
 
 
@@ -9957,11 +10110,11 @@ html.gd-pt .gdf-crashbar{top:calc(112px + var(--sat,0px))}
   function hideCrashBar() { crashBar.style.display = 'none'; }
 
   // ======================= 4. ТРЮКИ =======================
-  const TRICK_NAMES = { ...Object.fromEntries(window.tcFMX.airMoves.map(([k,v])=>[k,v])), ice90:'В створ',bowl90:'Смена борта',escape90:'Уход от погони',echo90:'Впереди тени',wind90:'Против ветра',film90:'Снято!', vsplit:'Шпагат',grabflip:'Захват-флип',pike:'Пика',freeflight:'Свободный полёт',doublegrab:'Двойной захват',sidegrab:'Боковой захват',hookflip:'Крюк-флип',cancan:'Кан-кан',starfish:'Звезда',nacnac:'Нэк-нэк',heelclick:'Хилкликер',cordova:'Кордова',onefly:'Супермен одной рукой',roofdrop:'Свободное падение',roofwall:'Проезд по стене',roofglass:'Сквозь стекло',roofpad:'В цель',roofloop:'Мёртвая петля',roofchain:'Трое ворот подряд',roofpair:'Двойной прыжок',roofrisk:'Золотой маршрут',roofgate:'Точная линия',rocksolid:"Рок-солид",scissor:"Ножницы",hart:"Харт-атак",cliff:"Клиффхэнгер",shaolin:"Шаолинь",indian:"Индиан-эйр", nohands:'Без рук', nofeet:'Без ног', superman:'Супермен', backflip: 'Сальто назад', frontflip: 'Сальто вперёд', flip: 'Сальто', air: 'Полёт', bigair: 'Полёт', wheelie: 'Вилли', stoppie: 'Стоппи', landing: 'Чистое приземление', combo: 'Комбо' };
+  const TRICK_NAMES = { riley139:'Вилли в прыжок',...Object.fromEntries(window.tcFMX.airMoves.map(([k,v])=>[k,v])), ice90:'В створ',bowl90:'Смена борта',escape90:'Уход от погони',echo90:'Впереди тени',wind90:'Против ветра',film90:'Снято!', vsplit:'Шпагат',grabflip:'Захват-флип',pike:'Пика',freeflight:'Свободный полёт',doublegrab:'Двойной захват',sidegrab:'Боковой захват',hookflip:'Крюк-флип',cancan:'Кан-кан',starfish:'Звезда',nacnac:'Нэк-нэк',heelclick:'Хилкликер',cordova:'Кордова',onefly:'Супермен одной рукой',roofdrop:'Свободное падение',roofwall:'Проезд по стене',roofglass:'Сквозь стекло',roofpad:'В цель',roofloop:'Мёртвая петля',roofchain:'Трое ворот подряд',roofpair:'Двойной прыжок',roofrisk:'Золотой маршрут',roofgate:'Точная линия',rocksolid:"Рок-солид",scissor:"Ножницы",hart:"Харт-атак",cliff:"Клиффхэнгер",shaolin:"Шаолинь",indian:"Индиан-эйр", nohands:'Без рук', nofeet:'Без ног', superman:'Супермен', backflip: 'Сальто назад', frontflip: 'Сальто вперёд', flip: 'Сальто', air: 'Полёт', bigair: 'Полёт', wheelie: 'Вилли', stoppie: 'Стоппи', landing: 'Чистое приземление', combo: 'Комбо' };
   // Семантика комбо (согласовано с детектором gd.js): цепочку продлевают только отдельные трюки —
   // backflip / frontflip / wheelie / stoppie / bigair (и air встроенного детектора). Вилли/стоппи детектор объявляет ОДИН раз,
   // когда они закончились. 'landing' очки даёт, но цепочку не продлевает. Служебное событие 'combo' — не трюк: игнорируется.
-  const CHAIN_TYPES = new Set([...window.tcFMX.types.slice(1),'backflip', 'frontflip', 'flip', 'air', 'bigair', 'wheelie', 'stoppie']);
+  const CHAIN_TYPES = new Set(['riley139',...window.tcFMX.types.slice(1),'backflip', 'frontflip', 'flip', 'air', 'bigair', 'wheelie', 'stoppie']);
   const SCORED_TYPES = new Set([...CHAIN_TYPES,'ice90','bowl90','escape90','echo90','wind90','film90','roofwall','roofglass','roofdrop', 'landing','roofgate','roofrisk','roofpad','roofpair','roofloop','roofchain']);
   let tricksSrc = null, stub = null;
   function trickLabel(ev, pts) {
@@ -9991,7 +10144,7 @@ html.gd-pt .gdf-crashbar{top:calc(112px + var(--sat,0px))}
     const variety=LEVELS[lvl]?.highway?.roofOnly?deckCombo(r,ev.type):0;
     const pts = val * mult; r.score += pts+variety; r.tricksSeen++;
     if(variety)popup('Три разных трюка +25');
-    if(['wheelie',...window.tcFMX.types.slice(1)].includes(ev.type))window.tcRoads?.fmxCredit(pts);
+    if(['wheelie','riley139',...window.tcFMX.types.slice(1)].includes(ev.type))window.tcRoads?.fmxCredit(pts);
     if (ev.type === 'wheelie' || ev.type === 'stoppie') {   // завершаем живой попап «Вилли 2.3 с» этим же элементом
       const lp = pops.find(x => x.key === 'live:' + ev.type); if (lp) { lp.live = false; }
       popup(trickLabel(ev, pts), null, 'live:' + ev.type);
@@ -10265,8 +10418,8 @@ function tcWorkshop19(){
     }
     const launch=el('div','tcLaunch');
     launch.append(link('authored','<b>Кампания</b><small></small>'),link('go','<b>Продолжить</b>'));grid.append(launch);
-    const bike=el('button','machine','<b></b><span></span>');
-    bike.type='button';bike.setAttribute('aria-label','Посмотреть выбранную технику в гараже');bike.onclick=garageDoor;grid.append(bike);
+    const bike=el('div','machine','<button type="button" class="bike139" aria-label="Посмотреть выбранную технику в гараже"><b></b></button><button type="button" class="pick139" aria-haspopup="dialog"></button>');
+    bike.querySelector('.bike139').onclick=garageDoor;grid.append(bike);
     const profile=el('button','careerLink136');profile.type='button';profile.onclick=()=>window.tcClub.open();grid.append(profile);
     for(const type of ['pointerdown','pointerup','touchstart','touchend','click'])home.addEventListener(type,e=>e.stopPropagation());
     refreshHome();setInterval(()=>{if(!home.hidden&&!document.hidden)dailyClock()},1000)
@@ -10281,7 +10434,12 @@ function tcWorkshop19(){
     const rc=window.gdRC,id=rc?.current?.(),pilot=rc?.pilot||'A';
     const vehicle=rc?.catalogue?.find?.(v=>v.id===id);
     home.querySelector('.machine b').textContent=vehicle?.name||'Мотокросс 140';
-    home.querySelector('.machine span').textContent=({A:'Alice',B:'Riley',C:'Zoe',D:'Suzanne'})[pilot]||'Alice';
+    const pin=home.querySelector('.machine .pick139'),a=window.tcCrew139.state(pilot);
+    pin.textContent=a.def.name+' · '+a.def.job+'  ›';
+    pin.dataset.driver139=a.def.id;pin.onclick=e=>{e.stopPropagation();window.tcCrew139.open(a.def.id)};
+    pin.title='Способности и развитие';
+    pin.style.setProperty('--accent139',a.def.color);
+    pin.setAttribute('aria-label',a.def.name+'. Способности и развитие, '+a.level+' из 4');
     const link=home.querySelector('.tcPilotLink');
     if(link&&window.tcPilot135){
       const p=tcPilot135.profile();
@@ -10557,7 +10715,8 @@ function tcWorkshop19(){
       if(LEVELS[lvl]?.highway?.roofOnly){const roof=LEVELS[lvl].highway,n=roof.kickers.filter(k=>bike.x/PX_PER_M>=k.next).length;parts.push('Крыша '+Math.min(n+1,roof.tiles.length)+' / '+roof.tiles.length+' · Посадок '+(r.landings128||0)+(r.roofCombo?.length?' · FMX '+r.roofCombo.length+'/3':'')+(r.score?' · '+r.score+' очк.':''))}else if(window.tcRoads?.stats){const q=window.tcRoads.stats,p=window.tcRoads.arcadePlan||{},d=p.season===5?bike.x/PX_PER_M-p.A:0;const points=LEVELS[lvl]?.highway?q.score:r.score;if(p.season!==5||d>=0&&d<=p.N)parts.push('Обгоны '+q.passes+' · '+points+' очк.');else if(points)parts.push('Очки '+points)}else if (F.kind!=='arcade' && r.score > 0) parts.push(`Очки ${r.score}` + (r.combo > 1 ? ` x${r.combo}` : ''));
       if(window.tcHelp128!==false&&m==='play'&&F.kind==='authored'&&SETS[setIdx]?.season===1&&lvl===0&&raceTime<4&&(r.fresh128??=!getStars())){
         chipTxt=started?'←  →   Наклон байка · ↻ Заново':showTouch?(window.tcLeft128?'Удерживай «Газ» слева':'Удерживай «Газ» справа'):'Зажми W или ↑, чтобы поехать'
-      }else chipTxt = parts.join(' · ');
+      }else if(m==='play'&&traffic139.prompt&&window.tcHelp128!==false)chipTxt='Смени полосу  ←  →';
+    else chipTxt = parts.join(' · ');
     } else if (m === 'menu' && !mainHome.active && F.kind === 'timeattack') chipTxt = 'Режим «На время»: цель — золото';
     if (chip._t !== chipTxt) { chip.lastChild.textContent = chipTxt; if (chip._t && chipTxt && F.kind!=='endless' && F.kind!=='timeattack') { chip.classList.remove('bump'); void chip.offsetWidth; chip.classList.add('bump'); } chip._t = chipTxt; }
     chip.classList.toggle('show', !!(chipTxt && !paused && !anyModal()));
@@ -11206,7 +11365,7 @@ html.gd-sh .v6-season{margin:6px 0 9px;padding:9px 10px 10px}html.gd-sh .v6-prog
       releaseDrive109();layoutControls();openSettings()
     });
     // v8: качество графики и диагностика
-    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · VOREN studio · 1138studio</small></div>`);
+    { const vr = el('div', 'v6-set', `<div class="si">${svg('check')}</div><div class="st">Версия игры<small>Tilt Crest · VOREN studio · 1139crew</small></div>`);
     let vtm = null, dtm=null; const vOn = () => { dtm=setTimeout(()=>{dtm=null;window.tcDiag?.show()},900); vtm = setTimeout(() => { vtm = null; const on = !LSg('gdv6:unlockAll', false); LSs('gdv6:unlockAll', on); pop(on ? 'Режим тестера: всё открыто' : 'Режим тестера выключен', on ? '#7dff7d' : '#ffd166'); setTimeout(() => location.reload(), 900); }, 10000); }, vOff = () => { if(dtm){clearTimeout(dtm);dtm=null} if (vtm) { clearTimeout(vtm); vtm = null; } };
     vr.addEventListener('pointerdown', vOn); ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => vr.addEventListener(ev, vOff)); c.append(vr); }
     { const cur = safe(() => R3.preset, 'auto'), names = [['auto', 'Авто'], ['high', 'Высокое'], ['med', 'Среднее'], ['low', 'Низкое']];
@@ -18704,6 +18863,10 @@ function pitPanel(id,page='setup'){
     sw.disabled=window.gdFeatures.totalStars()<need;sw.textContent=sw.disabled?need+'★':current===costColor?'✓':'';
     sw.onclick=()=>{LSs('tc:suit:'+DRV_ID,costColor);LSs('tc:gear:'+DRV_ID,true);seatDrivers();label();riders()};swatches.append(sw)
    }
+   const a139=window.tcCrew139.state(DRV_ID),more139=document.createElement('button');
+   more139.dataset.ability139=DRV_ID;
+   more139.innerText='Способности  ·  '+a139.def.title+'   '+a139.level+'/4  ›';
+   more139.onclick=()=>window.tcCrew139.open(DRV_ID,riders);q('footer').before(more139);
    const shop=document.createElement('button');shop.textContent='Магазин';shop.onclick=()=>tcStore135.show(DRV_ID,id,0,()=>{seatDrivers();label();riders()});q('footer').insertBefore(shop,q('[data-done]'));
    q('footer').insertBefore(swatches,q('[data-done]'));
    p.querySelectorAll('[data-who]').forEach(b=>b.onclick=()=>{DRV_ID='ABCD'[+b.dataset.who];LSs('gdv7:driver',DRV_ID);seatDrivers();label();riders()});
@@ -19548,7 +19711,7 @@ $('v7gg').onclick = () => { const f = GAR_FLEET[sel]; if (!unlocked(f.gid)) { if
     }
 
 
-    const api = {poster,fitting138,
+    const api = {poster,fitting138,syncDriver139(){seatDrivers();if(el&&opened)label();stillKey=''},
       async open() {
         if(!el){dom();bind()}
         const cur=GAR_FLEET.findIndex(f=>f.gid===curId());
@@ -20366,7 +20529,13 @@ function drawFour(c){
       if (si >= 0) { setSet(si); if (qa) startLevel(li); } else if (qa) startLevel(0);
       window.__urlStart = { vehicle: vid, set: si, level: li, auto: qa };
     }), 600); }
-  window.gdRC = { get pilot(){return DRV_ID}, version: '7.0-rc1', select, unlocked, lockText, buy, current: curId, catalogue: CAT, rules: RULES, challengeSet: CH_SET,
+  window.gdRC = { get pilot(){return DRV_ID}, choose139(id){
+    if(!/^[ABCD]$/.test(id))return false;
+    LSs('gdv7:driver',id);
+    if(LSg('gdv7:driver',null)!==id)return false;
+    DRV_ID=id;window.__GAR?.syncDriver139();window.tcHome?.updateLineup?.();
+    return true
+  }, version: '7.0-rc1', select, unlocked, lockText, buy, current: curId, catalogue: CAT, rules: RULES, challengeSet: CH_SET,
     mount: () => lastMount, setHero(fn) { heroFactory = typeof fn === 'function' ? fn : null; }, progress: () => progressAll(RULES.unicycle), _view: view, _models: M3, loadGLB };
 })();
 
@@ -21476,11 +21645,12 @@ function extraTrack(i){
    }
    if(tab===4)html+='<section>'+crew.map((name,i)=>{
      const q=data.stats[i]||{};
-     return '<article><i class="photo" style="background-position:'+i%2*100+'% '+(i>1?100:0)+'%"></i><strong>'+name+'</strong><small>Финиши '+(q.runs||0)+' · '+((q.metres||0)/1000).toFixed(1)+' км<br>Победы в аркаде '+(q.wins||0)+' / '+(q.arc||0)+'</small><small>Трюки '+(q.stunts||0)+' · обгоны '+(q.passes||0)+' · падения '+(q.crashes||0)+'</small></article>'
-   }).join('')+'</section><p>Личные результаты с момента обновления. Дистанция учитывается на финише.</p>';
+     return '<article><i class="photo" style="background-position:'+i%2*100+'% '+(i>1?100:0)+'%"></i><strong>'+name+'</strong><small>Финиши '+(q.runs||0)+' · '+((q.metres||0)/1000).toFixed(1)+' км<br>Победы в аркаде '+(q.wins||0)+' / '+(q.arc||0)+'</small><small>Трюки '+(q.stunts||0)+' · обгоны '+(q.passes||0)+' · падения '+(q.crashes||0)+'</small><button data-ability139="'+'ABCD'[i]+'">'+(window.gdRC?.pilot==='ABCD'[i]?'✓ ':'')+tcCrew139.all[i].title+'　›</button></article>'
+   }).join('')+'</section><p>Нажми на приём, чтобы открыть развитие гонщицы. Дистанция учитывается на финише.</p>';
    box.innerHTML=html;
    box.querySelectorAll('button').forEach(b=>b.onclick=()=>{
      const d=b.dataset;
+     if(d.ability139){tcCrew139.open(d.ability139,render);return}
      if(d.stage136!=null){
         if(window.gdFeatures.startStage136(+d.season136,+d.stage136))box.close();else render();
         return
@@ -21582,4 +21752,4 @@ body #atFree:not([hidden]){border-left:4px solid #ff4e30!important}
 `;document.head.append(steelStyle)})();
 
 ;(()=>{const style=document.createElement('style');style.textContent="#gdf-modes .gdf-card .gdf-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:1.4vh}#gdf-modes .gdf-card button.gdf-mode{padding:1vh 5px;gap:1vh;align-items:center;min-height:25vh;font-size:clamp(11px,1.85vw,18px)}#gdf-modes .gdf-card button .mic{width:7vh;height:7vh;font-size:5vh}#gdf-modes .gdf-card button .mt{line-height:1.1;text-align:center}\n#tcWorks{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;background:#101016;color:white;touch-action:none;user-select:none;font:700 clamp(11px,1.8vw,20px) Arial;padding:0 4vw;pointer-events:auto}\n#tcWorks header,#tcWorks footer{position:relative;display:flex;align-items:center;justify-content:space-between;height:16vh;gap:1vw;z-index:1}\n#tcWorks b{font-size:1.2em;text-transform:uppercase;font-style:italic;border-left:.45em solid #ff4c1b;padding-left:.5em}\n#tcWorks span{color:#ffcf7e}#tcWorks canvas{position:relative;inset:auto;display:block;width:100%;flex:1;min-height:0;height:0;touch-action:none}\n#tcWorks button{border:none;background:linear-gradient(115deg,#393c45,#242630);border-bottom:2px solid #585c67;min-width:11vh;height:11vh;flex:1;color:white;font:inherit;touch-action:none;cursor:pointer;border-radius:5px;padding:0 .5em}\n#tcWorks button:disabled{opacity:.5}#tcWorks header button{flex:0;font-size:1.5em}#tcWorks #labRun{background:linear-gradient(115deg,#fb7514,#d62912);border-color:#ff9c33}#tcWorks button:active{filter:brightness(1.7)}\n#v7gar .tc-pit.paint .tcParts{grid-template-columns:repeat(4,1fr)}#v7gar .tc-pit.paint .tcParts button{font-size:clamp(9px,1.25vw,14px)}\n#v7gar .tc-pit.paint .touchTip{position:absolute;bottom:4%;right:4%;width:49%;font:700 clamp(10px,1.6vw,16px) Arial;pointer-events:none;text-align:center;background:#14141be6;padding:7px 0;border-left:4px solid #ff6320;color:white}\n\n#gdf-modes .gdf-card .gdf-grid{grid-template-columns:repeat(12,minmax(0,1fr))}\n#gdf-modes .gdf-card button.gdf-mode{grid-column:span 3;min-height:30vh}\n#gdf-modes .gdf-card button.gdf-mode:nth-child(n+5){grid-column:span 4}\n@media(max-height:345px){#gdf-modes .gdf-card button.gdf-mode{min-height:26vh}}\n";document.head.append(style)})();
-/* tc-release-1138studio */
+/* tc-release-1139crew */

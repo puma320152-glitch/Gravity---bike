@@ -171,7 +171,20 @@ em{color:#ff773a}#controls p{margin:0;color:#b6cfdb;font-weight:500;font-size:.9
  #hud:has(#lesson110:not([hidden])) #engine{display:inline;margin-left:.75em}
  #hud:has(#lesson110:not([hidden])) #trip{display:inline}
 }
-</style></head>
+</style><style>
+#tcMove139{position:absolute;box-sizing:border-box;z-index:22;pointer-events:none;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:.47em;white-space:nowrap;padding:.22em .75em .36em .31em;border:1px solid #9fb2cf59;border-radius:.51em;background:#0d1729dd;color:#f4fbff;overflow:hidden;font:800 clamp(10px,min(1.4vw,3vmin),16px)/1.13 GDText,system-ui}
+#tcMove139[hidden]{display:none}
+#tcMove139 b{font-weight:800}
+#tcMove139 i{width:2em;aspect-ratio:1;border-radius:.33em;background-size:200% 200%;flex-shrink:0}
+#tcMove139 span{position:absolute;left:0;bottom:0;height:.25em;width:100%;transform-origin:left center;background:var(--pilot139)}
+#tcMove139.side139{top:13.45%;background-image:linear-gradient(0deg,#14213a,#192535b3)}
+#tcMove139.roam139{bottom:3.1%;z-index:3}
+#tcMove139.roam139 i{background-image:url('../living/roster.jpg')}
+#tcMove139.side139 i{background-image:url('./living/roster.jpg')}
+@media(max-height:370px){#tcMove139{font-size:10px}#tcMove139.side139{top:15.4%}}
+
+</style>
+</head>
 <body><canvas id="gl"></canvas>
 
 <section id="lobby" hidden>
@@ -233,8 +246,8 @@ em{color:#ff773a}#controls p{margin:0;color:#b6cfdb;font-weight:500;font-size:.9
  };
  function fail(){window.worldLoadError121('Не удалось загрузить мир. Проверь соединение и повтори попытку.')}
  window.addEventListener('error',fail,{once:true});
- for(const url of ['three149.js','profiles.js','motor.js','../pit-crew107.js?v=1138studio','../air110.js?v=1138studio','../moto134.js?v=1138studio','../pilot135.js?v=1138studio',
-'garage62.js?v=1138studio','ride55.js?v=1138studio']){
+ for(const url of ['three149.js','profiles.js','motor.js','../pit-crew107.js?v=1139crew','../air110.js?v=1139crew','../moto134.js?v=1139crew','../pilot135.js?v=1139crew',
+'garage62.js?v=1139crew','ride55.js?v=1139crew']){
    const file=document.createElement('script');file.async=false;file.src=url;file.onerror=fail;document.body.append(file)
  }
 })();</script></body></html>

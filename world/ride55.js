@@ -2507,6 +2507,8 @@ const garage=window.worldGarage,drive=garage.drive.mono?{...garage.drive,force:g
 const cityName116='Crest City';
 document.title='Tilt Crest • '+cityName116;
 $('garageLabel').textContent=cityName116+' · '+garage.label;
+const style139=window.tcCrew139.create(true,e=>{if(e.points)club.styleCredit139(e.points)});
+style139.reset(garage.pilot);
 const driver={x:0,z:0,y:0,v:0,vy:0,a:0,fork:0,bank:0,pitch:0,spin:0,front105:0,diff105:0,airR:0,airF:0,grounded:true};
 $('lift').addEventListener?.('pointerdown',()=>window.tcFMX.press(0));
 const keys=new Map(),touch=new Map(),held=k=>{for(const v of keys.values())if(v===k)return true;for(const v of touch.values())if(v===k)return true;return false};
@@ -2583,7 +2585,7 @@ function transmission132(p,h,speed,ratios,top,gas){
   return pull*(1+drive.tune132.turbo*p.spool134)
 }
 function physics(h,gas,brake,dir){
- const p=driver,r=nearest(p.x,p.z),park=fmxSite(p.x,p.z),on=!!park||r.dist<=8||cityRoad(p.x,p.z),hit=r.m&&r.dist<31,grip=drive.grip*(club.mode?([1,1,.86,.94,1,.8,1][club.mode.i]):on?1+.02*drive.pressure:(drive.four?.78:drive.tune132?drive.tune132.dirt:garage.id==='jackal'?.83:garage.id==='helios'?.58:.62)-.05*drive.pressure);
+ const p=driver,r=nearest(p.x,p.z),park=fmxSite(p.x,p.z),on=!!park||r.dist<=8||cityRoad(p.x,p.z),hit=r.m&&r.dist<31,grip=drive.grip*(!club.mode&&!park&&(!on||hit&&asphalt(r.m,r.d)<.5)?style139.traction:1)*(club.mode?([1,1,.86,.94,1,.8,1][club.mode.i]):on?1+.02*drive.pressure:(drive.four?.78:drive.tune132?drive.tune132.dirt:garage.id==='jackal'?.83:garage.id==='helios'?.58:.62)-.05*drive.pressure);
  if(hit)current=r.m;
  const speed=abs(p.v),ground=rideY(p.x,p.z,r),forceScale=club.power(h,gas,brake)*(drive.tune132?transmission132(p,h,speed,drive.tune132.ratios,drive.max,gas):1);
  const pad=p.yardOn,spin=pad&&gas&&brake&&!club.duel;
@@ -2631,7 +2633,7 @@ function physics(h,gas,brake,dir){
  const height=d=>rideY(p.x+fx*d,p.z+fz*d);
  const grade=clamp((height(1.1)-height(-1.1))/2.2,-.56,.56);
  if(p.grounded){
-  let force=(gas?drive.force*grip*forceScale:0)-(brake?(p.v>.15?drive.brake*club.brakeScale128:4.8):0)-drive.force*.955*p.v*speed/(drive.max*drive.max);
+  let force=(gas?drive.force*grip*forceScale*style139.throttle:0)-(brake?(p.v>.15?drive.brake*style139.brake*club.brakeScale128:4.8):0)-drive.force*.955*p.v*speed/(drive.max*drive.max);
   if(pad){
       const maxV=club.duel?4.43:8.8,thrust=clamp(drive.force*.54,3.8,6.4);
       const traction=clamp(1-.33*abs(sin(trail))-.14*abs(p.bank),.45,1);
@@ -2666,8 +2668,10 @@ function physics(h,gas,brake,dir){
   if(p.y<=y){
      const rot=p.flipAngle||0;
      if(Math.cos(rot)>.32&&Math.abs(rot)>5.54)p.landedSpin=rot;
-     if(Math.cos(rot)<.32){p.v*=.62;window.tcFMX.reset();p.fmx=null}
-     groundTone128(-p.vy,p.x,p.z);p.y=y;p.vy=0;p.grounded=true;p.jumpAssist=false;p.turnRate=p.flipAngle=0
+     if(Math.cos(rot)<.32){p.safe139=false;p.v*=.62;window.tcFMX.reset();p.fmx=null}
+     const ease139=p.v>1.1?style139.cushion(-p.vy,Math.cos(rot),gas):0;groundTone128(-p.vy*(1-ease139),p.x,p.z);p.landing139=ease139;
+     if(ease139>0){p.bank*=1-ease139*.46;p.pitch*=1-ease139;p.fork*=1-ease139*.35}
+     p.y=y;p.vy=0;p.grounded=true;p.jumpAssist=false;p.turnRate=p.flipAngle=0
    }
  }
  const pitch=p.grounded?Math.atan(grade)*.42:clamp(atan2(p.vy,max(8,speed))*.47,-.26,.27);
@@ -3404,8 +3408,8 @@ function followBike(dt,p){
  c.eye=clamp(damp(c.eye,p.y,9),p.y-.49,p.y+.49);
  c.tilt=damp(c.tilt,pitch,p.grounded?7.3:3.1);
  const travel=drive.tune132?.travel;
- if(!c.ground&&p.grounded)c.sag=travel??.083;
- c.ground=p.grounded;c.sag=damp(c.sag,p.grounded?(.021+.036*clamp(abs(incline-c.tilt)*5))/drive.spring:0,10*drive.damp);
+ if(!c.ground&&p.grounded)c.sag=(travel??.083)*(1-(p.landing139||0)*.52);
+ c.ground=p.grounded;c.sag=damp(c.sag,p.grounded?(.021+.036*clamp(abs(incline-c.tilt)*5))/drive.spring:0,10*drive.damp*style139.rebound);
  if(travel)c.sag=min(c.sag,travel);
  c.rig.pose(p,pitch,c.sag,road,lift);
  const boom=(drive.four?5.06:3.8)+.95*c.speed+(p.street110?.v||0)*.62+(p.fmx?.v||0)*.64;
@@ -4354,6 +4358,40 @@ const club=(()=>{
  }
 
 
+ // Zoe's guide follows the centre and height of the current physical road.
+ let routeLine139;
+ function line139(r,on){
+   if(!on||!r?.m||r.dist>13){
+     if(routeLine139)routeLine139.visible=false;
+     return
+   }
+   const count=46;
+   if(!routeLine139){
+     const strip=new T.BufferGeometry();
+     strip.setAttribute('position',new T.BufferAttribute(new Float32Array(count*18),3));
+     const material=new T.MeshBasicMaterial({color:0x51efff,transparent:true,opacity:.77,depthWrite:false,side:T.DoubleSide});
+     routeLine139=new T.Mesh(strip,material);
+     routeLine139.name='Zoe | racing line';routeLine139.frustumCulled=false;
+     routeLine139.renderOrder=2;S.add(routeLine139)
+   }
+   const path=routeLine139.geometry.attributes.position;
+   const dir=cos(p.a-sample(r.m,r.d).a)<0?-1:1;
+   const first=(dir>0?Math.ceil(r.d/1.9):Math.floor(r.d/1.9))*1.9;
+   routeLine139.visible=true;
+   if(routeLine139.map===r.m&&routeLine139.first===first&&routeLine139.dir===dir)return;
+   routeLine139.map=r.m;routeLine139.first=first;routeLine139.dir=dir;
+   let j=0;
+   const put=(q,side)=>path.setXYZ(j++,q.x+side*cos(q.a),q.y+.089,q.z-side*sin(q.a));
+   for(let i=0;i<count;i++){
+     const d=first+dir*i*1.9;
+     if(d<0||d>r.m.L)break;
+     const a=sample(r.m,d),b=sample(r.m,d+1.28*dir);
+     put(a,-.135);put(a,.135);put(b,-.11);
+     put(b,-.11);put(a,.135);put(b,.11)
+   }
+   routeLine139.geometry.setDrawRange(0,j);path.needsUpdate=true
+ }
+
  const places=['Заправка','Кафе','Мастерская','Тайник'];
  // Roadside 94. Local X points inland. Keep the solid wall on the cityHit footprint.
  function building(i){
@@ -4942,6 +4980,7 @@ const crossing=group();
  }
  function reset(){
    sprint137.cancel();
+   style139.reset(garage.pilot);styleRoad139=null;
    reset110();window.tcFMX.reset();p.fmx=null;street.clearImpact();mount=0;window.tcArrival=0;
    film=[];streak=[];frameAt=lag=cool=0;offer=null;near=null;chase.reset=true;p.lift=0;orbit=0;
    for(let b of mates)b.rig.setVisible(false)
@@ -5772,8 +5811,18 @@ const crossing=group();
    window.tcArrival=now?0:1;
    if(!now)audioStart().catch(()=>{})
  }
+ let styleRoad139=null;
+ function feed139(dt,gas,brake){
+   if(walk||mount||gymActive110||station||mode?.timer<0||review||photo||dt<=0||window.tcArrival>0)return;
+   const road=style139.id==='C'?nearest(p.x,p.z):null;
+   const centre=road?.m&&road.dist<=13?sample(road.m,road.d):null;
+   const correction=centre?(p.x-centre.x)*cos(p.a)-(p.z-centre.z)*sin(p.a):0;
+   style139.sample(dt,{correction,speed:p.v,ground:p.grounded,rear:p.grounded,air:!p.grounded,gas,brake,lift:p.lift||0,
+     safe:p.safe139!==false,path:road?.d||0,lateral:road?.m?road.dist:Infinity,switched:road?.m!==styleRoad139});
+   p.safe139=true;styleRoad139=road?.m
+ }
  function driveFrame(dt,gas,brake,dir){
-   if(p.placed){offStreet110();window.tcFMX.reset();p.fmx=null;p.lift=0;street.clearImpact();delete p.placed}
+   if(p.placed){style139.reset(garage.pilot);styleRoad139=null;p.landing139=0;offStreet110();window.tcFMX.reset();p.fmx=null;p.lift=0;street.clearImpact();delete p.placed}
    if(step(dt,gas,brake,dir)||dt<=0)return;
    if(yard110&&!yard110.started&&!gas)return;
    const n=Math.ceil(dt*120),h=dt/n;
@@ -5797,6 +5846,7 @@ const crossing=group();
          street.railImpact(now,contact)
        }
      }
+     feed139(h,gas,brake)
    }
  }
  function step(dt,gas,brake,dir){
@@ -6601,6 +6651,8 @@ const crossing=group();
    hudText121(invite,offer?'Вызвать · '+offer.name:near?['Заправить','Выпить кофе','Починить','Редкая серия'][near.i]:'');
    const riding=!walk&&!mount&&(!mode||mode.timer>=0);
    const site=fmxSite(p.x,p.z);
+   style139.show(!mode&&!walk&&!mount&&!photo&&!review&&!station&&!gymActive110&&!site?.stunt,H);
+   line139(r,style139.id==='C'&&!mode&&!walk&&!mount&&!review&&!station&&!gymActive110&&!site);
    sprint137.tick(dt,p,r,!mode&&!site&&!walk&&!mount&&!gymActive110);
    tour135.tick(dt,p,distance,r,riding&&!gymActive110,!mode&&!site&&!walk&&!mount&&!gymActive110);
    window.tcFMX.show(riding&&!site?.stunt,garage.id,true);
@@ -7376,7 +7428,8 @@ if(walk)dock(true);end();reset();place(m,d);
    return 0
  }
  return {trainingFrame110,driveFrame,drift110,get duel(){return yard110&&!yard110.show},jolt(first){street.shake(sim,first)},adapt,stage,park,finishBay,get inBay(){return station},trackY,ground,setup,update,metal,step,power,lightTime,camera,foot,cinemaTick,resist,begin,openPanel,closePanel,changeFoot,cinema,leaveCinema,travel,service,home,
-  get brakeScale128(){return mode||gymActive110?1:1-.075*soft((heat-.65)/.35)},get special(){return mode||p.x< -232&&p.z<1600},get walking(){return walk},get still(){return photo||review},get silent(){return station&&!station.started||walk||review||photo||mount>.36},get boost(){return turbo},get mode(){return mode},get mates(){return mates},get unit(){return unit}}
+  styleCredit139(n){if(!gymActive110&&(!mode||mode.timer>=0)){tour135.trick(n);if(mode?.i===3)mode.points+=n}},
+   get brakeScale128(){return mode||gymActive110?1:1-.075*soft((heat-.65)/.35)},get special(){return mode||p.x< -232&&p.z<1600},get walking(){return walk},get still(){return photo||review},get silent(){return station&&!station.started||walk||review||photo||mount>.36},get boost(){return turbo},get mode(){return mode},get mates(){return mates},get unit(){return unit}}
 })();
 
 async function scenery128(route){
@@ -7411,4 +7464,4 @@ async function run(){
  scenery128(route).catch(e=>console.warn('Districts',e));
 }
 run().catch(e=>{console.error(e);window.worldLoadError121('Не удалось запустить мир. Повтори попытку.')});
-/* tc-release-1138studio */
+/* tc-release-1139crew */
