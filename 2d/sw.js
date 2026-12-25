@@ -1,6 +1,6 @@
 // Service worker для PWA «Gravity Bike»: всё берём из кэша, сеть — только если в кэше нет.
 // Имя кэша содержит версию: при новой сборке build_pwa.sh меняет 202612090022-029f9a2b, старые кэши удаляются.
-const VERSION = '202612090022-029f9a2b';
+const VERSION = '202612090022-029f9a2b-cresticon1';
 const CACHE = 'gravity-bike-' + VERSION;
 // Все пути относительные — работает и в подпапке GitHub Pages
 const ASSETS = [
