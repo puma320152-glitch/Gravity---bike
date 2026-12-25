@@ -1,7 +1,7 @@
 // Service worker для PWA «Tilt Crest»: всё берём из кэша, сеть — только если в кэше нет.
 // Имя кэша — оболочка tilt-crest-shell-1149hud; при смене версии старые кэши удаляются.
 const VERSION = '1149hud';
-const CACHE = 'gravity-bike-3d7-' + VERSION;
+const CACHE = 'gravity-bike-3d7-' + VERSION + '-cresticon1';
 // v7_6: models-core.bin (≈2 МБ) — в предзагрузке; полный models.bin (11 МБ) докачивается позже и кэшируется при первом запросе. v7_5: гараж с прокачкой. v7_3: игра разбита на game.js и models.bin — все файлы в списке, чтобы работали без сети.
 // Все пути относительные — работает и в подпапке GitHub Pages
 const SHELL = 'tilt-crest-shell-1149hud';
@@ -118,7 +118,8 @@ self.addEventListener('install', e=>{
     try{await cache.put(name,await get(name))}catch(e){if(!String(e&&e.message).includes('Incomplete asset'))throw e}
   }
   await Promise.all(ASSETS.filter(f=>!core.includes(f)).map(async f=>{
-    if(!await assets.match(f))await assets.add(new Request(f,{cache:'reload'})).catch(()=>{});
+    const refresh=f.includes('/icons/')||f.includes('manifest.webmanifest');
+    if(refresh||!await assets.match(f))await assets.add(new Request(f,{cache:'reload'})).catch(()=>{});
   }));
   await cache.put('./',page.clone());
   await cache.put('./index.html',page);
